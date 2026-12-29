@@ -25,6 +25,7 @@
 //! | `gait.rs`, `motion.rs` | animation state derived from movement              |
 //! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
 //! | `veil.rs`      | how much of the player is a hologram during Blackout       |
+//! | `lefthand.rs`  | what the left hand does with a shot, a power, or nothing   |
 //! | `audio.rs`     | mixer. Turns `Cue` events into sound                       |
 //! | `render.rs`    | window, input events, drawing. Reads `Game`, never edits rules |
 //!
@@ -67,6 +68,9 @@ use gait::Gait;
 mod poise;
 mod protector;
 use poise::Poise;
+// Shots, powers and idle moments of the left hand.
+mod lefthand;
+use lefthand::Deed;
 mod keys;
 mod level;
 mod airways;

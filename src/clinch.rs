@@ -210,7 +210,7 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
 /// however the fist sits around it, and a palm holds whichever way the fingers lie.
 /// The hand takes the roll that suits the forearm, or the wrist would wring. The
 /// shoulder may follow by up to `give` metres when the arm is too short.
-fn put_hand(bones: &mut [Frame; BONES], bind: &[Frame; BONES], arm: usize, hand: Frame, axis: V, out: V, w: f32, give: f32) {
+fn put_hand<const N: usize>(bones: &mut [Frame; N], bind: &[Frame; N], arm: usize, hand: Frame, axis: V, out: V, w: f32, give: f32) {
     let (elbow, wrist) = (arm + 2, arm + 3);
     let was = bones[wrist];
     let far = hand.at - bones[arm + 1].at;
@@ -237,7 +237,7 @@ fn put_hand(bones: &mut [Frame; BONES], bind: &[Frame; BONES], arm: usize, hand:
     reach[elbow].turn = Quat::about(bone, twist).then(reach[elbow].turn);
     let now = Frame { turn, at: reach[wrist].at };
     let change = now.then(was.inverse());
-    for i in wrist..arm + 10 {
+    for i in arm_bones::<N>(arm, 3) {
         reach[i] = change.then(bones[i]);
     }
     *bones = reach;
@@ -245,14 +245,14 @@ fn put_hand(bones: &mut [Frame; BONES], bind: &[Frame; BONES], arm: usize, hand:
 
 /// Lay the scene over the arms that `bones` already has. `world` places the skeleton
 /// and `eye` the view, both in the world. Returns the blade relative to the skeleton.
-pub(super) fn arms(
+pub(super) fn arms<const N: usize>(
     g: &Game,
     marks: &Marks,
     world: Frame,
     eye: Frame,
     grip: Frame,
-    bind: &[Frame; BONES],
-    bones: &mut [Frame; BONES],
+    bind: &[Frame; N],
+    bones: &mut [Frame; N],
     whole: bool,
 ) -> Frame {
     // In front of the camera nobody sees the shoulders.
@@ -352,12 +352,11 @@ mod tests {
     /// Both hands arrive: the left one on the collar, the blade beside the neck.
     #[test]
     fn hands_and_blade_touch_the_victim() {
-        let clips = Library::parse(&assets::read("null_clips.nac"), &NAMES).unwrap();
-        let bytes = assets::read("null_arms.nac");
-        let a = Avatar::read(&bytes).unwrap();
-        let body = Body { bind: a.bind, offset: a.offset, hip: a.hip, lift: a.lift };
+        let own = super::super::arms::tests::arms().0;
+        let body = &own.body;
         let mut g = Game::new();
         g.menu = false;
+        let street = g.clone();
         g.guards.truncate(2);
         g.boxes.clear();
         g.doors.clear();
@@ -379,9 +378,9 @@ mod tests {
             let up = Y;
             let marks = Marks { neck: f.neck, head: f.neck + up * 0.06, spine: up, ankle: O, second: None };
             let eye = view(&g);
-            let world = Frame { turn: eye.turn, at: eye.at - eye.turn.rotate(EYE * body.hip + Y * body.lift) };
-            let mut bones = body.bones(&clips.parents, &clips.clips[Play::Rest as usize].at(0.));
-            let blade = world.then(arms(&g, &marks, world, eye, clips.grip, &body.bind, &mut bones, false));
+            let world = Frame { turn: eye.turn, at: eye.at - eye.turn.rotate(own.head()) };
+            let mut bones = body.bones(own.parents(), &own.pose(&street, None).pose);
+            let blade = world.then(arms(&g, &marks, world, eye, own.grip(), &body.bind, &mut bones, false));
             let left = world.then(bones[Bone::L_ARM + 3]).at;
             assert!((left - f.neck).len() < 0.24, "left hand {} m away at {}", (left - f.neck).len(), f.t);
             // The point on the blade that should be at the skin.

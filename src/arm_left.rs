@@ -1,0 +1,373 @@
+//! The left arm in front of the camera: at rest, the launcher, and the powers.
+//!
+//! The clips come from tools/arm_left.py. This file only decides which of them are to be
+//! seen right now and how much of each, from the least to the most urgent. What the hand
+//! is up to, and since when, is counted in lefthand.rs. The right arm has its own file.
+//!
+//! Shots and powers begin right with the raised arm. Whatever the arm was doing before
+//! goes on for a few hundredths of a second while the new gesture takes over. So the arm
+//! never jumps, no matter which key follows which.
+use super::*;
+use lefthand::{Deed, ROLL};
+
+/// Order of the clips in null_left.nac.
+#[derive(Clone, Copy)]
+pub(super) enum Play {
+    Rest,
+    Low,
+    Dash,
+    /// Sneaking: closer to the body.
+    Creep,
+    /// Out of the way of a cut.
+    Aside,
+    Guard,
+    Fire,
+    /// The inside of the wrist, with the lights of the launcher.
+    Show,
+    /// Glitch, Overclock, Ghostwire and Blackout. Impulse is in shove.rs.
+    Aim,
+    Cast,
+    Grab,
+    Thread,
+    Curtain,
+    /// The ARC burns. The first picture is the arm held out, the second one pushed back.
+    Arc,
+    Shake,
+    /// Small things a hand does when it has nothing to do. The order is that of
+    /// lefthand.rs.
+    Roll,
+    /// The launcher clicks, but it is empty.
+    Dry = 19,
+    Choke,
+    /// One finger after the other, for pictures.
+    Wave,
+}
+pub(super) const NAMES: [&str; 22] = [
+    "rest", "low", "dash", "creep", "aside", "guard", "fire", "show", "aim", "cast", "grab", "thread", "curtain",
+    "arc", "shake", "roll", "stretch", "rub", "glance", "dry", "choke", "wave",
+];
+const _: () = assert!(Play::Roll as usize + ROLL.len() == Play::Dry as usize);
+
+/// Seconds the gestures take, all the way back to rest.
+const SHOT: f32 = 2.0;
+const GLITCH: f32 = 0.75;
+const GRAB: f32 = 1.0;
+const THREAD: f32 = 0.95;
+const CURTAIN: f32 = 1.1;
+const SHAKE: f32 = 0.85;
+
+/// 1 from the start, and 0 at the end: how much of a gesture is left.
+fn fading(t: f32, length: f32, release: f32) -> f32 {
+    1. - smooth((t - length + release) / release)
+}
+
+/// How much the left hand is busy with a shot, and with a power other than Impulse. The
+/// long way back to rest does not count: a cut may push the arm aside there.
+pub(super) fn busy(p: &Poise) -> [f32; 2] {
+    let cast = if p.power == 3 { 0. } else { smooth(p.cast / 0.04) * fading(p.cast, 0.65, 0.2) };
+    [smooth(p.shot / 0.02) * fading(p.shot, 0.60, 0.25), cast]
+}
+
+impl Arms {
+    fn left(&self, p: Play) -> &ClipOf<JOINTS> {
+        &self.left.clips[p as usize]
+    }
+    /// The clip of a power and how long it is.
+    fn gesture(&self, power: usize) -> Option<(&ClipOf<JOINTS>, f32)> {
+        match power {
+            0 => Some((self.left(Play::Cast), GLITCH)),
+            1 => Some((self.left(Play::Grab), GRAB)),
+            2 => Some((self.left(Play::Thread), THREAD)),
+            4 => Some((self.left(Play::Curtain), CURTAIN)),
+            _ => None,
+        }
+    }
+    /// Lay the last shot and the last power over a pose, the newer one on top. `dash` is how
+    /// fast the legs run: a sprint does not wait until the arm feels like coming down after
+    /// a shot.
+    fn deed(&self, pose: &ArmPose, was: &Deed, dash: f32) -> ArmPose {
+        let mut out = pose.clone();
+        for shot in if was.shot <= was.cast { [false, true] } else { [true, false] } {
+            if shot {
+                let hurry = dash * smooth((was.shot - 0.35) / 0.35);
+                out.lay(&self.left(Play::Fire).seconds(was.shot), LEFT, fading(was.shot, SHOT, 0.3) * (1. - hurry));
+            } else if let Some((clip, length)) = self.gesture(was.power) {
+                out.lay(&clip.seconds(was.cast), LEFT, fading(was.cast, length, 0.2));
+            } else if was.cast < shove::SHOVE {
+                out = shove::shove(&self.body, self.parents(), &out, &self.left(Play::Aim).at(0.), self.head(), 0., was.cast, was.inward);
+            }
+        }
+        out
+    }
+    /// The same while the latest deed takes over. `under` is the arm as it was when the key
+    /// was pressed.
+    ///
+    /// Mixing two moving poses can flip: a forearm that is turned by half a circle may go
+    /// either way round, and which way is shorter can change from one picture to the next.
+    /// So this looks only once, at the beginning, how far each bone is from where the
+    /// gesture starts, and lets that distance melt away on top of the gesture.
+    fn takeover(&self, pose: &ArmPose, under: &ArmPose, now: &Deed, dash: f32) -> ArmPose {
+        let start = self.deed(pose, &now.later(-now.shot.min(now.cast)), dash);
+        let mut out = self.deed(pose, now, dash);
+        let left = 1. - now.takeover();
+        for b in arm_bones::<JOINTS>(LEFT, 0) {
+            let away = under.turn[b].then(start.turn[b].inverse());
+            out.turn[b] = Quat::NONE.mix(away, left).then(out.turn[b]);
+        }
+        out
+    }
+
+    /// The whole pose, of which only the left arm counts.
+    pub(super) fn left_arm(&self, g: &Game, d: &Deeds) -> ArmPose {
+        let p = &g.poise;
+        let mut pose = self.left(Play::Rest).seconds(p.clock);
+        pose.lay(&self.left(Play::Creep).at(0.), LEFT, d.sneak);
+        // Something small to do.
+        let (whim, t) = (p.whim, p.fidget);
+        if let Some(length) = ROLL.get(whim).filter(|&&l| t < l) {
+            let clip = &self.left.clips[Play::Roll as usize + whim];
+            pose.lay(&clip.seconds(t), LEFT, smooth(t / 0.2) * fading(t, *length, 0.2) * p.leisure);
+        }
+        pose.lay(&self.left(Play::Dash).at(0.), LEFT, d.dash);
+        let [shot, cast] = busy(p);
+
+        // Choosing a round turns the wrist to show the lights of the launcher, with a short
+        // shake, as if to settle the new round.
+        if p.look > 0.001 {
+            let mut show = self.left(Play::Show).at(0.);
+            let t = 1.8 - g.picked;
+            let shake = (t * 38.).sin() * (-t * 8.).exp();
+            show.bend(self.parents(), LEFT + 2, Quat::about(Z, shake * 0.16));
+            show.bend(self.parents(), LEFT + 3, Quat::about(X, shake * 0.12));
+            pose.lay(&show, LEFT, smooth(p.look) * (1. - d.dash));
+        }
+        // The two middle fingers pull, but nothing happens.
+        pose.lay(&self.left(Play::Dry).seconds(p.click), LEFT, smooth(p.dry));
+        // The ARC has let go: the hand is shaken out once.
+        if p.spent < SHAKE {
+            pose.lay(&self.left(Play::Shake).seconds(p.spent), LEFT, p.strain * fading(p.spent, SHAKE, 0.2));
+        }
+        // A Glitch lets go of the aim. The hand stays up until the gesture has taken over.
+        let aim = if p.power == 0 && p.cast < 0.1 { (p.aim * (14. * p.cast).exp()).min(1.) } else { p.aim };
+        pose.lay(&self.left(Play::Aim).at(0.), LEFT, aim);
+
+        // The latest shot or power takes over from the one before it, which may itself
+        // have only just begun.
+        let now = Deed::of(p);
+        pose = if now.takeover() < 1. {
+            let was = &p.before;
+            let mut under = self.deed(&pose, was, d.dash);
+            if was.takeover() < 1. {
+                under = self.takeover(&pose, &self.deed(&pose, &was.earlier(), d.dash), was, d.dash);
+            }
+            self.takeover(&pose, &under, &now, d.dash)
+        } else {
+            self.deed(&pose, &now, d.dash)
+        };
+        if g.arc.on > 0. {
+            pose.lay(&self.current(p.clock), LEFT, smooth(g.arc.on));
+        }
+
+        // The arm keeps hanging from the shoulder while it is held up after a shot.
+        let deed = shot.max(cast).max(d.shove).max(p.aim).max(p.guard).max(smooth(g.arc.on));
+        self.sway(g, d, &mut pose, 1. - deed);
+
+        // A block lets the hand go that shoots or casts.
+        pose.lay(&self.left(Play::Guard).at(0.), LEFT, p.guard * (1. - shot.max(cast).max(d.shove)));
+        pose.lay(&self.left(Play::Aside).at(0.), LEFT, d.cut * (1. - deed));
+        let busy = p.aim.max(cast).max(shot).max(p.guard);
+        pose.lay(&self.left(Play::Low).at(0.), LEFT, d.away * (1. - smooth(busy * g.climber.grip)));
+        pose.lay(&self.left(Play::Choke).at(0.), LEFT, p.grab);
+        // Fingers half closed, ready to hold on to somebody. clinch.rs moves the hand.
+        pose.lay(&self.left(Play::Choke).at(0.), LEFT, g.clasp());
+        pose
+    }
+
+    /// The arm hangs from the shoulder like something that has weight. The forearm swings
+    /// a little later than the step, the hand later still, and the fingers last. Turning
+    /// round leaves it behind for a moment. In a sprint it pumps against the other arm.
+    fn sway(&self, g: &Game, d: &Deeds, pose: &mut ArmPose, w: f32) {
+        let (m, p) = (&g.motion, &g.poise);
+        let step = m.cycle * std::f32::consts::TAU;
+        let pace = (m.speed / 6.).min(1.) * p.footing * w;
+        let drag = (p.turn * 0.022).clamp(-0.12, 0.12) * w;
+        let fall = (p.rise * -0.010).clamp(-0.08, 0.10) * w;
+        let bones = self.parents();
+        let late = |by: f32| ((step - by).sin() * pace, ((step - by) * 2.).cos() * pace);
+        let (a, b) = late(1.0);
+        let loose = 1. - 0.6 * d.dash;
+        pose.bend(bones, LEFT + 2, Quat::about(X, b * 0.026 * loose - fall).then(Quat::yaw(a * 0.034 * loose + drag)));
+        let (a, b) = late(1.9);
+        pose.bend(bones, LEFT + 3, Quat::about(X, b * 0.050 * loose - fall * 1.2).then(Quat::yaw(a * 0.045 * loose + drag * 0.8)));
+        let (a, _) = late(2.6);
+        for finger in &fingers::<JOINTS>(LEFT)[1..] {
+            pose.bend(bones, finger[0], Quat::yaw((a * 0.05 * loose + drag) * 0.8));
+        }
+        if d.dash > 0.001 {
+            let pump = step.sin() * d.dash * w;
+            pose.bend(bones, LEFT + 1, Quat::about(X, pump * 0.21));
+            pose.bend(bones, LEFT + 2, Quat::about(X, pump * 0.19 - 0.05 * d.dash));
+        }
+    }
+
+    /// The arm with the ARC in it. Nothing about it is still: the current shakes every
+    /// finger at its own pace and pushes against the arm.
+    fn current(&self, clock: f32) -> ArmPose {
+        let noise = |k: f32| {
+            let t = clock * std::f32::consts::TAU;
+            ((t * (11.3 + k)).sin() + (t * (17.9 - k * 1.7)).sin() * 0.7 + (t * (29.3 + k * 0.9)).sin() * 0.4) / 2.1
+        };
+        let push = 0.55 + 0.25 * (clock * 5.3).sin() + 0.25 * noise(0.3);
+        let mut pose = self.left(Play::Arc).at(push.clamp(0., 1.));
+        let bones = self.parents();
+        pose.bend(bones, LEFT + 2, Quat::about(X, noise(1.1) * 0.010).then(Quat::yaw(noise(2.3) * 0.010)));
+        pose.bend(bones, LEFT + 3, Quat::about(X, noise(3.1) * 0.022).then(Quat::about(Z, noise(4.7) * 0.022)));
+        for (f, finger) in fingers::<JOINTS>(LEFT).iter().enumerate() {
+            let k = f as f32 * 1.37;
+            pose.bend(bones, finger[0], Quat::about(X, noise(k) * 0.055));
+            pose.bend(bones, finger[1], Quat::about(X, noise(k + 0.6) * 0.075));
+        }
+        pose
+    }
+
+    /// The gesture of Overclock, Ghostwire or Blackout for the body as others see it, and
+    /// how much of it. Both have the same bones, so one gesture serves both.
+    pub(in super::super) fn power_outside(&self, p: &Poise) -> Option<(Pose, f32)> {
+        let (clip, length) = self.gesture(p.power).filter(|_| p.power != 0)?;
+        let over = clip.seconds(p.cast);
+        let w = smooth(p.cast / 0.09) * fading(p.cast, length, 0.35);
+        Some((Pose { turn: std::array::from_fn(|i| over.turn[i]), root: over.root }, w))
+    }
+
+    /// How much the left hand has to do that cannot wait, even on a ladder.
+    pub(super) fn left_busy(g: &Game, d: &Deeds) -> f32 {
+        g.poise.aim.max(d.cast).max(d.shot).max(d.shove).max(g.poise.guard).max(smooth(g.arc.on))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hero::tests::{hold, street};
+    const DT: f32 = 1. / 120.;
+    const HAND: usize = LEFT + 3;
+
+    /// The left arm as it is drawn, seen from the eye: +X is left, +Y up, +Z ahead.
+    fn bones(arms: &Arms, g: &Game) -> [Frame; JOINTS] {
+        let mut b = arms.body.bones(arms.parents(), &arms.pose(g, None).pose);
+        b.iter_mut().for_each(|f| f.at = f.at - arms.head());
+        b
+    }
+    /// The end of the barrel, and the way it points.
+    fn barrel(arms: &Arms, g: &Game) -> (V, V) {
+        let bind = &arms.body.bind;
+        let joints: Vec<V> = bind.iter().map(|f| f.at).collect();
+        let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[HAND] };
+        let f = bones(arms, g)[LEFT + 2].then(bind[LEFT + 2].inverse()).then(seat);
+        (f.at + f.turn.rotate(arsenal::MUZZLE), f.turn.rotate(Z))
+    }
+
+    #[test]
+    fn a_shot_leaves_from_the_barrel_and_the_barrel_points_ahead() {
+        let (arms, _) = arms::tests::arms();
+        let mut g = street();
+        hold(&mut g, &[], 0.3, |_| {});
+        g.attack(false);
+        hold(&mut g, &[], 0.034, |_| {});
+        let (port, way) = barrel(&arms, &g);
+        assert!(way.2 > 0.75, "{way:?}");
+        // The arms have a lens of their own (SLOPE in render.rs). What counts is where
+        // things are on the screen, in halves of its height.
+        let world = (Settings::default().fov.to_radians() * 0.5).tan();
+        let to = g.muzzle() - g.eye();
+        let (side, up, far) = (-to.dot(g.right()), to.1, to.dot(g.dir()));
+        let spot = |x: f32, y: f32, z: f32, slope: f32| (x / (z * slope), y / (z * slope));
+        let (hand, bolt) = (spot(port.0, port.1, port.2, 0.58), spot(side, up, far, world));
+        let off = (hand.0 - bolt.0).hypot(hand.1 - bolt.1);
+        assert!(off < 0.08, "the barrel is at {hand:?} on the screen, Game::muzzle at {bolt:?}");
+    }
+
+    #[test]
+    fn no_gesture_jumps_and_all_of_them_end_at_rest() {
+        let (arms, _) = arms::tests::arms();
+        // What can happen: a shot, each power, another round, the ARC on and off.
+        let begin = |g: &mut Game, what: usize| match what {
+            0 => g.poise.shoots(),
+            1..=5 => g.poise.casts(what - 1, false),
+            6 => g.cycle(1),
+            _ => {}
+        };
+        // The second one in the middle of the first, or right on its heels.
+        for (first, second, gap) in [3, 8, 35].into_iter().flat_map(|gap| (0..64).map(move |i| (i / 8, i % 8, gap))) {
+            let mut g = street();
+            hold(&mut g, &[], 0.3, |_| {});
+            let home = bones(&arms, &g)[HAND];
+            let mut last = home;
+            let mut arc: f32 = 0.;
+            for i in 0..400 {
+                match i {
+                    10 => begin(&mut g, first),
+                    _ if i == 10 + gap => begin(&mut g, second),
+                    _ => {}
+                }
+                let burns = first == 7 && i < 10 + gap || second == 7 && (10 + gap..90).contains(&i);
+                arc += (burns as u8 as f32 - arc) * 0.2;
+                g.arc.on = if arc < 0.01 { 0. } else { arc };
+                hold(&mut g, &[], DT * 1.5, |_| {});
+                let now = bones(&arms, &g)[HAND];
+                let (way, turn) = ((now.at - last.at).len(), last.turn.inverse().then(now.turn).0[3].abs().min(1.).acos() * 2.);
+                // Only a shot may whip the hand round.
+                let (far, most) = if g.poise.shot < 0.06 { (0.15, 2.2) } else { (0.085, 0.9) };
+                assert!(way < far && turn < most, "{first} then {second} after {gap}, step {i}: {way} m, {turn} rad");
+                last = now;
+            }
+            assert!((last.at - home.at).len() < 0.012, "{first} then {second} ends at {:?}, not {:?}", last.at, home.at);
+        }
+    }
+
+    #[test]
+    fn legs_and_blocks_never_make_the_arm_jump() {
+        const W: usize = 26;
+        const SPACE: usize = 44;
+        const SHIFT: usize = 225;
+        let (arms, _) = arms::tests::arms();
+        let mut g = street();
+        hold(&mut g, &[W, SHIFT], 0.8, |_| {});
+        let mut last = bones(&arms, &g)[HAND];
+        // A shot and a jump in a sprint, then a shot out of a block.
+        for i in 0..420 {
+            match i {
+                20 | 230 => g.poise.shoots(),
+                200 => g.guard_up(true),
+                _ => {}
+            }
+            let keys: &[usize] = if (110..125).contains(&i) { &[W, SHIFT, SPACE] } else { &[W, SHIFT] };
+            hold(&mut g, if i < 180 { keys } else { &[] }, DT * 1.5, |_| {});
+            let now = bones(&arms, &g)[HAND];
+            assert!((now.at - last.at).len() < if g.poise.shot < 0.06 { 0.09 } else { 0.06 }, "step {i}: {} m", (now.at - last.at).len());
+            last = now;
+            if i == 105 {
+                assert!(g.poise.shot > 0.65 && last.at.1 < -0.10, "the arm should be running again, not {:?}", last.at);
+            }
+            if i == 238 {
+                assert!(last.at.1 > -0.13, "the shot leaves from a raised arm, not {:?}", last.at);
+            }
+        }
+    }
+
+    #[test]
+    fn a_lazy_hand_looks_at_the_other_one_and_is_never_even() {
+        let (arms, _) = arms::tests::arms();
+        let mut g = street();
+        hold(&mut g, &[], 0.3, |_| {});
+        let b = bones(&arms, &g);
+        let f = fingers::<JOINTS>(LEFT);
+        // Out of the palm of the left hand: to the right.
+        let (index, middle) = (b[f[1][0]].at, b[f[2][0]].at);
+        let palm = armor::cross(middle - b[HAND].at, index - middle).unit();
+        assert!(palm.0 < -0.75, "{palm:?}");
+        // From the index to the little finger, each one is bent more than the one before.
+        let bend: Vec<f32> = f[1..].iter().map(|k| (b[k[1]].at - b[k[0]].at).unit().dot((b[k[0]].at - b[HAND].at).unit())).collect();
+        assert!(bend.windows(2).all(|w| w[0] > w[1] + 0.005), "{bend:?}");
+    }
+}

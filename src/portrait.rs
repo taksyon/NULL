@@ -243,6 +243,18 @@ fn impulse(s: &mut Scenery, ago: f32, pull: bool) {
     s.g.power(3);
     s.hold(keys, ago);
 }
+/// The left hand makes the gesture of a power. The rest of the power does not happen, so
+/// that nothing hides the hand.
+fn gesture(s: &mut Scenery, power: usize) {
+    s.hold(&[], 0.4);
+    s.g.poise.casts(power, false);
+}
+/// The left hand has nothing to do and starts to play (lefthand.rs).
+fn fidget(s: &mut Scenery, what: usize) {
+    s.g.poise.leisure = 1.;
+    s.hold(&[], 0.4);
+    (s.g.poise.whim, s.g.poise.fidget) = (what, 0.);
+}
 /// In front of a pipe on the tower side of the approach, climbing for a while.
 fn climbing(s: &mut Scenery, route: usize, seconds: f32) {
     let r = &pipes::ROUTES[route];
@@ -391,6 +403,19 @@ fn outside() -> Vec<Shot> {
         shot("hero-impulse-0", from(155., 3.0, 1.75, 1.2), |s| impulse(s, 0.07, false)),
         shot("hero-impulse-1", from(155., 3.0, 1.75, 1.2), |s| impulse(s, 0.16, false)),
         shot("hero-impulse-2", from(60., 2.8, 1.4, 1.0), |s| impulse(s, 0.12, false)),
+        // Overclock, Ghostwire and Blackout at their clearest moment.
+        shot("hero-overclock", from(35., 2.5, 1.5, 1.2), |s| {
+            gesture(s, 1);
+            s.hold(&[], 0.20)
+        }),
+        shot("hero-ghostwire", from(60., 2.5, 1.5, 1.2), |s| {
+            gesture(s, 2);
+            s.hold(&[], 0.16)
+        }),
+        shot("hero-blackout", from(20., 2.5, 1.5, 1.2), |s| {
+            gesture(s, 4);
+            s.hold(&[], 0.28)
+        }),
         shot("hero-cut-a0", from(20., 3., 1.4, 1.0), |s| {
             s.g.poise.left = true;
             s.g.attack(true);
@@ -545,6 +570,16 @@ fn inside() -> Vec<Shot> {
             (s.g.b.p, s.g.pitch, s.g.yaw) = (V(2.4, 0.3, -40.4), 0.15, -0.55);
             s.hold(&[], 0.02)
         }),
+        // One finger after the other, to see that there are five: `film hands-wave 0.1 24`.
+        shot("hands-wave", |s| {
+            s.hold(&[], 0.3);
+            s.targets.figure.trial = Some(s.g.poise.clock);
+        }),
+        shot("hands-wave-half", |s| {
+            s.hold(&[], 0.3);
+            s.targets.figure.trial = Some(s.g.poise.clock);
+            s.hold(&[], 0.80)
+        }),
         Shot { name: "hands-narrow", camera: None, fov: 56., play: rest },
         Shot { name: "hands-wide", camera: None, fov: 100., play: rest },
         shot("hands-walk", |s| s.hold(&[W], 0.8)),
@@ -565,6 +600,74 @@ fn inside() -> Vec<Shot> {
             s.g.attack(false);
             s.hold(&[], 0.017)
         }),
+        // For films of the left hand: each begins just before the key is pressed, so that
+        // the first pictures show the rest. `film hands-left-shot 0.0167 24`.
+        shot("hands-left-shot", |s| {
+            s.hold(&[], 0.4);
+            s.g.attack(false)
+        }),
+        // A second shot in the middle of the ready position, and one as early as possible.
+        shot("hands-left-again", |s| {
+            s.hold(&[], 0.4);
+            s.g.attack(false);
+            s.hold(&[], 0.56);
+            s.g.attack(false)
+        }),
+        shot("hands-left-overclock", |s| gesture(s, 1)),
+        shot("hands-left-ghostwire", |s| gesture(s, 2)),
+        shot("hands-left-blackout", |s| gesture(s, 4)),
+        shot("hands-left-glitch", |s| {
+            s.g.aim = true;
+            s.hold(&[], 0.4);
+            s.g.aim = false;
+            s.g.poise.casts(0, false)
+        }),
+        shot("hands-left-round", |s| {
+            s.hold(&[], 0.4);
+            s.g.cycle(1)
+        }),
+        // The ARC burns for a moment and breaks off (arc.rs does the same with the trigger).
+        shot("hands-left-arc", |s| {
+            s.hold(&[], 0.4);
+            for i in 0..60 {
+                s.g.arc.on = (i as f32 / 12.).min(1.);
+                s.hold(&[], 1. / 120.);
+            }
+        }),
+        shot("hands-left-arc-off", |s| {
+            s.hold(&[], 0.4);
+            for i in (0..40).rev() {
+                s.g.arc.on = (i as f32 / 12.).min(1.);
+                s.hold(&[], 1. / 120.);
+            }
+        }),
+        // Nothing left to fire.
+        shot("hands-left-empty", |s| {
+            s.hold(&[], 0.4);
+            s.g.ammo[s.g.round] = 0;
+            s.g.attack(false)
+        }),
+        // A shot in a sprint.
+        shot("hands-left-dash-shot", |s| {
+            s.hold(&[W, SHIFT], 0.8);
+            s.g.attack(false)
+        }),
+        // Shooting on the heels of a Glitch, before its gesture is over.
+        shot("hands-left-glitch-shot", |s| {
+            s.g.aim = true;
+            s.hold(&[], 0.4);
+            s.g.aim = false;
+            s.g.poise.casts(0, false);
+            s.hold(&[], 0.05);
+            s.g.attack(false)
+        }),
+        shot("hands-left-roll", |s| fidget(s, 0)),
+        shot("hands-left-stretch", |s| fidget(s, 1)),
+        shot("hands-left-rub", |s| fidget(s, 2)),
+        shot("hands-left-glance", |s| fidget(s, 3)),
+        shot("hands-left-walk", |s| s.hold(&[W], 0.8)),
+        shot("hands-left-dash", |s| s.hold(&[W, SHIFT], 0.8)),
+        shot("hands-left-creep", |s| s.hold(&[W, CTRL], 1.2)),
         shot("hands-shot-2", |s| {
             s.g.attack(false);
             s.hold(&[], 0.12)

@@ -116,10 +116,11 @@ class Avatar:
         self.weights = np.array([v[9] for v in vertices]) / 255
 
     @staticmethod
-    def weigh(source, n):
-        """The four strongest bones per vertex, with byte weights totalling 255."""
-        groups = [runtime_bone(g.name) for g in source.vertex_groups]
-        weights = np.zeros((n, len(BONES)))
+    def weigh(source, n, bone=runtime_bone, count=len(BONES)):
+        """The four strongest bones per vertex, with byte weights totalling 255. `bone`
+        says which of `count` bones takes over a bone of the source."""
+        groups = [bone(g.name) for g in source.vertex_groups]
+        weights = np.zeros((n, count))
         for v in source.data.vertices:
             for g in v.groups:
                 weights[v.index, groups[g.group]] += g.weight
@@ -268,10 +269,10 @@ def compress(image):
     return out
 
 
-def write_clips(clips, grip, name="clips.nac"):
+def write_clips(clips, grip, name="clips.nac", parents=PARENTS):
     """Save a library in the NCL1 layout described at the top of this file."""
-    data = bytearray(b"NCL1") + struct.pack("<2I", len(clips), len(BONES))
-    data += bytes(p & 255 for p in PARENTS) + bytes(-len(BONES) % 4)
+    data = bytearray(b"NCL1") + struct.pack("<2I", len(clips), len(parents))
+    data += bytes(p & 255 for p in parents) + bytes(-len(parents) % 4)
     data += struct.pack("<9f3f", *grip[0].ravel(), *grip[1])
     for title, c in clips.items():
         q = np.round(c.q / np.linalg.norm(c.q, axis=-1, keepdims=True) * 32767).astype("<i2")
@@ -279,6 +280,7 @@ def write_clips(clips, grip, name="clips.nac"):
         data += struct.pack("<2I2f", len(q), int(c.loop), c.fps, c.stride)
         data += c.root.astype("<f4").tobytes() + q.tobytes()
         print(f"clip {title}: {len(q)} frames at {c.fps:g} Hz, stride {c.stride:.3f}")
+    (OUT / name).unlink(missing_ok=True)  # It may be a link to a shared file.
     (OUT / name).write_bytes(data)
     print(f"{name}: {len(data) / 1e6:.2f} MB")
 

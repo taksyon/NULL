@@ -84,7 +84,11 @@ pub(super) fn weight(p: &poise::Poise) -> f32 {
 /// Put both arms of `pose` into the gesture. `eye` is where the eyes are on this body,
 /// `pitch` how far they look up, `open` poses with an open left and an open right hand,
 /// `held` how much the left hand holds on to the body before and after.
-pub(super) fn heft(body: &Body, parents: &[usize; BONES], pose: &Pose, open: [&Pose; 2], eye: V, pitch: f32, held: f32, p: &poise::Poise) -> Pose {
+///
+/// Works for the body seen from outside, whose hands have three fingers, and for the arms
+/// in front of the camera with all five.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn heft<const N: usize>(body: &BodyOf<N>, parents: &[usize; N], pose: &PoseOf<N>, open: [&PoseOf<N>; 2], eye: V, pitch: f32, held: f32, p: &poise::Poise) -> PoseOf<N> {
     let w = weight(p);
     if w.max(held) <= 0.001 {
         return pose.clone();
@@ -98,8 +102,12 @@ pub(super) fn heft(body: &Body, parents: &[usize; BONES], pose: &Pose, open: [&P
     let mut q = pose.clone();
     for (arm, wrist, open) in [(Bone::L_ARM, left, open[0]), (Bone::R_ARM, right, open[1])] {
         let (upper, fore, hand) = (arm + 1, arm + 2, arm + 3);
-        let [thumb, index, rest] = [hand + 1, hand + 3, hand + 5];
-        q.turn[thumb..rest + 2].copy_from_slice(&open.turn[thumb..rest + 2]);
+        let fingers = arms::fingers::<N>(arm);
+        let [index, rest] = [fingers[1][0], fingers[2][0]];
+        // Start from the open hand, arm and all, and not from whatever the arm is doing:
+        // its forearm may be turned the other way round, and then the twist further down
+        // could flip from one side to the other.
+        q.lay(open, arm, 1.);
         let out = body.bind[upper].at.0.signum();
         let view = Quat::about(X, -pitch);
         let goal = eye + view.rotate(V(wrist.0 * out, wrist.1 + tremble, wrist.2));
@@ -143,19 +151,19 @@ pub(super) fn heft(body: &Body, parents: &[usize; BONES], pose: &Pose, open: [&P
         q.bend(parents, hand, Quat::NONE.mix(rest_of_it, 0.8));
         let at = body.bones(parents, &q);
         let side = (at[index].at - at[rest].at).unit();
-        let fingers = (at[rest].at - at[hand].at).unit();
-        // Out of the palm: that way the fingers close.
-        let palm = cross(fingers, side) * out;
-        let sign = cross(side, fingers).dot(palm).signum();
-        for (bone, more) in [(index, 0.8), (rest, 1.), (index + 1, 1.), (rest + 1, 1.1)] {
-            q.bend(parents, bone, Quat::about(side, (0.10 + fist * 0.80) * more * sign));
+        let ahead = (at[rest].at - at[hand].at).unit();
+        // Out of the palm: that way the fingers close, the little one furthest.
+        let palm = cross(ahead, side) * out;
+        let sign = cross(side, ahead).dot(palm).signum();
+        for (finger, share) in fingers[1..].iter().zip([0.85, 1., 1.04, 1.1]) {
+            for (&bone, more) in finger.iter().zip([1., 1.12, 0.65]) {
+                q.bend(parents, bone, Quat::about(side, (0.10 + fist * 0.80) * share * more * sign));
+            }
         }
     }
     let mut done = pose.clone();
-    for b in Bone::L_ARM..Bone::L_LEG {
-        let w = if b < Bone::R_ARM { w.max(held) } else { w };
-        done.turn[b] = pose.turn[b].mix(q.turn[b], w);
-    }
+    done.lay(&q, LEFT, w.max(held));
+    done.lay(&q, RIGHT, w);
     done
 }
 
@@ -180,11 +188,10 @@ mod tests {
 
     #[test]
     fn the_hands_push_ahead_and_nothing_jumps() {
-        let hero = super::super::tests::hero().0;
-        let (body, parents) = (&hero.arms.body, &hero.clips.parents);
-        let (rest, one, two) = (hero.clip(Play::Rest).at(0.), hero.clip(Play::EyeCast).seconds(0.2), hero.clip(Play::EyeChoke).at(0.));
-        let open = [&one, &two];
-        let eye = EYE * body.hip + Y * body.lift;
+        let arms = arms::tests::arms().0;
+        let (body, parents, eye) = (&arms.body, arms.parents(), arms.head());
+        let (rest, open) = (arms.pose(&super::super::tests::street(), None).pose, arms.open());
+        let open = [&open[0], &open[1]];
         let mut p = poise::Poise::default();
         let mut hands = |hurled: f32, heft_: f32| {
             (p.hurled, p.heft) = (hurled, heft_);

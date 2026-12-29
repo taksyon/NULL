@@ -206,9 +206,7 @@ impl Game {
             }
         };
         self.sounds.push(cue);
-        self.poise.cast = 0.;
-        self.poise.power = i;
-        self.poise.inward = self.waves.last().is_some_and(|w| w.kind == shock::Blow::Pull);
+        self.poise.casts(i, self.waves.last().is_some_and(|w| w.kind == shock::Blow::Pull));
         self.energy -= cost;
     }
 

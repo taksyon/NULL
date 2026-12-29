@@ -52,10 +52,30 @@ data! {
         prongs: f32,
         /// How far the carriage of the launcher stands open, because the magazine is empty.
         open: f32,
+        /// The left hand, see lefthand.rs. What it was doing when its latest deed began:
+        /// the new gesture takes over from there.
+        before: Deed,
+        /// Seconds since the ARC broke off, and how much it had strained the arm (0..1).
+        spent: f32,
+        strain: f32,
+        /// Seconds since the launcher clicked without a round in it, and how far the arm
+        /// is raised for that.
+        click: f32,
+        dry: f32,
+        /// Seconds without anything to do, which small thing the hand does out of
+        /// boredom, for how long already, how much of it shows, and how many there were.
+        lull: f32,
+        whim: usize,
+        fidget: f32,
+        leisure: f32,
+        whims: u32,
         /// Who is or was just in that hold.
         victim: Option<usize>,
         /// Seconds since the feet left the ground, and smoothed vertical speed.
         air: f32,
+        /// How much the feet carry the body, 0..1. The arms swing with the steps only as
+        /// far as this goes, and do not stop dead at the start of a jump.
+        footing: f32,
         /// Seconds since the second jump in midair pulled the knees up.
         tuck: f32,
         rise: f32,
@@ -104,8 +124,19 @@ impl Default for Poise {
             dial: 0.,
             prongs: 0.,
             open: 0.,
+            before: Deed::NONE,
+            spent: PAST,
+            strain: 0.,
+            click: PAST,
+            dry: 0.,
+            lull: 0.,
+            whim: 0,
+            fidget: PAST,
+            leisure: 0.,
+            whims: 0,
             victim: None,
             air: 0.,
+            footing: 1.,
             tuck: PAST,
             rise: 0.,
             ledge: 0.,
@@ -152,6 +183,7 @@ impl Game {
         p.air = if self.b.ground { 0. } else { p.air + dt };
         // On somebody's shoulders one crouches, although there is no floor.
         let perched = self.staged();
+        let leisure = self.at_leisure();
         let p = &mut self.poise;
         let act = if perched {
             Act::Prowl
@@ -173,7 +205,7 @@ impl Game {
         self.motion.set(act);
         self.motion.advance(moved, facing, dt);
 
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
             *t = (*t + dt).min(PAST);
         }
         p.clock += dt;
@@ -183,6 +215,8 @@ impl Game {
         ease(&mut p.dial, 0., 15., dt);
         ease(&mut p.prongs, pronged as u8 as f32, 13., dt);
         ease(&mut p.open, empty as u8 as f32, if empty { 32. } else { 20. }, dt);
+        p.idle_hand(self.arc.on, leisure, dt);
+        ease(&mut p.footing, (p.air <= 0.) as u8 as f32, 12., dt);
         let velocity = moved * (1. / dt);
         ease(&mut p.rise, velocity.1, 30., dt);
         // A Glitch or a wall changes the speed at once. Do not topple over for it.
@@ -244,8 +278,12 @@ impl Game {
         self.motion.advance(O, facing, dt);
         let p = &mut self.poise;
         p.clock += dt;
+        // The arm does not freeze in the middle of a shot or a power either.
+        for t in [&mut p.shot, &mut p.cast, &mut p.click] {
+            *t = (*t + dt).min(PAST);
+        }
         p.velocity = O;
-        for w in [&mut p.armed, &mut p.guard, &mut p.aim, &mut p.carry, &mut p.grab, &mut p.step] {
+        for w in [&mut p.dry, &mut p.armed, &mut p.guard, &mut p.aim, &mut p.carry, &mut p.grab, &mut p.step] {
             ease(w, 0., 9., dt);
         }
         p.lean = O;

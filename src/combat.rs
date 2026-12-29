@@ -286,13 +286,16 @@ impl Game {
 
     /// The end of the launcher's barrel: under the left palm, low beside the view. Seen
     /// from outside the arm is stretched out at the height of the chest.
+    ///
+    /// The arms have a lens of their own. In the first person this is therefore not where
+    /// the barrel is, but the place in the world that is behind it on the screen.
     pub fn muzzle(&self) -> V {
         let (d, r) = (self.dir(), self.right());
         let up = V(d.1 * -r.2, r.2 * d.0 - r.0 * d.2, r.0 * d.1);
         match self.third {
             true => self.eye() + d * 0.56 - r * 0.20 - Y * 0.24,
             // The arms have their own lens. This is where the port is on the screen.
-            false => self.eye() + d * 0.40 - r * 0.235 - up * 0.085,
+            false => self.eye() + d * 0.42 - r * 0.202 - up * 0.087,
         }
     }
     /// Swing the blade (`blade`) or fire the launcher.
@@ -334,10 +337,11 @@ impl Game {
         } else {
             if self.ammo[self.round] <= 0 {
                 self.say("EMPTY   /   [NEXT ROUND] TO CYCLE");
+                self.poise.clicks();
                 return;
             }
             self.ammo[self.round] -= 1;
-            self.poise.shot = 0.;
+            self.poise.shoots();
             self.poise.drum += 1.;
         }
         self.cool = match blade {

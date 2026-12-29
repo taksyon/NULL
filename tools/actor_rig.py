@@ -163,12 +163,14 @@ class Skeleton:
 
     rot, pos   world rotation and position per bone
     offset     position in the parent's frame, i.e. the limb lengths
+    index      number of each bone by name, and `parents` what it hangs from. Only the
+               arms of the first person have more bones than BONES, see hand_rig.py
     """
 
-    def __init__(self, rot, pos):
-        self.rot, self.pos = rot, pos
+    def __init__(self, rot, pos, index=INDEX, parents=PARENTS):
+        self.rot, self.pos, self.index, self.parents = rot, pos, index, parents
         self.offset = np.array([
-            pos[i] if p < 0 else rot[p].T @ (pos[i] - pos[p]) for i, p in enumerate(PARENTS)])
+            pos[i] if p < 0 else rot[p].T @ (pos[i] - pos[p]) for i, p in enumerate(parents)])
 
 
 class Pose:
@@ -182,12 +184,12 @@ class Pose:
 
     def copy(self):
         """Independent copy, so the next key pose can start from this one."""
-        return Pose(self.s, self.q, self.root)
+        return type(self)(self.s, self.q, self.root)
 
     def world(self):
         """Walk from the pelvis outward, accumulating parent transforms."""
         rot, pos = [], []
-        for i, p in enumerate(PARENTS):
+        for i, p in enumerate(self.s.parents):
             m = matrix(self.q[i])
             rot.append(m if p < 0 else rot[p] @ m)
             pos.append(self.root if p < 0 else pos[p] + rot[p] @ self.s.offset[i])
@@ -195,17 +197,18 @@ class Pose:
 
     def at(self, name):
         """World position of a joint."""
-        return self.world()[1][INDEX[name]]
+        return self.world()[1][self.s.index[name]]
 
     def orient(self, name, r):
         """Give a bone the world rotation r. Its children follow."""
-        i = INDEX[name]
-        parent = self.world()[0][PARENTS[i]] if PARENTS[i] >= 0 else np.eye(3)
+        i = self.s.index[name]
+        up = self.s.parents[i]
+        parent = self.world()[0][up] if up >= 0 else np.eye(3)
         self.q[i] = quat(parent.T @ r)
 
     def rotate(self, name, axis, degrees):
         """Turn a bone about a world axis through its own joint."""
-        self.orient(name, turn(axis, degrees) @ self.world()[0][INDEX[name]])
+        self.orient(name, turn(axis, degrees) @ self.world()[0][self.s.index[name]])
 
     def reach(self, chain, target, pole, keep=True):
         """Two-bone IK: put the end of a limb at a target.
@@ -214,7 +217,7 @@ class Pose:
         cosines gives the elbow or knee. `pole` picks which way it bends. With
         keep, the hand or foot holds its world orientation.
         """
-        a, b, c = (INDEX[n] for n in chain)
+        a, b, c = (self.s.index[n] for n in chain)
         rot, pos = self.world()
         end = rot[c]
         l1, l2 = np.linalg.norm(pos[b] - pos[a]), np.linalg.norm(pos[c] - pos[b])
@@ -244,12 +247,12 @@ class Pose:
     def fist(self, s, degrees, thumb=25):
         """Curl the fingers of hand s by `degrees` per joint."""
         _, pos = self.world()
-        h = INDEX[f"{s} Hand"]
-        along = unit(pos[INDEX[f"{s} Finger2"]] - pos[h])
-        across = unit(pos[INDEX[f"{s} Finger1"]] - pos[INDEX[f"{s} Finger2"]])
+        h = self.s.index[f"{s} Hand"]
+        along = unit(pos[self.s.index[f"{s} Finger2"]] - pos[h])
+        across = unit(pos[self.s.index[f"{s} Finger1"]] - pos[self.s.index[f"{s} Finger2"]])
         # The thumb points to the palm side, which tells us the curl direction
         # for either hand without a left/right special case.
-        palm = unit(pos[INDEX[f"{s} Finger01"]] - pos[INDEX[f"{s} Finger0"]])
+        palm = unit(pos[self.s.index[f"{s} Finger01"]] - pos[self.s.index[f"{s} Finger0"]])
         axis = np.cross(along, palm - along * (palm @ along))
         axis = unit(across * np.sign(across @ axis))
         for n, k in [("Finger1", 1), ("Finger11", 1.15), ("Finger2", 1.05), ("Finger21", 1.2)]:

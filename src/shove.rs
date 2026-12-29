@@ -16,21 +16,21 @@ const HOME: f32 = 0.24;
 /// the fingers are spread and how far they are closed.
 struct Key(f32, V, f32, f32);
 const PUSH: [Key; 7] = [
-    Key(0.00, V(0.20, -0.22, 0.30), 0.0, 0.25),
+    Key(0.00, V(0.20, -0.17, 0.36), 0.0, 0.25),
     Key(0.07, V(0.185, -0.20, 0.25), 0.2, 0.35),
     Key(0.115, V(0.080, -0.105, 0.48), 1.0, 0.0),
     Key(0.16, V(0.115, -0.115, 0.35), 1.0, 0.0),
     Key(0.22, V(0.090, -0.110, 0.42), 0.9, 0.0),
     Key(0.38, V(0.095, -0.115, 0.41), 0.7, 0.05),
-    Key(0.62, V(0.18, -0.20, 0.36), 0.2, 0.2),
+    Key(0.62, V(0.19, -0.15, 0.39), 0.2, 0.2),
 ];
 const PULL: [Key; 6] = [
-    Key(0.00, V(0.18, -0.20, 0.34), 0.3, 0.0),
+    Key(0.00, V(0.19, -0.16, 0.38), 0.3, 0.0),
     Key(0.08, V(0.085, -0.105, 0.48), 1.0, 0.0),
     Key(0.16, V(0.09, -0.110, 0.47), 0.8, 0.15),
     Key(0.36, V(0.17, -0.165, 0.30), 0.1, 0.9),
     Key(0.44, V(0.165, -0.160, 0.32), 0.0, 1.0),
-    Key(0.62, V(0.18, -0.20, 0.34), 0.0, 0.7),
+    Key(0.62, V(0.19, -0.15, 0.38), 0.0, 0.5),
 ];
 
 fn cross(a: V, b: V) -> V {
@@ -51,7 +51,11 @@ fn moment(keys: &[Key], t: f32) -> (V, f32, f32) {
 /// Put the left arm of `pose` into the gesture, `t` seconds after it began. `eye` is
 /// where the eyes are on this body and `pitch` how far they look up. `open` is any pose
 /// with an open hand.
-pub(super) fn shove(body: &Body, parents: &[usize; BONES], pose: &Pose, open: &Pose, eye: V, pitch: f32, t: f32, pull: bool) -> Pose {
+///
+/// Works for the body seen from outside, whose hands have three fingers, and for the arms
+/// in front of the camera with all five.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn shove<const N: usize>(body: &BodyOf<N>, parents: &[usize; N], pose: &PoseOf<N>, open: &PoseOf<N>, eye: V, pitch: f32, t: f32, pull: bool) -> PoseOf<N> {
     let w = pulse(t, 0.06, SHOVE, HOME);
     if w <= 0.001 {
         return pose.clone();
@@ -60,11 +64,14 @@ pub(super) fn shove(body: &Body, parents: &[usize; BONES], pose: &Pose, open: &P
     const ARM: usize = Bone::L_ARM + 1;
     const ELBOW: usize = ARM + 1;
     const HAND: usize = ARM + 2;
-    // Thumb, index finger, and the other three as one. Each has two joints.
-    let [thumb, index, rest] = [HAND + 1, HAND + 3, HAND + 5];
+    let fingers = arms::fingers::<N>(LEFT);
+    let [index, middle] = [fingers[1][0], fingers[2][0]];
 
+    // Start from the open hand held up, arm and all, not from whatever the arm is doing.
+    // Its forearm may be turned the other way round, and halfway between the two the twist
+    // further down would flip from one side to the other.
     let mut p = pose.clone();
-    p.turn[thumb..rest + 2].copy_from_slice(&open.turn[thumb..rest + 2]);
+    p.lay(open, LEFT, 1.);
     let out = body.bind[ARM].at.0.signum();
     let view = Quat::about(X, -pitch);
     let goal = eye + view.rotate(V(wrist.0 * out, wrist.1, wrist.2));
@@ -92,7 +99,7 @@ pub(super) fn shove(body: &Body, parents: &[usize; BONES], pose: &Pose, open: &P
         let x = (side - y * side.dot(y)).unit();
         Quat::from_axes([x, y, cross(x, y)])
     };
-    let now = frame(at[rest].at - at[HAND].at, at[index].at - at[rest].at);
+    let now = frame(at[middle].at - at[HAND].at, at[index].at - at[middle].at);
     // The index finger lies on the inner side when the left palm looks away from us.
     let lean = if pull { 0.30 } else { -0.10 };
     let goal = view.then(frame(V(0.16 * out, 1., lean), V(-out, 0.16, 0.)));
@@ -104,7 +111,7 @@ pub(super) fn shove(body: &Body, parents: &[usize; BONES], pose: &Pose, open: &P
     // A little less, so that the launcher rolls outwards and lets us see the hand.
     p.bend(parents, ELBOW, Quat::about(axis, poise::wrap(twist) * 0.5 - 0.9 * out));
     let at = body.bones(parents, &p);
-    let now = frame(at[rest].at - at[HAND].at, at[index].at - at[rest].at);
+    let now = frame(at[middle].at - at[HAND].at, at[index].at - at[middle].at);
     p.bend(parents, HAND, goal.then(now.inverse()));
 
     // Fingers: apart while it pushes, closed while it drags.
@@ -113,16 +120,20 @@ pub(super) fn shove(body: &Body, parents: &[usize; BONES], pose: &Pose, open: &P
     let ahead = view.rotate(Z);
     let face = face * face.dot(ahead).signum();
     let open = spread * 0.40;
-    for (bone, by) in [(index, 0.5), (rest, -0.45), (thumb, 1.)] {
-        p.bend(parents, bone, Quat::about(face, open * by * -out));
+    // How far each finger goes to its side, thumb first. A claw of three stays together.
+    let fan: &[f32] = if N > BONES { &[1., 0.5, 0.05, -0.4, -0.85] } else { &[1., 0.5, -0.45] };
+    for (finger, by) in fingers.iter().zip(fan) {
+        p.bend(parents, finger[0], Quat::about(face, open * by * out));
     }
     let curl = Quat::about(side, fist * 0.95 * cross(side, goal.axes()[1]).dot(ahead).signum());
-    for bone in [index, rest, index + 1, rest + 1] {
-        p.bend(parents, bone, curl);
+    // No two fingers close equally far. The little one goes ahead.
+    for (finger, share) in fingers[1..].iter().zip([0.80, 0.92, 1., 1.06]) {
+        for (k, &bone) in finger.iter().enumerate() {
+            // The last joint of a finger follows the middle one, but not all the way.
+            p.bend(parents, bone, Quat::NONE.mix(curl, if k == 2 { 0.65 * share } else { share }));
+        }
     }
     let mut done = pose.clone();
-    for b in Bone::L_ARM..Bone::L_ARM + 10 {
-        done.turn[b] = pose.turn[b].mix(p.turn[b], w);
-    }
+    done.lay(&p, LEFT, w);
     done
 }

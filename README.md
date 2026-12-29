@@ -168,6 +168,8 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/steady.rs`, `src/steady.frag` | Averages each picture with the ones before it, so that cables, fences and railings stay calm while you move |
 | `src/actor.rs`, `src/motion.rs` | Animated people |
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
+| `src/arms.rs`, `src/arm_left.rs`, `src/arm_right.rs`, `src/arm_climb.rs` | The arms in front of the camera, five fingers each. One file per job |
+| `src/lefthand.rs`, `src/shove.rs`, `src/heft.rs` | What the left hand is busy with, and the gestures of Impulse and of a throw |
 | `src/launcher.rs`, `src/sleeve.rs` | The wrist launcher with its moving parts and lights, and the arm it is bent to |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
 
@@ -175,7 +177,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 
 | Command (inside `nix-shell`) | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 393 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos and measurements |
+| `cargo test --release --offline` | 404 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos and measurements |
 | `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
 | `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `cargo run --release --offline -- --sound-check` | Plays the main sounds |

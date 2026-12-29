@@ -9,6 +9,8 @@
 //
 // Each matrix is three vec4 rows. 34 body bones plus the weapon make 105 rows. The
 // player adds 24 bones for the coat, 177 in total. Others send only what they have.
+// The arms in front of the camera have no weapon and no coat, but 18 more finger joints:
+// 34 to 42 on the left hand, 43 to 51 on the right one.
 attribute vec3 position,normal;
 attribute vec2 uv;
 attribute vec4 joints,weights; // Up to four bones per vertex.
@@ -26,6 +28,7 @@ uniform vec4 alive;   // Breath, how far the eyes are shut, where they look (bot
 // They keep light off each other. Set by Cast::submit.
 #define LIMBS 10
 uniform vec4 limbs[LIMBS*2];
+uniform vec3 fingers; // x: 1 if the bones after the usual ones are fingers, not a coat.
 varying vec4 shade;   // xyz: towards what covers this place. w: how much of the view it takes.
 varying vec2 region;  // x: on the arms, neck or head, y: on a hand.
 // How much weight a vertex has on the bones from `a` to `b`.
@@ -77,8 +80,9 @@ void main(){
 #else
     n=normalize(n);
     shade=vec4(0.);
-    float left=on(6.,15.),right=on(16.,25.),legL=on(26.,29.),legR=on(30.,33.),hip=on(0.,0.);
-    region=vec2(left+right-on(6.,6.)-on(16.,16.)+on(4.,5.),on(9.,15.)+on(19.,25.));
+    vec2 more=vec2(on(34.,42.),on(43.,51.))*fingers.x;
+    float left=on(6.,15.)+more.x,right=on(16.,25.)+more.y,legL=on(26.,29.),legR=on(30.,33.),hip=on(0.,0.);
+    region=vec2(left+right-on(6.,6.)-on(16.,16.)+on(4.,5.),on(9.,15.)+on(19.,25.)+more.x+more.y);
     cover(0,left);cover(1,left);
     cover(2,right);cover(3,right);
     cover(4,min(1.,legL+hip));cover(5,legL);

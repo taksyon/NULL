@@ -435,7 +435,7 @@ impl Game {
         if let (true, Some(j)) = (passed(SPIKE), f.second) {
             // The launcher on the wrist is already pointing at the second one.
             self.ammo[0] = (self.ammo[0] - 1).max(0);
-            self.poise.shot = 0.;
+            self.poise.shoots();
             self.flash = 0.06;
             self.sounds.push(Cue::Vector);
             let away = (self.guards[j].b.p - f.spot).flat().unit();

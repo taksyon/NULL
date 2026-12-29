@@ -4,13 +4,14 @@ Walking, running and standing start from Rocketbox motion capture. The rest is
 posed here with the same tools as actor_poses.py: hands and feet are sent to
 places in the world, and IK finds the joints in between.
 
-Three kinds of clips come out:
+Two kinds of clips come out:
 
   whole body    idle, the four gaits, crouching, air, slide, climb
   upper body    blade, launcher, powers. src/hero.rs lays these over whatever the
                 legs are doing
-  fp_*          the same actions as seen through NULL's own eyes. Only the arms
-                matter. EYE is where the camera sits
+
+The same actions as seen through NULL's own eyes are in arm_right.py, arm_left.py and
+arm_climb.py. Those arms have five real fingers per hand (hand_rig.py).
 
 Positions are metres on the shared rig: +X is the character's left, +Y up, +Z
 forward, feet near the origin.
@@ -36,8 +37,6 @@ STRIDES = {"walk": 1.46, "run": 2.31, "jog": 3.10, "sprint": 4.20, "prowl": 1.50
 # thickness of the hand plus half a handle, so the handle rests on the skin.
 SLANT = 0.24
 PALM = (0.076, 0.034)
-# Half the thickness and half the depth of the handle, as in razor() in src/arsenal.rs.
-HANDLE = (0.0100, 0.0135)
 # Degrees of the first and second joint of a finger, away from the unposed hand. The
 # index finger lies higher, right under the guard. Found by trying which angles touch
 # the handle all around without going into it.
@@ -56,12 +55,11 @@ def blade_axes(blade, edge):
     return np.stack([np.cross(y, z), y, z], 1)
 
 
-def wield(p, grip, blade, edge, pole=(-0.7, -1, -0.35), fitted=False):
+def wield(p, grip, blade, edge, pole=(-0.7, -1, -0.35)):
     """Put the right fist around the handle at `grip`, tip along `blade`.
 
     The hand always sits the same way on the handle. The game can therefore attach
-    the blade to that hand with one fixed offset. `fitted` is for the arms of the first
-    person, whose unposed right hand is a fist already (player_fist.py).
+    the blade to that hand with one fixed offset.
     """
     w = blade_axes(blade, edge)
     along = w @ unit([0, SLANT, 1])
@@ -71,8 +69,7 @@ def wield(p, grip, blade, edge, pole=(-0.7, -1, -0.35), fitted=False):
     hand(p, "R", along, thumb)
     untwist(p, "R")
     unposed(p)
-    if not fitted:
-        grasp(p, along, thumb, palm)
+    grasp(p, along, thumb, palm)
 
 
 def unposed(p):
@@ -132,25 +129,6 @@ def left(p, at, along, thumb, curl, pole=(0.6, -1, -0.3), grip=20):
     p.fist("L", curl, grip)
 
 
-def offer(p, at, roll, back=18, side=0, pole=(0.7, -1, 0.0)):
-    """Left arm with the inside of the wrist on show, where the launcher sits.
-
-    `roll` 0 turns the palm straight up, 90 to the right. `back` bends the hand away
-    from the palm, out of the line of fire, and `side` towards the thumb. All in
-    degrees. The forearm turns with the hand, so the launcher never slides around it.
-    """
-    p.arm("L", at, pole)
-    ahead = unit(p.at("L Hand") - p.at("L Forearm"))
-    up = unit(np.array([0, 1.0, 0]) - ahead * ahead[1])
-    inward = np.cross(ahead, up)  # To the character's right.
-    a, b, c = (math.radians(v) for v in (roll, back, side))
-    palm = up * math.cos(a) + inward * math.sin(a)
-    thumb = np.cross(palm, ahead)
-    along = ahead * math.cos(b) - palm * math.sin(b) + thumb * math.sin(c)
-    hand(p, "L", along, thumb)
-    untwist(p, "L", 1.0)
-
-
 def relax(p, index=(8, 12), others=(18, 22), thumb=(0, 0)):
     """An open left hand: every finger bent a little more than its neighbour. Two
     angles each, for the knuckle and the joints after it, on top of the rig's own
@@ -173,37 +151,6 @@ def right(p, at, along, thumb, curl, pole=(-0.6, -1, -0.3), grip=20):
     hand(p, "R", along, thumb)
     untwist(p, "R")
     p.fist("R", curl, grip)
-
-
-def clench(p, s, first, second, thumb):
-    """Close the hand, with a separate angle for each finger joint.
-
-    The rig rests with half bent fingers, about 50 degrees at the knuckles. Around a
-    thin handle the outer joint has to do most of the work.
-    """
-    p.fist(s, first, thumb)
-    along = p.at(f"{s} Finger2") - p.at(f"{s} Hand")
-    knuckles = unit(p.at(f"{s} Finger1") - p.at(f"{s} Finger2"))
-    reach = p.at(f"{s} Finger21") - p.at(f"{s} Finger2")
-    curl = knuckles * np.sign(np.cross(along, reach) @ knuckles)
-    for b in ("Finger11", "Finger21"):
-        p.rotate(f"{s} {b}", curl, second - first * 1.15)
-
-
-def tuck(p, s):
-    """Lay the thumb across the front of a closed fist instead of letting it hang."""
-    hand_at, mid, index = (p.at(f"{s} {b}") for b in ("Hand", "Finger2", "Finger1"))
-    along = unit(mid - hand_at)
-    side = unit((index - mid) - along * ((index - mid) @ along))
-    palm = np.cross(side, along)
-    palm = palm * np.sign(palm @ (p.at(f"{s} Finger21") - mid))  # Where the fingers curl to.
-    for name, to in (("Finger0", (0.80, 0.05, 0.60)), ("Finger01", (0.55, -0.70, 0.46))):
-        now = unit(p.at(f"{s} Finger01") - p.at(f"{s} Finger0"))
-        if name == "Finger01":  # The last joint has no child to measure. It started parallel.
-            now = goal
-        goal = unit(along * to[0] + side * to[1] + palm * to[2])
-        axis = np.cross(now, goal)
-        p.rotate(f"{s} {name}", unit(axis), math.degrees(math.atan2(np.linalg.norm(axis), now @ goal)))
 
 
 def splay(p, s, degrees):
@@ -521,97 +468,22 @@ def handling(stand, feet):
     return Clip([p.q for p in choke], [p.root for p in choke], 16, True), hold(carry), hold(flinch)
 
 
-def first_person(stand):
-    """The arms as the player sees them. Positions are relative to the eye."""
-    def pose(blade=None, fore=None, palm=None, fist=None):
-        p = stand.copy()
-        # Shoulders forward: nobody notices, and the elbows stay out of the picture.
-        p.rotate("L Clavicle", (0, 1, 0), -10)
-        p.rotate("R Clavicle", (0, 1, 0), 10)
-        at = lambda v: EYE + np.asarray(v, float)
-        if blade:
-            grip, tip, edge = blade
-            wield(p, at(grip), tip, edge, (-0.55, -1, -0.15), fitted=True)
-        if fore:  # The usual left arm, see offer() and relax().
-            place, fingers = fore
-            offer(p, at(place[0]), *place[1:])
-            relax(p, *fingers)
-        if fist:
-            wrist, along, roll = fist
-            thumb = (-math.cos(roll), math.sin(roll), 0)
-            left(p, at(wrist), along, thumb, 0, (0.7, -1, 0.0), 0)
-            clench(p, "L", 42, 108, 0)
-            tuck(p, "L")
-        if palm:
-            wrist, along = palm
-            left(p, at(wrist), along, (-1, 0.12, 0.10), 6, (0.7, -1, 0.0), -16)
-            splay(p, "L", 14)
-        return p
+def standing(source, scale):
+    """The skeleton, the idle clip, and its first frame: where every pose begins."""
+    skeleton = shared_skeleton(source, "Adults/Male_Adult_18")
+    skeleton.scale = scale
+    folder = source / "Assets/Animations/all_animations_max_motextr_static"
+    idle = sample(folder / "m_idle_neutral_01.max.fbx", 3)
+    return skeleton, idle, Pose(skeleton, idle.q[0], idle.root[0])
 
-    # Low at the right edge, seen from the side of the thumb. The blade rises out of the
-    # fist, leaning forward and to the left, with the edge down and forward.
-    blade = ((-0.250, -0.172, 0.415), (0.27, 0.55, 0.79), (0.42, -0.68, 0.56))
-    # Palm up and inwards, the hand open and bent back a little: ready to fire.
-    def resting(breath=0.0):
-        """The left hand at rest. It never holds quite still: -1..1 is one breath."""
-        return ((0.155, -0.118 + 0.0015 * breath, 0.405), 36 + 1.5 * breath, 15 + 2.0 * breath, 0), (
-            (8 + 2 * breath, 17 + 2 * breath), (17 + 3 * breath, 24 + 4 * breath), (0, 6 + 2 * breath))
 
-    fore = resting()
-    rest = pose(blade, fore)
-    breaths = [math.sin(i / 48 * math.tau) for i in range(48)]
-    easy = [pose(blade, resting(b)) for b in breaths]
-    # Sneaking: lower, closer to the body, and the blade almost lies down.
-    sneak = pose(((-0.250, -0.180, 0.375), (0.33, 0.27, 0.90), (0.42, -0.80, 0.30)), fore)
-    # In a fight it comes up, with the point towards the enemy.
-    ready = pose(((-0.215, -0.135, 0.445), (0.20, 0.38, 0.90), (0.36, -0.78, 0.36)), fore)
-    low = pose(((-0.30, -0.36, 0.30), (0.25, 0.55, 0.80), (0.42, -0.45, 0.80)),
-               (((0.27, -0.36, 0.30), 60, 5, 0), ((20, 24), (28, 32))))
-    run = pose(((-0.265, -0.205, 0.400), (0.42, 0.62, 0.62), (0.42, -0.45, 0.80)),
-               (((0.215, -0.225, 0.345), 72, 4, 0), ((22, 28), (32, 38))))
-    # Each cut: winding up, two moments of the arc, where it runs out, and the way back,
-    # which passes below the picture's middle and not along the cut.
-    cuts_a = [((-0.275, -0.035, 0.360), (-0.20, 0.93, -0.05), (0.30, 0.10, 0.90)),
-              ((-0.150, -0.045, 0.470), (0.10, 0.72, 0.68), (0.62, -0.60, 0.50)),
-              ((-0.020, -0.120, 0.500), (0.58, 0.26, 0.77), (0.60, -0.75, -0.10)),
-              ((0.085, -0.158, 0.440), (0.88, 0.06, 0.47), (0.25, -0.93, -0.25)),
-              ((-0.110, -0.205, 0.390), (0.62, 0.34, 0.71), (0.36, -0.82, 0.38))]
-    cuts_b = [((0.070, -0.150, 0.390), (0.93, 0.34, -0.02), (0.10, 0.20, 0.95)),
-              ((-0.010, -0.115, 0.470), (0.62, 0.34, 0.70), (-0.50, 0.10, 0.85)),
-              ((-0.110, -0.110, 0.500), (0.05, 0.30, 0.95), (-0.95, 0.25, 0.10)),
-              ((-0.310, -0.120, 0.420), (-0.62, 0.55, 0.55), (-0.60, -0.10, -0.75)),
-              ((-0.300, -0.195, 0.390), (0.02, 0.66, 0.75), (0.58, -0.55, 0.50))]
-    dipped = ((0.235, -0.235, 0.34), 50, 10, 0), ((14, 18), (24, 28))
-
-    def cut(k):
-        a, b, c, d, back = (pose(x, dipped) for x in k)
-        return tween([(0, rest), (0.05, a, "out"), (0.092, b, "in"), (0.132, c, "even"), (0.20, d, "out"),
-                      (0.25, d), (0.35, back), (0.46, rest)], 0.46, 60)
-
-    guard = pose(((-0.225, -0.135, 0.410), (0.82, 0.50, 0.28), (-0.30, 0.62, 0.72)),
-                 (((0.20, -0.22, 0.33), 78, 0, 0), ((26, 34), (38, 46))))
-    # A shot: the hand snaps back out of the way while the middle fingers press, the
-    # arm takes the recoil, sinks a little too far and comes to rest.
-    shaken = (np.add(blade[0], (-0.003, -0.006, -0.005)), *blade[1:])
-    press = pose(shaken,
-                 (((0.163, -0.096, 0.350), 30, 54, 0), ((-4, 2), (44, 40))))
-    sink = pose(blade, (((0.157, -0.127, 0.398), 38, 19, 0), ((11, 16), (26, 30))))
-    # The next round turns into place while the wrist shows the lights.
-    load = pose(blade, (((0.128, -0.108, 0.380), 50, 22, 0), ((10, 16), (22, 28))))
-    fire = tween([(0, rest), (0.03, press, "out"), (0.07, press), (0.20, sink), (0.32, load),
-                  (0.42, load), (0.58, rest)], 0.60, 60)
-    aim = pose(blade, palm=((0.170, -0.150, 0.370), (0.06, 0.93, 0.34)))
-    back = pose(blade, palm=((0.22, -0.18, 0.26), (0.06, 0.98, 0.10)))
-    thrust = pose(blade, palm=((0.090, -0.105, 0.475), (0.0, 0.86, 0.50)))
-    cast = tween([(0, aim), (0.05, back, "out"), (0.13, thrust, "in"), (0.27, thrust), (0.55, rest)],
-                 0.55, 60)
-    choke = pose(None, fist=((0.15, -0.13, 0.34), (-0.85, 0.35, 0.2), 1.1))
-    right(choke, EYE + [0.03, -0.23, 0.44], (0.95, 0.2, 0.1), (0.05, 1, 0.1), 0, (-1, -0.5, 0.3), 0)
-    unposed(choke)  # Already a fist, see wield().
-    easy = Clip([p.q for p in easy], [p.root for p in easy], 11, True)
-    return {"fp_rest": easy, "fp_low": hold(low), "fp_run": hold(run), "fp_cut_a": cut(cuts_a),
-            "fp_cut_b": cut(cuts_b), "fp_guard": hold(guard), "fp_fire": fire, "fp_aim": hold(aim),
-            "fp_cast": cast, "fp_choke": hold(choke), "fp_sneak": hold(sneak), "fp_ready": hold(ready)}
+def in_front(arms, stand):
+    """The standing body as the arms in front of the camera need it. Its shoulders are
+    forward: nobody notices, and the elbows stay out of the picture."""
+    p = arms.stand(stand)
+    p.rotate("L Clavicle", (0, 1, 0), -10)
+    p.rotate("R Clavicle", (0, 1, 0), 10)
+    return p
 
 
 def library(source, scale):
@@ -624,11 +496,8 @@ def library(source, scale):
     def clip(kind, name, step=1):
         return sample(folder / f"all_animations_max_motextr_{kind}" / f"{name}.max.fbx", step)
 
-    skeleton = shared_skeleton(source, "Adults/Male_Adult_18")
-    skeleton.scale = scale
+    skeleton, idle, stand = standing(source, scale)
     frame = lambda c, i: Pose(skeleton, c.q[i % len(c.q)], c.root[i % len(c.root)])
-    idle = clip("static", "m_idle_neutral_01", 3)
-    stand = frame(idle, 0)
     rest = np.mean([stand.at(f"{s} Toe0")[1] for s in "LR"])
     feet = {s: stand.at(f"{s} Foot") for s in "LR"}
     raw = {"walk": clip("xy", "m_walk_neutral"), "run": clip("xy", "m_run_neutral")}
@@ -647,7 +516,6 @@ def library(source, scale):
     out["armed"], out["cut_a"], out["cut_b"], out["guard"] = attacks(base)
     out["aim"], out["cast"], out["fire"] = powers(base)
     out["choke"], out["carry"], out["flinch"] = handling(base, feet)
-    out |= first_person(stand)
     # Measured once. wield() makes it the same in every clip.
     p = stand.copy()
     at = (np.array([-0.2, 1.2, 0.3]), (0, 1, 0), (0, 0, 1))

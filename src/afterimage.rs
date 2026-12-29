@@ -56,7 +56,7 @@ impl Hero {
             Arrival::Landing => self.clip(Play::Idle).at(0.).mix(&self.clip(Play::Land).at(0.), 0.35),
             Arrival::Crouched => self.clip(Play::Lurk).at(0.),
             Arrival::Falling => self.clip(Play::Drop).at(0.),
-            Arrival::Hanging => self.scale(g, Play::Armed),
+            Arrival::Hanging => self.scale(g),
         };
         let body = &self.body.body;
         let bones = body.bones(&self.clips.parents, &pose);

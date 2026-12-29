@@ -799,6 +799,15 @@ unsafe fn simple_hands(scene: &Scene, g: &Game, here: &lamps::Light) {
     scene.launchers[g.round].draw();
     glLoadIdentity();
 }
+/// About where the launcher of the simple hands ends, or that of the simple body: which
+/// way its left side, its top and its front look, and where it is. For the electric arc.
+/// `seen`: the body is seen from outside.
+fn simple_launcher(g: &Game, camera: &hall::Camera, seen: bool) -> [f32; 16] {
+    let (right, up, ahead) = if seen { (g.right(), Y, g.dir().flat().unit()) } else { (camera.right, camera.up(), camera.forward) };
+    let p = if seen { g.b.p + Y * 1.12 - right * 0.33 + ahead * 0.38 } else { camera.eye - right * 0.31 - up * 0.34 + ahead * 0.95 };
+    let (x, y, z) = (right * -1., up, ahead);
+    [x.0, x.1, x.2, 0., y.0, y.1, y.2, 0., z.0, z.1, z.2, 0., p.0, p.1, p.2, 1.]
+}
 unsafe fn draw(
     targets: &mut Targets,
     g: &Game,
@@ -1148,17 +1157,22 @@ unsafe fn draw(
     // The electric arc and its sparks. In first person the part near the eye is drawn with
     // the hands. `slim` is their lens.
     let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none();
+    // Without the files of the arms, simple hands appear.
+    let armed = hands && scene.people.is_some() && own.is_some_and(|c| c.has_arms());
     let slim = SLOPE as f32 * 100. / view.settings.hands.max(1) as f32;
     let burning = g.round == ARC && g.held.is_none() || g.arc.on > 0. || !g.glints.is_empty()
         || g.burns.iter().any(|b| b.hot > 0.03) || g.charged.iter().any(|t| *t > 0.);
     frame.arc = (burning && !scene.legacy).then(|| {
-        if let (true, Some(cast)) = (hands, own) {
-            cast.aim_launcher(g, &mut targets.figure, e);
+        match own {
+            Some(cast) if armed => cast.aim_launcher(g, &mut targets.figure, e),
+            // Seen from outside, the launcher is on the body that has just been drawn.
+            Some(_) if !hands => {}
+            _ => targets.figure.launcher = simple_launcher(g, &camera, seen),
         }
-        let nozzle = arclight::Nozzle::new(&targets.figure.launcher, &camera, if hands { slope / slim } else { 1. });
+        let nozzle = arclight::Nozzle::new(&targets.figure.launcher, &camera, if armed { slope / slim } else { 1. });
         let limbs = [g.arc.who, g.arc.side].map(|i| scene.limbs(g, i, &targets.actors));
         targets.strokes.plan(g, &camera, (w, h), nozzle, !view.settings.flashes, &limbs);
-        if hands && own.is_some() { arclight::Part::Far } else { arclight::Part::Whole }
+        if armed { arclight::Part::Far } else { arclight::Part::Whole }
     });
     if post == 0 {
         fast(targets, scene, g, &frame, reach.as_ref());
@@ -1194,7 +1208,6 @@ unsafe fn draw(
         glRotatef(yaw.to_degrees(), 0., 1., 0.);
         glTranslatef(-e.0, -e.1, -e.2);
     };
-    let armed = hands && own.is_some() && scene.people.is_some();
     if hands && !armed {
         simple_hands(scene, g, &here);
     }

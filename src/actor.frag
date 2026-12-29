@@ -249,7 +249,8 @@ void main(){
             float wet=(1.-room.a)*smoothstep(.10,.95,N.y+.5*(soak-.5))*(lantern.w>0.?.0:1.);
             base.rgb*=1.-.42*wet;
             fuzz*=1.-wet;
-            coat=max(coat,.40*wet);coatRough=mix(coatRough,.36,wet);
+            // Thick matt cloth soaks it up. Everything else gets a shining film.
+            coat=max(coat,.40*wet*smoothstep(.95,.87,rough));coatRough=mix(coatRough,.36,wet);
         }
         float steep=dot(slope,slope);
         if(steep>.8)slope*=sqrt(.8/steep);

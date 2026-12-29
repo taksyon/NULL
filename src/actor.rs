@@ -195,21 +195,29 @@ fn smooth(t: f32) -> f32 {
 
 /// Body shape at one instant: bone rotations relative to their parents, and the
 /// pelvis position in metres on the shared animation rig.
+///
+/// Everybody has the same bones. Only the player's arms in front of the camera have
+/// more (arms.rs), so this and the types below exist for any number `N` of them. The
+/// names without "Of" are the usual ones.
 #[derive(Clone)]
-struct Pose {
+struct PoseOf<const N: usize> {
     root: V,
-    turn: [Quat; BONES],
+    turn: [Quat; N],
 }
+type Pose = PoseOf<BONES>;
 
-impl Pose {
+impl<const N: usize> PoseOf<N> {
     /// Blend every bone towards `b`. Mixing rotations keeps limbs their full
     /// length, which mixing vertex positions would not.
-    fn mix(&self, b: &Pose, t: f32) -> Pose {
-        Pose {
+    fn mix(&self, b: &Self, t: f32) -> Self {
+        PoseOf {
             root: self.root * (1. - t) + b.root * t,
             turn: std::array::from_fn(|i| self.turn[i].mix(b.turn[i], t)),
         }
     }
+}
+
+impl Pose {
 
     /// Orientation of the lowest spine bone relative to the actor.
     fn spine(&self) -> Quat {
@@ -237,15 +245,16 @@ impl Pose {
 }
 
 /// One animation, decoded from clips.nac.
-struct Clip {
-    frames: Vec<Pose>,
+struct ClipOf<const N: usize> {
+    frames: Vec<PoseOf<N>>,
     fps: f32,
     looped: bool,
 }
+type Clip = ClipOf<BONES>;
 
-impl Clip {
+impl<const N: usize> ClipOf<N> {
     /// Pose at a frame position that may fall between two stored frames.
-    fn at(&self, frame: f32) -> Pose {
+    fn at(&self, frame: f32) -> PoseOf<N> {
         let n = self.frames.len();
         let frame = if self.looped {
             frame.rem_euclid(n as f32)
@@ -262,12 +271,12 @@ impl Clip {
     }
 
     /// Pose at a time in seconds. Looping clips wrap, others hold the last frame.
-    fn seconds(&self, time: f32) -> Pose {
+    fn seconds(&self, time: f32) -> PoseOf<N> {
         self.at(time * self.fps)
     }
 
     /// Pose at a fraction of the loop, for clips driven by distance.
-    fn cycle(&self, phase: f32) -> Pose {
+    fn cycle(&self, phase: f32) -> PoseOf<N> {
         self.at(phase * self.frames.len() as f32)
     }
 }
@@ -300,11 +309,12 @@ const HELD: usize = 21;
 const SLUNG: usize = 22;
 
 /// Every clip, plus where a carbine sits in the right hand.
-struct Library {
-    parents: [usize; BONES],
+struct LibraryOf<const N: usize> {
+    parents: [usize; N],
     grip: Frame,
-    clips: Vec<Clip>,
+    clips: Vec<ClipOf<N>>,
 }
+type Library = LibraryOf<BONES>;
 
 /// Bounds-checked little-endian reader for packed files.
 struct Reader<'a>(&'a [u8]);
@@ -362,18 +372,20 @@ impl Library {
     fn read(bytes: &[u8]) -> Result<Self, &'static str> {
         Self::parse(bytes, &CLIPS)
     }
+}
 
+impl<const N: usize> LibraryOf<N> {
     /// The same for any library that holds exactly these clips in this order.
     fn parse(bytes: &[u8], names: &[&str]) -> Result<Self, &'static str> {
         let mut r = Reader(bytes);
         if r.take(4)? != b"NCL1" {
             return Err("not a clip library");
         }
-        if r.count(100)? != names.len() || r.count(100)? != BONES {
+        if r.count(100)? != names.len() || r.count(100)? != N {
             return Err("unexpected clip or bone count");
         }
-        let mut parents = [0; BONES];
-        for (i, &p) in r.take(BONES.next_multiple_of(4))?[..BONES]
+        let mut parents = [0; N];
+        for (i, &p) in r.take(N.next_multiple_of(4))?[..N]
             .iter()
             .enumerate()
         {
@@ -417,7 +429,7 @@ impl Library {
                 .collect::<Result<Vec<_>, _>>()?;
             let mut frames = Vec::with_capacity(count);
             for root in roots {
-                let mut turn = [Quat::NONE; BONES];
+                let mut turn = [Quat::NONE; N];
                 for q in &mut turn {
                     let b = r.take(8)?;
                     let raw = Quat(std::array::from_fn(|i| {
@@ -429,9 +441,9 @@ impl Library {
                     }
                     *q = raw.unit();
                 }
-                frames.push(Pose { root, turn });
+                frames.push(PoseOf { root, turn });
             }
-            clips.push(Clip {
+            clips.push(ClipOf {
                 frames,
                 fps,
                 looped,
@@ -446,7 +458,9 @@ impl Library {
             clips,
         })
     }
+}
 
+impl Library {
     /// Pose for a single act, before any fading between acts.
     fn act(&self, act: Act, time: f32, m: &Motion, armed: bool, female: bool, back: bool) -> Pose {
         let own = |i: usize| &self.clips[i + female as usize];
@@ -554,13 +568,13 @@ struct Vertex {
 }
 
 /// One avatar file: mesh, skeleton and compressed textures, still on the CPU.
-struct Avatar<'a> {
+struct AvatarOf<'a, const N: usize> {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
     /// Where each bone sits in the unposed mesh.
-    bind: [Frame; BONES],
+    bind: [Frame; N],
     /// Joint position in the parent's frame. These are the limb lengths.
-    offset: [V; BONES],
+    offset: [V; N],
     /// This avatar's pelvis height relative to the animation rig's.
     hip: f32,
     /// Metres to raise the body so its soles touch the floor.
@@ -572,6 +586,7 @@ struct Avatar<'a> {
     /// Colour, then surface: BC3 blocks for all mips, largest first.
     images: [&'a [u8]; 2],
 }
+type Avatar<'a> = AvatarOf<'a, BONES>;
 
 /// Bytes in one BC3 mip level: 16 for each 4x4 block of pixels.
 fn level_bytes((w, h): (i32, i32), level: usize) -> usize {
@@ -579,7 +594,7 @@ fn level_bytes((w, h): (i32, i32), level: usize) -> usize {
     blocks(w) * blocks(h) * 16
 }
 
-impl<'a> Avatar<'a> {
+impl<'a, const N: usize> AvatarOf<'a, N> {
     /// Parse and check one avatar. tools/pack_actors.py documents the layout.
     fn read(bytes: &'a [u8]) -> Result<Self, &'static str> {
         let mut r = Reader(bytes);
@@ -590,7 +605,7 @@ impl<'a> Avatar<'a> {
             _ => return Err("not an avatar"),
         };
         let (nv, ni) = (r.count(65_536)?, r.count(400_000)?);
-        if r.count(100)? != BONES || ni % 3 != 0 {
+        if r.count(100)? != N || ni % 3 != 0 {
             return Err("unexpected bone or index count");
         }
         let size = (r.count(4096)? as i32, r.count(4096)? as i32);
@@ -602,9 +617,9 @@ impl<'a> Avatar<'a> {
         let mut bind = [Frame {
             turn: Quat::NONE,
             at: O,
-        }; BONES];
-        let mut offset = [O; BONES];
-        for i in 0..BONES {
+        }; N];
+        let mut offset = [O; N];
+        for i in 0..N {
             bind[i] = r.frame()?;
             let [x, y, z] = r.floats()?;
             offset[i] = V(x, y, z);
@@ -627,7 +642,7 @@ impl<'a> Avatar<'a> {
                 _ => return Err("unexpected number of cloth bones"),
             }
         }
-        let bones = if chains.is_empty() { BONES } else { SLOTS + hero::CHAINS * hero::LINKS };
+        let bones = if chains.is_empty() { N } else { SLOTS + hero::CHAINS * hero::LINKS };
         let mut vertices = Vec::with_capacity(nv);
         for _ in 0..nv {
             let [x, y, z, a, b, c, u, v] = r.floats()?;
@@ -712,26 +727,27 @@ fn byte(v: f32) -> u8 {
 }
 
 /// The skeleton half of an avatar, kept after its mesh moves to the GPU.
-struct Body {
-    bind: [Frame; BONES],
-    offset: [V; BONES],
+struct BodyOf<const N: usize> {
+    bind: [Frame; N],
+    offset: [V; N],
     hip: f32,
     lift: f32,
 }
+type Body = BodyOf<BONES>;
 
 /// One 3x4 matrix per bone slot, as rows for the shader.
 type Palette = [[f32; 4]; SLOTS * 3];
 
-impl Body {
+impl<const N: usize> BodyOf<N> {
     /// Forward kinematics: the placement of every bone relative to the actor's
     /// feet. Each bone starts from its parent's result, so a hip rotation reaches
     /// the toes without the clip having to say so.
-    fn bones(&self, parents: &[usize; BONES], pose: &Pose) -> [Frame; BONES] {
+    fn bones(&self, parents: &[usize; N], pose: &PoseOf<N>) -> [Frame; N] {
         let mut out = [Frame {
             turn: pose.turn[0],
             at: pose.root * self.hip + Y * self.lift,
-        }; BONES];
-        for i in 1..BONES {
+        }; N];
+        for i in 1..N {
             out[i] = out[parents[i]].then(Frame {
                 turn: pose.turn[i],
                 at: self.offset[i],
@@ -739,7 +755,9 @@ impl Body {
         }
         out
     }
+}
 
+impl Body {
     /// Put the feet on whatever is really under them: stairs, kerbs, ledges.
     ///
     /// The clips were recorded on a flat floor. On stairs one foot would hang in
@@ -1078,7 +1096,7 @@ fn reach(bones: &mut [Frame; BONES], leg: usize, goal: V) {
 
 /// Bring the end of a chain of two bones to `goal`, with the joint in the middle
 /// pointing towards `out`. The last bone keeps its direction.
-fn bend(bones: &mut [Frame; BONES], leg: usize, goal: V, out: V) {
+fn bend(bones: &mut [Frame], leg: usize, goal: V, out: V) {
     let (hip, knee, ankle) = (bones[leg].at, bones[leg + 1].at, bones[leg + 2].at);
     let (upper, lower) = ((knee - hip).len(), (ankle - knee).len());
     let line = goal - hip;
@@ -1230,6 +1248,7 @@ struct Program {
     torn: i32,
     alive: i32,
     limbs: i32,
+    fingers: i32,
     lantern: i32,
     lantern_color: i32,
     scan: i32,
@@ -1253,6 +1272,7 @@ impl Program {
             torn: glGetUniformLocation(id, b"torn\0".as_ptr()),
             alive: glGetUniformLocation(id, b"alive\0".as_ptr()),
             limbs: glGetUniformLocation(id, b"limbs\0".as_ptr()),
+            fingers: glGetUniformLocation(id, b"fingers\0".as_ptr()),
             lantern: glGetUniformLocation(id, b"lantern\0".as_ptr()),
             lantern_color: glGetUniformLocation(id, b"lanternColor\0".as_ptr()),
             scan: glGetUniformLocation(id, b"scan\0".as_ptr()),
@@ -1289,7 +1309,7 @@ const FIRST_MAP: u32 = 200;
 const UNITS: [(u32, u32); 2] = [(14, 15), (15, 16)];
 
 /// Send the compressed colour and surface maps, with their mips, to the GPU.
-unsafe fn upload_maps(avatar: &Avatar, first: u32) -> [u32; 2] {
+unsafe fn upload_maps<const N: usize>(avatar: &AvatarOf<N>, first: u32) -> [u32; 2] {
     glActiveTexture(33984 + UNITS[0].0);
     for (image, name) in avatar.images.iter().zip(first..) {
         glBindTexture(3553, name);
@@ -1516,6 +1536,9 @@ impl Cast {
             glUniform3f(program.eye, eye.0, eye.1, eye.2);
             let limbs = limbs(&model.body, palette);
             glUniform4fv(program.limbs, limbs.len() as i32, limbs.as_ptr());
+            // Only the arms in front of the camera have more fingers after the usual bones.
+            let real = palette.len() == hero::arms::JOINTS * 3;
+            glUniform3f(program.fingers, real as u8 as f32, 0., 0.);
             let dye = [dye.0, dye.1, dye.2, model.clothes];
             glUniform4fv(program.dye, 1, &dye);
             // The shaft of an open umbrella, taken from the matrix that places it.

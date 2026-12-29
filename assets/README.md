@@ -75,16 +75,18 @@ Both tools take another source directory as an argument. After changing a pose, 
 - `src/motion.rs` decides what a character is doing and how far into a step they are.
 - `src/actor.rs` turns that into bone matrices and draws the body. `src/armor.rs` adds security gear.
 
-The player is built from parts of two of the same avatars plus our own armor, mask and coat. This writes `null.nac` (the body), `null_arms.nac` (finer arms for the first person) and `null_clips.nac`:
+The player is built from parts of two of the same avatars plus our own armor, mask and coat. This writes `null.nac` (the body), `null_arms.nac` (finer arms for the first person, five fingers with three joints each), `null_clips.nac` (the body's clips) and `null_right.nac`, `null_left.nac` and `null_climb.nac` (the clips of the arms):
 
     blender -b --factory-startup --disable-autoexec -P tools/pack_player.py --
 
-It takes the source directory and any of the names `body`, `arms` and `clips` as arguments. Without these three files the game draws a simpler player.
+It takes the source directory and any of the names `body`, `arms`, `clips`, `right`, `left` and `climb` as arguments. Without these files the game draws a simpler player.
 
 - `tools/pack_player.py` picks the clothes, dyes them and places plates, belt and light seams.
 - `tools/player_shapes.py` makes plates, seams and the coat out of plain numbers.
-- `tools/player_poses.py` holds the player's poses. The `fp_` ones are seen through the player's eyes.
-- `src/poise.rs` tracks what the arms, hips and head are doing. `src/hero.rs` layers the clips, swings the coat and draws. `src/arsenal.rs` models the blade and the launcher.
+- `tools/player_poses.py` holds the poses of the whole body.
+- `tools/arm_right.py`, `tools/arm_left.py` and `tools/arm_climb.py` hold the poses seen through the player's eyes. `tools/hand_rig.py` bends the fingers and closes them around things, `tools/hand_view.py` draws hands without the game.
+- `tools/arm_shape.py` gives those arms their folds, their cloth and their slimmer fingers.
+- `src/poise.rs` tracks what the arms, hips and head are doing. `src/hero.rs` layers the clips, swings the coat and draws. `src/arms.rs` does that for the arms, with `src/arm_right.rs`, `src/arm_left.rs` and `src/arm_climb.rs` for one job each. `src/arsenal.rs` models the blade and the launcher.
 
 `python3 tools/tour.py FOLDER hero hands` photographs the player in every act.
 

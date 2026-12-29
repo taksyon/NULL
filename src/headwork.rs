@@ -30,6 +30,9 @@ impl std::ops::Add for Nod {
     }
 }
 
+/// Seconds until the kick of a shot is forgotten.
+const KICK: f32 = 0.45;
+
 impl Game {
     /// Everything that moves the head right now. Nothing in third person, in a stolen
     /// camera or behind a menu.
@@ -60,8 +63,39 @@ impl Game {
     }
     /// The launcher, the ARC and the powers of the left hand. Impulse has its own kick,
     /// see `recoil` in shock.rs.
+    ///
+    /// A shot is a short sharp kick, up and to the right, away from the launcher. A power
+    /// is a soft push that goes the way of the hand. While the ARC burns, everything
+    /// trembles a little.
     fn nod_shot(&self) -> Nod {
-        Nod::NONE
+        let p = &self.poise;
+        let mut n = Nod::NONE;
+        // Up within two pictures, a little too far back, and still after a third of a second.
+        let t = p.shot;
+        if t < KICK {
+            let k = (t / 0.028).min(1.) * (-t * 11.).exp() * (t * 15.).cos() * (1. - t / KICK);
+            n = n + Nod { up: 0.021 * k, turn: 0.007 * k, roll: 0.013 * k, shift: V(0.004, 0.002, -0.016) * k };
+        }
+        // Where the hand pulls the head: up, turn and roll, in thousandths of a radian. It
+        // begins with the grip of the hand, not with the key.
+        let (from, long, way) = match p.power {
+            1 => (0.15, 0.55, V(-3., -4., -14.)),
+            2 => (0.22, 0.50, V(5., -7., 4.)),
+            4 => (0.10, 0.75, V(-2., 9., 6.)),
+            _ => (0., 0., O),
+        };
+        let t = p.cast - from;
+        if (0. ..long).contains(&t) {
+            let k = (std::f32::consts::PI * (t / long).sqrt()).sin().powi(2) * 0.001;
+            n = n + Nod { up: way.0 * k, turn: way.1 * k, roll: way.2 * k, shift: Z * (way.2.abs() * 0.4 * k) };
+        }
+        if self.arc.on > 0. {
+            // Slow enough to look like a tremble at any frame rate, too small to blur.
+            let (t, w) = (self.clock * std::f32::consts::TAU, self.arc.on * 0.0011);
+            let shake = |a: f32, b: f32| ((t * a).sin() + (t * b).sin() * 0.6) * w;
+            n = n + Nod { up: shake(11.3, 17.9) + 0.7 * w, turn: shake(9.7, 19.1), roll: shake(7.9, 14.3) * 0.8, shift: Z * (-6. * w) };
+        }
+        n
     }
     /// Ladders, pipes and ledges.
     fn nod_climb(&self) -> Nod {
