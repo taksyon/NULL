@@ -27,8 +27,10 @@ data! {
         still: bool,
         /// Seconds it hangs in the air without falling, by a hand or a foot.
         hang: f32,
-        /// Thrown by the player and not at rest yet: from where?
+        /// Thrown by the player and not at rest yet: from where? And was it lifted across
+        /// a railing there? Arms and legs don't get caught on that one.
         from: Option<V>,
+        over: bool,
         /// Whom it has hit already.
         met: Vec<usize>,
         /// Height it last fell from, and seconds until the next thud may be heard.
@@ -66,8 +68,14 @@ pub const LEAST: f32 = 0.13;
 /// Metres per second off the shoulder: a short press, a long one, and both with the
 /// upgrade Strength.
 const PACE: [(f32, f32); 2] = [(6.7, 7.9), (8.9, 10.2)];
-/// Falling farther than this kills, in metres. Water breaks any fall.
-const DEADLY: f32 = 4.4;
+/// Falling farther than this kills, in metres, counted from the top of the arc. So one
+/// storey is survived, two are not. That is easy to learn, and whoever wants nobody dead can
+/// still throw a sleeper off a gallery. Water breaks any fall.
+const DEADLY: f32 = 7.;
+/// Height of the middle of the body on the shoulder, and how far above a railing it has to
+/// pass.
+const SEAT: f32 = 1.42;
+const OVER: f32 = 0.35;
 /// How much of its speed a body loses on the floor, per second.
 const DRAG: f32 = 0.8;
 /// Faster than this it knocks people over, slower than this nobody notices.
@@ -120,7 +128,31 @@ impl Game {
         let pace = short + (long - short) * self.force();
         // Lifting costs strength, and an arm always throws a little upwards.
         let pace = pace * (1. - 0.32 * d.1.max(0.));
-        d * pace + Y * (2.3 * (1. - d.1.abs())) + self.b.v.flat() * 0.4
+        let mut v = d * pace + Y * (2.3 * (1. - d.1.abs())) + self.b.v.flat() * 0.4;
+        // Whoever stands at a railing and looks at the street below wants the body down
+        // there, not against the rail and back at their own feet. So it is lifted across.
+        if let Some((far, top)) = self.rail_ahead(v) {
+            // Never so slow that it would come down on the rail.
+            let along = v.flat().len().max(2.8);
+            let t = (far + 0.1) / along;
+            let up = (top + OVER - (SEAT - 0.5 * self.low)) / t + 0.5 * ragdoll::PULL * t;
+            v = v.flat().unit() * along + Y * v.1.max(up.min(5.));
+        }
+        v
+    }
+    /// A railing right in front of somebody who throws along `v`, with a drop behind it:
+    /// how far away it is, and how high above the feet it ends.
+    fn rail_ahead(&self, v: V) -> Option<(f32, f32)> {
+        let way = v.flat().unit();
+        let knee = self.b.p + Y * 0.6;
+        let near = |b: &&Block| b.kind == Kind::Rail && (0.6..1.3).contains(&(b.top() - self.b.p.1));
+        let rail = self.w.iter().filter(near).map(|b| (b.ray(self.b.p + Y * (b.top() - self.b.p.1 - 0.05), way), b));
+        let (far, b) = rail.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|r| r.0 < 1.3)?;
+        // The way across has to be free, and the floor has to end there.
+        let beyond = knee + way * (far + 0.7);
+        let high = V(beyond.0, b.top() + 0.5, beyond.2);
+        let open = clear(&self.w, self.b.p + Y * (SEAT - 0.5 * self.low), high) && below(&self.w, V(beyond.0, self.b.p.1 + 0.1, beyond.2), 3.) > 0.9;
+        open.then_some((far, b.top() - self.b.p.1))
     }
     /// The way of the middle of the body through the air, up to the first thing in it:
     /// points a twentieth of a second apart, and which way the surface looks at the end.
@@ -128,7 +160,7 @@ impl Game {
         const STEP: f32 = 0.05;
         let w = self.scene();
         let f = self.dir().flat().unit();
-        let mut p = self.b.p + Y * (1.42 - 0.5 * self.low) - self.right() * 0.1 + f * 0.1;
+        let mut p = self.b.p + Y * (SEAT - 0.5 * self.low) - self.right() * 0.1 + f * 0.1;
         let mut v = self.cast_off();
         // Only what is near the plane of the throw can be in the way.
         let flat = v.flat().unit();
@@ -194,6 +226,7 @@ impl Game {
             still: false,
             hang: 0.,
             from,
+            over: false,
             met: Vec::new(),
             hush,
             daze: 0.,
@@ -214,13 +247,17 @@ impl Game {
         let seat = self.b.p - Y * (0.62 * self.low);
         let mut joints = Joints::slung(seat, f);
         // The space the player stands in is free. From there outwards.
-        joints.squeeze(self.b.p + Y * (1.25 - 0.45 * self.low), &self.scene());
+        let (over, from) = (self.rail_ahead(v).is_some(), self.b.p);
+        let mut scene = self.scene();
+        scene.retain(|b| !(over && railing_at(b, from)));
+        joints.squeeze(self.b.p + Y * (1.25 - 0.45 * self.low), &scene);
         joints.push(v);
         // Like a sack: it turns crosswise, belly down, and rolls a little. Turned over the
         // head it would fly along upright, and nobody without strength does that.
         let r = |k: u32| chance(self.beat.wrapping_mul(7).wrapping_add(k)) * 2. - 1.;
         joints.spin(self.right() * (0.5 + 0.9 * r(1)) + Y * (3.4 + 1.0 * r(2)) + f * (1.4 * r(3)));
         self.go_limp(i, joints, Some(self.b.p), 0.);
+        self.limps.last_mut().unwrap().over = over;
         // Nobody has found this body yet: it is somewhere else now.
         self.guards[i].found = false;
         self.guards[i].face = f;
@@ -326,7 +363,10 @@ impl Game {
         }
         l.age += dt;
         let speed = l.joints.speed();
-        let near = l.joints.around(scene);
+        let mut near = l.joints.around(scene);
+        if let (true, Some(from)) = (l.over && l.age < 0.9, l.from) {
+            near.retain(|(_, b)| !railing_at(b, from));
+        }
         let (blow, touches) = l.joints.step(&near, dt);
         l.top = l.top.max(l.joints.core().1);
         let slope = if touches >= 2 && l.age < 8. { l.joints.downhill(&near) } else { None };
@@ -668,6 +708,11 @@ impl Game {
     }
 }
 
+/// Is this the railing right in front of somebody who stands at `from`?
+fn railing_at(b: &Block, from: V) -> bool {
+    let d = (b.p - from).abs() - b.h;
+    b.kind == Kind::Rail && V(d.0.max(0.), d.1.max(0.), d.2.max(0.)).len() < 1.5
+}
 /// Slow start, slow end.
 fn smooth(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
@@ -849,8 +894,42 @@ mod tests {
         assert!(g.guards[HOUSE].hp > 0 && g.guards[HOUSE].sleep, "that much one survives");
     }
 
+    /// At a railing, looking at somebody in the street below: whatever the angle and the
+    /// force, the body gets across and comes down where the ring was.
+    #[test]
+    fn a_railing_is_no_obstacle_for_whoever_looks_down_over_it() {
+        for (pitch, gap, held) in [(-0.2, 0.4, 0.6), (-0.6, 0.4, 0.6), (-1., 0.4, 0.6), (-1.2, 0.6, 0.6), (-0.6, 0.9, 0.), (-0.35, 0.7, 0.3), (-0.8, 0.5, 0.)] {
+            for n in 0..6 {
+                let mut g = stage();
+                g.w.pop();
+                g.w.push(Block::new(V(0., 199.5, 0.), V(5., 0.5, 2.)));
+                g.w.push(Block { kind: Kind::Rail, ..Block::new(V(0., 200.55, -1.97), V(5., 0.55, 0.03)) });
+                g.w.push(Block::new(V(0., 195.5, 0.), V(30., 0.5, 30.)));
+                g.b.p.2 = -1.94 + gap;
+                g.pitch = pitch;
+                g.run(0.05 * n as f32, &[]);
+                g.windup = Some(held);
+                let (way, _) = g.arch();
+                let ring = *way.last().unwrap();
+                assert!(ring.1 < 196.1, "the ring is at {ring:?} for {pitch} {gap} {held}");
+                g.heave();
+                g.run(2., &[]);
+                let end = g.thrown();
+                // A flat throw slides on for a bit after it has come down.
+                let on = ring.2 - end.2;
+                assert!(end.1 < 196.6 && (-1.2..2.8).contains(&on) && end.0.abs() < 1.5, "{pitch} {gap} {held}: the ring is at {ring:?}, the body at {end:?}");
+            }
+        }
+    }
+
     #[test]
     fn deep_falls_kill_and_count() {
+        // One storey hurts, two kill.
+        let mut g = stage();
+        g.w.push(Block::new(V(0., 194.5, 0.), V(60., 0.5, 60.)));
+        g.b.p.2 = -29.2;
+        g.throw(0.6);
+        assert!(g.guards[HOUSE].hp > 0 && g.guards[HOUSE].sleep && g.tally.kills == 0, "{}", g.msg);
         let mut g = stage();
         g.w.push(Block::new(V(0., 189.5, 0.), V(60., 0.5, 60.)));
         g.b.p.2 = -29.2;
@@ -1025,7 +1104,7 @@ mod tests {
         g.w = level().w.clone();
         g.carry = None;
         g.go_limp(HOUSE, Joints::slung(mid, Z), Some(mid), 0.);
-        g.limps[0].top += 6.;
+        g.limps[0].top += 9.;
         g.limps[0].joints.push(Y * -9.);
         let mut splash = false;
         for _ in 0..600 {

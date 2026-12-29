@@ -1,5 +1,5 @@
 //! The machinery of the district: power, doors, lifts, cameras, glass, fuel,
-//! fire and water, plus everything the player can do with the E key.
+//! fire and water, plus everything the player can do with the USE key.
 //!
 //! These systems do not know about each other's special cases. They meet through
 //! shared facts: a circuit is live or dead, a solid exists or is gone, a noise
@@ -10,7 +10,7 @@ use super::*;
 /// How close the player must be to use something.
 pub const REACH: f32 = 2.5;
 
-/// Something the E key would act on, with its index where there are several.
+/// Something the USE key would act on, with its index where there are several.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Use {
     Take(usize),
@@ -454,7 +454,7 @@ impl Game {
         self.lures.retain(|l| l.remaining > 0 || l.timer > 0.);
     }
 
-    // --- the E key ----------------------------------------------------------
+    // --- the USE key --------------------------------------------------------
 
     /// The best thing to use right now. Closer to the crosshair wins; distance
     /// breaks ties. Items within reach work even without aiming at them.
@@ -688,6 +688,8 @@ impl Game {
             g.b.p = self.b.p + Y * 0.55 - back;
             g.b.v = self.b.v;
         }
+        // Whoever dies in the grip, of a stray shot for example, falls down like all the others.
+        self.grab = self.grab.filter(|(i, _)| self.guards[*i].up());
         if let Some((i, left)) = self.grab {
             let g = &mut self.guards[i];
             g.motion.set(Act::Stagger);
@@ -707,11 +709,11 @@ impl Game {
         match l.item {
             Item::Credits => {
                 self.credits += 50;
-                self.say("+50 CREDITS   /   TAB TO UPGRADE");
+                self.say("+50 CREDITS   /   [UPGRADES] TO UPGRADE");
             }
             Item::Shard => {
                 self.shards += 1;
-                self.say("NEURAL SHARD   /   TAB TO UPGRADE");
+                self.say("NEURAL SHARD   /   [UPGRADES] TO UPGRADE");
             }
             Item::Intel => {
                 self.clues += 1;

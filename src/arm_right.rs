@@ -78,12 +78,17 @@ impl Arms {
         pose.lay(&self.right(Play::Creep).at(0.), RIGHT, d.sneak * (1. - 0.6 * p.armed));
         pose.lay(&self.right(Play::Dash).cycle(g.motion.cycle), RIGHT, d.dash);
         pose.lay(&self.right(Play::Guard).at(0.), RIGHT, p.guard);
-        for (cut, moment, w) in p.cuts.layers(p.swing - ago) {
-            pose.lay(&self.right(stroke(cut.stroke)).seconds(moment), RIGHT, w);
+        for ((cut, moment, w), t) in p.cuts.layers(p.swing - ago).into_iter().zip([p.swing + p.cuts.age, p.swing]) {
+            // A throw is over for this arm as soon as there is something in the hand again.
+            if p.hand.empty() || (t - p.tossed).abs() > 0.001 {
+                pose.lay(&self.right(stroke(cut.stroke)).seconds(moment), RIGHT, w);
+            }
         }
         pose.lay(&self.right(Play::Low).at(0.), RIGHT, p.carry.max(d.hang * (1. - smooth(d.cut.max(p.guard)))));
+        // On the way to take something else (righthand.rs). hero.rs does the rest of the way.
+        pose.lay(&self.right(Play::Low).at(0.), RIGHT, p.hand.low());
         pose.lay(&self.right(Play::Choke).at(0.), RIGHT, p.grab);
-        if let Some(thing) = &g.held {
+        if let Some(thing) = &p.hand.thing {
             // A bottle is thicker than a handle.
             let around = if thing.kind == toss::Junk::Can { Play::Can } else { Play::Bottle };
             pose.lay_fingers(&self.right(around).at(0.), RIGHT, 1.);
@@ -96,7 +101,7 @@ impl Arms {
         let p = &g.poise;
         // While the arm winds up there is nothing to see yet.
         let edge = |t: f32| smooth((t - 0.046) / 0.018) * (1. - smooth((t - 0.17) / 0.06));
-        if p.swing > 0.40 || g.held.is_some() || p.tossed < 0.5 {
+        if p.swing > 0.40 || !p.hand.blade || p.tossed < 0.5 {
             return Vec::new();
         }
         let deeds = Deeds::of(g);
@@ -127,7 +132,7 @@ impl Arms {
     /// How much farther from the palm than the blade a bottle or a can lies, in metres.
     /// tools/arm_right.py prints these numbers.
     pub(in super::super) fn thicker(g: &Game) -> f32 {
-        match &g.held {
+        match &g.poise.hand.thing {
             Some(thing) if thing.kind == toss::Junk::Can => 0.0279,
             Some(_) => 0.0131,
             None => 0.,

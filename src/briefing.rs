@@ -8,7 +8,7 @@ const SHOWN: (f32, f32) = (2.5, 24.);
 /// Seconds it takes to slide in or out.
 const SLIDE: f32 = 0.5;
 /// How far its left side is from the edge of the screen, and its first line.
-const PLACE: (f32, f32) = (322., 150.);
+const PLACE: (f32, f32) = (322., 114.);
 const STEP: f32 = 23.;
 
 /// What to press, written like in keys.rs, and what it does.
@@ -72,6 +72,7 @@ mod tests {
         for (_, what) in CARD {
             assert!(138. + measure(what, 1.5) < PLACE.0 - 16., "{what} runs off the screen");
         }
+        assert!(PLACE.1 + CARD.len() as f32 * STEP + 10. <= LIST, "it lies on the list of rounds");
         assert_eq!(presence(0.), 0.);
         assert_eq!(presence(10.), 1.);
         assert_eq!(presence(60.), 0.);

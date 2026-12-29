@@ -286,6 +286,38 @@ mod tests {
         assert_eq!((odd.line(0).1.as_str(), odd.hands, odd.mouse, odd.music), ("120", 70, 1., 0));
     }
 
+    /// The way over the disk, beginning without a folder. Everything else about saves is
+    /// tested in memory. Call it with a folder of its own, or it leaves things alone:
+    /// `XDG_CONFIG_HOME=/tmp/null-saves dev/test -v saves_reach_the_disk`
+    #[test]
+    #[ignore = "writes files"]
+    fn saves_reach_the_disk() {
+        let Some(dir) = folder().filter(|f| f.starts_with("/tmp")) else {
+            println!("nothing done: XDG_CONFIG_HOME is not below /tmp");
+            return;
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut options = Settings::default();
+        options.adjust(0, 1);
+        options.save();
+        assert_eq!(Settings::load(), options);
+        let mut g = Game::new();
+        g.tick(1. / 120., &[0; 512]);
+        let here = g.b.p;
+        g.quicksave();
+        assert!(dir.join("quicksave").is_file());
+        g.b.p = here + V(5., 0., 0.);
+        g.quickload();
+        assert!((g.b.p - here).len() < 0.001, "back where it was saved");
+        // A file of another build is refused, and the running mission goes on.
+        std::fs::write(dir.join("quicksave"), b"something else").unwrap();
+        g.b.p = here + V(5., 0., 0.);
+        g.quickload();
+        assert!((g.b.p - here).len() > 4.);
+        println!("saved, loaded and refused in {}", dir.display());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The number in the menu is the horizontal one, in even steps.
     #[test]
     fn field_of_view_is_shown_as_players_know_it() {

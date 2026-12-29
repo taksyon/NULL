@@ -42,6 +42,9 @@ pub(super) struct Ui {
     pub started: bool,
     /// The page with the test functions tells what the last choice did.
     pub told: bool,
+    /// RESTART MISSION was chosen once. It throws away everything since the last
+    /// quicksave, and R is also the key for the next round: so it takes a second press.
+    sure: bool,
 }
 /// What the window has to do after a key press in the menu.
 #[derive(PartialEq)]
@@ -64,6 +67,8 @@ fn cell(i: usize) -> (usize, usize) {
     (column, i - COLUMNS[column])
 }
 const MAIN: [&str; 7] = ["RESUME", "OPTIONS", "CONTROLS", "TESTING", "LOAD QUICKSAVE", "RESTART MISSION", "QUIT"];
+/// The line RESTART MISSION.
+const AGAIN: usize = 5;
 /// How far apart these lines are.
 const MAIN_STEP: f32 = 42.;
 
@@ -81,6 +86,7 @@ impl Ui {
             return Request::Nothing;
         }
         self.told = false;
+        let sure = std::mem::take(&mut self.sure);
         match k {
             80 | 4 | 79 | 7 if self.page == Page::Controls => {
                 let (column, row) = cell(self.cursor);
@@ -112,11 +118,11 @@ impl Ui {
                     1 => self.open(Page::Options),
                     2 => self.open(Page::Controls),
                     3 => self.open(Page::Testing),
-                    4 => g.quickload(),
-                    5 => {
-                        g.key(21);
-                        self.started = true;
+                    4 => {
+                        g.quickload();
+                        self.entered(g);
                     }
+                    AGAIN => self.restart(g, sure),
                     _ => return Request::Quit,
                 },
                 // Has answered above.
@@ -124,12 +130,22 @@ impl Ui {
             },
             // Only here: on the page of the keys, R is easily pressed by mistake.
             21 if self.page == Page::Main => {
-                g.key(21);
-                self.started = true;
+                self.cursor = AGAIN;
+                self.restart(g, sure);
             }
             _ => {}
         }
         Request::Nothing
+    }
+    /// Begin the mission again. The first press only asks, unless nothing would be lost.
+    fn restart(&mut self, g: &mut Game, sure: bool) {
+        let running = self.started && !g.won && g.hp > 0. && g.tally.time > 5.;
+        if running && !sure {
+            self.sure = true;
+            return;
+        }
+        g.key(21);
+        self.entered(g);
     }
     /// Whether the next input goes to [`Ui::answer`].
     pub fn waiting(&self) -> bool {
@@ -177,6 +193,7 @@ impl Ui {
         let row = ((y - top) / step).floor();
         let on = (40. ..640.).contains(&x) && row >= 0. && (row as usize) < rows;
         if on {
+            self.sure &= self.cursor == row as usize;
             self.cursor = row as usize;
         }
         on
@@ -188,8 +205,17 @@ impl Ui {
     }
     fn resume(&mut self, g: &mut Game) {
         g.menu = false;
-        self.started = true;
-        self.open(Page::Main);
+        self.entered(g);
+    }
+    /// The menu may just have been left, by whatever way: resumed, restarted, or with a
+    /// quicksave, which also works from the title screen. From then on F5 saves and Escape
+    /// opens the pause menu. That one begins at RESUME again, so that Escape and Enter never
+    /// restart or load a second time by mistake.
+    pub fn entered(&mut self, g: &Game) {
+        if !g.menu {
+            self.started = true;
+            self.open(Page::Main);
+        }
     }
 }
 
@@ -302,7 +328,11 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
                 if on {
                     rect(56., y - 11., 372., 36., ICE, 1.);
                 }
-                let label = if i == 0 && !ui.started { "JACK IN" } else { label };
+                let label = match i {
+                    0 if !ui.started => "JACK IN",
+                    AGAIN if ui.sure => "SURE? PRESS AGAIN",
+                    _ => label,
+                };
                 text(74., y, label, 2.4, if on { INK } else { WHITE });
             }
             for (i, line) in [
@@ -316,7 +346,7 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
             }
             text(57., 668., "MOUSE, OR ARROWS AND ENTER", 1.6, DIM);
             if g.timer > 0. {
-                text(330., 668., &g.msg, 1.6, GOLD);
+                text(330., 668., &set.keys.spell(&g.msg), 1.6, GOLD);
             }
         }
         Page::Options => {
@@ -705,6 +735,11 @@ unsafe fn battery(edge: f32, top: f32, g: &Game) {
     }
 }
 
+/// From line to line in the list of rounds, and its upper edge. The card with the keys
+/// (briefing.rs) ends above it, because both are there in the first half minute.
+const ROW: f32 = 21.;
+const LIST: f32 = 588. - ROW * AMMO.len() as f32;
+
 /// The loaded round, and what else is in the bracelet.
 unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
     let edge = width - 34.;
@@ -733,9 +768,10 @@ unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
     if fade <= 0. {
         return;
     }
-    const ROW: f32 = 21.;
-    let top = 596. - ROW * AMMO.len() as f32;
-    shade(width - 250., top - 8., 250., ROW * AMMO.len() as f32 + 12., 0., 0.7 * fade);
+    let top = LIST + 8.;
+    shade(width - 250., LIST, 250., ROW * AMMO.len() as f32 + 12., 0., 0.7 * fade);
+    // The widest number, a full battery, decides where the names end.
+    let names = edge - measure("100%", 1.9) - 10.;
     for (i, (name, n)) in AMMO.iter().zip(&g.ammo).enumerate() {
         let y = top + i as f32 * ROW;
         let c = match i {
@@ -748,7 +784,7 @@ unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
         }
         let count = if i == ARC { format!("{n}%") } else { format!("{n:02}") };
         text(edge - measure(&count, 1.9), y, &count, 1.9, c);
-        text(edge - 44. - measure(name, 1.9), y, name, 1.9, c);
+        text(names - measure(name, 1.9), y, name, 1.9, c);
     }
 }
 
@@ -1045,6 +1081,60 @@ mod tests {
         // The last line quits.
         assert!(ui.point(100., 282. + 6. * MAIN_STEP));
         assert!(ui.key(40, &mut g, &mut set) == Request::Quit);
+    }
+
+    /// Somebody comes back the next day and loads the quicksave from the title screen. That
+    /// is a started mission like any other: F5 has to save it, and Escape must not show
+    /// the title again.
+    #[test]
+    fn however_the_mission_is_entered_it_counts_as_started_and_the_next_pause_begins_at_resume() {
+        let (mut g, mut ui, mut set) = (Game::new(), Ui::default(), Settings::default());
+        assert!(g.menu && !ui.started);
+        // No save was found: still the title screen.
+        ui.cursor = 4;
+        ui.entered(&g);
+        assert!(!ui.started && ui.cursor == 4);
+        // What loading does when it works.
+        g.menu = false;
+        ui.entered(&g);
+        assert!(ui.started && ui.cursor == 0);
+        // RESTART MISSION, then Escape and Enter: go on, do not restart again.
+        g.key(41);
+        assert!(g.menu);
+        ui.cursor = 5;
+        ui.key(40, &mut g, &mut set);
+        assert!(!g.menu && g.tally.time == 0.);
+        g.b.p = V(1., 0., 12.);
+        g.key(41);
+        ui.key(40, &mut g, &mut set);
+        assert!(!g.menu && g.b.p == V(1., 0., 12.), "restarted by mistake");
+    }
+
+    /// Escape, and then R, because the menu was not wanted after all but the next round.
+    #[test]
+    fn one_wrong_key_does_not_throw_the_mission_away() {
+        let (mut g, mut ui, mut set) = (Game::new(), Ui::default(), Settings::default());
+        g.menu = false;
+        ui.entered(&g);
+        g.tally.time = 900.;
+        g.key(41);
+        ui.key(21, &mut g, &mut set);
+        assert!(g.menu && g.tally.time == 900. && ui.sure, "it only asks");
+        // Anything else is a no.
+        ui.key(82, &mut g, &mut set);
+        assert!(!ui.sure);
+        ui.key(21, &mut g, &mut set);
+        assert!(ui.point(100., 285.) && !ui.sure, "the mouse went elsewhere");
+        ui.key(21, &mut g, &mut set);
+        ui.key(21, &mut g, &mut set);
+        assert!(!g.menu && g.tally.time == 0. && !ui.sure);
+        // After the end there is nothing to lose.
+        g.tally.time = 900.;
+        g.hp = 0.;
+        g.key(41);
+        g.menu = true;
+        ui.key(21, &mut g, &mut set);
+        assert_eq!(g.tally.time, 0.);
     }
 
     /// Every offer of the upgrade screen has its own place for the mouse.

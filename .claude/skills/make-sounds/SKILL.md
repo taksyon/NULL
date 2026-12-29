@@ -60,6 +60,10 @@ guards are `Bark` in `src/audio.rs`.
 - `dev/test audio listen`: every cue has its recording, nothing clicks, a crowd of sounds stays in
   range, mixing is fast enough.
 - `dev/play "alone, guard 2, V, wait 1"` prints which sounds were played at each step.
+- What lasts can be judged by numbers, too: `NULL_DEMO=/tmp/far.wav dev/test -v demo_far` writes minutes
+  of city, sirens and rain, and a table of what begins when into `/tmp/far.wav.txt`. A picture of it:
+  `ffmpeg -i /tmp/far.wav -lavfi showspectrumpic=s=1600x600 /tmp/far.png`. Loops show up as stripes
+  that repeat. Python has no numpy here.
 - `NULL_DEMO=/tmp/weigh.wav dev/test -v demo_weigh` writes one sound after the other into a file, to
   compare loudness: `ffmpeg -i /tmp/weigh.wav -af astats -f null -`. Similar things should be similar.
 

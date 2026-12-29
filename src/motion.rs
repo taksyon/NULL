@@ -178,8 +178,11 @@ pub struct Motion {
     pub heading: f32,
     /// How far above the body it should be drawn, in metres. Physics lifts people
     /// onto a stair in a single step. This starts at minus the height of the tread
-    /// and runs out, so the eye sees a climb. Not worth saving.
+    /// and runs out, so the eye sees a climb. The player's own eyes are
+    /// that much lower, and what they aim at depends on it: so it is saved.
     pub trail: f32,
+    /// How far the body rose or fell in the step before, in metres.
+    pub rise: f32,
     /// How torn the picture of this person is, 0..1, while they jump through space.
     /// Not saved either.
     pub flicker: f32,
@@ -236,9 +239,12 @@ impl Motion {
             self.cycle = (self.cycle + sign * distance / stride).rem_euclid(1.);
         }
 
-        // Nobody falls at 18 m/s for long, so a jump this size is a stair.
+        // A jump this size out of nowhere is a stair. In a deep fall, faster than 18 m/s,
+        // every step is that long, but there the one before was just as long.
         self.trail *= (-13. * dt).exp();
-        if (0.15..0.4).contains(&displacement.1.abs()) && distance < 0.3 {
+        let sudden = (displacement.1 - self.rise).abs() > 0.08;
+        self.rise = displacement.1;
+        if (0.15..0.4).contains(&displacement.1.abs()) && sudden && distance < 0.3 {
             self.trail = (self.trail - displacement.1).clamp(-0.45, 0.45);
         }
 
@@ -301,6 +307,16 @@ mod tests {
             m.advance(O, Z, DT);
         }
         assert!(m.trail.abs() < 0.001);
+    }
+
+    /// Fifteen metres down and beyond: the eyes never stop on the way.
+    #[test]
+    fn a_deep_fall_is_not_taken_for_a_flight_of_stairs() {
+        let mut m = Motion::default();
+        for i in 0..200 {
+            m.advance(Y * (-22. * i as f32 * DT * DT), Z, DT);
+            assert_eq!(m.trail, 0., "held back at {} m/s", 22. * i as f32 * DT);
+        }
     }
 
     #[test]

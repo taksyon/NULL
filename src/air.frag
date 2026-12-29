@@ -59,9 +59,11 @@ vec3 shafts(vec2 uv){
             lit+=beam*shadow2D(torchMap,vec3((clamp(s.x,-1.,1.)*.5+.5+float(i))/float(TORCHES),s.y*.5+.5,torchDepth(max(.13,q.z-.03))*.5+.5)).r;
         }
         // Fine rain scatters light mostly onwards, so a beam that points at the
-        // camera glares.
+        // camera glares. Less so from close by: in a fight one has to see who is
+        // behind the lamp.
         float toward=max(0.,-df);
-        sum+=lit*step*power*(.55+1.6*pow(toward,6.));
+        float close=smoothstep(.2,.8,toward)*(1.-smoothstep(1.5,7.,length(w)));
+        sum+=lit*step*power*(.55+1.6*pow(toward,6.))*(1.-.85*close);
     }
     return TORCH_COLOR*sum*haze.x;
 }

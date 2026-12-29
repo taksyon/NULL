@@ -119,7 +119,7 @@ pub const PLACES: [Place; 34] = [
     Place("LETHE, YOUR FLAT", V(48.2, 15., -17.8), V(44.9, 15.8, -22.4)),
     Place("LETHE, THE ROOF", V(58.4, 20., -8.5), V(47., 22., -30.)),
     Place("THE CRANE", V(30., 26., -36.1), V(20., 25., -37.)),
-    Place("MEMORY TREE", V(0., 3.2, -50.3), V(0., 12., -52.)),
+    Place("MEMORY TREE", V(0., 3.2, -50.3), V(0., 7., -53.)),
     Place("EXIT, LANDING PAD", EXIT, V(12., 17., 0.)),
 ];
 
@@ -589,6 +589,19 @@ mod tests {
         assert!(g.has(Upgrade::Vitality) && g.hp == 150.);
         g.all_upgrades();
         assert!(g.hp == 100. && !g.owned.contains(&true));
+    }
+
+    /// He used to stand there dead for the rest of the choke, and then for ever.
+    #[test]
+    fn somebody_who_dies_in_the_grip_falls_out_of_it() {
+        let mut g = arena();
+        g.b.p = V(0., 0., 1.);
+        g.grab = Some((1, 1.5));
+        run(&mut g, 0.3);
+        assert!(g.grab.is_some());
+        g.kill_near();
+        run(&mut g, 0.4);
+        assert!(g.grab.is_none() && g.guards[1].motion.act == crate::motion::Act::Fall && g.tally.subdued == 0);
     }
 
     #[test]

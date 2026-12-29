@@ -69,7 +69,7 @@ pub(super) fn tongues(g: &Game, camera: &hall::Camera, b: &mut Batch) {
             sprite(b, camera.right, at, (w, w * 1.8), 2., heat(life), 0.62 * (1. - life) * (life * 8.).min(1.));
         }
     }
-    for q in g.bits.iter().filter(|q| q.lit > 0.) {
+    for q in g.strewn().filter(|q| q.lit > 0.) {
         if (q.p - camera.eye).len() < FAR {
             wick(b, camera.right, q.p + q.up * 0.13, 0.20, g.clock + q.p.0);
         }

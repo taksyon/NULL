@@ -133,6 +133,11 @@ pub fn hums() -> Vec<(V, audio::Hum, f32)> {
         // The strip lights of the pawnbroker and of the clinic.
         (V(12., 3.2, 0.8), Neon, 0.2),
         (V(10.4, 3.2, -8.), Neon, 0.22),
+        // The cook's television, which is never switched off, the tube above a door in the
+        // hallway, and water that finds its way into the back passage.
+        (V(17.4, UP + 0.5, 14.1), Neon, 0.12),
+        (V(10.6, UP + 2.2, 4.7), Neon, 0.16),
+        (V(14.2, 0.1, -11.4), Water, 0.15),
         // Air for ten sleepers.
         (V(11.2, UP + 3.2, 1.9), Fan, 0.25),
     ];

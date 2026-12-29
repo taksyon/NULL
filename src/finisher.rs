@@ -54,6 +54,11 @@ data! {
         /// and radians per second (yaw, pitch).
         rush: V,
         turning: V,
+        /// Where the scene looked in the step before, how fast that was turning, and how
+        /// far the view still has to come up when the player has it back.
+        gaze: V,
+        coast: V,
+        lift: f32,
         /// Seconds until the eyes have arrived.
         arrive: f32,
         /// How high above the victim's feet the boots met them, and how far hands and
@@ -76,7 +81,7 @@ const SLOW: f32 = 0.30;
 /// From here on moving or striking ends the scene.
 const CANCEL: f32 = 0.92;
 /// Seconds the last part takes, when the player's own eyes take over again.
-const FADE: f32 = 0.34;
+const FADE: f32 = 0.40;
 /// When the spike for a second victim is fired.
 pub const SPIKE: f32 = 0.42;
 /// Seconds in which the eyes come to rest above the shoulder, at least and at most.
@@ -157,11 +162,14 @@ impl Game {
     }
     /// The eyes during the scene, blended with where they would be otherwise.
     pub fn staged_eye(&self, usual: V) -> V {
-        self.finish.map_or(usual, |f| usual + (f.eye - usual) * f.weight)
+        self.finish.map_or(usual, |f| usual + (f.eye - usual) * soft(f.weight))
     }
     /// How much the arms belong to the scene, 0..1. They are raised during the fall.
     pub fn clasp(&self) -> f32 {
-        let raised = soft(self.poise.dive).max(self.slicing());
+        // Whoever cuts right before the landing still has both arms down. They are swept
+        // along within a few pictures. Without that they would be up there all at once.
+        let swept = self.slicing() * soft(self.plunge.cut / 0.10);
+        let raised = 1. - (1. - soft(self.poise.dive)) * (1. - swept);
         match self.finish {
             Some(f) => ((f.ready + (1. - f.ready) * soft(f.t / 0.12)) * soft(f.weight)).max(if f.over { raised } else { 0. }),
             // Around an ankle on the edge above, until they are past.
@@ -263,6 +271,9 @@ impl Game {
             pitch0: self.pitch,
             rush: if self.b.ground { O } else { self.b.v * (18. / self.b.v.len().max(18.)) },
             turning,
+            gaze: V(self.yaw, self.pitch, 0.),
+            coast: O,
+            lift: 0.,
             // A slow fall takes longer to come to rest. Nobody speeds up in an impact.
             arrive: (1.9 * (eye.1 - spot.1 - 2.1).max(0.) / fall.max(1.)).clamp(ARRIVE.0, ARRIVE.1),
             perch: (self.b.p.1 - spot.1).clamp(0., PERCH),
@@ -384,17 +395,32 @@ impl Game {
             self.turn_to(f.ahead, k, 0.);
             self.turn_to(to, 0., k);
             self.pitch += shake * 0.35;
+            let gaze = V(self.yaw, self.pitch, 0.);
+            f.coast = V(poise::wrap(gaze.0 - f.gaze.0), gaze.1 - f.gaze.1, 0.) * (1. / dt.max(1e-4));
+            f.gaze = gaze;
             if f.t >= f.end() {
                 self.release_scene(&mut f);
             }
         } else {
-            f.weight = (f.weight - dt / FADE).max(0.);
+            // The view was still on its way up, or had not even begun because the player
+            // walked on. Nobody runs along staring at the floor, so it comes up and to
+            // rest within the next moment. This only pushes it: the mouse is free again.
+            let way = |weight: f32| {
+                let s = ((1. - weight) / 0.75).min(1.);
+                f.coast * (0.75 * FADE * s * (1. - s) * (1. - s)) + Y * (f.lift * soft(s))
+            };
+            let left = (f.weight - dt / FADE).max(0.);
+            let on = way(left) - way(f.weight);
+            self.yaw += on.0;
+            self.pitch = (self.pitch + on.1).clamp(-1.52, 1.52);
+            f.weight = left;
         }
         self.finish = (f.weight > 0.).then_some(f);
     }
     /// Give the body back to the player. The picture follows softly.
     fn release_scene(&mut self, f: &mut Finish) {
         f.over = true;
+        f.lift = (-0.15 - self.pitch).max(0.);
         if f.blow == Blow::Glance {
             // Off their shoulders, backwards.
             self.b.v = f.ahead * -2.8 + Y * 2.4;
@@ -541,6 +567,41 @@ mod tests {
         };
         let (whole, short) = (time(&[]), time(&[26]));
         assert!((1.2..1.6).contains(&whole) && short < whole - 0.2, "{whole} {short}");
+    }
+    /// At the end the view is still turning up. It runs out softly, and so do the eyes,
+    /// whether the scene ends by itself or the player walks on.
+    #[test]
+    fn the_picture_never_stops_dead_at_the_end_of_the_scene() {
+        const DT: f32 = 1. / 120.;
+        for (up, lethal, keys) in [(4.5, true, &[][..]), (4.5, false, &[]), (9., true, &[]), (4.5, true, &[26])] {
+            let mut g = above(up);
+            g.guards.truncate(1);
+            if lethal { g.attack(true) } else { g.choke() }
+            for _ in 0..400 {
+                // The thump on the floor may shake the picture. After that it is calm.
+                if g.finish.is_some_and(|f| f.t >= f.down() + 0.25) {
+                    break;
+                }
+                g.tick(DT, &[0; 512]);
+            }
+            assert!(g.finish.is_some(), "{up} m: nobody was hit");
+            let mut down = [0; 512];
+            keys.iter().for_each(|&k| down[k] = 1);
+            let mut last = g.sight();
+            g.tick(DT, &down);
+            let mut speed = (g.sight().0 - last.0) * (1. / DT);
+            let mut turn = (g.sight().2 - last.2) * (1. / DT);
+            last = g.sight();
+            for _ in 0..150 {
+                g.tick(DT, &down);
+                let now = g.sight();
+                let (v, r) = ((now.0 - last.0) * (1. / DT), (now.2 - last.2) * (1. / DT));
+                assert!((r - turn).abs() < 0.6, "{up} m, {:?}: the turn goes from {turn} to {r}", g.finish.map(|f| f.t));
+                assert!((v - speed).len() < 1., "{up} m, {:?}: the eyes go from {speed:?} to {v:?}", g.finish.map(|f| f.t));
+                (last, speed, turn) = (now, v, r);
+            }
+            assert!(g.finish.is_none() && (-0.25..0.).contains(&g.pitch), "it ends looking at {}", g.pitch);
+        }
     }
     #[test]
     fn walls_keep_the_player_and_the_eyes_in_the_room() {

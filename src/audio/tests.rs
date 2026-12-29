@@ -373,6 +373,29 @@ fn a_crowd_of_sounds_stays_in_range() {
     }
 }
 
+/// A few seconds of rain played round and round have a rhythm that nobody can unhear.
+#[test]
+fn the_rain_has_no_rhythm() {
+    let street = Ambience { height: 2., power: 1., ..Default::default() };
+    let out = seconds(&mut Mixer::default(), 60., 0., &street);
+    for ear in 0..2 {
+        // How much treble there is, fifty times a second, less the slow swell of the wind.
+        let treble = |c: &[f32]| -> f32 {
+            let steps = c.chunks_exact(2).zip(c.chunks_exact(2).skip(1)).map(|(a, b)| b[ear] - a[ear]);
+            steps.map(|d| d * d).sum::<f32>().sqrt()
+        };
+        let all: Vec<f32> = out.chunks_exact(2 * 882).skip(50).map(treble).collect();
+        let lone: Vec<f32> = all.windows(51).map(|w| w[25] - w.iter().sum::<f32>() / 51.).collect();
+        let alike = |lag: usize| -> f32 {
+            let sum: f32 = lone.iter().zip(&lone[lag..]).map(|(a, b)| a * b).sum();
+            sum / lone[lag..].iter().map(|x| x * x).sum::<f32>()
+        };
+        // It used to be the same to 95 percent every six to seven seconds.
+        let (most, lag) = (100..1000).map(|l| (alike(l), l)).fold((0., 0), |a, b| if b.0 > a.0 { b } else { a });
+        assert!(most < 0.4, "ear {ear}: {most} after {} s", lag as f32 / 50.);
+    }
+}
+
 /// Between leaving and arriving nothing is heard, and arriving ends that at once.
 /// Without an arrival the world comes back by itself.
 #[test]

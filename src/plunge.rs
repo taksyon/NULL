@@ -921,6 +921,29 @@ mod tests {
             assert!(g.guards[0].sleep && g.guards[0].hp > 0, "{up}");
         }
     }
+    /// A press in the very last moment of a jump finds both arms still down. They are swept
+    /// along with the cut instead of being up there from one picture to the next.
+    #[test]
+    fn a_cut_just_before_the_landing_takes_the_arms_along_softly() {
+        for late in [0.02, 0.06, 0.09] {
+            let mut g = crate::tests::arena();
+            g.guards.truncate(1);
+            g.b = body(V(0., 1.2, 20.));
+            while g.b.p.1 > -g.b.v.1 * late || g.b.v.1 > -2. {
+                step_on(&mut g, &[]);
+            }
+            assert!(g.clasp() == 0. && !g.b.ground);
+            g.attack(true);
+            let (mut last, mut most) = (g.clasp(), 0f32);
+            for i in 0..90 {
+                step_on(&mut g, &[]);
+                assert!((g.clasp() - last).abs() < 0.16, "{late} {i}: {last} {}", g.clasp());
+                last = g.clasp();
+                most = most.max(if i < 14 { last } else { 0. });
+            }
+            assert!(most > 0.95 && last == 0., "{late}: {most} {last}");
+        }
+    }
     /// The blade is up well before the impact, and is where the scene needs it.
     #[test]
     fn hands_are_ready_when_the_boots_hit() {

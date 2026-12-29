@@ -13,7 +13,7 @@
 //! | `level.rs`     | the district: architecture, lights, items, characters      |
 //! | `nav.rs`       | where characters can walk, and how to get there            |
 //! | `game.rs`      | one simulation step: input, player movement, order of play |
-//! | `world.rs`     | power, doors, lifts, glass, fire, water, cameras, E key    |
+//! | `world.rs`     | power, doors, lifts, glass, fire, water, cameras, USE key  |
 //! | `ai.rs`        | what characters see, hear, decide and do                   |
 //! | `abilities.rs` | Overclock, Ghostwire, Impulse, Blackout, upgrades          |
 //! | `glitch.rs`    | where a Glitch may end, and the jump itself                |
@@ -27,6 +27,7 @@
 //! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
 //! | `veil.rs`      | how much of the player is a hologram during Blackout       |
 //! | `lefthand.rs`  | what the left hand does with a shot, a power, or nothing   |
+//! | `righthand.rs` | what is to be seen in the right hand: blade, bottle or can |
 //! | `audio.rs`     | mixer. Turns `Cue` events into sound                       |
 //! | `render.rs`    | window, input events, drawing. Reads `Game`, never edits rules |
 //!
@@ -77,6 +78,9 @@ use poise::Poise;
 // Shots, powers and idle moments of the left hand.
 mod lefthand;
 use lefthand::Deed;
+// The blade, a bottle or a can in the right hand, and how one makes room for the other.
+mod righthand;
+use righthand::RightHand;
 mod keys;
 mod level;
 mod airways;
@@ -660,7 +664,7 @@ impl Store for Motion {
     fn put(&self, out: &mut Vec<u8>) {
         (self.act as u8).put(out);
         (self.last as u8).put(out);
-        for v in [self.time, self.last_time, self.blend, self.travel, self.speed] {
+        for v in [self.time, self.last_time, self.blend, self.travel, self.speed, self.trail, self.rise] {
             v.put(out);
         }
         ((self.supine + 1) as u8).put(out);
@@ -678,6 +682,8 @@ impl Store for Motion {
             &mut m.blend,
             &mut m.travel,
             &mut m.speed,
+            &mut m.trail,
+            &mut m.rise,
         ] {
             *v = f32::get(data)?;
         }
@@ -685,7 +691,7 @@ impl Store for Motion {
         Some(m)
     }
     fn shape(out: &mut String) {
-        out.push_str("Motion2");
+        out.push_str("Motion4");
     }
 }
 impl Store for Look {

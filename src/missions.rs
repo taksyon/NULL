@@ -1,0 +1,191 @@
+//! The whole mission from the first step to the landing pad, with real keys: three ways into
+//! the tower, both endings, and everybody at their posts.
+//!
+//! Other tests walk single stretches through an empty building. These here find out whether
+//! the stretches fit together: the card, the doors, the consoles, Voss and the way out.
+use super::*;
+use rehearsal::Rehearsal;
+
+// SDL's numbers for the keys as they are set at first.
+const W: i32 = 26;
+const A: i32 = 4;
+const D: i32 = 7;
+const USE: i32 = 9;
+const BLADE: i32 = 25;
+const SUBDUE: i32 = 10;
+const GHOSTWIRE: i32 = 32;
+const RMB: i32 = keys::MOUSE + 3;
+
+struct Agent(Rehearsal<'static>);
+impl Agent {
+    fn new() -> Self {
+        Self(Rehearsal::new())
+    }
+    fn hold(&mut self, held: &[i32], seconds: f32) {
+        self.0.hands(held);
+        for _ in 0..(seconds * 60.).ceil() as usize {
+            self.0.frame();
+        }
+        self.0.hands(&[]);
+    }
+    fn look(&mut self, p: V) {
+        let g = &mut self.0.g;
+        let d = (p - g.eye()).unit();
+        (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.clamp(-1., 1.).asin().clamp(-1.52, 1.52));
+    }
+    /// Walk as close to `goal` as guards could get, and open what is in the way.
+    fn walk(&mut self, goal: V) {
+        let nav = &level().nav;
+        let from = self.0.g.b.p;
+        let end = nav.closest(from, goal).unwrap_or_else(|| panic!("nobody can stand at {from:?}"));
+        let way = nav.path(from, end).unwrap_or_else(|| panic!("no way from {from:?} to {goal:?}"));
+        for point in way {
+            let (mut still, mut left) = (0, 60 * 20);
+            loop {
+                let g = &self.0.g;
+                let to = point - g.b.p;
+                if to.flat().len() < 0.35 && to.1.abs() < 1.2 {
+                    break;
+                }
+                let before = g.b.p;
+                self.look(V(point.0, self.0.g.eye().1, point.2));
+                self.hold(&[W], 1. / 60.);
+                let g = &self.0.g;
+                still = if (g.b.p - before).flat().len() < 0.008 { still + 1 } else { 0 };
+                if still == 10 {
+                    self.hold(&[USE], 0.05);
+                    // What a card does not open, Ghostwire does.
+                    if self.0.g.timer > 0. && self.0.g.msg.contains("HACK") {
+                        let here = self.0.g.b.p;
+                        let door = self.0.g.doors.iter().map(|d| d.shut.p).min_by(|a, b| (*a - here).len().total_cmp(&(*b - here).len())).unwrap();
+                        self.0.g.energy = 100.;
+                        self.look(door);
+                        self.hold(&[GHOSTWIRE], 0.05);
+                        self.hold(&[], 0.5);
+                    }
+                }
+                // Around a door frame, or around somebody who stands in the way.
+                if still > 45 {
+                    self.hold(&[if left % 240 > 120 { A } else { D }], 0.35);
+                    still = 0;
+                }
+                left -= 1;
+                let g = &self.0.g;
+                assert!(left > 0 && g.hp > 0., "stuck at {:?} on the way to {point:?}: {} hp {}", g.b.p, g.msg, g.hp);
+            }
+        }
+        self.0.hands(&[]);
+    }
+    /// Go there, look at it and press USE. A document is closed again.
+    fn take(&mut self, at: V) {
+        self.walk(at);
+        self.look(at);
+        self.hold(&[USE], 0.05);
+        if self.0.g.reading.is_some() {
+            self.hold(&[USE], 0.05);
+        }
+        self.hold(&[], 0.2);
+    }
+    /// Come up behind Voss and press this key.
+    fn meet_voss(&mut self, key: i32) {
+        for _ in 0..12 {
+            let v = &self.0.g.guards[0];
+            let (p, f) = (v.b.p, v.face.flat().unit());
+            self.walk(p - f * 0.9);
+            let v = &self.0.g.guards[0];
+            let near = v.b.p - self.0.g.b.p;
+            if near.len() < 1.6 {
+                self.look(self.0.g.guards[0].b.p + Y * 1.3);
+                self.hold(&[key], 0.05);
+                self.hold(&[], 2.8);
+            }
+            if !self.0.g.guards[0].up() {
+                return;
+            }
+        }
+        let g = &self.0.g;
+        panic!("Voss at {:?} is still {:?}, the player at {:?}: {}", g.guards[0].b.p, g.guards[0].mind, g.b.p, g.msg);
+    }
+    /// Over the terrace and with a Glitch down to the pad in the east.
+    fn leave(&mut self) {
+        self.walk(V(3., 20., -11.));
+        self.0.g.energy = 100.;
+        self.look(EXIT);
+        self.hold(&[RMB], 0.4);
+        self.hold(&[], 1.2);
+        self.hold(&[USE], 0.05);
+        let g = &self.0.g;
+        assert!(g.won && g.hp > 0., "not out: {:?} hp {} {}", g.b.p, g.hp, g.msg);
+    }
+    /// The proof from three storeys, the sender, a sleeping Voss and his link.
+    fn expose(&mut self) {
+        for (n, at) in [V(-16.8, 5.8, -52.), V(13.5, 10.9, -53.), V(1.5, 25.78, -62.)].into_iter().enumerate() {
+            self.take(at);
+            assert_eq!(self.0.g.evidence.iter().filter(|e| **e).count(), n + 1, "{}", self.0.g.msg);
+        }
+        self.take(V(12.8, 16.2, -52.));
+        assert!(self.0.g.exposed, "{}", self.0.g.msg);
+        self.meet_voss(SUBDUE);
+        assert!(self.0.g.guards[0].sleep, "Voss is not asleep: {}", self.0.g.msg);
+        let voss = self.0.g.guards[0].b.p;
+        self.walk(voss);
+        self.look(voss + Y * 0.1);
+        self.hold(&[USE], 0.05);
+        assert_eq!(self.0.g.fate, Fate::Severed, "{}", self.0.g.msg);
+    }
+}
+
+/// Once the appointment card is found, its owner walks through the front doors and up to the
+/// offices, and nobody minds. Before and after that nobody looks (a test function): the
+/// guards at the checkpoint, and those on the way to Voss.
+#[test]
+fn a_customer_with_the_card_walks_in_and_kills_voss() {
+    let mut a = Agent::new();
+    a.0.g.toggle_unseen();
+    a.take(guest::CARD);
+    a.0.g.toggle_unseen();
+    assert_eq!(a.0.g.pass, guest::Pass::Valid);
+    a.walk(V(0., 0.3, -41.));
+    a.walk(V(8., 5., -40.));
+    let g = &a.0.g;
+    assert!(g.pass == guest::Pass::Valid && g.tally.spotted == 0 && g.hp == 100., "{:?} seen {} hp {}", g.pass, g.tally.spotted, g.hp);
+    a.0.g.toggle_unseen();
+    a.meet_voss(BLADE);
+    assert_eq!(a.0.g.fate, Fate::Killed);
+    a.leave();
+}
+
+/// Down the stairs of the station, through the hall with the generator and into the
+/// basement, then the long ending.
+#[test]
+fn from_the_station_through_the_generator_hall_to_the_long_ending() {
+    let mut a = Agent::new();
+    a.0.g.toggle_unseen();
+    a.walk(V(-34., -6., -12.));
+    a.take(V(3.6, -4.8, -36.4));
+    assert!(!a.0.g.generator, "{}", a.0.g.msg);
+    // Without power the sender is silent, so it goes on again.
+    a.take(V(3.6, -4.8, -36.4));
+    assert!(a.0.g.generator, "{}", a.0.g.msg);
+    a.walk(V(0., 0.3, -41.));
+    a.expose();
+    a.leave();
+}
+
+/// From roof to roof with Glitch, over the terrace into the vault, and the long ending
+/// from above.
+#[test]
+fn over_the_roofs_and_through_the_vault_to_the_long_ending() {
+    let mut a = Agent::new();
+    for (point, height) in [(V(0., 3.86, 12.), 4.), (V(0., 7.86, 6.), 8.), (V(-1.6, 11.86, 1.5), 12.), (V(-1., 15.86, -4.), 16.), (V(2., 17.86, -7.5), 18.), (V(2., 19.9, -11.), 20.)] {
+        a.hold(&[], 0.9);
+        a.look(point);
+        a.hold(&[RMB], 0.3);
+        a.hold(&[], 0.3);
+        let g = &a.0.g;
+        assert!((g.b.p.1 - height).abs() < 0.05 && g.hp > 0., "{:?} instead of {height}, hp {} flux {} {}", g.b.p, g.hp, g.energy, g.msg);
+    }
+    a.0.g.toggle_unseen();
+    a.expose();
+    a.leave();
+}

@@ -102,6 +102,16 @@ impl Default for Mixer {
 }
 
 impl Mixer {
+    /// Every start of the game is an evening of its own. Without this the same siren
+    /// passes at the same second each time, and whoever starts the game often learns it by
+    /// heart. Tests leave it out, because they want to hear the same thing twice.
+    pub fn shuffle(&mut self, seed: u32) {
+        let mut dice = Dice::new(seed.wrapping_mul(0x9e37_79b9));
+        let mut next = || Dice::new((dice.range(0., 1.) * u32::MAX as f32) as u32);
+        self.dice = next();
+        self.beds.shuffle(next());
+        self.far.shuffle(next());
+    }
     /// Start the sound for a cue. `muffle` is 0 for a clear path from the source
     /// to the listener and 1 when it is fully behind walls.
     pub fn play(&mut self, cue: Cue, listener: &Listener, muffle: f32) {

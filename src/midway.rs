@@ -307,6 +307,106 @@ mod tests {
         }
     }
 
+    /// No room is dead silent: something hums, drips or simmers in each of them.
+    #[test]
+    fn every_room_of_the_quarter_has_a_sound() {
+        let hums: Vec<V> = westside::hums().into_iter().chain(eastside::hums()).chain(hums()).map(|h| h.0).collect();
+        let mut rooms = 0;
+        for z in level().zones.iter().filter(|z| z.min.0 > -21. && z.max.0 < 21. && z.min.2 > -21.5 && z.max.2 < 18. && z.min.1 > -1. && z.max.1 < 8.1 && z.open < 0.5) {
+            // The fan of the neighbours is right outside the window of the empty room.
+            let near = |p: V| (0..3).all(|i| {
+                let (p, a, b) = ([p.0, p.1, p.2][i], [z.min.0, z.min.1, z.min.2][i], [z.max.0, z.max.1, z.max.2][i]);
+                p > a - 0.8 && p < b + 0.8
+            });
+            rooms += 1;
+            assert!(hums.iter().any(|p| near(*p)), "nothing to hear in {} {:?} {:?}", z.name, z.min, z.max);
+        }
+        assert!(rooms >= 12, "{rooms}");
+    }
+
+    /// Whoever flees into a house does not measure the distance to the frame of its door. A
+    /// hand's width too far to the side must not end the escape, and a real wall still does.
+    #[test]
+    fn a_shoulder_against_a_door_frame_does_not_stop_a_run() {
+        let mut keys = [0u8; 512];
+        (keys[26], keys[225]) = (1, 1);
+        // The canteen from the street, the noodle kitchen from the street and from the market.
+        for (at, yaw, good, bad) in [
+            (V(-4., 0.02, 0.), -90f32, [12.6, 13.05], 13.9),
+            (V(4.6, 0.02, 0.), 90., [12.42, 13.58], 14.1),
+            (V(21.4, 0.02, 0.), -90., [14.42, 15.58], 13.9),
+        ] {
+            let inside = |z: f32| {
+                let mut g = quiet();
+                g.boxes.clear();
+                g.b = body(V(at.0, at.1, z));
+                g.yaw = yaw.to_radians();
+                for _ in 0..72 {
+                    g.tick(1. / 120., &keys);
+                }
+                (g.b.p.0 - at.0).abs() > 3.2
+            };
+            for z in good {
+                assert!(inside(z), "stopped by the frame at {} {z}", at.0);
+            }
+            assert!(!inside(bad), "through the wall at {} {bad}", at.0);
+        }
+    }
+
+    /// Does the mark of a Glitch tell the truth? From everywhere in the quarter to balconies,
+    /// awnings and roofs: whoever is promised a floor has to stand there half a second later.
+    /// `cargo test --release -- --ignored --nocapture promises`
+    #[test]
+    #[ignore = "a search, takes a while"]
+    fn promises() {
+        let l = level();
+        let spots: Vec<V> = l.nav.nodes.iter().copied()
+            .filter(|n| n.0.abs() < 24. && n.2 > -24. && n.2 < 23. && n.1 > -0.5 && n.1 < 19.).collect();
+        let mut dice = 4711u32;
+        let mut roll = |n: usize| {
+            dice = dice.wrapping_mul(1664525).wrapping_add(1013904223);
+            (dice >> 8) as usize % n
+        };
+        let mut g = quiet();
+        g.guards[0].b.p = V(0., 90., 90.);
+        let (mut asked, mut bad) = (0, 0);
+        for _ in 0..12000 {
+            let from = spots[roll(spots.len())];
+            g.b = body(from + Y * 0.02);
+            (g.mantle, g.crouch, g.sneak, g.energy, g.hp) = (None, false, false, 100., 100.);
+            for _ in 0..30 {
+                g.tick(1. / 120., &[0; 512]);
+            }
+            g.yaw = roll(3600) as f32 * std::f32::consts::TAU / 3600.;
+            g.pitch = roll(100) as f32 * 0.014 - 0.3;
+            let (start, Some(r)) = (g.b.p, g.reach()) else { continue };
+            if !r.ground && r.ledge.is_none() {
+                continue;
+            }
+            let promised = r.ledge.map_or(r.p, |_| r.p);
+            asked += 1;
+            g.glitch();
+            let mut heights = vec![g.b.p];
+            for _ in 0..6 {
+                for _ in 0..12 {
+                    g.tick(1. / 120., &[0; 512]);
+                }
+                heights.push(g.b.p);
+            }
+            let end = g.b.p;
+            if (end - promised).len() > 0.6 || !g.b.ground {
+                bad += 1;
+                if bad < 25 {
+                    println!("from {start:.1?} yaw {:.0} pitch {:.0}: promised {promised:.1?} (ledge {:?}), now {end:.1?} ground {}, over {heights:.1?}", g.yaw.to_degrees(), g.pitch.to_degrees(), r.ledge.is_some(), g.b.ground);
+                }
+            }
+            if g.guards.is_empty() || g.hp <= 0. {
+                g = quiet();
+            }
+        }
+        println!("{bad} of {asked} promises broken");
+    }
+
     /// The same search for guards: sent from anywhere to anywhere, they have to arrive.
     /// `cargo test --release -- --ignored --nocapture errands`
     #[test]

@@ -309,7 +309,10 @@ vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,flo
     if(open<.01)return rgb;
     // The moon behind thin clouds: just enough to give things a shape.
     // What faces away from it does not need to know about shadows.
-    vec3 moon=open*illuminate(N,v,key,diffuse,f0,rough)*vec3(.46,.55,.74);
+    // Its image in a wet floor would be a bright spot one metre from the player's feet that
+    // follows every step. The clouds spread it so far that nothing of that is left.
+    float wide=mix(rough,1.,.9*smoothstep(.6,.85,N.y)*smoothstep(.5,.8,v.y));
+    vec3 moon=open*illuminate(N,v,key,diffuse,f0,wide)*vec3(.46,.55,.74);
     if(moon.r+moon.g+moon.b>.0006)rgb+=moon*sunVisibility(world,N);
     return rgb;
 }

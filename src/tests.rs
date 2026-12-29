@@ -22,7 +22,8 @@ fn jump(g: &mut Game, point: V, y: f32) {
     assert_eq!(p, g.b.p);
 }
 /// An empty plain with one sentry in the middle, for tests that need quiet.
-/// Doors, lifts and cameras are gone too, because they refer to level solids.
+/// Doors, lifts and cameras are gone too, because they refer to level solids. Ways are still
+/// looked up in the real level: a guard who walks farther here goes around houses that are gone.
 pub(super) fn arena() -> Game {
     let mut g = Game::new();
     g.menu = false;
@@ -915,4 +916,24 @@ fn guards_only_wonder_about_doors_that_the_player_opens() {
         heard |= g.guards[who].mind == Mind::Suspicious;
     }
     assert!(heard);
+}
+/// A shot in the market: everybody is startled first, and then they start to run one after the
+/// other. All at once would look like a machine, and cost a hitch in the picture.
+#[test]
+fn a_crowd_does_not_start_running_in_the_same_instant() {
+    let mut g = Game::new();
+    g.menu = false;
+    g.toggle_god();
+    g.b = body(V(26., 0.02, 6.));
+    run(&mut g, 0.5);
+    g.noise.push((g.b.p + Y, 40.));
+    let on_the_run = |g: &Game| g.guards.iter().filter(|q| q.mind == Mind::Flee && !q.path.is_empty()).count();
+    let (mut most, mut before) = (0, 0);
+    for _ in 0..50 {
+        g.tick(1. / 120., &[0; 512]);
+        let now = on_the_run(&g);
+        most = most.max(now.saturating_sub(before));
+        before = now;
+    }
+    assert!(before > 25 && most < 8, "{before} are running, {most} of them started at once");
 }

@@ -302,9 +302,11 @@ impl Game {
         let head = g.head();
         if !g.sees && g.alert < 0.5 && !g.machine() {
             for &(at, radius) in noise {
-                let clear = visible(&self.w, head, at);
-                let g = &mut self.guards[i];
-                if (at - head).len() < if clear { radius } else { radius * 0.35 } {
+                // Close by one hears it through any wall, far away not at all. Only in between it
+                // matters whether something is in the way, and that is slow to find out.
+                let far = (at - head).len();
+                if far < radius * 0.35 || far < radius && visible(&self.w, head, at) {
+                    let g = &mut self.guards[i];
                     g.focus = at;
                     g.attention = 2.4;
                     if g.mind == Mind::Routine || g.mind == Mind::Errand && radius > 10. {
@@ -525,24 +527,9 @@ impl Game {
             self.think(i, Mind::Routine);
         }
         self.think(i, Mind::Flee);
-        let nav = &level().nav;
-        // Voss has a safe room. Everyone else picks the spot nearby that is
-        // farthest from the danger.
-        let refuge = if boss {
-            Some(SAFE_ROOM)
-        } else {
-            nav.ring(here, 6., 16., 26.)
-                .into_iter()
-                .max_by(|a, b| (*a - danger).len().total_cmp(&(*b - danger).len()))
-        };
-        if let Some(to) = refuge {
-            let mut path = nav.path(here, to).unwrap_or_default();
-            path.reverse();
-            self.guards[i].path = path;
-            self.guards[i].goal = to;
-        }
-        self.guards[i].lost = 0.;
+        (self.guards[i].lost, self.guards[i].focus) = (0., danger);
         if boss {
+            self.run_away(i);
             self.outcry();
         } else {
             // In a crowd a few scream and the rest just run.
@@ -551,6 +538,29 @@ impl Game {
                 self.speak(i, Bark::Scream);
                 self.noise.push((here + Y, 14.));
             }
+        }
+    }
+
+    /// How long somebody stands there startled before they run, in seconds. A crowd does not
+    /// start in the same instant, and forty ways at once would be a hitch in the picture.
+    fn startled(&self, i: usize) -> f32 {
+        if self.guards[i].boss { 0. } else { 0.05 + 0.3 * chance(i as u32 * 31) }
+    }
+    /// Voss has a safe room. Everyone else picks the spot nearby that is farthest from what
+    /// frightened them.
+    fn run_away(&mut self, i: usize) {
+        let g = &self.guards[i];
+        let (here, danger, nav) = (g.b.p, g.focus, &level().nav);
+        let refuge = if g.boss {
+            Some(SAFE_ROOM)
+        } else {
+            let away = |p: &V| (*p - danger).len();
+            nav.ring(here, 6., 16., 26.).into_iter().max_by(|a, b| away(a).total_cmp(&away(b)))
+        };
+        if let Some(to) = refuge {
+            let mut path = nav.path(here, to).unwrap_or_default();
+            path.reverse();
+            (self.guards[i].path, self.guards[i].goal) = (path, to);
         }
     }
 
@@ -619,6 +629,15 @@ impl Game {
                     self.fight(i, dt);
                 }
             }
+            Mind::Flee if !g.drill && !g.boss && g.path.is_empty() && g.since < self.startled(i) + dt => {
+                let (late, to) = (g.since >= self.startled(i), (g.focus - g.b.p).flat());
+                self.halt(i, dt);
+                self.turn(i, to.unit(), dt, 7.);
+                self.guards[i].motion.set(Act::Alert);
+                if late {
+                    self.run_away(i);
+                }
+            }
             Mind::Flee => {
                 let goal = g.goal;
                 let speed = if g.drill { stats.walk * 1.35 } else { stats.run };
@@ -683,10 +702,14 @@ impl Game {
             g.repath = 0.7;
             g.goal = goal;
             // Around a fire if there is a way, or else up to it. The same for crates that
-            // lie in the street: the map only knows what never moves.
+            // lie in the street: the map only knows what never moves. A post may be right
+            // beside a crate: then the berth ends where the post is, or there would be no way
+            // to it but the straight one, and whoever takes that walks against the crate for
+            // the rest of the night.
             let nav = &level().nav;
             let mut shun = flames.clone();
-            shun.extend(self.boxes.iter().filter(|c| c.v.len() < 0.2 && (c.p - goal).flat().len() > 1.).map(|c| (c.p, 0.95)));
+            let berth = |c: &Body| (c.p - goal).flat().len().min(0.95);
+            shun.extend(self.boxes.iter().filter(|c| c.v.len() < 0.2 && berth(c) > 0.8).map(|c| (c.p, berth(c))));
             let around = if shun.is_empty() { None } else { nav.path_around(g.b.p, goal, &shun) };
             let mut path = around.or_else(|| nav.path(g.b.p, goal)).unwrap_or_default();
             path.reverse();

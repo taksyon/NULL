@@ -288,18 +288,19 @@ impl Coat {
 // ---------------------------------------------------------------------- sway
 
 /// The weight of the blade: a point on a spring that follows the view, always late and
-/// always a little too far. Also remembers how far the blade has slid out, and how far
-/// it is put away for a climb.
+/// always a little too far. Also remembers how far the blade has slid out, how far it is
+/// put away for a climb, and how far it has folded to make room for a bottle.
 struct Sway {
     at: V,
     speed: V,
     clock: f32,
     out: f32,
     stow: f32,
+    fold: f32,
 }
 impl Default for Sway {
     fn default() -> Self {
-        Self { at: O, speed: O, clock: -1., out: 1., stow: 0. }
+        Self { at: O, speed: O, clock: -1., out: 1., stow: 0., fold: 0. }
     }
 }
 impl Sway {
@@ -309,12 +310,13 @@ impl Sway {
         let p = &g.poise;
         let dt = p.clock - self.clock;
         self.clock = p.clock;
-        let free = g.held.is_none() && g.carry.is_none() && g.grab.is_none() && p.tossed > 0.4 && p.hurled > 0.6 && g.blade_out();
+        let free = g.unburdened();
+        let (stow, fold) = (g.climber.stow, smooth(p.hand.fold));
         if !(0.0..0.3).contains(&dt) {
-            *self = Self { clock: p.clock, out: free as u8 as f32, stow: g.climber.stow, ..Self::default() };
+            *self = Self { clock: p.clock, out: free as u8 as f32, stow, fold, ..Self::default() };
             return O;
         }
-        self.stow = g.climber.stow;
+        (self.stow, self.fold) = (stow, fold);
         self.out = if free { (self.out + dt / 0.24).min(1.) } else { 0. };
         let push = Quat::yaw(g.dir().0.atan2(g.dir().2)).inverse().rotate(p.lean);
         let goal = V(
@@ -401,7 +403,7 @@ impl Figure {
         let out = self.sway.out.min(1. - self.sway.stow / 0.42).max(0.);
         let part = |i: usize| {
             let t = ((out * 1.6 - 0.3 * i as f32).clamp(0., 1.) - 1.).powi(3) + 1.;
-            arsenal::FOLDED[i] * (1. - t)
+            arsenal::FOLDED[i] * (1. - t).max(self.sway.fold)
         };
         [0., part(1), part(2)]
     }
@@ -824,8 +826,9 @@ impl Hero {
         // Jogging, the fists take turns in front. In a sprint the clips do that.
         let jog = V(0., 0.005, 0.021) * ((step - arms::FRONT).cos() * pace * (1. - smooth(p.rush)) * (1. - cut));
         let left = Frame { at: left.at + view.rotate(shift - jog * (1. - holds[0].max(p.grab))), ..left };
-        // The hand comes up from below with whatever it has just picked up.
-        let fetch = V(0.01, -0.17, -0.05) * (1. - smooth(p.fetched / 0.30));
+        // Down to take something else, and up again with it. There nothing of the hand and
+        // of what it holds is in the picture, not even at the smallest SIZE OF YOUR HANDS.
+        let fetch = V(0., -0.29, -0.05) * p.hand.low();
         let right = Frame { at: right.at + view.rotate((jog + fetch) * (1. - climb.max(p.grab))), ..right };
         for (hand, world) in [left, right].into_iter().enumerate() {
             grasp::hang(&grips[hand], world, &body.bind, &mut bones, [LEFT, RIGHT][hand], 0.24);

@@ -3,10 +3,17 @@
 # Without a filter it also refreshes docs/agents/MAP.md.
 #   dev/test clutter every_patrol     tests with one of these words in their name or file
 #   dev/test -v loudness              also what a test prints, and those that are switched off
+#
+# After five minutes (with -v thirty) it gives up. A test named as "running for over 60
+# seconds" is then probably stuck in an endless loop. LIMIT=3600 allows that many seconds.
 cd "$(dirname "$0")/.." || exit 1
 if [ "${1:-}" = -v ]; then
   shift
-  exec dev/slot build 5 dev/inside "cargo test --release --offline -- --include-ignored --nocapture $* 2>&1 | tail -80"
+  limit=${LIMIT:-1800} options="--include-ignored --nocapture" show="tail -80"
+else
+  [ $# = 0 ] && dev/peek -m
+  limit=${LIMIT:-300} options=
+  show="grep -E '^test result|FAILED|failed|panicked|assert|running for over|gave up|^ *left:|^ *right:|^error|^ +-->|^warning' | head -60"
 fi
-[ $# = 0 ] && dev/peek -m
-exec dev/slot build 5 dev/inside "cargo test --release --offline -- $* 2>&1 | grep -E '^test result|FAILED|failed|panicked|assert|^ *left:|^ *right:|^error|^ +-->|^warning' | head -60"
+run="timeout $limit cargo test --release --offline -- $options $*"
+exec dev/slot build 5 dev/inside "{ $run || { [ \$? = 124 ] && echo gave up after $limit seconds; }; } 2>&1 | $show"

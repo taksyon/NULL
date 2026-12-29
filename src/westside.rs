@@ -268,6 +268,11 @@ pub fn hums() -> Vec<(V, audio::Hum, f32)> {
         (V(-14., 2.4, 16.4), Fan, 0.28),
         (V(-18.2, 0.9, 10.4), Water, 0.22),
         (V(-11.2, DECK_UP + 2.9, 2.6), Neon, 0.3),
+        // The quiet rooms: the fuse box behind the warning in the way through, a gutter that
+        // drips into the gate of the dock, and what the keeper has on the stove.
+        (V(-11., 1.6, -10.7), Transformer, 0.22),
+        (V(-19.9, 0.2, -12.2), Water, 0.13),
+        (V(-10.7, DECK_UP + 0.9, -6.5), Steam, 0.07),
         // Machines on walls and roofs.
         (V(-7., 4.8, 7.), Fan, 0.25),
         (V(-8., 4.8, -11.), Fan, 0.5),

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench [OPTION...]: frame rates at 2560x1600 in 40 seconds. Nobody else may use the card
+# bench [OPTION...]: frame rates at 2560x1600, 12 pictures per mode, 10 seconds. Nobody else may use the card
 # meanwhile. Compare with the table at the top of PERFORMANCE.md.
 #   dev/bench --profile-passes     also how long every part of a picture takes
 cd "$(dirname "$0")/.." || exit 1

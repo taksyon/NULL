@@ -146,7 +146,21 @@ impl Field {
             .filter(|top| (q.1 - 0.05..=q.1 + grab).contains(top))
             .collect();
         tops.sort_by(f32::total_cmp);
+        // Right over a railing also means: into whatever is behind it. From the street that is
+        // a balcony. From the balcony it is the street four metres below, and at the edge of
+        // the quarter it is nothing at all. So there has to be a floor close below the edge,
+        // or at least one that is no lower than the one the player comes from, as behind a
+        // fence. Without it the railing is something to stand in front of.
+        let lands = |top: f32| {
+            let floor = self.solids.iter()
+                .filter(|s| (s.p.0 - c.0).abs() < s.h.0 && (s.p.2 - c.2).abs() < s.h.2)
+                .map(|s| s.top()).filter(|y| *y < top + 0.02).max_by(f32::total_cmp);
+            floor.is_some_and(|y| y > top - CATCH || y > eye.1 - EYES - 0.5)
+        };
         for top in tops {
+            if thin && !lands(top) {
+                continue;
+            }
             for size in [HUMAN, LOW] {
                 let y = if thin { self.floor(V(c.0, top, c.2), 0.02).unwrap_or(top) } else { top };
                 let p = V(c.0, y, c.2);
@@ -484,6 +498,40 @@ mod tests {
         aim(&mut g, V(0., 3.85, -3.4));
         let r = g.reach().unwrap();
         assert!(r.ledge.is_some() && (r.p.1 - 4.15).abs() < 0.001, "{r:?}");
+    }
+
+    /// From a balcony the mark on its railing used to lead over it, into the street or, at the
+    /// edge of the quarter, into the abyss.
+    #[test]
+    fn a_railing_never_leads_into_the_abyss() {
+        let aim = |g: &mut Game, p: V| {
+            let d = (p - g.eye()).unit();
+            g.yaw = d.0.atan2(-d.2);
+            g.pitch = d.1.asin();
+        };
+        // The railing behind the start, with nothing behind it.
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        g.b = body(V(-4., 0.02, 19.));
+        for i in 0..40 {
+            aim(&mut g, V(-14. + i as f32 * 0.6, 0.95, 24.));
+            if let Some(r) = g.reach() {
+                // Balancing on top of it is allowed.
+                assert!(r.ledge.is_none() && r.p.2 < 24., "{r:?}");
+            }
+        }
+        // The gallery of the works: from inside the railing stays in front of the player, from
+        // the street it is the way up.
+        g.b = body(V(-7.6, 4.02, 6.));
+        aim(&mut g, V(-6.5, 4.95, 5.));
+        let r = g.reach();
+        assert!(r.is_none_or(|r| r.p.0 < -6.5 && (r.p.1 - 4.).abs() < 0.1), "{r:?}");
+        g.b = body(V(-1.5, 0.02, 9.));
+        g.boxes.clear();
+        aim(&mut g, V(-6.45, 4.9, 9.));
+        let r = g.reach().unwrap();
+        assert!(r.ledge.is_some() && r.p.0 < -6.5 && (r.p.1 - 4.).abs() < 0.1, "{r:?}");
     }
 
     /// Low spaces are entered in a crouch, and the player stays down there.

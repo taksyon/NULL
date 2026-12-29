@@ -1371,6 +1371,12 @@ fn signs(b: &mut Builder) {
     ] {
         b.letters(p, right, s, 0.04, c);
     }
+    // The name of the station stands free on its parapet. Without a back whoever comes down
+    // the alley from the north would read it in a mirror.
+    b.slab(V(-28.45, 1.04, 0.44), V(-24.55, 1.5, 0.48), METAL);
+    for x in [-27.7, -25.3] {
+        b.slab(V(x - 0.03, 0.99, 0.38), V(x + 0.03, 1.46, 0.44), DARK);
+    }
 }
 
 #[test]

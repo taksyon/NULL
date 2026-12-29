@@ -79,11 +79,22 @@ fn yields(was: &Deed, swing: f32) -> f32 {
     1. - fading(was.shot, 0.42, 0.2).max(fading(was.cast, hold, 0.2))
 }
 
-/// How much the left hand is busy with a shot, and with a power other than Impulse. The
-/// long way back to rest does not count: a cut may push the arm aside there.
-pub(super) fn busy(p: &Poise) -> [f32; 2] {
-    let cast = if p.power == 3 { 0. } else { smooth(p.cast / 0.04) * fading(p.cast, 0.65, 0.2) };
-    [smooth(p.shot / 0.02) * fading(p.shot, 0.60, 0.25), cast]
+/// How much the left hand is busy with a shot, with a power other than Impulse, and with
+/// Impulse. The long way back to rest does not count: a cut may push the arm aside there.
+///
+/// Two powers in a row are one long effort. Without what is left of the first one the arm
+/// would hang loose for the very moment in which the second one begins, and in a sprint it
+/// would drop by a hand's width and come up again at once.
+pub(super) fn busy(p: &Poise) -> [f32; 3] {
+    let of = |d: &Deed| {
+        let cast = smooth(d.cast / 0.04) * fading(d.cast, 0.65, 0.2);
+        let shove = pulse(d.cast, 0.06, shove::SHOVE, 0.24);
+        let shot = smooth(d.shot / 0.02) * fading(d.shot, 0.60, 0.25);
+        if d.power == 3 { [shot, 0., shove] } else { [shot, cast, 0.] }
+    };
+    let (now, was) = (of(&Deed::of(p)), of(&p.before));
+    let left = 1. - smooth(p.shot.min(p.cast) / 0.10);
+    std::array::from_fn(|i| 1. - (1. - now[i]) * (1. - was[i] * left))
 }
 
 impl Arms {
@@ -151,7 +162,7 @@ impl Arms {
             pose.lay(&clip.seconds(t), LEFT, smooth(t / 0.2) * fading(t, *length, 0.2) * p.leisure);
         }
         pose.lay(&self.left(Play::Dash).at(0.), LEFT, d.dash);
-        let [shot, cast] = busy(p);
+        let [shot, cast, _] = busy(p);
 
         // Choosing a round turns the wrist to show the lights of the launcher, with a short
         // shake, as if to settle the new round.
@@ -397,6 +408,30 @@ mod tests {
             }
             if i == 238 {
                 assert!(last.at.1 > -0.13, "the shot leaves from a raised arm, not {:?}", last.at);
+            }
+        }
+    }
+
+    /// One power on the heels of another, in the middle of a sprint: the arm goes on from
+    /// where it is and does not swing along with the legs in between.
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn a_second_power_in_a_sprint_does_not_drop_the_arm() {
+        let keys = [26, 225];
+        let (arms, _) = arms::tests::arms();
+        // At every point of a step, because the legs push up as well as down.
+        for (first, second, wait) in [(2, 1, 0.40), (2, 4, 0.30), (0, 1, 0.42), (3, 4, 0.30), (1, 2, 0.35)].into_iter().flat_map(|(a, b, t)| (0..4).map(move |k| (a, b, t + 0.05 * k as f32))) {
+            let mut g = street();
+            hold(&mut g, &keys, 0.8, |_| {});
+            g.poise.casts(first, false);
+            hold(&mut g, &keys, wait, |_| {});
+            let mut last = bones(&arms, &g)[HAND].at;
+            g.poise.casts(second, false);
+            for i in 0..8 {
+                hold(&mut g, &keys, DT, |_| {});
+                let now = bones(&arms, &g)[HAND].at;
+                assert!((now - last).len() < 0.045, "{first} then {second} after {wait}, step {i}: {} m", (now - last).len());
+                last = now;
             }
         }
     }

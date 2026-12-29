@@ -54,16 +54,25 @@ pub(super) fn hold(g: &Game, t: &Throat, worlds: [Frame; 2], bind: &[Frame; JOIN
     let c = g.poise.clock;
     let shake = ahead * ((c * 21.).sin() * 0.004) + Y * ((c * 27.).sin() * 0.003) + right * ((c * 6.3).sin() * 0.007);
     let around = Grab {
-        at: t.neck + ahead * 0.115 + right * 0.025 + Y * 0.065 + shake,
+        at: t.neck + ahead * 0.12 - right * 0.02 + Y * 0.04 + shake,
         fingers: (right * -0.90 - ahead * 0.35 + Y * 0.12).unit(),
         back: (ahead * 0.85 + Y * 0.30 - right * 0.35).unit(),
     };
+    // Flat on the back of the head, where the player can see it. Beside the head most of
+    // the hand would be hidden behind the helmet.
     let press = Grab {
-        at: t.head + Y * 0.065 - ahead * 0.115 - right * 0.185 + shake * 0.6,
-        fingers: (Y * 0.42 + right * 0.30 + ahead * 0.82).unit(),
-        back: (right * -0.86 - ahead * 0.10 + Y * 0.45).unit(),
+        at: t.head + Y * 0.135 - ahead * 0.20 - right * 0.06 + shake * 0.6,
+        fingers: (Y * 0.70 + right * 0.60 + ahead * 0.37).unit(),
+        back: (ahead * -0.95 + Y * 0.30 - right * 0.15).unit(),
     };
-    for (arm, hand, world, out) in [(LEFT, press, worlds[0], V(0.9, -0.8, -0.1)), (RIGHT, around, worlds[1], V(-1., 0.12, 0.05))] {
+    // The right shoulder leans into the hold, so that the elbow is bent and the arm comes
+    // into view beside the neck. Forward and down, never up: the sleeve is open where the
+    // shoulder ends, and from above one would look into it.
+    let lean = worlds[1].inverse().turn.rotate(right * 0.06 - Y * 0.06 + ahead * 0.14) * w;
+    for i in arm_bones::<JOINTS>(RIGHT, 0) {
+        bones[i].at = bones[i].at + lean;
+    }
+    for (arm, hand, world, out) in [(LEFT, press, worlds[0], V(0.9, -0.8, -0.1)), (RIGHT, around, worlds[1], V(-1., 0., 0.))] {
         let home = world.inverse();
         let side = if arm == LEFT { -1. } else { 1. };
         let x = hand.fingers;

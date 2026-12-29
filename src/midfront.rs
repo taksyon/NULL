@@ -138,7 +138,9 @@ fn bridge(b: &mut Builder) {
         }
     }
     let w = wall(SOUTH, south);
-    painted(b, w, -0.3, y - 0.12, 0.05, "MERIDIAN GATE", 0.045, 0xb8b4a0);
+    // Paint was not enough: no lamp shines on this side of the bridge, and it is the sign
+    // that tells the way. Old bulbs, a long way from bright.
+    w.text(b, -0.3, y - 0.12, 0.05, "MERIDIAN GATE", 0.045, 0x9a7a48);
     // Beams across, below the floor.
     for i in 0..=8 {
         let x = x0 + 0.1 + (x1 - x0 - 0.2) * i as f32 / 8.;

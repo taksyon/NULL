@@ -67,8 +67,9 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                 let w = g.poise.grab;
                 let own = b.motion;
                 actor.motion = Motion { last: own.act, last_time: own.time, blend: w, ..still(Act::Held, g.poise.clock) };
-                // Through the player's eyes a head this close would fill the view.
-                let reach = if seen { HOLD } else { HOLD + 0.14 };
+                // Through the player's eyes a head this close would fill the view and hide the
+                // arms. The eyes cannot lean back instead: there may be a wall behind them.
+                let reach = if seen { HOLD } else { HOLD + 0.27 };
                 actor.p = b.b.p + (g.b.p + ahead * reach - b.b.p) * w;
                 actor.facing = (b.face + (ahead - b.face) * w).unit();
             } else if let Some(d) = g.drooping(i) {

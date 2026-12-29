@@ -28,6 +28,8 @@ const FAINT: f32 = 1.2;
 const PLATED: f32 = 2.2;
 const WIRED: f32 = 3.;
 const DEADLY: f32 = 2.;
+/// What the player reads while somebody hangs in the arc.
+const HOLDING: &str = "KEEP HOLDING   /   THEY CANNOT MOVE";
 /// Seconds until a camera, a drone or a turret has had enough, and a lock.
 const FRIES: f32 = 0.7;
 const MELTS: f32 = 1.;
@@ -81,7 +83,7 @@ data! {
         dwell: f32,
         since: V,
         /// It burns. `down` is the trigger during the last step, `armed` means that the
-        /// press began while this tool was in use.
+        /// press began while this tool was in use and is good for an arc.
         lit: bool,
         down: bool,
         armed: bool,
@@ -199,12 +201,17 @@ impl Guard {
 }
 
 impl Game {
+    /// Does the trigger belong to the arc? With something in the hands it is there to
+    /// throw it, and through a hijacked camera it means nothing.
+    fn for_the_arc(&self) -> bool {
+        let busy = self.carry.is_some() || self.held.is_some() || self.grab.is_some() || self.pounce.is_some() || self.haul.is_some();
+        self.round == ARC && !busy && self.remote.is_none()
+    }
     /// Is the left hand free to hold the arc?
     fn steady(&self) -> bool {
         let casting = self.poise.cast < 0.25 && matches!(self.poise.power, 0 | 3);
         let hanging = self.mantle.is_some() || self.holding() || self.reel.is_some();
-        let busy = self.carry.is_some() || self.held.is_some() || self.grab.is_some() || self.pounce.is_some() || self.haul.is_some();
-        self.round == ARC && !hanging && !busy && !casting && !self.staged() && !self.aim && !self.block && self.remote.is_none()
+        self.for_the_arc() && !hanging && !casting && !self.staged() && !self.aim && !self.block
     }
 
     /// Everything about the arc that happens in one step. `keys` as in `tick`.
@@ -212,15 +219,17 @@ impl Game {
         let held = keys.get(keys::FIRE as usize).is_some_and(|k| *k != 0);
         let fresh = !std::mem::replace(&mut self.arc.down, held) && held;
         let steady = self.steady();
-        self.arc.armed = held && steady && (self.arc.armed || fresh);
-        if self.arc.lit && (!self.arc.armed || self.arc.charge <= 0.) {
+        // The arm is still busy right after a Glitch, or behind a block. A press that comes
+        // then is not lost: whoever keeps the trigger down gets the arc as soon as it can burn.
+        self.arc.armed = held && self.for_the_arc() && (self.arc.armed || fresh);
+        if self.arc.lit && (!self.arc.armed || !steady || self.arc.charge <= 0.) {
             let empty = self.arc.charge <= 0.;
             self.arc_out();
             if empty {
                 self.say("BATTERY EMPTY   /   IT CHARGES BY ITSELF");
             }
         }
-        if self.arc.armed && !self.arc.lit && self.cool <= 0. {
+        if self.arc.armed && steady && !self.arc.lit && self.cool <= 0. {
             if self.arc.charge < SPARE {
                 self.arc.armed = false;
                 self.sounds.push(Cue::Denied);
@@ -272,6 +281,10 @@ impl Game {
         if std::mem::replace(&mut a.lit, false) {
             self.cool = self.cool.max(0.2);
             self.sounds.push(Cue::Arc(false));
+            // Nobody holds anything any more, and whoever it was may be coming.
+            if self.msg == HOLDING {
+                self.timer = self.timer.min(0.2);
+            }
         }
     }
 
@@ -387,7 +400,7 @@ impl Game {
                 if let Some(i) = a.who {
                     let first = !self.guards.iter().any(|g| g.sleep);
                     if first && passed(0.02) && self.guards[i].up() && !self.guards[i].machine() {
-                        self.say("KEEP HOLDING   /   THEY CANNOT MOVE");
+                        self.say(HOLDING);
                     }
                     self.shake(i, dt);
                     let second = self.neighbour_of(i);
@@ -789,6 +802,34 @@ mod tests {
             hold(&mut g, true, 0.3);
             assert!(g.arc.lit, "{k}");
         }
+    }
+
+    /// Behind somebody with a Glitch, and the trigger is down before the arm is back.
+    #[test]
+    fn a_press_that_comes_too_early_waits_until_the_arm_is_free() {
+        let busy: [(fn(&mut Game), fn(&mut Game)); 4] = [
+            (|g| g.power(0), |_| ()),
+            (|g| g.poise.casts(3, false), |_| ()),
+            (|g| g.guard_up(true), |g| g.guard_up(false)),
+            (|g| g.aim = true, |g| g.aim = false),
+        ];
+        for (k, (begin, end)) in busy.iter().enumerate() {
+            let mut g = ready(9.);
+            hold(&mut g, false, 0.5);
+            begin(&mut g);
+            hold(&mut g, true, 0.1);
+            assert!(!g.arc.lit, "{k}: the arm is busy");
+            end(&mut g);
+            hold(&mut g, true, 0.4);
+            assert!(g.arc.lit, "{k}: the trigger has been down all the time");
+        }
+        // Not so when the press meant something else: that hand was holding somebody.
+        let mut g = ready(5.);
+        g.grab = Some((1, 0.));
+        hold(&mut g, true, 0.1);
+        g.grab = None;
+        hold(&mut g, true, 0.4);
+        assert!(!g.arc.lit);
     }
 
     #[test]

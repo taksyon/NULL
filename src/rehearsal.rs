@@ -26,6 +26,10 @@
 //!   god, unseen, endless, calm     test functions; calm is FLASHES OFF
 //!   photo            one picture of this moment
 //!   film 0.05 8      eight pictures from now on, 0.05 s apart, while the script goes on
+//!   who 20           every armed character within 20 m: where, which way they look, what they
+//!                    think, and in brackets how much of the player they have recognised
+//!   eyes             every report tells how fast the view moved and turned, and its hardest
+//!                    jolt: what changed most from one picture to the next, and when
 //! ```
 //!
 //! Without photo and film no window and no graphics card are needed. With them every
@@ -64,6 +68,10 @@ enum Step {
     Calm,
     /// Pictures: seconds between two, how many.
     Film(f32, usize),
+    /// Name everybody who is armed within so many metres in every report from now on.
+    Who(f32),
+    /// Tell in every report from now on how the camera moved.
+    Eyes,
 }
 
 /// The number of an input for its name.
@@ -114,6 +122,8 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
             "endless" => Step::Endless,
             "calm" => Step::Calm,
             "photo" => Step::Film(0., 1),
+            "who" => Step::Who(number(1)?),
+            "eyes" => Step::Eyes,
             "film" => Step::Film(number(1)?, number(2)? as usize),
             _ => Step::Hold(held(words[0])?, if words.len() > 1 { number(1)? } else { 0.05 }),
         };
@@ -126,10 +136,10 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
 /// its name.
 type Camera<'a> = &'a mut dyn FnMut(&Game, &View, Option<String>);
 
-/// The mission while the script runs.
-struct Rehearsal<'a> {
-    g: Game,
-    view: View,
+/// The mission while the script runs. The long random games of stress.rs use it as well.
+pub(super) struct Rehearsal<'a> {
+    pub(super) g: Game,
+    pub(super) view: View,
     remainder: f64,
     /// Inputs that are down.
     down: Vec<i32>,
@@ -142,18 +152,58 @@ struct Rehearsal<'a> {
     sentry: Option<(usize, V)>,
     /// The same one, for the report, whatever happens to him.
     placed: Option<usize>,
+    /// From how far away the report names everybody who is armed.
+    who: f32,
+    eyes: Option<Eyes>,
     camera: Option<Camera<'a>>,
 }
 
+/// What the camera did since the last report. A jolt lasts one picture: nobody finds it on a
+/// page of pictures, and everybody feels it.
+#[derive(Default)]
+struct Eyes {
+    /// Place and turn (yaw, pitch and roll in degrees) in the last picture, and how fast
+    /// both changed.
+    last: Option<(V, V)>,
+    pace: [V; 2],
+    /// The highest speeds, and the largest change of speed between two pictures with its time.
+    fast: [f32; 2],
+    jolt: [(f32, f32); 2],
+}
+
+impl Eyes {
+    fn watch(&mut self, (p, yaw, pitch, roll): (V, f32, f32, f32), time: f32) {
+        let turn = V(yaw.to_degrees(), pitch.to_degrees(), roll.to_degrees());
+        let Some((q, before)) = self.last.replace((p, turn)) else {
+            self.pace = [O; 2];
+            return;
+        };
+        let mut by = turn - before;
+        by.0 = (by.0 + 540.).rem_euclid(360.) - 180.;
+        for (k, step) in [p - q, by].into_iter().enumerate() {
+            let pace = step * (1. / FRAME);
+            let jolt = (pace - std::mem::replace(&mut self.pace[k], pace)).len();
+            self.fast[k] = self.fast[k].max(pace.len());
+            if jolt > self.jolt[k].0 {
+                self.jolt[k] = (jolt, time);
+            }
+        }
+    }
+    fn tell(&mut self) -> String {
+        let ([v, w], [(a, at), (b, bt)]) = (std::mem::take(&mut self.fast), std::mem::take(&mut self.jolt));
+        format!("\n            eyes: at most {v:.1} m/s, jolt {a:.1} at {at:.2} s; turning at most {w:.0} degrees/s, jolt {b:.0} at {bt:.2} s")
+    }
+}
+
 impl Rehearsal<'_> {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut g = Game::new();
         g.menu = false;
         g.hushed = true;
-        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, camera: None }
+        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, who: 0., eyes: None, camera: None }
     }
     /// Press what is new and let go of what is no longer held, like the event loop of `run`.
-    fn hands(&mut self, held: &[i32]) {
+    pub(super) fn hands(&mut self, held: &[i32]) {
         let live = !self.g.frozen();
         for k in self.down.clone().into_iter().filter(|k| !held.contains(k)) {
             match k - keys::MOUSE {
@@ -174,7 +224,7 @@ impl Rehearsal<'_> {
         self.down = held.to_vec();
     }
     /// One picture's worth of time.
-    fn frame(&mut self) {
+    pub(super) fn frame(&mut self) {
         self.view.wait(&mut self.g, FRAME);
         let (mut keyboard, mut mouse) = ([0u8; 512], 0u32);
         for &k in &self.down {
@@ -193,6 +243,9 @@ impl Rehearsal<'_> {
             if b.mind == Mind::Routine && b.hp > 0 && !b.sleep { b.face = face } else { self.sentry = None }
         }
         self.time += FRAME;
+        if let Some(e) = &mut self.eyes {
+            e.watch(self.g.sight(), self.time);
+        }
         for cue in std::mem::take(&mut self.g.sounds) {
             // Only the name. Of a call, also what it says.
             let text = format!("{cue:?}");
@@ -286,8 +339,25 @@ impl Rehearsal<'_> {
             Step::Unseen => self.g.toggle_unseen(),
             Step::Endless => self.g.toggle_endless(),
             Step::Calm => self.view.settings.flashes = false,
-            Step::Film(step, count) => self.film = (self.time + FRAME, *step, *count),
+            Step::Film(step, count) => {
+                self.film = (self.time + FRAME, *step, *count);
+                // One picture is of this moment. A film goes on during the next steps.
+                if *count == 1 {
+                    self.frame();
+                }
+            }
+            Step::Who(far) => self.who = *far,
+            Step::Eyes => self.eyes = Some(Eyes::default()),
         }
+    }
+    /// Every armed character within so many metres, in one line each.
+    fn crowd(&self, far: f32) -> String {
+        let g = &self.g;
+        let armed = |b: &&Guard| !matches!(b.role, Role::Civilian | Role::Voss) && b.hp > 0 && !b.sleep && (b.b.p - g.b.p).len() < far;
+        g.guards.iter().filter(armed).map(|b| {
+            let (p, way) = (b.b.p, b.face.0.atan2(-b.face.2).to_degrees().rem_euclid(360.));
+            format!("\n            {:?} at {:.1} {:.1} {:.1} looks {way:.0}, {:.1} m away, {} [{:.0} %]", b.role, p.0, p.1, p.2, (p - g.b.p).len(), format!("{:?}", b.mind).to_lowercase(), b.alert * 100.)
+        }).collect()
     }
     /// One line about how things stand.
     fn report(&mut self, text: &str) -> String {
@@ -345,13 +415,17 @@ impl Rehearsal<'_> {
         if !heard.is_empty() {
             line += &format!("  heard {}", heard.join(", "));
         }
-        line
+        line + &self.crowd(self.who) + &self.eyes.as_mut().map(Eyes::tell).unwrap_or_default()
     }
     /// The whole script. Returns the report.
     fn run(&mut self, script: &str) -> Result<Vec<String>, String> {
         let steps = parse(script)?;
         let mut lines = Vec::new();
         for (text, step) in &steps {
+            // To be put somewhere else is no movement.
+            if let Some(e) = self.eyes.as_mut().filter(|_| matches!(step, Step::At(_) | Step::Place(_) | Step::Turn(_, _, 0., _))) {
+                e.last = None;
+            }
             self.act(step);
             // Preparations need no line of their own.
             if matches!(step, Step::Hold(..) | Step::Turn(..) | Step::Way(_)) {
@@ -439,6 +513,30 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
     }
 }
 
+/// Whatever comes next in the script, even without taking any time, is not in it yet.
+#[test]
+fn a_photo_shows_the_moment_at_which_it_was_asked_for() {
+    let mut seen = Vec::new();
+    let mut camera = |g: &Game, _: &View, keep: Option<String>| {
+        if keep.is_some() {
+            seen.push(g.yaw.to_degrees().round());
+        }
+    };
+    let mut r = Rehearsal::new();
+    r.camera = Some(&mut camera);
+    r.run("look 30 0, wait .1, photo, look 90 0, wait .1, photo, place LOBBY").unwrap();
+    drop(r);
+    assert_eq!(seen, [30., 90.]);
+}
+#[test]
+fn a_script_measures_the_camera() {
+    let mut r = Rehearsal::new();
+    let lines = r.run("alone, eyes, look 90 0, wait 1, W 1").unwrap();
+    // Turned at once by the script, then nothing but breath, then the first step.
+    let speed = |l: &String| l.split("at most ").nth(1).unwrap().split(' ').next().unwrap().parse::<f32>().unwrap();
+    assert!(speed(&lines[1]) < 0.5 && (2. ..9.).contains(&speed(&lines[2])), "{lines:#?}");
+    assert!(lines[1].contains("turning at most 0 degrees"), "{lines:#?}");
+}
 #[test]
 fn a_script_plays_like_a_person() {
     // Out of the start towards the tower, with a jump on the way.

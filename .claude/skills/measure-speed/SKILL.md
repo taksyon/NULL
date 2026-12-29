@@ -7,7 +7,8 @@ description: Measure and improve the speed of NULL - frame rate, slow places, hi
 
 ## Measure
 
-    dev/bench                                  # FULL, LOW and ROOMS at 2560x1600, 40 seconds
+    dev/bench                                  # FULL, LOW and ROOMS at 2560x1600, 12 pictures each
+    dev/inside "target/release/null --benchmark"   # the same with 240 pictures each, for a table
     dev/bench --profile-passes                 # also how long every part of a picture takes
     dev/bench --only=FULL,TURN                 # one or some of the modes. TURN spins: hiccups
     dev/slow bench                             # on the card inside the processor

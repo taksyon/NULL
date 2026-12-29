@@ -44,6 +44,10 @@ A page of pictures costs about 1,500 tokens whether it holds one or sixteen. So 
 want to see on one page and enlarge a detail with `dev/crop`. `dev/play` without pictures costs
 40 tokens a step.
 
+Every step sends the whole conversation again. In a trial with two long tasks that was 95 % of all
+tokens. So put several look-ups into one command, put change, build and proof into the next, and
+begin a new task with a fresh agent instead of a full one.
+
 ## How it hangs together
 
 - `Game` (`src/main.rs`) is everything that changes. `Game::tick` (`src/game.rs`) is one step of

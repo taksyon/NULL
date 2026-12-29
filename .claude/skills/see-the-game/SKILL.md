@@ -31,26 +31,45 @@ To check a detail, `dev/crop tour-spawn 320x180+600+300 300` enlarges that part 
 ```
 
 Steps are separated by commas: `W+SHIFT 1.5` holds keys, `V` taps one, `wait`, `look YAW PITCH`,
-`turn YAW PITCH SECONDS`, `at X Y Z`, `place LOBBY` (names: `dev/peek PLACES`), `guard METRES [me]`,
-`round ARC`, `rich`, `god`, `unseen`, `photo`, `film STEP COUNT`. `dev/peek -i rehearsal` has all.
-The keys are the ones of the README, mouse buttons are LMB MMB RMB M4 M5.
+`turn YAW PITCH SECONDS`, `at X Y Z`, `place LOBBY` (names: `dev/peek cheats::PLACES`), `way X Y Z`
+(can a guard walk there?), `guard METRES [me]`, `who METRES` (from now on every report names the
+armed characters nearby: place, direction, mood), `eyes` (from now on every report tells how hard
+the camera jolted), `round ARC`, `rich`, `god`, `unseen`, `endless`, `photo`, `film STEP COUNT`.
+`dev/peek -i rehearsal` has all. The keys are the ones of the README: V blade, G held is the choke
+hold, ALT blocks, mouse buttons are LMB (fires the launcher) MMB RMB M4 M5.
 
+The report names the closest person within 12 m, and the guard that `guard` has placed however far
+away he goes: his state, what he looks at, how alarmed he is.
+
+- A script begins at the start of the mission, looking 17 degrees up. `look 0 0` comes first when a
+  key needs a target.
 - Begin with `alone` unless the crowd matters. A hundred people and the cameras do things of their
-  own, and the answer changes for reasons that have nothing to do with you.
+  own, and the answer changes for reasons that have nothing to do with you. `alone` also kills all
+  cameras: to try something with them begin with `unseen`.
+- The same key in two steps in a row is one long press. `S, wait .05, S` presses twice.
+- Keys never reach the pages of the pause menu. Look at those with `dev/shot player-cheat-page
+  player-menu-options`, their keys are tested in `src/testing.rs` and `src/hud.rs`.
+- Somebody on the floor below: `guard 2` first, then `at` to go up. `at` into something solid puts
+  you on top of it. Of a place with a comma in its name use the part behind it: `place YOUR FLAT`.
+- A script cannot save, load, use the title screen or change an option, and it has no step for the
+  two special opponents. For those write a test (`src/stress.rs` shows how).
 - Some things need time before they can be judged: `wait .3` after `guard`, 1.3 s for a body to
   fall. Glitch goes when the button comes up: `RMB .3, wait .5`.
 - With `photo` or `film .05 12` in the script you also get `shots/play.jpg`. Every picture in
   between is drawn too, so averaging, trails and rain look exactly as in play. This is the way to
   film several actions in a row, or anything in a place without a prepared shot.
+  Begin before the key: `film .0167 24, wait .04, F`. Otherwise the picture before is missing.
 
 ## Photograph
 
 - `dev/shot -l door` lists the prepared views. `dev/shot door` takes all with "door" in the name,
   `dev/shot lobby.` with a dot only that one.
 - `dev/shot at=0,1.6,19,0,2,-30` works anywhere: eyes, then the point to look at. Eyes are 1.62 m
-  above the floor. Use `dev/plan` to find a spot that is not inside a wall.
+  above the floor. Use `dev/plan` to find a spot that is not inside a wall. Pictures are named
+  after the eyes: move them by a centimetre for a second view from the same spot.
 - `MODE=--low` is the low quality, `MODE=--procedural` the game without its packed assets,
   `MODE=--large` 2560x1440.
+- `shots/` keeps every picture until you delete it. Look at the sheet, not at an old `tour-*.jpg`.
 - `dev/slow shot NAME` uses the graphics card inside the processor. Its compiler is stricter.
 - Add a view for everything new that somebody will want to see again: a `Stop` in `stops()` of
   `src/tour.rs` for a place, a `Shot` in `inside()` or `outside()` of `src/portrait.rs` for the

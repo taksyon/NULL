@@ -231,9 +231,9 @@ impl LookingGlass {
                 veil.lift(hologram::Part::Glass(half.1 / away), &view, &figure.rods(), figure.fists(), SIZE.0, SIZE.1);
                 slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
                 cast.draw_player(figure, eye, false);
-                if g.held.is_some() {
+                if let Some(b) = g.grasped() {
                     scene.metal.set(g, &lamps::at(g, g.b.p + Y * 1.1));
-                    scene.trinkets.in_hand(g, &figure.hand);
+                    scene.trinkets.in_hand(b, &figure.hand);
                 }
                 for a in actors.iter().filter(|a| veiled && a.slung()) {
                     cast.draw(a.look, &a.motion, a.p, a.facing, eye, false);

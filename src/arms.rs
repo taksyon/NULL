@@ -102,8 +102,7 @@ struct Deeds {
 impl Deeds {
     fn of(g: &Game) -> Self {
         let p = &g.poise;
-        let shoves = p.power == 3;
-        let [shot, cast] = left::busy(p);
+        let [shot, cast, shove] = left::busy(p);
         Self {
             dash: smooth(p.rush),
             sneak: smooth(p.crept),
@@ -111,7 +110,7 @@ impl Deeds {
             cut: p.cuts.weight(p.swing),
             shot,
             cast,
-            shove: if shoves { pulse(p.cast, 0.06, shove::SHOVE, 0.24) } else { 0. },
+            shove,
         }
     }
 }

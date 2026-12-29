@@ -1,5 +1,5 @@
 //! What the player's head does by itself: it follows a swing of the blade, jerks back
-//! from a shot, bobs along on a ladder.
+//! from a shot, bobs along on a ladder, looks at the hands in a hold.
 //!
 //! Only the picture moves. The aim stays exactly where the mouse put it, so nothing in
 //! here can make a shot miss. Every movement has to start and end at nothing, stay
@@ -50,7 +50,8 @@ impl Game {
             + self.nod_shot()
             + self.nod_climb()
             + self.nod_drop()
-            + self.nod_throw();
+            + self.nod_throw()
+            + self.nod_hold();
         // HEAD MOVEMENT in the options.
         all.times(self.nodding)
     }
@@ -194,6 +195,16 @@ impl Game {
             shift: Y * (-0.05 * blow),
         }
     }
+    /// Holding somebody by the throat. Their head would hide both arms, so the eyes rise a
+    /// little and look down at what the hands are doing. Never backwards: behind the player
+    /// there may be a wall with a lamp on it.
+    fn nod_hold(&self) -> Nod {
+        let w = self.poise.grab.clamp(0., 1.);
+        let w = w * w * (3. - 2. * w);
+        // Only as far as it takes: whoever looks down already sees enough.
+        let down = (self.pitch + 0.20).clamp(0., 0.24);
+        Nod { up: -down * w, roll: 0.02 * w, shift: V(0.04, 0.07, 0.) * w, ..Nod::NONE }
+    }
     /// Heaving a body off the shoulder.
     fn nod_throw(&self) -> Nod {
         let (back, ahead) = self.poise.throw();
@@ -235,6 +246,34 @@ mod tests {
                 last = n;
             }
             assert!(last.up.abs() + last.turn.abs() + last.roll.abs() + last.shift.len() < 0.002, "{key}: {last:?}");
+        }
+    }
+
+    /// In a hold the eyes rise and look at the hands, and afterwards they are where the
+    /// mouse left them. Looking down already, or up at the sky, nothing jumps either. They
+    /// never go back, where there may be a wall.
+    #[test]
+    fn the_head_looks_at_the_hands_in_a_hold_and_returns() {
+        for pitch in [0.5, 0., -0.6] {
+            let mut g = Game::new();
+            g.menu = false;
+            g.guards.truncate(1);
+            g.pitch = pitch;
+            let mut last = g.nod();
+            let mut most: f32 = 0.;
+            for i in 0..360 {
+                g.grab = (i < 180).then_some((0, 9.));
+                g.perform(O, 1. / 120.);
+                let n = g.nod();
+                assert!((n.up - last.up).abs() < 0.03 && (n.shift - last.shift).len() < 0.02, "{pitch} {i}: {last:?} {n:?}");
+                most = most.max(n.shift.len());
+                last = n;
+                if i == 179 {
+                    assert!(n.shift.1 > 0.06 && n.shift.2 == 0. && n.up <= 0. && n.up > -0.25, "{pitch}: {n:?}");
+                    assert!(pitch < -0.2 || pitch + n.up < pitch - 0.15, "{pitch}: {n:?}");
+                }
+            }
+            assert!(most < 0.16 && last.up.abs() + last.roll.abs() + last.shift.len() < 0.002, "{pitch}: {last:?}");
         }
     }
 

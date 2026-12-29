@@ -243,7 +243,8 @@ impl Nav {
     /// The same, but not through any of these places (middle and radius).
     pub fn path_around(&self, from: V, to: V, shun: &[(V, f32)]) -> Option<Vec<V>> {
         // Whoever stands too close already may still walk away.
-        let bad = |q: V| shun.iter().any(|(p, r)| (q - *p).flat().len() < *r && (q.1 - p.1).abs() < 1.2 && (from - *p).flat().len() >= *r);
+        let shun: Vec<(V, f32)> = shun.iter().copied().filter(|(p, r)| (from - *p).flat().len() >= *r).collect();
+        let bad = |q: V| shun.iter().any(|(p, r)| (q.1 - p.1).abs() < 1.2 && (q - *p).flat().len() < *r);
         let (start, goal) = (self.nearest(from)?, self.nearest(to)?);
         if self.island[start] != self.island[goal] {
             return None;
@@ -252,35 +253,40 @@ impl Nav {
         // straight-line distance still to go. Costs are in whole centimetres,
         // because the heap needs numbers with a total order.
         let guess = |i: usize| ((self.nodes[i] - self.nodes[goal]).len() * 100.) as u32;
-        let mut cost: HashMap<u32, (u32, u32)> = HashMap::new();
+        // For every node the cost so far and the node before it. A plain list: when an alarm
+        // sends thirty people off in the same moment, looking things up in a hash map
+        // instead made the picture stand still for several hundredths of a second.
+        const FAR: u32 = u32::MAX;
+        let mut cost = vec![(FAR, 0u32); self.nodes.len()];
         let mut open = BinaryHeap::new();
-        cost.insert(start as u32, (0, start as u32));
+        cost[start] = (0, start as u32);
         open.push(Reverse((guess(start), start as u32)));
         while let Some(Reverse((estimate, i))) = open.pop() {
             if i as usize == goal {
                 break;
             }
-            let so_far = cost[&i].0;
+            let so_far = cost[i as usize].0;
             // A cheaper way here was found after this entry was queued.
             if estimate > so_far + guess(i as usize) {
                 continue;
             }
             for &j in &self.links[i as usize] {
-                if !shun.is_empty() && bad(self.nodes[j as usize]) {
-                    continue;
-                }
                 let hop = (self.nodes[i as usize] - self.nodes[j as usize]).len() * 100.;
                 let next = so_far + hop as u32;
-                if cost.get(&j).is_none_or(|c| next < c.0) {
-                    cost.insert(j, (next, i));
+                // Obstacles last: there are many of them, and most ways are no shorter.
+                if next < cost[j as usize].0 && !bad(self.nodes[j as usize]) {
+                    cost[j as usize] = (next, i);
                     open.push(Reverse((next + guess(j as usize), j)));
                 }
             }
         }
+        if cost[goal].0 == FAR {
+            return None;
+        }
         // Walk back from the goal, then reverse.
         let mut route = vec![goal];
         while *route.last()? != start {
-            route.push(cost.get(&(*route.last()? as u32))?.1 as usize);
+            route.push(cost[*route.last()?].1 as usize);
         }
         route.reverse();
         Some(self.smooth(from, to, &route, &bad))
@@ -320,23 +326,25 @@ impl Nav {
         let Some(home) = self.nearest(p) else {
             return Vec::new();
         };
-        // Spread out from here, step by step, and take the shorter way where two meet.
-        let mut ways: HashMap<u32, f32> = HashMap::from([(home as u32, 0.)]);
+        // Spread out from here, step by step, and take the shorter way where two meet. When a
+        // shot falls in the market forty people ask this in the same moment, so the ways are
+        // kept in a plain list with a place for every node.
+        let mut ways = vec![f32::INFINITY; self.nodes.len()];
+        ways[home] = 0.;
         let mut open = VecDeque::from([home as u32]);
         while let Some(i) = open.pop_front() {
-            let so_far = ways[&i];
+            let so_far = ways[i as usize];
             for &j in &self.links[i as usize] {
                 let way = so_far + (self.nodes[i as usize] - self.nodes[j as usize]).len();
-                if way <= walk && ways.get(&j).is_none_or(|w| way < w - 0.01) {
-                    ways.insert(j, way);
+                if way <= walk && way < ways[j as usize] - 0.01 {
+                    ways[j as usize] = way;
                     open.push_back(j);
                 }
             }
         }
         // Always in the same order, so that the same game goes the same way.
-        let mut found: Vec<u32> = ways.into_keys().collect();
-        found.sort_unstable();
-        found.into_iter().map(|n| self.nodes[n as usize]).filter(|q| (near..=far).contains(&(*q - p).len())).collect()
+        let found = (0..ways.len()).filter(|&n| ways[n].is_finite());
+        found.map(|n| self.nodes[n]).filter(|q| (near..=far).contains(&(*q - p).len())).collect()
     }
 }
 
@@ -356,6 +364,57 @@ mod tests {
                 assert!(path.is_some(), "{:?} {:?} -> {:?}", s.role, a.p, b.p);
                 let end = *path.unwrap().last().unwrap();
                 assert!((end - b.p).len() < 1.2, "{:?} stops at {:?}, not {:?}", s.role, end, b.p);
+            }
+        }
+    }
+    /// On the roof at 12 m a crate stands one metre from a post, exactly between it and the
+    /// other one. The guard there used to walk against it for the rest of the night.
+    #[test]
+    fn a_crate_beside_a_post_does_not_stop_a_patrol() {
+        let l = level();
+        let beside = |c: V, p: V| (c - p).flat().len() < 1.2 && (c.1 - p.1).abs() < 1.;
+        let round = l.cast.iter().position(|s| s.role == Role::Guard && s.route.len() == 2 && s.route.iter().any(|p| l.boxes.iter().any(|c| beside(*c, p.p))));
+        let round = round.expect("somebody has a crate beside a post");
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.retain(|b| b.spawn == 0 || b.spawn == round);
+        g.b = body(START + Y * 0.02);
+        let (mut visits, mut last) = (0, 9);
+        for _ in 0..120 * 40 {
+            g.tick(1. / 120., &[0; 512]);
+            let here = l.cast[round].route.iter().position(|p| (g.guards[1].b.p - p.p).flat().len() < 0.5);
+            if let Some(post) = here.filter(|post| *post != last) {
+                (visits, last) = (visits + 1, post);
+            }
+        }
+        assert!(visits >= 4, "only {visits} posts in 40 seconds, now at {:?}", g.guards[1].b.p);
+    }
+    /// Who does not come back to every post of the round, although nothing disturbs them?
+    /// `cargo test --release -- --ignored --nocapture who_is_stuck`
+    #[test]
+    #[ignore = "a search, takes a while"]
+    fn who_is_stuck() {
+        let l = level();
+        let mut g = Game::new();
+        g.menu = false;
+        g.toggle_unseen();
+        g.b = body(START + Y * 0.02);
+        let mut last: Vec<Vec<f32>> = g.guards.iter().map(|b| vec![0.; l.cast[b.spawn].route.len()]).collect();
+        let long = 420;
+        for step in 0..120 * long {
+            g.tick(1. / 120., &[0; 512]);
+            for (i, b) in g.guards.iter().enumerate() {
+                for (n, p) in l.cast[b.spawn].route.iter().enumerate() {
+                    if (b.b.p - p.p).flat().len() < 0.9 && (b.b.p.1 - p.p.1).abs() < 1.5 {
+                        last[i][n] = step as f32 / 120.;
+                    }
+                }
+            }
+        }
+        for (i, b) in g.guards.iter().enumerate() {
+            let route = &l.cast[b.spawn].route;
+            if last[i].iter().any(|t| *t < long as f32 - 200.) {
+                println!("{:?} at {:?}, {:?}: posts {:?} seen last at {:.0?}", b.role, b.b.p, b.mind, route.iter().map(|p| p.p).collect::<Vec<_>>(), last[i]);
             }
         }
     }

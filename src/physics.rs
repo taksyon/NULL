@@ -138,6 +138,39 @@ pub fn stride(b: &mut Body, h: V, w: &[Block], dt: f32) -> Option<(usize, V)> {
     impact
 }
 
+/// Around the edge of a door frame. A body is a box here, and a box that touches a frame
+/// with a finger's width of its shoulder stops dead, in the middle of an escape. People turn
+/// that shoulder in without thinking about it. `wish` is where the player wants to go.
+pub fn shoulder(b: &mut Body, h: V, wish: V, w: &[Block], dt: f32) {
+    let (along, across) = if wish.0.abs() > wish.2.abs() { (X, Z) } else { (Z, X) };
+    let (pace, drift) = (wish.dot(along), wish.dot(across));
+    // Only for somebody who stands on the floor, was stopped, and does not already slide
+    // along whatever it was.
+    if !b.ground || pace.abs() < 1. || b.v.dot(along).abs() > 0.2 * pace.abs() || drift.abs() > 1.5 {
+        return;
+    }
+    // A sill or a step behind the frame is nothing that stops anybody.
+    let free = |p: V| [0.04, CLIMB].iter().any(|up| !w.iter().any(|s| s.overlaps(bounds(p + Y * *up, h))));
+    let floor = |p: V| w.iter().any(|s| s.overlaps(bounds(p - Y * CLIMB, h)));
+    // The first steps of a run are slow as well, with nothing in the way.
+    if free(b.p + along * (0.02 * pace.signum())) {
+        return;
+    }
+    let first = if drift < 0. { -1. } else { 1. };
+    // The shorter way, and no further than a shoulder is wide.
+    let way = [0.06, 0.12, 0.18, 0.24].into_iter().find_map(|far| {
+        [first, -first].into_iter().find(|side| {
+            let beside = b.p + across * (far * side);
+            let ahead = beside + along * (0.25 * pace.signum());
+            free(beside) && free(ahead) && floor(ahead)
+        })
+    });
+    if let Some(side) = way {
+        let mut aside = Body { v: across * (side * pace.abs().min(5.) * 0.5), ..*b };
+        sweep(&mut aside, h, w, dt);
+        b.p = aside.p;
+    }
+}
 /// Move every crate. `scene` must end with one block per crate, in order; those
 /// blocks are updated here so later crates and sight rays see the new positions.
 /// Returns the impacts that were loud enough to hear, as (place, radius).

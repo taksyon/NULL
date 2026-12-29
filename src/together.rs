@@ -24,9 +24,14 @@ struct Seen {
     bent: [f32; 2],
 }
 
+/// Turns a direction in the world into one in the picture.
+fn view(g: &Game) -> Quat {
+    Quat::yaw(g.dir().0.atan2(g.dir().2)).then(Quat::about(X, -g.pitch)).inverse()
+}
+
 fn seen(g: &Game, f: &Figure, arms: &arms::Arms) -> Seen {
     let bind = &arms.body.bind;
-    let view = Quat::yaw(g.dir().0.atan2(g.dir().2)).then(Quat::about(X, -g.pitch)).inverse();
+    let view = view(g);
     let eye = g.eye();
     let bone = |b: usize| {
         let m = &f.palette[b * 3..];
@@ -129,13 +134,14 @@ fn jolt(g: &Game, [now, b, a]: &[Seen; 3], n: usize) -> Option<(f32, f32)> {
 }
 
 /// Whatever is pressed in whatever order, neither hand ever jumps to another place.
+/// Nobody takes a bottle in this test. What the right hand holds has its own, below.
 #[test]
 #[cfg_attr(not(packed), ignore = "needs assets/packed")]
 fn no_hand_ever_jumps() {
     mash(0..12, |g, seen, tell| {
         for (n, name) in ["left", "right"].into_iter().enumerate() {
             if let Some((way, turn)) = jolt(g, &seen, n) {
-                assert!(way < 0.22 && turn < 75., "{name} hand: {way:.3} m, {turn:.0} degrees, {}", tell());
+                assert!(way < 0.19 && turn < 60., "{name} hand: {way:.3} m, {turn:.0} degrees, {}", tell());
             }
         }
     });
@@ -197,5 +203,98 @@ fn how_far_hands_move() {
         });
         let cm = |i: usize| (high[i] - low[i]) * 100.;
         println!("{name:7} left {:5.1?}  right {:5.1?}  finger {:5.1?}  blade tip {:5.1?}", cm(0), cm(1), cm(2), cm(3));
+    }
+}
+
+/// What is to be seen in the right hand: the blade, a bottle, a can, or nothing.
+type Held = (bool, Option<toss::Junk>);
+
+/// That, and some points on it and on the hand (`skin`), as they are drawn and seen from
+/// the eye. The first ones are its ends.
+fn outline(g: &Game, f: &Figure, skin: &[Vertex]) -> (Held, Vec<V>) {
+    let (view, eye, b) = (view(g), g.eye(), &f.blade);
+    let place = |m: [V; 4], p: V| view.rotate(m[0] * p.0 + m[1] * p.1 + m[2] * p.2 + m[3] - eye);
+    let grip = [0, 4, 8, 12].map(|i| V(b[i], b[i + 1], b[i + 2]));
+    let what = (g.wields(), g.grasped().map(|t| t.kind));
+    // Along the grip and across it. The middle of a thing is where `in_hand` in pickups.rs has it.
+    let ends = match what {
+        (_, Some(kind)) => {
+            let ((half, r), mid) = (kind.size(), if kind == toss::Junk::Can { 0.005 } else { 0.075 });
+            [(half, r), (half, -r), (-half, r), (-half, -r)].map(|(y, r)| V(0., mid + y, r)).to_vec()
+        }
+        (true, _) => [0.610 - f.folded()[2], 0.428 - f.folded()[1], 0.246, -0.090].map(|y| Y * y).to_vec(),
+        _ => vec![],
+    };
+    let hand = skin.iter().map(|v| {
+        let bone = |k: usize| {
+            let m = &f.palette[v.joints[k] as usize * 3..];
+            place([0, 1, 2, 3].map(|c| V(m[0][c], m[1][c], m[2][c])), V(v.position[0], v.position[1], v.position[2])) * (v.weights[k] as f32 / 255.)
+        };
+        bone(0) + bone(1) + bone(2) + bone(3)
+    });
+    (what, ends.iter().map(|p| place(grip, *p)).chain(hand).collect())
+}
+
+/// Blade, bottle and can change places below the edge of the picture, whatever the player
+/// does meanwhile, and nothing jumps on the way there and back.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn the_right_hand_changes_things_out_of_sight() {
+    use toss::Junk;
+    type Act = fn(&mut Game);
+    fn take(g: &mut Game, kind: Junk) {
+        let i = g.bits.iter().position(|b| b.kind == kind).unwrap();
+        g.grasp(i);
+    }
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    let hand: Vec<usize> = arms::arm_bones::<{ arms::JOINTS }>(RIGHT, 3).collect();
+    let mut skin = arms::tests::arms().1;
+    skin.retain(|v| (0..4).all(|k| v.weights[k] == 0 || hand.contains(&(v.joints[k] as usize))));
+    let skin: Vec<Vertex> = skin.into_iter().step_by(60).collect();
+    // Below the lower edge, for a SIZE OF YOUR HANDS in the options.
+    let hidden = |p: &V, size: f32| p.2 < 0.03 || p.1 < -p.2 * crate::render::SLOPE as f32 / size;
+
+    let ways: [(&str, &[usize], Act); 7] = [
+        ("at rest", &[], |_| {}),
+        ("in a fight", &[], |g| g.menace = 9.),
+        ("blocking", &[], |g| g.guard_up(true)),
+        ("just after a cut", &[], |g| g.key(9)),
+        ("sneaking", &[CTRL], |_| {}),
+        ("walking", &[W], |_| {}),
+        ("sprinting", &[W, SHIFT], |_| {}),
+    ];
+    let ends: [(&str, Act); 3] = [("another one", |g| take(g, Junk::Can)), ("put down", Game::put_down), ("thrown", |g| g.attack(false))];
+    for ((way, keys, begin), (end, act), gap) in ways.into_iter().flat_map(|w| ends.into_iter().flat_map(move |e| (0..60).step_by(5).map(move |gap| (w, e, gap)))) {
+        const TAKEN: usize = 90;
+        let (mut g, mut f) = (street(), Figure::default());
+        g.b.p = V(0., 0., 20.);
+        let mut down = [0; 512];
+        keys.iter().for_each(|&k| down[k] = 1);
+        let mut last: Vec<(Held, Vec<V>)> = Vec::new();
+        for i in 0..TAKEN + 150 {
+            if i == TAKEN - 12 { begin(&mut g) }
+            if i == TAKEN { take(&mut g, Junk::Bottle) }
+            if i == TAKEN + gap { act(&mut g) }
+            g.tick(DT, &down);
+            hero.raise(arms, &g, g.eye(), &mut f);
+            let (what, points) = outline(&g, &f, &skin);
+            let tell = || format!("{way}, a bottle, {end} {gap} steps later, step {}: {what:?}", i as i32 - TAKEN as i32);
+            // Only what is thrown leaves the hand before everybody's eyes.
+            let flies = g.poise.tossed < 1.5 * DT;
+            if let Some((_, old)) = last.last().filter(|l| l.0 != what && !flies) {
+                assert!(old.iter().chain(&points).all(|p| hidden(p, 1.) && hidden(p, 0.7)), "changes in plain sight: {}", tell());
+            }
+            // One picture is two steps. The end of a cut is still fast by itself.
+            if let Some((_, old)) = last.iter().rev().nth(1).filter(|l| l.0 == what && g.poise.swing > 0.24) {
+                let far = old.iter().zip(&points).filter(|(a, b)| !hidden(a, 1.) || !hidden(b, 1.)).map(|(a, b)| (*a - *b).len()).fold(0., f32::max);
+                assert!(far < if g.poise.swing < 0.4 { 0.20 } else { 0.15 }, "{far} m in one picture: {}", tell());
+            }
+            if gap > 20 && i == TAKEN + 18 {
+                assert!(points.iter().all(|p| hidden(p, 1.)), "still there after 0.15 s: {}", tell());
+            }
+            last.push((what, points));
+        }
+        assert!(g.poise.hand.down == 0. && last.last().unwrap().0 == (g.held.is_none(), g.held.map(|t| t.kind)), "{way} {end} {gap}");
     }
 }

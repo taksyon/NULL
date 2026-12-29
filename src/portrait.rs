@@ -944,6 +944,19 @@ fn inside() -> Vec<Shot> {
             s.g.choke();
             s.hold(&[], 0.6)
         }),
+        // The same with somebody in heavy armour, and with a bare head.
+        shot("hands-choke-heavy", |s| {
+            s.guard(0.9);
+            (s.g.guards[1].role, s.g.guards[1].look) = (Role::Enforcer, Look::Enforcer);
+            s.g.choke();
+            s.hold(&[], 0.6)
+        }),
+        shot("hands-choke-bare", |s| {
+            s.guard(0.9);
+            (s.g.guards[1].role, s.g.guards[1].look) = (Role::Civilian, Look::Executive(1));
+            s.g.choke();
+            s.hold(&[], 0.6)
+        }),
         shot("hands-carry", |s| {
             s.guard(0.9);
             s.g.subdue(1);
@@ -1535,7 +1548,7 @@ fn by_the_sign(s: &mut Scenery) {
     s.g.yaw = std::f32::consts::FRAC_PI_2;
 }
 /// The hologram at rest and at work, coming, going and burnt away by an attack. The names
-/// with "film" begin at the first moment, for `bin/film`.
+/// with "film" begin at the first moment, for `dev/film`.
 fn veils() -> Vec<Shot> {
     let own = |name, play| Shot { name, camera: None, fov: 74., play };
     let shot = |name, camera, play| Shot { name, camera: Some(camera), fov: 44., play };

@@ -55,7 +55,7 @@ impl Trinkets {
     }
     /// Draw those near the camera. They are small, so far away nobody misses them.
     pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera, metal: &lamps::Slots) {
-        for b in &g.bits {
+        for b in g.strewn() {
             if (b.p - camera.eye).len() > 26. || !camera.sees(b.p, 0.2) {
                 continue;
             }
@@ -72,8 +72,7 @@ impl Trinkets {
         }
     }
     /// Draw the one in the player's hand. `grip` is the frame the blade would have.
-    pub unsafe fn in_hand(&self, g: &Game, grip: &[f32; 16]) {
-        let Some(b) = &g.held else { return };
+    pub unsafe fn in_hand(&self, b: &toss::Bit, grip: &[f32; 16]) {
         glPushMatrix();
         glMultMatrixf(grip.as_ptr());
         // A bottle is held by its neck, upside down like a club; a can in the fist.

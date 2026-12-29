@@ -602,6 +602,9 @@ impl Game {
         } else {
             let local = near(w, self.b.p, size, 0.8);
             stride(&mut self.b, size, &local, dt);
+            if self.slide <= 0. {
+                shoulder(&mut self.b, size, wish, &local, dt);
+            }
         }
         let moved = self.b.p - before.p;
         self.gait.advance(moved, f, self.b.ground, self.crouch, dt);

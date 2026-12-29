@@ -42,9 +42,9 @@ AREAS = [
     ("Drawing a picture", "render light hall city post steady lamps bake shades contact beams echo looking_glass hidden meter hud letters testing"),
     ("Effects", "arclight blasts flames plumes breeze splatter streak gravity rift nightmare marker afterimage sights feed glow hologram"),
     ("People on screen", "actor motion gait skin armor hero poise ownbody"),
-    ("The player's arms", "arms arm_left arm_right arm_climb lefthand shove heft grasp clinch raised headlock launcher sleeve arsenal"),
+    ("The player's arms", "arms arm_left arm_right arm_climb lefthand righthand shove heft grasp clinch raised headlock launcher sleeve arsenal"),
     ("Sound", "audio listen audio/bank audio/cues audio/voice audio/mixer audio/dsp audio/reverb audio/beds audio/far audio/arcing audio/rush audio/score audio/speaker audio/tests"),
-    ("Pictures and scripts for checks", "tour portrait arcshots duet together rehearsal stage title briefing"),
+    ("Pictures and scripts for checks", "tour portrait arcshots duet together rehearsal missions stress stage title briefing"),
 ]
 
 
@@ -329,10 +329,9 @@ def show(item, full):
     where = f" in {item.inside}" if item.inside else ""
     print(f"== {short(item.path)}:{item.first}-{item.last}{where}")
     part = lines[item.start - 1:item.last]
-    pad = min((len(x) - len(x.lstrip()) for x in part if x.strip()), default=0)
     many = len(part) > LONG and not full
-    for x in part[:LONG if many else None]:
-        print(x[pad:])
+    # With its indentation, so that it can be copied for an exact replacement.
+    print("\n".join(part[:LONG if many else None]))
     if many:
         print(f"… {len(part) - LONG} more lines: sed -n {item.start + LONG},{item.last}p {short(item.path)}   (or -f)")
 
@@ -367,7 +366,8 @@ def find(name, full):
         print(f"nothing is called {name}" + (". Similar: " + ", ".join(near[:30]) if near else ". Try: dev/peek -w " + name))
         return 1
     total = sum(i.last - i.start + 1 for i in hits)
-    if len(hits) > 1 and total > LONG and not full:
+    # Several things with one name are rarely all wanted. Short ones are cheaper than asking.
+    if len(hits) > 1 and total > 60 and not full:
         print(f"{len(hits)} items are called {last}. Name one like Type::{last} or file::{last}:")
         for i in hits:
             print(f"  {short(i.path)}:{i.first}-{i.last}  {cut(i.inside + ' ' if i.inside else '', 40)}{cut(i.head, 80)}  // {cut(i.doc, 80)}")

@@ -30,6 +30,24 @@ Some gestures are made of code because they depend on the place: Impulse (`shove
 (`heft.rs`), choking (`headlock.rs`), drop kills (`clinch.rs`), rungs and edges (`holds.rs` says where,
 `grasp.rs` bends the arm).
 
+## From the rule to the picture
+
+Everything in front of the camera takes this way. Knowing it saves reading six files.
+
+1. `Game::perform` (`poise.rs`), once per step: which act the body is in, and the timers of
+   `Poise`. `swing`, `tossed` and `landed` are seconds since it happened, `aim`, `guard`, `armed`,
+   `carry` and `grab` are weights from 0 to 1. Fields: `dev/peek Poise`.
+2. What a hand has and is busy with: `righthand.rs`, `lefthand.rs`. The rules change at once, the
+   hand follows within 0.4 s.
+3. `right_arm` and `left_arm` lay clips on top of each other. A new clip or weight goes here.
+4. `Hero::raise` (`hero.rs`) hangs both arms on the eyes: steps, breath, the weight of the blade
+   (`heavy`), then what is made of code: `grasp::hang`, `headlock::hold`, `clinch::arms`. To move
+   a whole hand for a moment, add an offset here, as `fetch` does. +X is left, +Y up, +Z ahead.
+5. The result is a `Figure`: matrices for `render.rs`, and what the tests look at.
+
+For a test, `together.rs` has `mash` (somebody hits random keys), `seen` (both hands as the eye sees
+them) and `outline` (points on a hand and on what it holds).
+
 ## Change a clip
 
 1. Change the poses in `tools/arm_right.py`. Both lists of clips (Python and Rust) have the same order.
@@ -66,10 +84,21 @@ code. Clips that exist can be played faster, later or mixed.
 - Films of both hands: names with `both-`. From outside: `hero-`. Own body when looking down: `body-`.
 - Every gesture also from odd states: while sprinting, crouched, carrying, on a ladder, right after
   a cut, with an empty launcher.
-- A wide and a narrow field of view: `hands-wide`, `hands-narrow`.
+- A wide and a narrow field of view: `hands-wide`, `hands-narrow`. For a narrow corridor there is
+  no prepared view, play one.
+- The head: `dev/play "alone, eyes, ..."` adds to every report how fast the camera moved and
+  turned, and its hardest jolt. A jolt lasts one picture, so no film shows it and everybody feels it.
 
 ## Traps
 
+- Sleeves are open at the shoulder. An arm made of code may lean ahead and down, never up into the
+  picture, or one looks into an empty tube.
+- A weight that counts from the last key falls to zero with the next key, and the hand jumps. Carry
+  over what the gesture before still held (`Poise.rise`, `takeover`).
+- Never push the eyes back or sideways by code. Lamps, signs and people have no solid there, and the
+  camera ends up inside them.
+- `where_hands_jump` leaves out the right hand in the first 0.24 s of a cut, and its random player
+  never chokes anybody, climbs a ladder or holds a bottle. Film those.
 - Clips and code belong together. Copy the packed file with the change, it is not in git.
 - In a lane (`dev/lane`) the packed files are links to the common ones. The packing tools replace the
   link, they do not write through it. If you copy by hand, delete the link first.

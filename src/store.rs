@@ -21,6 +21,18 @@ macro_rules! data {
         $(#[$m])*
         #[derive(Clone)]
         pub struct $n { $($(#[$fm])* pub $f: $t),* }
+        #[cfg(test)]
+        impl $n {
+            /// Every field by its name, as it goes into a save. Tests compare two states.
+            #[allow(dead_code)]
+            pub fn parts(&self) -> Vec<(&'static str, Vec<u8>)> {
+                vec![$((stringify!($f), {
+                    let mut out = Vec::new();
+                    $crate::store::Store::put(&self.$f, &mut out);
+                    out
+                })),*]
+            }
+        }
         impl $crate::store::Store for $n {
             fn put(&self, out: &mut Vec<u8>) {
                 $($crate::store::Store::put(&self.$f, out);)*
@@ -233,4 +245,28 @@ pub fn decode<T: Store>(mut data: &[u8]) -> Option<T> {
     }
     let value = T::get(&mut data)?;
     data.is_empty().then_some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    data! {
+        #[derive(PartialEq, Debug)]
+        struct Old { hp: f32, rounds: Vec<i32> }
+    }
+    data! {
+        #[derive(PartialEq, Debug)]
+        struct New { hp: f32, rounds: Vec<i32>, flux: f32 }
+    }
+    #[test]
+    fn a_save_of_another_build_or_half_a_save_is_refused_and_nothing_breaks() {
+        let old = Old { hp: 80., rounds: vec![3, 4] };
+        let data = encode(&old);
+        assert_eq!(decode::<Old>(&data), Some(old));
+        assert_eq!(decode::<New>(&data), None);
+        // Cut off anywhere, with something behind it, or something else altogether.
+        assert!((0..data.len()).all(|n| decode::<Old>(&data[..n]).is_none()));
+        assert_eq!(decode::<Old>(&[&data[..], &[0]].concat()), None);
+        assert_eq!(decode::<Old>(b"not a save"), None);
+    }
 }

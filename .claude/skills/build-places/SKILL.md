@@ -80,9 +80,12 @@ stands on something, dirt runs down from edges, people left traces of what they 
    what is wrong: `everyone_stands_on_a_floor_with_headroom`, `every_patrol_can_be_walked`,
    `everything_has_a_place` (something overlaps or floats), `no_lamp_is_walled_in`,
    `pickups_and_controls_are_not_buried`, `stairs_connect_the_undercity_to_the_roof`.
-2. When a patrol fails: `dev/test explain -- --ignored --nocapture` prints where the way ends.
-   Guards need a passage wider than themselves, and doorways that line up with the half-metre grid
-   are the safest.
+2. When a patrol fails: `dev/play "alone, at X Y Z, way X2 Y2 Z2"` tells whether a guard can walk
+   there, or how far he gets. `dev/plan -n 0 -21 -5 -18 18` draws every place he can reach. Guards
+   need a passage wider than themselves, and doorways that line up with the half-metre grid are the
+   safest.
+   Two searches find what no fixed test does: `dev/test -v who_is_stuck` (who does not get round
+   his patrol within minutes) and `dev/test -v promises` (Glitch marks that lie).
 3. Walk it yourself: `dev/play "at -7 0 2, look 270 0, W 3, look 180 0, W 2"`. Try to get stuck
    between furniture. Jump, crouch and Glitch into corners.
 4. Pictures from eye height, from above, and back towards where you came from, on one page.

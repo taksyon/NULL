@@ -52,6 +52,8 @@ impl Speaker {
         let (sender, inbox) = channel::<Frame>();
         let thread = std::thread::spawn(move || {
             let mut mixer = Mixer::default();
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            mixer.shuffle(now.map_or(1, |t| t.as_millis() as u32));
             let mut now = Frame::default();
             let mut block = [0f32; BLOCK * 4 * 2];
             loop {

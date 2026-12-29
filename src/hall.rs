@@ -657,7 +657,10 @@ impl Hall {
             }
             let front = to.unit().dot(beam.dir).max(0.);
             let up = V(0., 1., 0.);
-            for (size, shine) in [(0.09 + 0.05 * front, 1.), (0.2 + 0.9 * front.powi(6), 0.28 * front.powi(3))] {
+            // Glare arises in the eye, so close by it covers a part of the picture and not the
+            // whole man behind the lamp: about ten degrees to each side.
+            let glare = (0.2 + 0.9 * front.powi(6)) * (to.len() / 6.).clamp(0.15, 1.);
+            for (size, shine) in [(0.09 + 0.05 * front, 1.), (glare, 0.28 * front.powi(3))] {
                 b.tex(skin::FLARE, 3., 0.);
                 b.color(0xe2f4ff, beam.power * shine);
                 for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {

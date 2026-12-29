@@ -39,6 +39,22 @@ void main(){
         float far=luck(k+vec2(9.,4.))-.5;
         if(abs(at.y-mix(box.y,box.w,luck(k+vec2(5.,1.))))<half_)slip=(far+sign(far)*.2)*cm*(i==2?6.:12.);
     }
+    // Every second or so the picture of the body tears: for a moment wide slices of it slip
+    // far, some in the wrong colour. Less far for the hands right in front of the eyes.
+    float torn=0.;
+    float turn=floor(beat.x/1.3),since=beat.x-(turn+.75*luck(vec2(turn,31.)))*1.3;
+    if(beat.y<.5&&since>0.&&since<.12+.16*luck(vec2(turn,37.))){
+        float reach=mix(24.,9.,smoothstep(.005,.013,cm*size.y));
+        for(int i=0;i<5;i++){
+            vec2 k=vec2(floor(beat.x*17.)+float(i)*311.,float(i)*5.+60.);
+            float half_=cm*reach*mix(.06,.26,luck(k+vec2(3.,11.)));
+            float far=luck(k+vec2(9.,4.))-.5;
+            if(abs(at.y-mix(box.y,box.w,luck(k+vec2(5.,1.))))<half_){
+                slip=(far+sign(far)*.15)*cm*reach;
+                torn=1.+step(.6,luck(k+vec2(2.,8.)));
+            }
+        }
+    }
     vec2 from=at-vec2(slip,0.);
     vec4 s=on(from);
     float d=max(1.,cm*.09);
@@ -107,6 +123,7 @@ void main(){
     back.b=texture2D(behind,(at-bend*.75)*size.xy).b;
     // One slice in a while has the wrong colour.
     float row=floor(from.y/max(cm*.8,3.));
-    vec3 ink=luck(vec2(row,floor(beat.x*(beat.y>.5?.5:7.))))>.982?vec3(1.,.24,.74):cyan;
+    vec3 ink=torn>1.5||luck(vec2(row,floor(beat.x*(beat.y>.5?.5:7.))))>.982?vec3(1.,.24,.74):cyan;
+    glow*=1.+.6*min(torn,1.);
     gl_FragColor=vec4(back*(1.-.16*rim*there)+ink*glow*unit,beat.z);
 }

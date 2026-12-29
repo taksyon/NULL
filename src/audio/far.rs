@@ -92,6 +92,11 @@ impl Default for Far {
 }
 
 impl Far {
+    /// Another evening in the same city, see `Mixer::shuffle`.
+    pub fn shuffle(&mut self, dice: Dice) {
+        self.dice = dice;
+        self.wait = self.dice.range(18., 50.);
+    }
     /// Something that has not been heard lately. `siren` asks for a siren.
     fn choose(&mut self, siren: bool) -> usize {
         let (first, count) = if siren { (0, SIRENS) } else { (SIRENS, SOUNDS.len() - SIRENS) };

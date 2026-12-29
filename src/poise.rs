@@ -24,10 +24,10 @@ data! {
         /// Which power was cast last (0 Glitch, 3 Impulse), and whether it pulled.
         power: usize,
         inward: bool,
+        /// What is in the right hand, see righthand.rs.
+        hand: RightHand,
         /// Seconds since a bottle or a can left the hand, and since a body was thrown.
         tossed: f32,
-        // Seconds since the hand picked up a bottle or a can.
-        fetched: f32,
         hurled: f32,
         /// Drawing back to throw a body: 0..1.
         heft: f32,
@@ -117,8 +117,8 @@ impl Default for Poise {
             power: 0,
             inward: false,
             landed: PAST,
+            hand: RightHand::default(),
             tossed: PAST,
-            fetched: PAST,
             hurled: PAST,
             heft: 0.,
             dive: 0.,
@@ -221,7 +221,7 @@ impl Game {
         self.motion.set(act);
         self.motion.advance(moved, facing, dt);
 
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.fetched, &mut p.hurled, &mut p.tuck] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
             *t = (*t + dt).min(PAST);
         }
         p.clock += dt;
@@ -289,6 +289,7 @@ impl Game {
         if p.stepping {
             self.motion.cycle = (self.motion.cycle + dt * 1.5).fract();
         }
+        self.change_hands(dt);
     }
     /// The world stands still once the player has died. Let the body finish falling.
     pub fn collapse(&mut self, dt: f32) {
@@ -308,6 +309,7 @@ impl Game {
         }
         p.lean = O;
         p.turn = 0.;
+        self.change_hands(dt);
     }
 }
 

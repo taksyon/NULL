@@ -1,48 +1,45 @@
-# NULL rendering roadmap
+# NULL roadmap
 
-The Spire is the reference level. Keep the Rust simulation and the existing NixOS and Wayland build playable at every step. Use the street, guard, equipment, and rooftop captures to judge changes. Keep the wet asphalt readable and preserve silhouette contrast during Glitch.
+## Where things stand (29 December 2026, fourth playtest build)
 
-## Where things stand (29 December 2026)
+The mission can be played from the street to the roof and back. The third playtest asked for hands that hold and relax naturally, stronger gestures, cuts with weight, a launcher that looks like a machine, the ARC, drop kills out of any fall, thrown bodies, hands on ladders and edges, the player as a hologram, a real siren, more Glitch, a glow on cameras, test functions and a start one can believe in. All of it is in this build. The [README](README.md) says how to try it.
 
-The mission can be played from the street to the roof and back. The second playtest asked for more to climb, ducts as roads, a Glitch that looks like one, drop assassinations, a second jump, powers on the mouse, a visible body, a better grip on the blade and a picture closer to a photograph. All of that is in the third playtest build.
+**Next**
 
-**Next, after the third playtest**
-
-1. Whatever the playtest shows. Nothing new has been judged in motion or by ear yet.
-2. Win back speed. The new light costs about a third of the frame rate, most of it for drawing the tower.
+1. Whatever the playtest shows. So far only scripts, tests and pictures have judged this build. Nobody has played it with a mouse or listened to it.
+2. Real letters on the smaller shop signs around the start.
 3. More light in tunnels and pipes.
-4. Hands that close around what they hold.
-5. The market and Lethe House as part of the benchmark.
+4. Plain spots that nobody has furnished yet: the flat roofs, the terrace, the space below the north stairs.
+5. Steam, servers, fans, showers and running water are still recordings in a loop. Sirens, rain and wind no longer are, and the same trick would fit (`Wander` in `beds.rs`), but somebody should listen first.
+6. A second mission, once the first one feels right.
 
-Done since then: every picture is averaged with the ones before it (`steady.rs`), so thin lines stay calm while moving.
+**Known and left alone**
 
-The section below describes the renderer before this work.
+- The left hand is out of the picture for most of a cut.
+- When an alarm sends many guards off at once, one step of the simulation can take 6 to 9 ms instead of half a one. Spreading the search for paths over several steps would end that.
+- A drop kill on somebody behind you turns the view by half a circle, up to 740 degrees a second.
+- The way through the canteen and the west alley is safe: seven of seven scripted walks went unseen. Whether that is too easy is a question for the playtest.
+- The first guard cannot be seen from where you start. He stands behind the cargo of the crane on purpose, so that the first view stays calm.
+- A long message can cover the distance marker for as long as it stands there.
+- In one corner of the capsule hotel (19, 4.25, -16) a searching guard can get stuck: 2 of 700 random errands around the start ended there. Patrols are not affected.
 
-## Current build
+## The picture
 
-Indexed OpenGL geometry covers buildings, rotors, props, characters, cargo and weapons. Dynamic markers and effects share a streaming buffer. The compatibility renderer still handles the HUD, rain lines, contact shadows and final screen quad directly. Use `--legacy-geometry` to compare display lists against the new path.
+The goal is as close to a photograph as the engine gets. What has been built, and what is still open:
 
-Equipment, architecture, weapons and armor share GGX lighting. FULL adds a single directional shadow map, a floating-point HDR scene, depth-based ambient occlusion and tone mapping. Ambient lighting and street reflections remain approximate. Regular guards use the first imported skin and walking clip for the lower body.
+| Part | State |
+| --- | --- |
+| Geometry on the graphics card, hidden walls left out | Done: `hall.rs`, `hidden.rs`. `--legacy-geometry` still draws the old way, for comparison |
+| Materials that share one light model | Done: `lighting.glsl` |
+| Light of lamps, computed once at start-up | Done: `bake.rs` |
+| Shadows of people and moving things | Done for the moon, flashlights and the nearest lamps. Bodies do not shade themselves |
+| Gloom in corners, HDR, tone mapping, glow | Done: `light.rs`, `air.frag`, `lens.frag` |
+| Haze in light | Flashlights shine through real haze: `air.frag`. Hanging lamps have a painted cone: `hall.rs` |
+| Reflections | Wet street and the nearest mirror for real, all other floors roughly: `echo.rs` |
+| Calm edges | Done at FULL: `steady.rs`. At LOW thin lines still flicker |
+| Characters from scanned models, with recorded walks | Done: `actor.rs`, `motion.rs` |
+| Ray tracing in hardware | Not planned. OpenGL has no way to reach it |
 
-The clip now drives the torso and arm swing as well as the legs. The 2048² directional map uses hardware filtering. The benchmark can measure the effect of disabling shadows and ambient occlusion individually.
+## How changes are judged
 
-**Next work** is to check foot placement on ledges and stairs, blend patrol into alert and firing poses, then evaluate cached static shadow casters on Radeon before adding volumetric scattering.
-
-## Order of work
-
-| Priority | Work | Completion check |
-| --- | --- | --- |
-| 1 | GPU geometry and rendering architecture | Finish moving residual immediate draws into batches. Separate camera, materials and pass state from SDL input. Maintain a repeatable geometry comparison. |
-| 2 | Physically based materials and lighting | Share the equipment lighting model across armor, weapons and architecture. Define lamp positions and intensity once. Preserve emissive trim, rough asphalt and cloth detail. |
-| 3 | Dynamic shadow maps | Start with one light on the approach. Check moving guards, cargo and rotors for detached shadows, shimmer and self-shadow artifacts. |
-| 4 | Screen-space ambient occlusion | Use scene depth and normals to shade contact areas. Check thin railings and silhouettes for halos. Keep a low-preset bypass. |
-| 5 | HDR and tone mapping | Accumulate scene lighting in floating point, then apply exposure and one display transform before drawing the HUD. Check neon clipping and dark interior visibility. |
-| 6 | Volumetric atmosphere | Integrate depth-aware scattering with shadowed lights. Check rain, dark corners and rooftop visibility. |
-| 7 | Imported characters | Add a licensed skinned glTF reference asset and validate joint transforms, weights, texture sets and provenance before replacing the guard. |
-| 8 | Animation and locomotion | Blend imported clips with the existing gait and foot placement. Verify crouch, jump, mantle, blade and launcher poses in both cameras. |
-| 9 | Modular architecture | Detail one navigable street-to-rooftop route first. Test collision, cover, alternate access and Glitch previews before expanding. |
-| 10 | Optional hardware ray tracing | Evaluate backend and device support after the raster baseline is stable. Keep this optional and measure image quality and frame cost against the raster path. |
-
-## Validation
-
-Run release tests and the scripted mission, compare deterministic captures, then inspect the affected views. Benchmark each GPU on native Wayland. Record frame times and p95 alongside the build and packed asset digests in [PERFORMANCE.md](PERFORMANCE.md). Validate new external files against their recorded checksums and retain redistribution terms.
+`dev/test` before every commit, `dev/compare` for changes that must not be seen, `dev/shot` and `dev/film` for those that should be, `dev/bench` on both graphics cards. Numbers go to [PERFORMANCE.md](PERFORMANCE.md). New assets keep their checksums and licences in `assets/`.

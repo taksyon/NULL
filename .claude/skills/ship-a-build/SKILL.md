@@ -27,8 +27,10 @@ same time. Only `dev/bench` needs the machine for itself.
 3. A merge without conflicts can still be wrong. Typical: two things on one texture unit, two options in
    one line of the menu, lists with fixed numbers (`NOTES`, `ROUTES`, `PLACES`), something new drawn before
    the averaging that belongs after it, two animations that never met.
-4. Packed files are not in git. Take the ones that belong to the code of that lane.
-5. `dev/test`, then `dev/compare` with the build before, then films of the two things together.
+4. Every lane writes `docs/agents/MAP.md`, so it is in conflict each time. Never solve that by hand:
+   `dev/peek -m && git add docs/agents/MAP.md`.
+5. Packed files are not in git. Take the ones that belong to the code of that lane.
+6. `dev/test`, then `dev/compare` with the build before, then films of the two things together.
 
 ## Publish
 

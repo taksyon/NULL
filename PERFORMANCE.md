@@ -1,3 +1,20 @@
+# Fourth playtest build, on a quiet machine, 2026-12-29
+
+2560×1600, no visible window, 240 pictures per mode, nothing else running but the desktop (load 2 to 3). Third build and this one in turns, median of three pairs.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Laptop | third | 92.3 | 152.7 | 100.1 |
+| RTX 5070 Laptop | this one | 107.6 (+17 %) | 174.7 (+14 %) | 126.2 (+26 %) |
+| Radeon 890M | third | 45.0 | 96.2 | 53.6 |
+| Radeon 890M | this one | 51.7 (+15 %) | 112.1 (+17 %) | 60.6 (+13 %) |
+
+These are the numbers to compare with. The gain is smaller than in the two sections below, for two reasons: those ran while other programs kept both cards busy, and they came before the new quarter around the start, which stands in nearly every picture of FULL and LOW. The goals from below (140 / 220 / 150) are not reached.
+
+Spinning on the spot (`--only=TURN`, 240 pictures, two runs): 133 FPS, slowest picture 13.5 ms. The largest parts of a FULL picture are walls (3.2 ms), streets (0.6), hands (0.6) and the averaging (0.5), out of 9.0 ms.
+
+`dev/bench` takes 12 pictures per mode. That is enough to see whether something became much slower, but use the long run for a table: `dev/inside "target/release/null --benchmark"`.
+
 # Round 4, second look at the speed, 2026-12-29
 
 2560×1600, no visible window, 240 pictures per mode, third build and this one in turns. The machine was still busy (load 7 to 11). Median of three pairs of runs on the RTX, mean of two on the 890M.

@@ -167,24 +167,25 @@ impl Bit {
 }
 
 impl Game {
-    /// Bottles and cans within reach of the hand, for the use key.
+    /// Bottles and cans within reach of the hand, for the use key. One that was just thrown is
+    /// not on offer before it has hit something.
     pub fn offers(&self) -> impl Iterator<Item = (usize, V)> + '_ {
         let busy = self.carry.is_some() || self.grab.is_some();
-        self.bits.iter().enumerate().filter(move |_| !busy).map(|(i, b)| (i, b.p)).filter(|b| (b.1 - self.eye()).len() < REACH + 1.)
+        let lies = move |b: &Bit| !busy && b.from.is_none();
+        self.bits.iter().enumerate().filter(move |b| lies(b.1)).map(|(i, b)| (i, b.p)).filter(|b| (b.1 - self.eye()).len() < REACH + 1.)
     }
     /// Take one. Whatever was in the hand is put down in its place.
     pub fn grasp(&mut self, i: usize) {
         let taken = self.bits.swap_remove(i);
         self.put_down();
         self.held = Some(taken);
-        self.poise.fetched = 0.;
-        self.poise.tossed = 9.;
         self.sounds.push(if taken.kind == Junk::Bottle { Cue::Clink(taken.p) } else { Cue::Pickup });
         self.say(&format!("{}   /   [BLADE] TO THROW   [USE] TO PUT DOWN", taken.kind.name()));
     }
     /// Let go of it, gently.
     pub fn put_down(&mut self) {
         let Some(mut bit) = self.held.take() else { return };
+        let taken = bit;
         // On whatever is in front of the player, or else at the feet.
         let (e, d) = (self.eye(), self.dir());
         let w = self.scene();
@@ -202,6 +203,7 @@ impl Game {
         bit.up = Y;
         bit.spin = O;
         bit.from = None;
+        self.poise.hand.sets_down(&taken, bit.p);
         self.bits.push(bit);
     }
     /// How it would leave the hand: where, and how fast.
@@ -214,6 +216,7 @@ impl Game {
     /// Throw what is in the hand.
     pub fn toss(&mut self) {
         let Some(mut bit) = self.held.take() else { return };
+        self.poise.hand.lets_fly(&bit);
         let (p, v) = self.lob();
         let d = v.unit();
         bit.p = p;

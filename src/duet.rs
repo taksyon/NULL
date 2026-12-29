@@ -2,7 +2,7 @@
 //! begins. Part of portrait.rs.
 //!
 //! Every shot starts just before the first key is pressed, so a film shows the whole
-//! story: `film both-cut-shot 0.0167 32`. What follows later is written down with `then`:
+//! story: `dev/film both-cut-shot 0.0167 32`. What follows later is written down with `then`:
 //! so many seconds after the start, and what happens.
 use super::*;
 
@@ -23,7 +23,7 @@ fn run(s: &mut Scenery, keys: &[usize], seconds: f32) {
 pub(super) fn shots() -> Vec<Shot> {
     let shot = |name, play| Shot { name, camera: None, fov: 74., play };
     vec![
-        // The ways of getting about, one step each: `film both-walk 0.05 20`.
+        // The ways of getting about, one step each: `dev/film both-walk 0.05 20`.
         shot("both-walk", |s| run(s, &[W], 0.8)),
         shot("both-sprint", |s| run(s, &[W, SHIFT], 0.8)),
         shot("both-sneak", |s| run(s, &[W, CTRL], 1.2)),
@@ -116,6 +116,11 @@ pub(super) fn shots() -> Vec<Shot> {
         shot("both-bottle", |s| {
             s.hold(&[], 0.4);
             s.then = vec![(0.02, |s| if let Some(i) = s.g.bits.iter().position(|b| b.kind == toss::Junk::Bottle) { s.g.grasp(i) }), (0.5, SHOT), (0.9, |s| s.g.attack(true))]
+        }),
+        // The same, but it is put down again instead of thrown.
+        shot("both-bottle-down", |s| {
+            s.hold(&[], 0.4);
+            s.then = vec![(0.02, |s| if let Some(i) = s.g.bits.iter().position(|b| b.kind == toss::Junk::Bottle) { s.g.grasp(i) }), (0.5, |s| s.g.put_down()), (1., CUT)]
         }),
         shot("both-choke", |s| {
             s.guard(0.9);

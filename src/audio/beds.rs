@@ -1,7 +1,8 @@
 //! Continuous sound of the surroundings: weather, city, building and machines.
 //!
 //! Recorded loops give natural detail, and filtered noise fills in underneath.
-//! Noise never repeats, so it hides the moment a loop comes round again. Each
+//! Noise never repeats, so it hides the moment a loop comes round again. The rain
+//! is too loud to be hidden, so it never comes round: see [`Wander`]. Each
 //! layer has a volume that follows [`Ambience`], and most have two versions: the
 //! full sound, and a low-passed one for when there is a wall or roof in between.
 //! Walking indoors slides from the first to the second, so rain drops from a hiss
@@ -41,6 +42,52 @@ impl Looper {
     }
 }
 
+/// How long [`Wander`] stays with one stretch of a recording, and how long the change to
+/// the next one takes, in seconds.
+const STAY: (f32, f32) = (0.7, 2.6);
+const CHANGE: f32 = 0.35;
+
+/// A recording that goes on for ever without a rhythm.
+///
+/// Six seconds of rain played round and round have the same loud drops in the same places.
+/// Whoever has noticed that once hears nothing else for the rest of the evening. So the
+/// playhead moves to another place every second or two, and the old place fades out while
+/// the new one fades in.
+struct Wander {
+    heads: [Looper; 2],
+    /// Seconds until the next change, and how far the present one has come, 0..1.
+    wait: f32,
+    change: f32,
+}
+
+impl Wander {
+    fn new(name: &str, phase: f32) -> Self {
+        Self { heads: [0.; 2].map(|_| Looper::new(name, phase)), wait: STAY.0, change: 0. }
+    }
+    /// The next sample, like [`Looper::next`].
+    #[inline]
+    fn next(&mut self, speed: f32, dice: &mut Dice) -> f32 {
+        if self.wait > 0. {
+            self.wait -= 1. / RATE;
+            return self.heads[0].next(speed);
+        }
+        if self.change <= 0. {
+            // Well away from where it is now.
+            let length = self.heads[0].clip.data.len() as f32 - 1.;
+            self.heads[1].position = (self.heads[0].position + length * dice.range(0.2, 0.8)) % length;
+        }
+        self.change += 1. / (CHANGE * RATE);
+        let (from, to) = (self.heads[0].next(speed), self.heads[1].next(speed));
+        // Two kinds of noise add up by their power. With these shares it stays the same.
+        let sample = from * (1. - self.change).max(0.).sqrt() + to * self.change.min(1.).sqrt();
+        if self.change >= 1. {
+            self.heads.swap(0, 1);
+            (self.wait, self.change) = (dice.range(STAY.0, STAY.1), 0.);
+        }
+        sample
+    }
+}
+
 /// The kinds of machine. Every machine of a kind shares one sound source,
 /// played at the combined volume of all of them. A server hall with thirty racks
 /// costs the same as one rack, and it doesn't matter in what order the
@@ -73,7 +120,7 @@ struct HumBus {
 /// Every continuous sound, with its playheads, volumes and timers.
 pub struct Beds {
     dice: Dice,
-    rain: [Looper; 2],
+    rain: [Wander; 2],
     traffic: Looper,
     vent: Looper,
     fan: Looper,
@@ -135,7 +182,7 @@ impl Default for Beds {
     fn default() -> Self {
         Self {
             dice: Dice::new(0x5ea51de),
-            rain: [Looper::new("loop_rain", 0.), Looper::new("loop_rain", 0.47)],
+            rain: [Wander::new("loop_rain", 0.), Wander::new("loop_rain", 0.47)],
             traffic: Looper::new("loop_traffic", 0.3),
             vent: Looper::new("loop_fan", 0.5),
             fan: Looper::new("loop_fan", 0.),
@@ -189,6 +236,12 @@ fn due(wait: &mut f32, dt: f32, dice: &mut Dice, low: f32, high: f32) -> bool {
 }
 
 impl Beds {
+    /// Other gusts, and other moments for trains and announcements, see `Mixer::shuffle`.
+    pub fn shuffle(&mut self, dice: Dice) {
+        self.dice = dice;
+        self.speech_wait = self.dice.range(12., 45.);
+        self.train_wait = self.dice.range(10., 45.);
+    }
     /// Advance the rare events. Thunder and announcements are full recordings,
     /// so they are handed back for the mixer to play as ordinary voices.
     pub fn events(&mut self, scene: &Ambience, frames: usize) -> Option<(Shot, f32)> {
@@ -300,8 +353,8 @@ impl Beds {
             // Rain. Slightly different speeds keep the two ears unrelated, which
             // makes it surround the head instead of sitting in the middle.
             let rain = [
-                self.rain[0].next(0.97 * pace),
-                self.rain[1].next(1.05 * pace),
+                self.rain[0].next(0.97 * pace, &mut self.dice),
+                self.rain[1].next(1.05 * pace, &mut self.dice),
             ];
             let (rain_open, rain_roof) = (self.rain_open.next(), self.rain_roof.next());
             let wind_level = self.wind.next();

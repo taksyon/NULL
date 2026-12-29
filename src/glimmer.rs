@@ -27,6 +27,9 @@ pub struct Bait {
     /// A door or a wall panel is itself solid.
     solid: bool,
 }
+/// Metres from which a locked door counts wherever the crosshair rests on it. From
+/// farther away its middle is close enough to the crosshair anyway.
+const GATE: f32 = 8.;
 /// How close to the crosshair something has to be, as the cosine of the angle: for
 /// the power itself, and for the faint hint on things that are no cameras.
 const AIMED: f32 = 0.965;
@@ -73,7 +76,8 @@ impl Game {
         let mut out = Vec::new();
         let mut add = |what, at, reach, solid| out.push(Bait { what, at, reach, solid });
         for (i, c) in self.cams.iter().enumerate() {
-            if !c.dead {
+            // Without power it neither glows nor answers.
+            if !c.dead && self.live(c.circuit) {
                 add(Catch::Cam(i), c.p, 45., false);
             }
         }
@@ -120,7 +124,16 @@ impl Game {
         let mut near: Vec<(f32, Bait)> =
             self.baits().into_iter().map(|b| (score(&b), b)).filter(|(s, _)| *s > AIMED).collect();
         near.sort_by(|a, b| b.0.total_cmp(&a.0));
-        near.into_iter().find(|(_, b)| self.wired(b, scene)).map(|(_, b)| b.what)
+        let best = near.into_iter().find(|(_, b)| self.wired(b, scene)).map(|(_, b)| b.what);
+        best.or_else(|| self.lock_ahead(e, d, scene))
+    }
+    /// The locked door that the crosshair rests on. The gate of the vault is six metres tall,
+    /// and its middle is far above somebody who stands in front of it and looks at it.
+    fn lock_ahead(&self, e: V, d: V, scene: &[Block]) -> Option<Catch> {
+        let solid = wall(scene, e, d);
+        let locked = |door: &Door| door.lock != Lock::Free && door.lock != Lock::Shaft;
+        let hit = |door: &Door| door.shut.ray(e, d) < GATE.min(solid + 0.1);
+        self.doors.iter().position(|door| locked(door) && hit(door)).map(Catch::Door)
     }
 
     /// Look around and let the glow follow, in the player's own time. Every camera is
@@ -140,13 +153,15 @@ impl Game {
         if self.beat.is_multiple_of(12) {
             gl.now = if away { None } else { self.under_wire(scene) };
             let (e, d) = (self.eye(), self.shot());
-            let found: Vec<Catch> = self
+            let mut found: Vec<Catch> = self
                 .baits()
                 .iter()
                 .filter(|b| !matches!(b.what, Catch::Cam(_)) && (b.at - e).unit().dot(d) > AROUND)
                 .filter(|b| self.wired(b, scene))
                 .map(|b| b.what)
                 .collect();
+            // What the power would take always glows, a tall gate as well (see `lock_ahead`).
+            found.extend(gl.now.filter(|n| matches!(n, Catch::Door(_)) && !found.contains(n)));
             for (what, gleam) in &mut gl.others {
                 gleam.near = found.contains(what);
             }
@@ -216,6 +231,22 @@ mod tests {
         assert!(glow(&g).iter().all(|c| !c.0));
     }
 
+    /// It used to cost Flux and promise a picture that was not there.
+    #[test]
+    fn a_camera_without_power_neither_glows_nor_can_be_taken() {
+        let mut g = watched();
+        g.power[Circuit::Street as usize] = false;
+        run(&mut g, 1.5);
+        let flux = g.energy;
+        g.power(2);
+        assert_eq!(glow(&g)[0], (false, false));
+        assert!(g.cams[0].mine == 0. && g.energy == flux, "{}", g.msg);
+        g.power[Circuit::Street as usize] = true;
+        run(&mut g, 1.5);
+        g.power(2);
+        assert!(glow(&g)[0].1 && g.cams[0].mine > 0. && g.energy < flux);
+    }
+
     /// It comes and goes softly, and is dim without Flux.
     #[test]
     fn the_glow_is_eased_and_follows_the_flux() {
@@ -254,5 +285,32 @@ mod tests {
         g.yaw += 1.6;
         run(&mut g, 1.5);
         assert!(door(&g).is_none());
+    }
+
+    #[test]
+    fn whoever_stands_in_front_of_the_gate_of_the_vault_and_looks_at_it_can_hack_it() {
+        for (z, pitch) in [(-20.2, 0.), (-20.2, -0.3), (-18., 0.), (-16., 0.1), (-12., 0.1)] {
+            let mut g = Game::new();
+            g.menu = false;
+            g.guards.truncate(1);
+            g.b = body(V(0.4, 20.02, z));
+            (g.yaw, g.pitch) = (0., pitch);
+            run(&mut g, 0.3);
+            assert!(matches!(g.doors[0].lock, Lock::Sealed) && g.doors[0].hold <= 0.);
+            g.power(2);
+            assert!(g.doors[0].hold > 0., "from {z}, looking {pitch}: {}", g.msg);
+            // It glowed before, so that nobody has to guess.
+            assert!(g.glimmer.others.iter().any(|(what, c)| *what == Catch::Door(0) && c.aim > 0.5), "no glow from {z}, looking {pitch}");
+        }
+        // Beside it, or with a wall in between, there is nothing to take.
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        g.cams.clear();
+        g.b = body(V(0.4, 20.02, -18.));
+        g.yaw = std::f32::consts::PI;
+        run(&mut g, 0.3);
+        g.power(2);
+        assert!(g.doors[0].hold <= 0. && g.energy > 99., "{}", g.msg);
     }
 }

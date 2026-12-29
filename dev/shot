@@ -8,7 +8,7 @@
 #   COLS=3 SIZE=640x360            pictures per row and their size on the page
 cd "$(dirname "$0")/.." || exit 1
 if [ "$1" = -l ]; then
-  grep -ohE '"[a-z0-9]+(-[a-z0-9]+)*"' src/tour.rs src/portrait.rs src/arcshots.rs src/title.rs | tr -d '"' | sort -u | grep -- "${2:-}" |
+  grep -ohE '"[a-z0-9]+(-[a-z0-9]+)*"' src/tour.rs src/portrait.rs src/duet.rs src/arcshots.rs src/title.rs | tr -d '"' | sort -u | grep -- "${2:-}" |
     awk 'NR <= 60 {printf "%s ", $0} END {print (NR > 60 ? "... " NR " views, choose a longer word" : "")}'
   exit
 fi

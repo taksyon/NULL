@@ -83,6 +83,14 @@ mod tour;
 // The game played by a script, for checks.
 #[path = "rehearsal.rs"]
 mod rehearsal;
+// Hours of random play, to find what breaks.
+#[cfg(test)]
+#[path = "stress.rs"]
+mod stress;
+// Whole missions, from the first step to the way out.
+#[cfg(test)]
+#[path = "missions.rs"]
+mod missions;
 #[path = "title.rs"]
 mod title;
 use geometry::{Batch, Mesh};
@@ -900,7 +908,9 @@ unsafe fn draw(
     targets.veil.begin(g, view, post == 0, [scene.cast.as_ref().map_or(model, |c| c.program()), model]);
     // Is the player's body in the picture, from outside or by looking down at it? As a
     // hologram it flickers, so it cannot be averaged with the pictures before.
-    let itself = own.is_some() && (seen || !targets.photo && g.sees_own_body());
+    // Whoever hangs over the player's shoulder becomes one, too, and is drawn with it.
+    let burden = g.veil.any() && g.carry.is_some();
+    let itself = own.is_some() && (seen || !targets.photo && (g.sees_own_body() || burden));
     let late = post != 0 && g.veil.any();
     let mut frame = Frame {
         camera,
@@ -1191,7 +1201,7 @@ unsafe fn draw(
     if let (Some(cast), Some(slots)) = (&scene.cast, &scene.people) {
         targets.lookout.look(g, e, &targets.actors);
         // Whoever lies on the player's shoulder disappears under the same veil.
-        let taken = g.veil.any() && frame.seen;
+        let taken = g.veil.any() && itself;
         for (i, a) in targets.actors.iter().enumerate().filter(|(_, a)| !a.hidden && !(taken && a.slung())) {
             let far = (a.p - e).len();
             // Whoever hangs over the shoulder is next to the eyes, not ahead of them.
@@ -1401,26 +1411,22 @@ unsafe fn own_body(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     if f.seen {
         cast.draw_player(&targets.figure, eye, false);
         scene.metal.set(g, &light);
-        if g.held.is_some() {
-            scene.trinkets.in_hand(g, &targets.figure.hand);
+        if let Some(b) = g.grasped() {
+            scene.trinkets.in_hand(b, &targets.figure.hand);
             scene.metal.set(g, &light);
         }
         glPushMatrix();
         glMultMatrixf(targets.figure.launcher.as_ptr());
         scene.vector.shine(g, &mut targets.effects, scene.legacy, f.calm);
         glPopMatrix();
-        for a in targets.actors.iter().filter(|a| g.veil.any() && a.slung()) {
-            slots.set(g, &lamps::at(g, a.p + Y * 1.1));
-            cast.draw(a.look, &a.motion, a.p, a.facing, eye, false);
-        }
-    } else {
+    } else if g.sees_own_body() {
         cast.draw_own_body(g, &targets.figure, eye);
     }
+    for a in targets.actors.iter().filter(|a| g.veil.any() && a.slung()) {
+        slots.set(g, &lamps::at(g, a.p + Y * 1.1));
+        cast.draw(a.look, &a.motion, a.p, a.facing, eye, false);
+    }
     targets.veil.lay();
-}
-/// Is the blade in the right hand of the first person? Not while that hand is busy.
-fn blade_in_hand(g: &Game) -> bool {
-    g.held.is_none() && g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 && g.poise.hurled > 0.6 && g.blade_out()
 }
 /// The arms in front of the camera with all they hold. Their lens is set already. `here`
 /// is the light at the player's eyes.
@@ -1435,10 +1441,10 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
     slots.set(g, here);
     cast.draw_arms(g, &mut targets.figure, camera.eye);
     scene.metal.set(g, here);
-    if g.held.is_some() {
-        scene.trinkets.in_hand(g, &targets.figure.blade);
+    if let Some(b) = g.grasped() {
+        scene.trinkets.in_hand(b, &targets.figure.blade);
         scene.metal.set(g, here);
-    } else if blade_in_hand(g) {
+    } else if g.wields() {
         glPushMatrix();
         glMultMatrixf(targets.figure.blade.as_ptr());
         // The option BLOOD hides it here, too.
@@ -1467,7 +1473,7 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
     let camera = &f.camera;
     scene.hall.glowing(g, camera, &mut targets.effects);
     if f.seen {
-        if g.held.is_some_and(|b| b.lit > 0.) {
+        if g.grasped().is_some_and(|b| b.lit > 0.) {
             scene.hall.wick(g, camera, pickups::rag(&targets.figure.hand), &mut targets.effects);
         }
         glPushMatrix();
@@ -1495,10 +1501,10 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
 /// for eyes that cannot take flashes.
 unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     let camera = &f.camera;
-    if g.held.is_some_and(|b| b.lit > 0.) {
+    if g.grasped().is_some_and(|b| b.lit > 0.) {
         scene.hall.wick(g, camera, pickups::rag(&targets.figure.blade), &mut targets.effects);
     }
-    if blade_in_hand(g) {
+    if g.wields() {
         // The smear behind the edge reflects as much light as falls on the player. The
         // blade of a hologram leaves hardly any.
         let light = V(0.62, 0.80, 1.) * ((0.16 + 0.60 * g.light) * (1. - 0.85 * g.veil.gone()));
@@ -1981,7 +1987,10 @@ pub fn run() {
                                 SDL_SetWindowFullscreen(win, if full { 4097 } else { 0 });
                             }
                             62 if view.ui.started => g.quicksave(),
-                            65 => g.quickload(),
+                            65 => {
+                                g.quickload();
+                                view.ui.entered(&g);
+                            }
                             // F1 to F4: test functions, see cheats.rs.
                             58..=61 if view.ui.started => {
                                 g.cheat_key(k - 58);
@@ -2234,7 +2243,11 @@ pub fn run() {
                 let trying = if view.ui.page == hud::Page::Options { view.settings.spread() } else { 1. };
                 let fov = 2. * ((fov.to_radians() * 0.5).tan() * trying).atan().to_degrees();
                 let own = std::mem::replace(&mut view.settings.fov, fov);
-                draw(&mut targets, &title.frame(), &view, w, h, id, post, model, &scene);
+                // The scene behind the title is a mission of its own. What LOAD QUICKSAVE has to
+                // say, that there is no save for this version, belongs to the real one.
+                let mut shown = title.frame();
+                (shown.msg, shown.timer) = (g.msg.clone(), g.timer);
+                draw(&mut targets, &shown, &view, w, h, id, post, model, &scene);
                 view.settings.fov = own;
                 SDL_GL_SwapWindow(win);
                 continue;

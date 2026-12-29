@@ -3,7 +3,7 @@
 **Mission 01 · A Debt of Memory · 2189**
 Director Elias Voss sold the district's memories. Get into his tower, stop him, get out.
 
-![A drop assassination, Glitch, Impulse, the own body, the launcher and a watched camera](screenshots/playtest-3.jpg)
+![The start between the pump works and Market Row, the ARC, Impulse, a moment inside Glitch, the noodle kitchen, and the player as a hologram](screenshots/playtest-4.jpg)
 
 ## Play
 
@@ -51,7 +51,7 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | F5, F8 | Quicksave, quickload |
 | F6, F7 | Narrower, wider field of view |
 | F9, F10, F11 | Quieter, louder, fullscreen |
-| Esc | Pause. R restarts from the pause menu or after the end |
+| Esc | Pause. R restarts from there, and asks first. After the end it restarts at once |
 
 ### Test functions
 
@@ -99,7 +99,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Pipes, cable bundles, ladders and chains with bright steps of bare steel. Walk against one to climb it. Jump against a steel rope from below to ride down on it.
 - The ventilation. Two shafts connect the storeys, crawl ducts lead through walls. Openings have a worn, bright edge.
 - Dropping onto somebody from up there, with V to kill or G to knock out. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
-- Throwing a body off a roof, through a pane, down the stairs or at a guard, who goes down with it for a few seconds.
+- Throwing a body off a roof, over a railing, through a pane, down the stairs or at a guard, who goes down with it for a few seconds. Somebody who sleeps survives a fall of one storey, not of two.
 - Four heavy loads on cables. Cut the cable with the blade or a spike, or take the power from the magnet, and it lands on whoever is below. Impulse makes them swing, and you can ride them.
 - The crane on the roof of Lethe House, and the gondola that hangs from it.
 
@@ -176,11 +176,12 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/actor.rs`, `src/motion.rs` | Animated people |
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
 | `src/arms.rs`, `src/arm_left.rs`, `src/arm_right.rs`, `src/arm_climb.rs` | The arms in front of the camera, five fingers each. One file per job |
-| `src/lefthand.rs`, `src/shove.rs`, `src/heft.rs` | What the left hand is busy with, and the gestures of Impulse and of a throw |
+| `src/lefthand.rs`, `src/righthand.rs`, `src/shove.rs`, `src/heft.rs` | What each hand is busy with, and the gestures of Impulse and of a throw |
 | `src/launcher.rs`, `src/sleeve.rs` | The wrist launcher with its moving parts and lights, and the arm it is bent to |
 | `src/headlock.rs`, `src/duet.rs` | The hold around a throat, and films of both hands together |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
 | `src/rehearsal.rs`, `src/tour.rs`, `src/portrait.rs` | The game played by a script, and prepared views of places and of the player |
+| `src/missions.rs`, `src/stress.rs` | Tests that play whole missions, and one that plays for hours without a plan |
 
 ### Look things up, try things out
 
@@ -190,7 +191,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 435 tests, including walks from the street to the roof with real key presses. Nine more are switched off: demos and measurements. Without `assets/packed` 45 are skipped |
+| `dev/test` | 492 tests, among them whole missions with real key presses. Seventeen more are switched off: hours of random play, demos and measurements. Without `assets/packed` 47 are skipped |
 | `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |
 | `dev/film hands-cut-a 0.0167 16` | Films a movement, all pictures on one page |
@@ -206,6 +207,8 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 ## Known limits
 
 - One mission. Collision uses upright boxes, so crates do not tumble.
+- During a cut the left hand leaves the picture for a moment.
+- When an alarm sends many guards off at once, a single picture can take a few thousandths of a second longer.
 - The coat passes through walls and furniture. In third person the gloves are the old ones.
 - The ARC does not show in mirrors. A veiled player does.
 - Looking straight down with a wide field of view shows two pale strips of the hood.
