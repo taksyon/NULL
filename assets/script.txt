@@ -1,0 +1,649 @@
+# Everything that is spoken in full sentences: overheard conversations, Wren on
+# the radio, Voss, and the memories of people you put to sleep.
+#
+# Two programs read this file. tools/pack_speech.py turns it into sound, and
+# src/chatter.rs plays it and shows the subtitles, so both always agree.
+# After changing a line, run the tool again (it only speaks what is new).
+#
+#   voice NAME = KOKORO_VOICE SPEED TREATMENT     a speaker
+#   [talk.NAME] X Y Z / RADIUS                    a conversation at a place, or
+#   [talk.NAME]                                   anywhere two such people meet
+#   a = ROLE NAME [LABEL]                         who says the lines marked a:, and
+#                                                 what the subtitle calls them
+#   shows THING                                   marked for the player afterwards
+#
+# ROLE may end in /f or /m where the body matters. Lines are shorter than 110
+# letters, or their subtitle does not fit.
+
+voice wren    = af_heart    1.02  ear
+voice voss    = bm_george   0.90  room
+voice guard_a = am_michael  1.08  radio
+voice guard_b = am_fenrir   1.04  radio
+voice guard_c = am_puck     1.06  radio
+voice guard_d = am_onyx     1.06  radio
+voice guard_e = am_eric     1.06  radio
+voice heavy   = am_onyx     0.94  radio
+voice man_a   = am_liam     1.00  room
+voice man_b   = bm_lewis    1.00  room
+voice man_c   = am_echo     1.00  room
+voice old_man = bm_fable    0.94  room
+voice lady_a  = bf_emma     1.00  room
+voice lady_b  = af_kore     1.00  room
+voice lady_c  = af_sarah    1.00  room
+voice doctor  = bm_daniel   1.00  room
+voice subject = af_nicole   0.98  room
+voice memory_f = af_nicole  0.86  ghost
+voice memory_m = am_adam    0.86  ghost
+voice house   = bf_isabella 0.94  hall
+
+# --- On the way in ---------------------------------------------------------
+
+[talk.gate] 0 0 -32.6 / 7
+a = Guard guard_a
+b = Guard guard_b
+a: Twelve hours in this rain. You know what I'd give for a dry pair of socks?
+b: Sell them a birthday. They pay well for birthdays.
+a: I did. Ask me how old I am.
+b: How old are you?
+a: No idea.
+b: Eyes front. He's walking the upper floors tonight.
+shows Voss
+
+[talk.market] 25.8 0 4 / 4
+a = Civilian man_a Stranger
+b = Civilian man_b Neighbour
+a: You look different.
+b: I sold the summer I turned nine. The rent is covered until spring.
+a: Was it a good one?
+b: Must have been. They paid extra.
+
+[talk.stall] 25.4 0 10 / 6.5
+a = Civilian/f lady_b Vendor
+b = Civilian/m man_c Customer
+a: They say the scaffolding on the east face goes all the way up.
+b: And who would be stupid enough to climb it?
+a: Somebody with nothing left to sell.
+
+[talk.vigil] -5.4 0 -22.9 / 3.4
+a = Civilian/f lady_c Mother
+b = Civilian/m old_man Father
+a: The lights came on again last night. Third floor. Hers.
+b: You can't know which one is hers.
+a: Three blinks, then five, then eight. She counted like that when she was small.
+b: It's the wiring. It is only the wiring.
+a: Then why do you keep coming?
+b: Because my son was good at sums too.
+
+[talk.vigil_card] -5.4 0 -22.9 / 3.4
+a = Civilian/f lady_c Mother
+b = Civilian/m old_man Father
+a: Her appointment card is still there. Between the candles. Two forty, second floor.
+b: Somebody should throw it away.
+a: Somebody should use it. Walk in like a customer, and see what they do to customers.
+shows Pass
+
+[talk.vigil_east] 5.4 0 -22.8 / 3.4
+a = Civilian/m man_a Mourner
+b = Civilian/f lady_b Mourner
+a: The guards used to shout at us. Now they just look away.
+b: One of them asked me for a light. For my sister. He knew her name.
+a: What did he say?
+b: That she still sings. That it's worse when she sings.
+
+[talk.closed] 25.1 0 -20.6 / 3
+a = Civilian/m man_c Commuter
+b = Civilian/f lady_a Commuter
+a: No transit tonight. They've sealed everything but the footbridge.
+b: Voss never seals anything unless he's moving something.
+a: Moving what?
+b: Whatever he promised the buyers.
+shows Voss
+
+[talk.railing] 30.5 0 8.6 / 2.4
+a = Civilian/m man_b
+b = Civilian/f lady_c
+a: My grandfather said you could see the ground from here once.
+b: What was down there?
+a: He sold that part.
+
+[talk.station] -35.5 -6 -7 / 4
+a = Civilian/f lady_c Squatter
+b = Civilian/m old_man Old man
+a: The service door still opens. North end. I heard it bang in the night.
+b: Nobody comes back through that door.
+a: Somebody does. No footsteps. Just a crackle, and the air tastes of metal.
+b: Then there's a ghost down here who hates the same man I do.
+
+[talk.generator] -5 -6 -42 / 6
+a = Technician man_c
+b = Guard guard_c
+a: Both sets stay up. Pull that lever and every lock in the tower lets go.
+b: So why is there no lock on the lever?
+a: I asked. They sent me a sticker.
+b: It's a nice sticker. And that lump of iron over my head?
+a: Held by a magnet. As long as there is power, it stays up there.
+b: And if there is no power?
+a: Then I would stand somewhere else.
+shows Generator
+
+# --- In the tower ------------------------------------------------------------
+
+[talk.reception] -2 0.3 -41 / 6
+a = Civilian/f lady_a Receptionist
+b = Guard guard_d
+a: You are dripping on the marble.
+b: That marble cost more than my eyes.
+a: Your eyes are leased.
+b: So is the marble.
+
+[talk.queue] 0 0.3 -42 / 3.6
+a = Civilian/m man_a Visitor
+b = Civilian/f lady_a Receptionist
+a: I only want to see it. I don't want it back. I just want to see it once.
+b: Viewing is a separate product, sir.
+a: It's my own wedding.
+b: It was.
+
+[talk.balcony] -0.7 5 -45.2 / 2.6
+a = Civilian/m man_c Auditor
+b = Civilian/m man_a Clerk
+a: Nine hundred intakes in the ledger. Eight hundred and sixty discharges.
+b: Rounding.
+a: Forty people is not rounding.
+b: It is on this floor. Upstairs they call it inventory.
+shows Evidence
+
+[talk.guests] -4 20 -36.7 / 3
+a = Civilian/m man_b Buyer
+b = Civilian/f lady_b Buyer
+a: I bought a childhood last year. Seaside. A dog. The lot.
+b: And?
+a: I cry whenever I see a dog. It's marvellous.
+b: Voss says tonight's piece is a whole life. One owner.
+a: He stands under that chandelier every evening. Four hundred kilos, on one chain.
+b: Isn't he afraid?
+a: He says people like him never have to look up.
+
+[talk.cafe] 13.5 0.3 -51.5 / 4
+a = Civilian/f lady_b Guest
+b = Civilian/m man_a Guest
+a: Four thousand people on one floor. That's what they're saying.
+b: Backups. Not people.
+a: My mother is on that floor.
+b: Then don't say it out loud. Not in here. Drink your coffee.
+
+[talk.desks] -12 5 -42 / 6
+a = Civilian/m man_b Clerk
+b = Civilian/m man_a Tomas
+a: I processed a wedding today. The bride is selling the whole thing.
+b: Reason for sale?
+a: No longer applicable.
+b: Stop reading them, Tomas. It's the reading that gets you.
+
+[talk.desks_east] 12 5 -42 / 6
+a = Civilian/m man_c Clerk
+b = Civilian/m man_a Clerk
+a: Where did the ledger go? It was on my desk.
+b: Records. West wing. And you never saw it.
+a: I never saw it. I just typed all of it.
+
+[talk.cells] -12.5 10 -52 / 5
+a = Subject subject
+b = Guard guard_e
+a: What day is it?
+b: Same as yesterday.
+a: I had a daughter. You showed me her picture this morning.
+b: Stop talking to me. Please.
+
+[talk.cells_north] -12.5 10 -49 / 5
+a = Subject subject
+b = Guard guard_e
+a: Do you ever wonder what they took from you, so that you could work here?
+b: They told me it was nothing important.
+
+[talk.theatre] 0 10 -40.5 / 9.5
+a = Scientist/m doctor
+b = Voss voss
+a: She is cooperating, Director. We are down to the last winter.
+b: Leave her that one. A person with nothing left makes no more.
+shows Voss
+
+[talk.archive] 10 15 -52 / 6
+a = Voss voss
+b = Enforcer heavy
+a: Four thousand one hundred and twelve. By sunrise they belong to someone else.
+b: And the ones who complain, sir?
+a: Nobody complains about something they cannot remember.
+shows Voss
+
+[talk.board] -13.6 20 -48 / 4
+a = Civilian/m man_a Executive
+b = Voss voss
+a: Director, the buyer would like to know what happens to the originals.
+b: What originals?
+a: The people, sir. The ones we copied.
+b: They signed. After tonight they won't remember signing. I call that a clean transaction.
+shows Voss
+
+[talk.executives] -13.6 20 -48 / 4
+a = Civilian/m man_a Executive
+b = Civilian/f lady_a Executive
+a: His file says sixty one. It has said sixty one for thirty years.
+b: It's the cradle. He sleeps in it.
+a: And if somebody cut the link?
+b: Then he would be one old man, with one old man's life. Lower your voice.
+
+[talk.study] 1.3 25 -58.5 / 5
+a = Warden heavy
+b = Voss voss
+a: Sir. Something on the district roofs. It doesn't walk. It's in one place, and then another.
+b: Then double the glass. And do not say the name.
+
+# --- Wherever two guards cross paths ------------------------------------------
+
+[talk.rats]
+a = Guard guard_c
+b = Guard guard_a
+a: You ever look up?
+b: At what?
+a: The ducts. Something's moving up there.
+b: Rats.
+a: Big rats.
+b: Then I'm definitely not looking up.
+
+[talk.door]
+a = Guard guard_b
+b = Guard guard_e
+a: The new recruits asked me what we're guarding.
+b: What did you tell them?
+a: The door.
+b: Good answer.
+
+[talk.contract]
+a = Guard guard_d
+b = Guard guard_b
+a: My contract says they keep my day shifts. The memory of them.
+b: So what did you do today?
+a: Couldn't tell you.
+
+[talk.null]
+a = Guard guard_a
+b = Guard guard_d
+a: Project Null burned down. No survivors, they said.
+b: So?
+a: So nobody counted.
+
+[talk.armour]
+a = Enforcer heavy
+b = Guard guard_c
+a: This plate stops anything. From the front.
+b: And from behind?
+a: That's what you are for.
+
+[talk.lights]
+a = Guard guard_e
+b = Guard guard_c
+a: If the lights go again, I'm not walking down to that breaker.
+b: You have a torch.
+a: That's how they find you.
+shows Breaker
+
+# --- To a customer with an appointment (guest.rs) ---------------------------------
+
+[guest.door] -2.6 0 -32.6 / 3
+a = Guard guard_a
+a: Appointment? At this hour. All right. Shake the rain off and go straight to the desk.
+a: And stay on the public floors.
+
+[guest.desk] 0 0.3 -44.7 / 3
+a = Civilian/f lady_a Receptionist
+a: Good evening, and welcome to Voss Neural. We were not sure you would come.
+a: Neural intake is on the second floor. The lift is behind me, to the right.
+a: There is no need to be nervous. Nobody has ever remembered this part.
+
+[guest.doctor] 12.2 10 -51 / 3
+a = Scientist/m doctor
+a: You are early. Sit down, sign at the bottom, and try to think of nothing in particular.
+a: The Director is here tonight. He likes to watch the first minute himself.
+a: And please do not open the door marked null. Everybody asks. It is only storage.
+shows Voss
+
+[guest.passing]
+a = Guard guard_b
+a: Evening. Keep to the public floors.
+a: Lift's at the back. Don't touch the glass.
+a: First time? You won't remember the second.
+a: You're expected. Lucky you.
+
+[guest.odd]
+a = Guard guard_d
+a: You all right there? Stand up straight, please.
+a: No running in the building.
+a: Hey. What are you doing?
+
+[guest.astray]
+a = Guard guard_c
+a: Hey. Staff only. Back the way you came.
+a: Customers don't go in here.
+a: You're lost. Turn around.
+
+# --- Said by whoever silences a car (motor.rs), one line at a time ----------------
+
+[aside.car]
+a = Guard guard_b
+a: It's the car. It is always the car.
+a: Nine years parked, and it still wants attention.
+a: One more time, and I am cutting the battery out.
+a: False alarm. It's only the car.
+
+# --- Said by whoever finds a fire, and after putting it out (blaze.rs) --------------
+
+[aside.blaze]
+a = Guard guard_b
+a: Fire! We have a fire here!
+a: Something is burning. I'm on it.
+a: Smoke. Smoke! Over there!
+a: Get me an extinguisher. Now!
+
+[aside.smoke]
+a = Guard guard_c
+a: Fire's out. Log it as faulty wiring.
+a: It's out. My eyes. What was in that thing?
+a: That's out. So, who lit it?
+a: It is always the night shift.
+
+# --- Voss on his own ------------------------------------------------------------
+
+[talk.glass] 0 25 -50 / 4
+a = Voss voss
+a: They ask me if it was worth it. Look down. Twenty five floors of people who asked to forget.
+a: I have nine hundred first kisses. I could not tell you which one is mine.
+shows Voss
+
+[talk.garden] 0 20 -39 / 4
+a = Voss voss
+a: Subject zero laughed when the door opened on the wrong side of the room.
+a: I kept that laugh. I did not sell it. I want that noted somewhere.
+shows Voss
+[talk.staff] 1.4 20 -65 / 3.4
+a = Civilian/m man_c Gardener
+b = Civilian/f lady_c Cook
+a: The machine asked me again today. Have I ever tried the orange?
+b: And had you?
+a: It says every Tuesday. It says it is my favourite.
+b: They buy the small ones first. The ones you wouldn't miss.
+a: There are shelves of them, one floor down. Nobody comes back for those.
+b: Then stop reading the labels.
+
+# --- Lethe House -------------------------------------------------------------------
+
+[talk.footbridge] 36 0 -25.5 / 2.2
+a = Civilian/m man_a Tea seller
+b = Civilian/m man_b Customer
+a: Tea's off tonight. They bought the recipe. I can still make it, I just can't taste why.
+b: What did you get for it?
+a: March.
+b: That's not bad. I only got a week for my wedding.
+
+[talk.counter] 46.2 0 -29.6 / 2.6
+a = Guard guard_c Collector
+b = Civilian/m man_c Tenant
+a: Three weeks behind. What have you got left?
+b: The sea. Once, with my brother. It's a good one. It has sun in it.
+a: Does he still remember it?
+b: No. He sold his.
+a: Then it's the only copy. That settles December. The clerk will put it in the ledger.
+shows Ledger
+
+[talk.noodles] 48.6 0 -17.5 / 2.6
+a = Civilian/m old_man Cook
+b = Civilian/f lady_c Regular
+a: Same as always?
+b: You tell me. What do I always have?
+a: Number four, no onions. Fourteen years now.
+b: Then I would like to try that.
+
+[talk.laundry] 61.6 0 -24.5 / 2.4
+a = Civilian/f lady_b Neighbour
+b = Civilian/m man_a Neighbour
+a: Somebody has been in three oh three again.
+b: That's the rain. The hatch on the roof is off its hinges.
+a: The rain doesn't dust a chessboard.
+
+[talk.landing] 53.7 5 -17.2 / 2
+a = Civilian/m man_b Neighbour
+b = Civilian/m man_c Neighbour
+a: Somebody walked out on the crane last night. All the way to the tower.
+b: Nobody goes up there. The foreman sold the whole building site. He doesn't know it exists.
+a: I'm telling you what I saw.
+b: Then don't tell me. I might have to sell it.
+
+[talk.den] 60.7 10 -18.1 / 2
+a = Civilian/f lady_a Dealer
+b = Civilian/m man_c Buyer
+a: First kiss. Seven minutes, one careful owner.
+b: Whose was it?
+a: Does it matter?
+b: The last one was my own.
+
+[talk.mara] 61.4 5 -29.9 / 1.5
+a = Civilian/f lady_c Mara
+a: Your name is Mara. The cat is real.
+a: Today is... it's raining. It's always raining. That doesn't help.
+a: You had a daughter. You had a daughter. Write it down again.
+
+[talk.painter] 47 10 -31.6 / 1.5
+a = Civilian/m old_man Painter
+a: Who are you? You're in every one of them, and I have never met you.
+a: Hold still, then. I'll get the eyes right this time.
+
+[talk.birds] 61.6 20 -10.8 / 2
+a = Civilian/m man_b Pigeon keeper
+a: Twelve, thirteen. One of you is out late again.
+a: Go on, eat. Nobody has found a way to charge you rent.
+
+# --- Voss, when he sees who came -------------------------------------------------
+
+[cry.voss]
+a = Voss voss
+a: You. I had you burned.
+a: Subject zero. They told me nobody got out.
+a: Wardens! To me! It's here, it's in the building!
+
+[cry.exposed]
+a = Voss voss
+a: What did you send? What did you send them?
+
+# --- Wren -------------------------------------------------------------------------
+
+[call.start]
+a = Wren wren
+a: It's Wren. You're on the ledge, and no camera in the city believes in you. Good.
+a: Voss is up in that tower. Tonight he sells four thousand people. Get in however you like.
+
+[call.under]
+a = Wren wren
+a: That's the old line. Nobody mapped it after the clinic opened. It runs right under the tower.
+
+[call.lethe]
+a = Wren wren
+a: That's Lethe House. Voss is the landlord. They pay him with the only thing he can't print.
+a: You lived there once. Third floor. I never said, because you never asked.
+
+[call.ledger]
+a = Wren wren
+a: It's gone. All of it. Four hundred people just woke up owing him nothing.
+a: They won't have seen you. Not one of them.
+
+[call.home]
+a = Wren wren
+a: That's your chair. That's the window you liked.
+a: I come by sometimes, to dust. It's still your move.
+
+[call.cable]
+a = Wren wren
+a: All that weight, and one single cable. I'm only saying.
+
+[call.crane]
+a = Wren wren
+a: Don't look down. I'm looking down for you, and you really shouldn't.
+
+[call.inside]
+a = Wren wren
+a: You're in. Every floor has its own breaker, and the ducts were built for bigger things than air.
+
+[call.voss]
+a = Wren wren
+a: That's him. That's Voss. Kill him, or take away what he is. I won't tell you which.
+
+[call.proof]
+a = Wren wren
+a: That's real evidence. Find all three pieces, and the whole district gets to hear him.
+
+[call.proofs]
+a = Wren wren
+a: That's everything. Take it to the archive core, and put it on every screen we have.
+
+[call.exposed]
+a = Wren wren
+a: It's on my window. It's on everybody's window. Now put him to sleep, and cut the link.
+
+[call.null]
+a = Wren wren
+a: I'm reading it too. I didn't know. Happy birthday, Null.
+
+[call.killed]
+a = Wren wren
+a: He's gone. Four thousand people just stayed where they are. East pad. Go.
+
+[call.severed]
+a = Wren wren
+a: The cradle is dark. He's one old man now. Come home. East pad.
+
+[call.alarm]
+a = Wren wren
+a: They know. That's fine. Get high, or get dark.
+
+[call.civilian]
+a = Wren wren
+a: That one only worked there.
+
+[call.pass]
+a = Wren wren
+a: You're wearing somebody else's appointment. Good. Walk, don't run. Nobody looks at a customer.
+
+[call.freed]
+a = Wren wren
+a: They're running for the station. I'll have someone waiting on the platform.
+
+[call.dark]
+a = Wren wren
+a: The whole tower just went black. Was that you? Of course it was you.
+
+[call.hurt]
+a = Wren wren
+a: You're bleeding on the signal. Find a corner. Breathe.
+
+[call.thunder]
+a = Wren wren
+a: Hear that? So do they, and nothing else. When it thunders, move.
+
+[call.pod]
+a = Wren wren
+a: Don't wake him. That's a Retriever. He was somebody, before they emptied him out.
+a: There's a plug on the side of the pod. Be kind.
+
+[call.hunter]
+a = Wren wren
+a: They let the Retriever out. He doesn't look for you, he follows where you walked.
+a: Water, rain, a long jump. Break the trail, or he will come right up to you.
+
+[call.protector]
+a = Wren wren
+a: The suit without a face is his Protector. He goes where Voss goes.
+a: They took the coils out of your old wing and put them in him.
+
+[call.blink]
+a = Wren wren
+a: He jumped! He does what you do. Hit him as he lands, before his field comes back.
+
+# --- What sleeping people remember -------------------------------------------------
+# The first group belongs to things in the building. Hearing one marks the thing.
+
+[echo.Card]
+a = Memory memory_m
+a: The spare card. I always put it back in the same place.
+
+[echo.Evidence]
+a = Memory memory_f
+a: They told us never to talk about what is kept in there.
+a: I signed for it. I never asked what it was.
+
+[echo.Shard]
+a = Memory memory_f
+a: It hummed when I touched it. So I hid it.
+a: Somebody left a light burning, behind the wall.
+
+[echo.Supplies]
+a = Memory memory_m
+a: There is a kit on the shelf. I count the bandages when I can't sleep.
+
+[echo.Credits]
+a = Memory memory_f
+a: I put a little aside. For both of us.
+
+[echo.Note]
+a = Memory memory_f
+a: She wrote it down. She always wrote things down.
+
+[echo.Breaker]
+a = Memory memory_m
+a: You pull the handle, and then it is dark, and very quiet.
+
+[echo.Ledger]
+a = Memory memory_m
+a: What I owe is on the terminal by the counter. I used to know what it was for.
+
+[echo.Vent]
+a = Memory memory_m
+a: That grille has been loose for years. Everybody knows. Nobody says.
+
+# These belong to nobody any more.
+[echo.life]
+a = Memory memory_f
+a: Rain on a tin roof. I was nine.
+a: Her hands smelled of oranges.
+a: The sea. I have never seen the sea. Why do I remember the sea?
+
+[echo.other]
+a = Memory memory_m
+a: My name used to be different.
+a: He taught me to whistle, and then he forgot me.
+a: I left the stove on. Forty years ago. I left the stove on.
+
+[echo.Voss]
+a = Memory memory_m
+a: Nine hundred lives, and I am tired in every one of them.
+
+# --- The building talks to everybody ------------------------------------------------
+
+[pa.work]
+a = House house
+a: What you see at work belongs to work. Thank you for not remembering.
+
+[pa.lost]
+a = House house
+a: Have you lost something? Our recollection desk is on level one.
+
+[pa.grief]
+a = House house
+a: This week only. Trade one grief, receive two holidays.
+
+[pa.air]
+a = House house
+a: The ventilation shafts are not a shortcut. Please use the corridors.
+
+# After the broadcast.
+[pa.sorry]
+a = House house
+a: The message on your screens did not come from us. Please forget it.

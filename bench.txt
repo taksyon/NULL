@@ -1,0 +1,11 @@
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running `target/release/null --benchmark`
+NULL 0.2  |  AMD Radeon 890M Graphics (radeonsi, strix1, ACO, DRM 3.65, 7.4.0)
+FULL  611x715  240 frames  902.7 FPS  median 1.10 ms  p95 1.21 ms
+LOW  611x715  240 frames  1068.6 FPS  median 0.91 ms  p95 1.12 ms
+   Compiling null v0.2.0 (NULL-0.2.0)
+    Finished `release` profile [optimized] target(s) in 0.87s
+     Running `target/release/null --benchmark`
+NULL 0.2  |  NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2
+FULL  611x715  240 frames  823.7 FPS  median 1.17 ms  p95 1.38 ms
+LOW  611x715  240 frames  857.5 FPS  median 1.15 ms  p95 1.28 ms

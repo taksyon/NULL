@@ -1,0 +1,328 @@
+uniform vec3 quality;
+uniform sampler2DShadow shadowMap;
+// The strongest lamps near whatever is being drawn, chosen by lamps.rs. Unused
+// entries have reach 0 and come last.
+#define LAMPS 10
+uniform vec4 lampAt[LAMPS];                   // position, reach
+uniform vec4 lampColor[LAMPS];                // linear, includes brightness; w: its form
+#define TUBE .7                               // half the length of a tube, see lamps.rs
+uniform vec3 lampLow[LAMPS],lampHigh[LAMPS];  // the room the lamp may light
+// People and crates close enough to throw a shadow here: the point they stand on,
+// and their height, negative for crates. Unused entries are 0 and come last (lamps.rs, `crowd`).
+#define CROWD 5
+uniform vec4 crowd[CROWD];
+// One light that is there for a moment: an explosion, a power, a shot (shock.rs).
+// Position and reach, colour, and the box it can fill. Reach 0: nothing.
+uniform vec4 glareAt;
+uniform vec3 glareColor,glareLow,glareHigh;
+#ifndef CLEAN
+// Marks on the scenery, chosen by flames.rs: scorched places, and floors under a
+// sprinkler. Middle and how far it fades out (0: no more of them), half the size of
+// what lies inside, and how burnt (x), wet (y) and red-hot (z) it is.
+#define MARKS 16
+uniform vec4 markAt[MARKS],markBox[MARKS],markIs[MARKS];
+#endif
+// Light bouncing around the room, and how sheltered the place is from sky and
+// sun: 0 is the open street, 1 a windowless room.
+uniform vec4 room;
+// Light computed at start-up by bake.rs, for scenery that never moves. Shaders
+// that use it define BAKED and call lookUp() before surfaceLight().
+bool baked=false;
+float seen[LAMPS];          // how much of each lamp is visible from here
+float corner=1.;            // less in corners and under furniture
+vec4 around=vec4(0.);       // light bounced off the surroundings, share of sky
+vec3 nearby=vec3(0.);       // the same as it is right now, set by lampLight()
+const vec3 DIM=vec3(.011,.014,.022);
+#ifdef BAKED
+uniform sampler2DArray lightmap;
+void lookUp(vec2 at){
+    if(at.x<=0.)return;
+    vec4 a=texture2DArray(lightmap,vec3(at,0.));
+    vec4 b=texture2DArray(lightmap,vec3(at,1.));
+    vec4 c=texture2DArray(lightmap,vec3(at,2.));
+    around=texture2DArray(lightmap,vec3(at,3.));
+    around.rgb*=around.rgb*1.5;
+    seen[0]=a.x;seen[1]=a.y;seen[2]=a.z;seen[3]=a.w;
+    seen[4]=b.x;seen[5]=b.y;seen[6]=b.z;seen[7]=b.w;
+    seen[8]=c.x;seen[9]=c.y;
+    corner=c.z;
+    baked=true;
+}
+#endif
+const int SUN_TAPS=6;
+float sunVisibility(vec3 world, vec3 N){
+    if(quality.x==0. || quality.z>0.)return 1.;
+    vec3 q=sunSpace(world)*.5+.5;
+    if(any(lessThan(q,vec3(.002)))||any(greaterThan(q,vec3(.998))))return 1.;
+    float bias=.00045+.0016*(1.-abs(N.y));
+    // Rain and thin clouds make a wide, soft light out of the moon. So look at a few
+    // places in a circle, turned differently for every pixel. The surface itself is
+    // not flat in the shadow map: `lift` is how much higher it is at each of them.
+    float slope=max(N.y+dot(N.xz,vec2(.489,.413)),.15);
+    float turn=6.283*fract(52.983*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float sum=0.;
+    for(int i=0;i<SUN_TAPS;i++){
+        float a=turn+float(i)*2.39996;
+        vec2 step_=vec2(cos(a),sin(a))*(.55*sqrt((float(i)+.5)/float(SUN_TAPS)));
+        float lift=clamp(-dot(N.xz,step_)/slope,-1.5,1.5);
+        sum+=shadow2D(shadowMap,vec3(q.xy+step_/68.,q.z-lift/36.-bias)).r;
+    }
+    return sum/float(SUN_TAPS);
+}
+// SHARED_TORCH
+uniform sampler2DShadow torchMap;
+// SHARED_HAZE
+// Fade towards the night air with distance. Indoors there is hardly any of it.
+vec3 throughAir(vec3 rgb,vec3 toEye,float dist,float shelter){
+    return mix(rgb,nightAir(-toEye)*(1.-shelter),hazeAt(dist)*(1.-.8*shelter));
+}
+vec3 linearColor(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
+vec3 outputLight(vec3 rgb){
+    rgb=max(rgb,vec3(0.));
+    return quality.x>0.?rgb:pow(rgb/(1.+.55*rgb),vec3(1./2.2));
+}
+// Cook-Torrance direct light in linear RGB. The roughness floor accounts
+// for the finite width of the district's luminous panels.
+vec3 fresnel(vec3 f0,float cosTheta){
+    float f=1.-clamp(cosTheta,0.,1.);
+    return f0+(1.-f0)*f*f*f*f*f;
+}
+vec3 illuminate(vec3 N,vec3 V,vec3 L,vec3 diffuse,vec3 f0,float rough){
+    float nl=max(dot(N,L),0.);
+    if(nl<=0. || dot(N,V)<=0.) return vec3(0.);
+    vec3 H=normalize(V+L);
+    float nh=clamp(dot(N,H),0.,1.);
+    float nv=max(dot(N,V),.001);
+    float a=rough*rough, a2=a*a;
+    float d=nh*nh*(a2-1.)+1.;
+    float distribution=a2/(3.14159265*d*d);
+    // Height-correlated Smith masking and shadowing, including 1/(4 NL NV).
+    float vis=.5/max(.0001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+    vec3 F=fresnel(f0,dot(H,V));
+    return nl*((1.-F)*diffuse/3.14159265 + distribution*vis*F);
+}
+// The same for a long tube. Dull surfaces cannot tell the difference, but a
+// polished floor shows a streak instead of a round spot. For the reflection the
+// lamp counts as the point on the tube that the mirrored view comes closest to.
+// `lamp` leads to its middle, `half_` from there to its end.
+vec3 illuminateTube(vec3 N,vec3 V,vec3 lamp,vec3 half_,vec3 diffuse,vec3 f0,float rough){
+    vec3 r=reflect(-V,N);
+    vec3 a=lamp-half_,along=2.*half_;
+    float ra=dot(r,along);
+    float t=(dot(r,a)*ra-dot(a,along))/max(.0001,dot(along,along)-ra*ra);
+    vec3 S=a+along*clamp(t,0.,1.);
+    float far=length(S);
+    // Spread over its length, every part of the tube is that much weaker.
+    float size=rough*rough;
+    float weaker=size/clamp(size+length(half_)/(3.*far),0.,1.);
+    vec3 plain=illuminate(N,V,normalize(lamp),diffuse,vec3(0.),1.);
+    return plain+illuminate(N,V,S/far,vec3(0.),f0,rough)*weaker;
+}
+// How much of a lamp is left behind the people in between. Each counts as an
+// upright figure with legs, shoulders and a head, and no arms to speak of. Lamps
+// are wide, so a shadow gets softer the farther it falls.
+float pastCrowd(vec3 world,vec3 lamp){
+    float light=1.;
+    vec3 way=lamp-world;
+    float along2=max(.0001,dot(way,way));
+    float flat2=max(.0001,dot(way.xz,way.xz));
+    for(int i=0;i<CROWD;i++){
+        vec4 who=crowd[i];
+        if(who.w==0.)break;
+        float tall=abs(who.w);
+        vec3 to=who.xyz-world;
+        // Too far away, or on the other side: most of them, so ask this first.
+        if(dot(to.xz,way.xz)<-.6*sqrt(flat2)||dot(to.xz,to.xz)>42.)continue;
+        // Where does the ray pass closest to the axis of the figure?
+        float s=clamp(dot(to.xz,way.xz)/flat2,0.,1.);
+        float y=clamp(world.y+way.y*s,who.y+.04,who.y+tall-.07);
+        vec3 axis=vec3(who.x,y,who.z);
+        s=clamp(dot(axis-world,way)/along2,0.,1.);
+        float off=length(world+way*s-axis);
+        // How wide is it at that height?
+        float h=(y-who.y)/tall;
+        float wide=who.w<0.?.55:.13+.12*smoothstep(.30,.72,h)-.145*smoothstep(.80,.88,h);
+        float soft=.035+.17*s;
+        float cover=min(1.,wide*1.25/soft)*(1.-smoothstep(wide-soft*.55,wide+soft,off));
+        // Nobody shades the spot of floor right under a lamp above them twice.
+        light*=1.-cover*smoothstep(0.,.05,s);
+    }
+    return light;
+}
+// Direct light from the nearby lamps. Scenery knows from the lightmap which of
+// them it can see. For everything else a lamp is confined to the box of its room,
+// which keeps light from leaking through walls and floors.
+vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
+    vec3 sum=vec3(0.);
+    float on=0.,all=.0001;
+    float open=.0001,kept=.0001;    // lamp light without and with people in the way
+    for(int i=0;i<LAMPS;i++){
+        float reach=lampAt[i].w;
+        if(reach<=0.)break;
+        if(!baked&&(any(lessThan(world,lampLow[i]))||any(greaterThan(world,lampHigh[i]))))continue;
+        vec3 delta=lampAt[i].xyz-world;
+        float d2=dot(delta,delta);
+        // Inverse square with a soft core, eased to zero at the reach.
+        float fade=clamp(1.-d2*d2/(reach*reach*reach*reach),0.,1.);
+        float strength=fade*fade/(1.+.32*d2);
+        // Hanging lamps keep their light off the ceiling (Lamp::towards).
+        if(lampColor[i].w>.5)strength*=smoothstep(.10,.52,delta.y*inversesqrt(max(.0001,d2)));
+        if(baked){
+            // The signals of a parked car (form -1) are not part of that light.
+            if(lampColor[i].w>-.5){
+                all+=strength;
+                on+=strength*step(.0001,lampColor[i].r+lampColor[i].g+lampColor[i].b);
+            }
+            strength*=seen[i];
+        }
+        if(strength<.0002)continue;
+        float bright=strength*max(lampColor[i].r,max(lampColor[i].g,lampColor[i].b));
+        float past=crowd[0].w!=0.&&strength>.0015?pastCrowd(world,lampAt[i].xyz):1.;
+        open+=bright;
+        kept+=bright*past;
+        strength*=past;
+        float form=lampColor[i].w;
+        sum+=lampColor[i].rgb*strength*(form>1.5&&rough<.6
+            ?illuminateTube(N,v,delta,form>2.5?vec3(0.,0.,TUBE):vec3(TUBE,0.,0.),diffuse,f0,max(rough,.2))
+            :illuminate(N,v,delta*inversesqrt(max(.0001,d2)),diffuse,f0,max(rough,.2)));
+    }
+    // The bounced light was computed with every lamp on. When some are dark, it
+    // fades with them.
+    nearby=baked?around.rgb*(all>.001?on/all:1.)+DIM:room.rgb;
+    // A body in front of the lamp also keeps out some of the light that bounces
+    // in from around it.
+    if(baked)nearby*=mix(.42,1.,kept/open);
+    return sum;
+}
+// Light from the flashlights in guards' hands.
+vec3 torchLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
+    vec3 sum=vec3(0.);
+    for(int i=0;i<TORCHES;i++){
+        float power=torchAt[i].w;
+        if(power<=0.)break;
+        vec3 q=torchSpace(i,world);
+        if(q.z<.15||q.z>TORCH_REACH)continue;
+        vec2 s=q.xy/(q.z*TORCH_SPREAD);
+        float r=length(s);
+        if(r>=1.)continue;
+        // A hot middle, a soft rim, and the faint ring every cheap reflector has.
+        float beam=smoothstep(1.,.35,r)*(.62+.38*smoothstep(.5,.1,r))+.10*smoothstep(.10,.0,abs(r-.72));
+        float ease=1.-q.z/TORCH_REACH;
+        beam*=ease*power/(1.+.07*q.z*q.z);   // focused, so it carries further than a lamp
+        // Compare a little closer to the lamp, so that surfaces do not shade themselves.
+        float depth=torchDepth(q.z*.988-.02);
+        beam*=shadow2D(torchMap,vec3((s.x*.5+.5+float(i))/float(TORCHES),s.y*.5+.5,depth*.5+.5)).r;
+        if(beam<.0005)continue;
+        sum+=TORCH_COLOR*beam*illuminate(N,v,normalize(torchAt[i].xyz-world),diffuse,f0,max(rough,.2));
+    }
+    return sum;
+}
+#ifndef CLEAN
+float grain3(vec3 q){
+    // Uneven cells that flow into each other, in two sizes: 0..1, no pattern to be seen.
+    float sum=0.;
+    for(int k=0;k<2;k++){
+        vec3 i=floor(q),f=q-i;
+        f*=f*(3.-2.*f);
+        // Eight corners of a cube, four at a time: the numbers in them are made up.
+        vec4 n=i.x+i.y*57.+113.*i.z+vec4(0.,1.,57.,58.);
+        vec4 low=fract(sin(mod(n,1931.))*4375.85),high=fract(sin(mod(n+113.,1931.))*4375.85);
+        vec4 z=mix(low,high,f.z);
+        vec2 y=mix(z.xy,z.zw,f.y);
+        sum+=mix(y.x,y.y,f.x)*(k==0?.66:.34);
+        q=q*2.31+vec3(7.1,3.7,5.3);
+    }
+    return sum;
+}
+// What fire and water did to a surface. Returns how much of it glows.
+float marked(vec3 world,inout vec3 N,inout vec4 base,inout float rough,inout float metal){
+    float glow=0.;
+    for(int i=0;i<MARKS;i++){
+        float fade=markAt[i].w;
+        if(fade<=0.)break;
+        vec3 d=max(abs(world-markAt[i].xyz)-markBox[i].xyz,vec3(0.));
+        float far=dot(d,d);
+        if(far>fade*fade)continue;
+        float s=sqrt(far)/fade;
+        vec4 what=markIs[i];
+        if(what.y>0.){
+            // Water stays on the floor.
+            if(N.y<.7||abs(world.y-markAt[i].y)>.3)continue;
+            float wet=what.y*smoothstep(1.,.78,s+.2*(grain3(world*3.)-.5));
+            base.rgb*=1.-.34*wet;
+            rough=mix(rough,.09,wet*.93);
+            N=normalize(mix(N,vec3(0.,1.,0.),.88*wet));    // it fills every dent
+        }else if(what.z>0.){
+            float vein=smoothstep(.55,.74,grain3(world*9.)*(1.-s));
+            glow=max(glow,vein*what.z);
+        }else{
+            float burnt=what.x*smoothstep(1.,.25,s+.7*(grain3(world*6.)-.45));
+            float soot=dot(base.rgb,vec3(.33));
+            base.rgb=mix(base.rgb,vec3(.035+.13*soot),burnt);
+            rough=mix(rough,.92,burnt);
+            metal*=1.-burnt;
+        }
+    }
+    return glow;
+}
+#endif
+vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,float shelter){
+    float ember=0.;
+    rough=max(rough,.26);
+#ifndef CLEAN
+    if(markAt[0].w>0.)ember=marked(world,N,base,rough,metal);
+#endif
+    vec3 r=reflect(-v,N);
+    vec3 albedo=linearColor(base.rgb);
+    rough=clamp(rough,.12,.98);
+    vec3 diffuse=albedo*(1.-metal);
+    vec3 f0=mix(vec3(.04),albedo,metal);
+
+    // Outdoors: an overcast night. What little light there is comes from above.
+    vec3 sky=mix(vec3(.010,.012,.019),vec3(.085,.110,.165),smoothstep(-.25,.9,r.y));
+    vec3 ambient=mix(vec3(.026,.032,.052),vec3(.092,.118,.172),N.y*.5+.5);
+    // A flash comes from its own side of the sky.
+    vec3 flash=stormLight();
+    sky+=flash*stormFrom(r)*1.2*smoothstep(-.15,.25,r.y);
+    ambient+=flash*(.22+1.5*max(dot(N,stormSide()),0.)+.20*N.y);
+    vec3 direct=lampLight(world,N,v,diffuse,f0,rough)+torchLight(world,N,v,diffuse,f0,rough);
+    if(glareAt.w>0.){
+        vec3 to=glareAt.xyz-world;
+        float d2=dot(to,to);
+        float fade=max(0.,1.-d2/(glareAt.w*glareAt.w));
+        // Walls keep it in. Soft at the border, where there may be a doorway.
+        vec3 in_=smoothstep(vec3(-.5),vec3(.3),min(world-glareLow,glareHigh-world));
+        fade*=fade*in_.x*in_.y*in_.z/(1.+.32*d2);
+        // Some of it comes back from all around.
+        if(fade>1e-4)direct+=glareColor*fade*(illuminate(N,v,to*inversesqrt(max(d2,.01)),diffuse,f0,max(rough,.25))+diffuse*.07);
+    }
+    if(baked){
+        // Light from the walls around, and from the sky as far as it is in view.
+        // Rooms see little sky through a window, but a flash is so bright that this
+        // is enough to fill them.
+        ambient=(nearby+ambient*around.a+flash*.42*sqrt(around.a)*shelter)*corner;
+        sky=mix(nearby+sky*mix(.35,1.,around.a),nearby*(.75-.35*r.y)+sky*around.a*.5,shelter);
+        sky*=.4+.6*corner;
+    }else{
+        // Indoors the surroundings are walls lit by the room's own lamps. Floors
+        // are brighter than ceilings, so light also comes from below.
+        sky=mix(sky,room.rgb*(.75+.5*r.y),shelter);
+        ambient=mix(ambient,room.rgb*(1.+.25*N.y),shelter);
+    }
+    vec3 envF=fresnel(f0,dot(N,v));
+    vec3 bounce=ambient*diffuse*(1.-envF)+sky*envF*(1.-.78*rough);
+    vec3 rgb=bounce*base.a;
+    vec3 key=normalize(vec3(.45,.92,.38));
+    rgb+=direct+vec3(1.9,.42,.05)*ember;
+    float open=1.-shelter;
+    if(open<.01)return rgb;
+    // The moon behind thin clouds: just enough to give things a shape.
+    // What faces away from it does not need to know about shadows.
+    vec3 moon=open*illuminate(N,v,key,diffuse,f0,rough)*vec3(.46,.55,.74);
+    if(moon.r+moon.g+moon.b>.0006)rgb+=moon*sunVisibility(world,N);
+    return rgb;
+}
+// Things that move from room to room take the shelter of the place they are in.
+vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal){
+    return surfaceLight(world,N,v,base,rough,metal,room.a);
+}

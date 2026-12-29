@@ -1,0 +1,193 @@
+//! Where the picture is taken from.
+//!
+//! In first person that is simply the eyes. In third person the camera hangs on
+//! an invisible boom behind one shoulder: B changes the shoulder, the options set
+//! how long the boom is, and it shortens while Glitch is being aimed. A wall
+//! behind the player pushes the camera in at once, and it eases out again when
+//! there is room, so walking past a pillar does not make the picture jump.
+use super::*;
+
+/// The lengths the options offer, in metres: shortest, longest, usual.
+pub const LENGTHS: (f32, f32, f32) = (1.5, 5., 3.5);
+/// How far to the side of the head the camera hangs.
+const ASIDE: f32 = 0.74;
+/// Closer than this the head would fill the picture, so the body is not drawn.
+const TOO_CLOSE: f32 = 0.55;
+
+data! {
+    /// The state of the boom.
+    struct Boom {
+        /// The length the player asked for. Set from the options.
+        length: f32,
+        /// Over the left shoulder instead of the right one.
+        left: bool,
+        /// Where it is between the shoulders right now, -1 left to 1 right.
+        side: f32,
+        /// 0 usual length, 1 pulled in for aiming.
+        near: f32,
+        /// How long it can be before it meets a wall. Grows back slowly.
+        room: f32,
+    }
+}
+impl Default for Boom {
+    fn default() -> Self {
+        Self { length: LENGTHS.2, left: false, side: 1., near: 0., room: 99. }
+    }
+}
+
+impl Game {
+    /// Position of the virtual camera for drawing.
+    pub fn camera(&self) -> V {
+        if let Some(i) = self.remote {
+            return self.cams[i].p + self.dir() * 0.35;
+        }
+        // Right after a Glitch the picture is still on its way (see glitch.rs).
+        // Squaring makes it leave fast and arrive softly.
+        let behind = self.warping();
+        self.viewpoint() + self.warp.0 * (behind * behind)
+    }
+    /// The boom: which way it points from the eyes, and how long it wants to be.
+    fn reach_back(&self) -> (V, f32) {
+        let b = &self.boom;
+        let length = b.length * (1. - 0.42 * b.near);
+        let arm = self.dir() * -length
+            + Y * (0.16 * length)
+            + self.right() * (b.side * ASIDE);
+        (arm.unit(), arm.len())
+    }
+    /// Metres between the eyes and the nearest wall behind them.
+    fn room_behind(&self, d: V) -> f32 {
+        (wall(&self.scene(), self.eye(), d) - 0.2).max(0.)
+    }
+    /// Where the camera belongs when nothing hurries it.
+    fn viewpoint(&self) -> V {
+        let e = self.eye();
+        if !self.third {
+            return e;
+        }
+        let (d, length) = self.reach_back();
+        e + d * length.min(self.boom.room).min(self.room_behind(d))
+    }
+    /// Is there enough distance to show the player's own body?
+    pub fn body_in_view(&self) -> bool {
+        self.third && (self.viewpoint() - self.eye()).len() > TOO_CLOSE
+    }
+    /// Direction from the eye to whatever is under the crosshair. In third
+    /// person the camera sits elsewhere, so the two differ.
+    pub fn shot(&self) -> V {
+        let d = self.dir();
+        if !self.third {
+            return d;
+        }
+        // Start level with the player. Things between the camera and their back
+        // are not what the crosshair is about.
+        let e = self.eye();
+        let o = self.viewpoint();
+        let o = o + d * (e - o).dot(d).max(0.);
+        let mut t = wall(&self.scene(), o, d).min(40.);
+        for g in &self.guards {
+            if g.up() {
+                t = t.min(bounds(g.b.p, g.size()).ray(o, d))
+            }
+        }
+        // Very close hits would swing the aim sideways.
+        (o + d * t.max(1.5) - e).unit()
+    }
+    /// B: look over the other shoulder.
+    pub fn swap_shoulder(&mut self) {
+        if self.third {
+            self.boom.left = !self.boom.left;
+        } else {
+            self.say("THE SHOULDER ONLY MATTERS IN THIRD PERSON");
+        }
+    }
+    /// Move the boom. Runs once per step in the player's own time.
+    pub fn swing(&mut self, dt: f32) {
+        if !self.third {
+            // Changing to third person starts at the head and glides back.
+            self.boom.room = 0.;
+            return;
+        }
+        let ease = |now: f32, goal: f32, pace: f32| now + (goal - now) * (1. - (-pace * dt).exp());
+        let b = &mut self.boom;
+        b.side = ease(b.side, if b.left { -1. } else { 1. }, 11.);
+        b.near = ease(b.near, self.aim as u8 as f32, 9.);
+        let (d, length) = self.reach_back();
+        let free = self.room_behind(d).min(length);
+        let b = &mut self.boom;
+        b.room = if free < b.room { free } else { ease(b.room, free, 7.) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn yard() -> Game {
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.clear();
+        g.boxes.clear();
+        g.doors.clear();
+        g.lifts.clear();
+        g.slings.clear();
+        g.b = body(O);
+        g.third = true;
+        g.pitch = 0.;
+        g.w = vec![Block::new(V(0., -0.5, 0.), V(40., 0.5, 40.))];
+        g
+    }
+    fn wait(g: &mut Game, seconds: f32) {
+        for _ in 0..(seconds * 120.) as i32 {
+            g.tick(1. / 120., &[0; 512]);
+        }
+    }
+    #[test]
+    fn the_camera_changes_shoulders_and_distance() {
+        let mut g = yard();
+        wait(&mut g, 1.);
+        let right = g.camera() - g.eye();
+        assert!((right.0 - ASIDE).abs() < 0.02 && (right.2 - LENGTHS.2).abs() < 0.05, "{right:?}");
+        g.key(5);
+        wait(&mut g, 1.);
+        let left = g.camera() - g.eye();
+        assert!((left.0 + ASIDE).abs() < 0.02, "{left:?}");
+        g.boom.length = LENGTHS.1;
+        wait(&mut g, 1.5);
+        assert!(((g.camera() - g.eye()).2 - LENGTHS.1).abs() < 0.05);
+        // Closer while aiming.
+        g.aim = true;
+        wait(&mut g, 1.);
+        assert!((g.camera() - g.eye()).2 < LENGTHS.1 * 0.65);
+    }
+    #[test]
+    fn walls_push_the_camera_in_at_once_and_let_it_out_slowly() {
+        let mut g = yard();
+        wait(&mut g, 1.);
+        let far = (g.camera() - g.eye()).len();
+        g.w.push(Block::new(V(0., 2., 2.), V(5., 2., 0.2)));
+        let near = (g.camera() - g.eye()).len();
+        assert!(near < 1.9 && g.camera().2 < 1.8, "{near}");
+        wait(&mut g, 0.05);
+        g.w.pop();
+        wait(&mut g, 1. / 60.);
+        let now = (g.camera() - g.eye()).len();
+        assert!(now < near + 0.5, "{now}");
+        wait(&mut g, 1.);
+        assert!(((g.camera() - g.eye()).len() - far).abs() < 0.05);
+    }
+    #[test]
+    fn the_crosshair_tells_the_truth_over_both_shoulders() {
+        // Whatever is under the crosshair is what the shot goes to.
+        for left in [false, true] {
+            let mut g = yard();
+            g.boom.left = left;
+            wait(&mut g, 1.);
+            g.w.push(Block::new(V(0., 3., -12.), V(9., 3., 0.5)));
+            let d = g.dir();
+            let seen = g.camera() + d * wall(&g.w, g.camera(), d);
+            let shot = g.shot();
+            let hit = g.eye() + shot * wall(&g.w, g.eye(), shot);
+            assert!((seen - hit).len() < 0.05, "{seen:?} {hit:?}");
+        }
+    }
+}

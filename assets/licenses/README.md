@@ -1,0 +1,355 @@
+# Poly Haven sources
+
+These files are derived from [Poly Haven assets released under CC0](https://polyhaven.com/license). The dedication is [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). The credits below are retained for provenance.
+
+| Asset | Creator | Use in The Spire |
+| --- | --- | --- |
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Wet street, 3 m repeat |
+| [Concrete Panels](https://polyhaven.com/a/concrete_panels) | Amal Kumar | Structural walls, 8 m repeat |
+| [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) | Rob Tuytel | Decks and platforms, 2.5 m repeat |
+| [Brown Leather](https://polyhaven.com/a/brown_leather) | Rob Tuytel | Gloves, wrist liners and undersuits, dyed blue-black at runtime |
+| [Portable Generator](https://polyhaven.com/a/portable_generator) | James Ray Cock | Street and roof equipment |
+| [Barrel 03](https://polyhaven.com/a/barrel_03) | Serhii Khromov | Street equipment |
+| [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) | Dario Barresi, Charlotte Baglioni | Structural walls, station, roof |
+| [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) | Amal Kumar | Office walls and ceilings |
+| [Marble 01](https://polyhaven.com/a/marble_01) | Rob Tuytel | Counters, columns, planters |
+| [Dirty Carpet](https://polyhaven.com/a/dirty_carpet) | Rohit Seervi | Office carpet, soil, bedding |
+| [Smoked Walnut Veneer](https://polyhaven.com/a/smoked_walnut_veneer) | Jenelle van Heerden | Executive floors, walls and desks |
+| [Marble Tiles](https://polyhaven.com/a/marble_tiles) | Charlotte Baglioni | Laboratory floors, platform |
+| [Long White Tiles](https://polyhaven.com/a/long_white_tiles) | Jenelle van Heerden, Sergej Majboroda | Station columns |
+| [Brick Wall 10](https://polyhaven.com/a/brick_wall_10) | Dimitrios Savva | Station and maintenance tunnels |
+| [Metal Grate Rusty](https://polyhaven.com/a/metal_grate_rusty) | Rob Tuytel, Dimitrios Savva | Catwalks and lift floors |
+| [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | Rob Tuytel | Doors, frames, machines |
+| [Leather White](https://polyhaven.com/a/leather_white) | Rob Tuytel | Seats and couches |
+| [Corrugated Iron 02](https://polyhaven.com/a/corrugated_iron_02) | Jenelle van Heerden, Sergej Majboroda | Containers, stalls, housings |
+
+[The catalog](../catalog.json) records source URLs, published checksums, sizes, authors and dimensions. Source assets are stored in their original form. The runtime uses repacked texture channels and baked, optimized static triangles. The generator's transparent dial cover is omitted. Material colors and lighting are adjusted in the game shaders.
+
+## Furniture, cloth and litter
+
+123 models and materials from [Poly Haven](https://polyhaven.com), all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `tools/pack_clutter.py` simplifies them and packs them into `packed/clutter.ncl`. The [list](../clutter.json) holds addresses, sizes and checksums. `packed/relief.ndh` is made from the displacement maps of the materials above.
+
+| Asset | Creator |
+| --- | --- |
+| [BarberShopChair 01](https://polyhaven.com/a/BarberShopChair_01) | Fernando Quinn |
+| [Camera 01](https://polyhaven.com/a/Camera_01) | Rajil Jose Macatangay |
+| [CashRegister 01](https://polyhaven.com/a/CashRegister_01) | Joe Seabuhr |
+| [CoffeeCart 01](https://polyhaven.com/a/CoffeeCart_01) | Joe Seabuhr |
+| [GothicCommode 01](https://polyhaven.com/a/GothicCommode_01) | Kirill Sannikov |
+| [Megaphone 01](https://polyhaven.com/a/Megaphone_01) | Ethan Simon-Law |
+| [Ottoman 01](https://polyhaven.com/a/Ottoman_01) | Caspian Fortune |
+| [SchoolChair 01](https://polyhaven.com/a/SchoolChair_01) | Ethan Place |
+| [Television 01](https://polyhaven.com/a/Television_01) | Gabriel Radić |
+| [WetFloorSign 01](https://polyhaven.com/a/WetFloorSign_01) | Fran Calvente |
+| [alarm clock 01](https://polyhaven.com/a/alarm_clock_01) | Yann Kervran, James Ray Cock |
+| [anthurium botany 01](https://polyhaven.com/a/anthurium_botany_01) | Rob Tuytel, Rico Cilliers |
+| [antique katana 01](https://polyhaven.com/a/antique_katana_01) | Tal Swicegood |
+| [barrel stove](https://polyhaven.com/a/barrel_stove) | MP |
+| [binder notebook](https://polyhaven.com/a/binder_notebook) | DaDrood |
+| [book encyclopedia set 01](https://polyhaven.com/a/book_encyclopedia_set_01) | John Malcolm |
+| [boombox](https://polyhaven.com/a/boombox) | Thomas Paul Mouilleron |
+| [brass candleholders](https://polyhaven.com/a/brass_candleholders) | Tina |
+| [brass vase 02](https://polyhaven.com/a/brass_vase_02) | Rico Cilliers |
+| [bronze shark statue](https://polyhaven.com/a/bronze_shark_statue) | Tina |
+| [calathea orbifolia 01](https://polyhaven.com/a/calathea_orbifolia_01) | Rob Tuytel, Rico Cilliers |
+| [cardboard box 01](https://polyhaven.com/a/cardboard_box_01) | Rahul Chaudhary |
+| [cassette player](https://polyhaven.com/a/cassette_player) | Oday Abuzaeed |
+| [cement bag](https://polyhaven.com/a/cement_bag) | PierreB3D |
+| [ceramic vase 01](https://polyhaven.com/a/ceramic_vase_01) | James Ray Cock |
+| [chemistry set](https://polyhaven.com/a/chemistry_set) | Jiří Ptáček |
+| [chess set](https://polyhaven.com/a/chess_set) | Riley Queen |
+| [chinese screen panels](https://polyhaven.com/a/chinese_screen_panels) | Kirill Sannikov |
+| [circuit board](https://polyhaven.com/a/circuit_board) | Benny Weimer |
+| [classic laptop](https://polyhaven.com/a/classic_laptop) | Arrangemonk |
+| [clipboard](https://polyhaven.com/a/clipboard) | ProgrammerOnCoffee |
+| [concrete cat statue](https://polyhaven.com/a/concrete_cat_statue) | Rico Cilliers, Riley Queen |
+| [concrete road barrier](https://polyhaven.com/a/concrete_road_barrier) | Amal Kumar |
+| [covered car](https://polyhaven.com/a/covered_car) | MP |
+| [dartboard](https://polyhaven.com/a/dartboard) | Satyaki Mandal |
+| [desk lamp arm 01](https://polyhaven.com/a/desk_lamp_arm_01) | Yann Kervran, Kuutti Siitonen |
+| [dining chair 02](https://polyhaven.com/a/dining_chair_02) | James Ray Cock |
+| [drawer cabinet](https://polyhaven.com/a/drawer_cabinet) | Ulan Cabanilla |
+| [electric stove](https://polyhaven.com/a/electric_stove) | Kuutti Siitonen |
+| [exterior aircon unit](https://polyhaven.com/a/exterior_aircon_unit) | Monsta3D |
+| [fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
+| [fire alarm](https://polyhaven.com/a/fire_alarm) | Slinc |
+| [fire hydrant](https://polyhaven.com/a/fire_hydrant) | Gonçalo Felício |
+| [flood lights](https://polyhaven.com/a/flood_lights) | James Ray Cock |
+| [gothic statue](https://polyhaven.com/a/gothic_statue) | Benny Weimer |
+| [hand truck](https://polyhaven.com/a/hand_truck) | Mutanzom3D |
+| [hanging picture frame 01](https://polyhaven.com/a/hanging_picture_frame_01) | James Ray Cock |
+| [hanging picture frame 02](https://polyhaven.com/a/hanging_picture_frame_02) | James Ray Cock |
+| [hanging picture frame 03](https://polyhaven.com/a/hanging_picture_frame_03) | James Ray Cock |
+| [horse head](https://polyhaven.com/a/horse_head) | Tina |
+| [industrial microscope](https://polyhaven.com/a/industrial_microscope) | Lukas Walzer |
+| [industrial pastic container](https://polyhaven.com/a/industrial_pastic_container) | Galo Benivegna |
+| [industrial storage cart](https://polyhaven.com/a/industrial_storage_cart) | Jule Bielitz |
+| [katana stand 01](https://polyhaven.com/a/katana_stand_01) | Rico Cilliers |
+| [korean fire extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01) | UM JOORIN |
+| [korean public payphone 01](https://polyhaven.com/a/korean_public_payphone_01) | UM JOORIN |
+| [long life food](https://polyhaven.com/a/long_life_food) | Mia Pecina Zorko |
+| [marble bust 01](https://polyhaven.com/a/marble_bust_01) | Rico Cilliers |
+| [medical box](https://polyhaven.com/a/medical_box) | Ulan Cabanilla |
+| [metal jerrycan green](https://polyhaven.com/a/metal_jerrycan_green) | Ulan Cabanilla |
+| [metal office desk](https://polyhaven.com/a/metal_office_desk) | Ulan Cabanilla |
+| [metal stool 01](https://polyhaven.com/a/metal_stool_01) | Ulan Cabanilla |
+| [metal stool 03](https://polyhaven.com/a/metal_stool_03) | Flo Tasser |
+| [metal tool chest](https://polyhaven.com/a/metal_tool_chest) | Yann Kervran, John Hutcheson |
+| [metal toolbox](https://polyhaven.com/a/metal_toolbox) | Mateusz Sadek |
+| [metal trash can](https://polyhaven.com/a/metal_trash_can) | GurJas Studios |
+| [mid century lounge chair](https://polyhaven.com/a/mid_century_lounge_chair) | Kuutti Siitonen |
+| [modern arm chair 01](https://polyhaven.com/a/modern_arm_chair_01) | Vibrant Nordic |
+| [modern coffee table 01](https://polyhaven.com/a/modern_coffee_table_01) | Amin |
+| [modified thermos](https://polyhaven.com/a/modified_thermos) | Alex Weber |
+| [mousetrap](https://polyhaven.com/a/mousetrap) | GreenPixel |
+| [office notepads](https://polyhaven.com/a/office_notepads) | Ulan Cabanilla |
+| [old bed frame](https://polyhaven.com/a/old_bed_frame) | Luca B |
+| [old drill press](https://polyhaven.com/a/old_drill_press) | Harsh Vardhan Singh |
+| [old gas mask](https://polyhaven.com/a/old_gas_mask) | Michał Wiśniewski |
+| [old military compressor](https://polyhaven.com/a/old_military_compressor) | Brian Speight |
+| [old tyre](https://polyhaven.com/a/old_tyre) | MP |
+| [ornate mirror 01](https://polyhaven.com/a/ornate_mirror_01) | James Ray Cock |
+| [pachira aquatica 01](https://polyhaven.com/a/pachira_aquatica_01) | Rob Tuytel, Rico Cilliers |
+| [plastic broom](https://polyhaven.com/a/plastic_broom) | L |
+| [plastic crate 02](https://polyhaven.com/a/plastic_crate_02) | Fabi_G |
+| [plastic monobloc chair 01](https://polyhaven.com/a/plastic_monobloc_chair_01) | Kuutti Siitonen |
+| [poly wool herringbone](https://polyhaven.com/a/poly_wool_herringbone) | colormass, Rico Cilliers |
+| [portable searchlight](https://polyhaven.com/a/portable_searchlight) | Elijah Cragg |
+| [potted plant 01](https://polyhaven.com/a/potted_plant_01) | Rico Cilliers |
+| [potted plant 02](https://polyhaven.com/a/potted_plant_02) | Rico Cilliers |
+| [power box 01](https://polyhaven.com/a/power_box_01) | Rico Cilliers, Yann Kervran |
+| [projector screen](https://polyhaven.com/a/projector_screen) | PeterM |
+| [propane tank](https://polyhaven.com/a/propane_tank) | Slinc |
+| [retro multimeter](https://polyhaven.com/a/retro_multimeter) | elli moeller |
+| [rough linen](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers |
+| [rubber boots](https://polyhaven.com/a/rubber_boots) | L |
+| [rubber duck toy](https://polyhaven.com/a/rubber_duck_toy) | Plat251 |
+| [security camera 02](https://polyhaven.com/a/security_camera_02) | Garrison Gager, Yann Kervran |
+| [side table 01](https://polyhaven.com/a/side_table_01) | James Ray Cock |
+| [sofa 02](https://polyhaven.com/a/sofa_02) | Kirill Sannikov |
+| [spray paint bottles 02](https://polyhaven.com/a/spray_paint_bottles_02) | Riley Queen |
+| [standing picture frame 01](https://polyhaven.com/a/standing_picture_frame_01) | James Ray Cock |
+| [stationery supplies](https://polyhaven.com/a/stationery_supplies) | Mateusz Sadek |
+| [steel frame shelves 01](https://polyhaven.com/a/steel_frame_shelves_01) | James Ray Cock |
+| [street rat](https://polyhaven.com/a/street_rat) | Sean Buckley |
+| [tea set 01](https://polyhaven.com/a/tea_set_01) | James Ray Cock, Rico Cilliers, Jurita Burger |
+| [television 02](https://polyhaven.com/a/television_02) | Benny Weimer |
+| [throw pillows 01](https://polyhaven.com/a/throw_pillows_01) | Serhii Khromov |
+| [tool cart](https://polyhaven.com/a/tool_cart) | Savva Zakharov |
+| [trashbag](https://polyhaven.com/a/trashbag) | Benny Weimer |
+| [utility box 01](https://polyhaven.com/a/utility_box_01) | James Ray Cock |
+| [utility box 02](https://polyhaven.com/a/utility_box_02) | James Ray Cock |
+| [velour velvet](https://polyhaven.com/a/velour_velvet) | colormass, Rico Cilliers |
+| [vintage day bed](https://polyhaven.com/a/vintage_day_bed) | Aron Łyczek |
+| [vintage electric kettle](https://polyhaven.com/a/vintage_electric_kettle) | SV Garip |
+| [vintage grandfather clock 01](https://polyhaven.com/a/vintage_grandfather_clock_01) | Yann Kervran, James Ray Cock |
+| [vintage microwave](https://polyhaven.com/a/vintage_microwave) | Adam Nekola |
+| [vintage suitcase](https://polyhaven.com/a/vintage_suitcase) | Maximilian Schuster |
+| [wall clock](https://polyhaven.com/a/wall_clock) | PierreB3D |
+| [water manhole cover](https://polyhaven.com/a/water_manhole_cover) | Raunox |
+| [wheelchair 01](https://polyhaven.com/a/wheelchair_01) | Garreth Dean |
+| [wine bottles 01](https://polyhaven.com/a/wine_bottles_01) | Rico Cilliers, Jurita Burger |
+| [wooden bookshelf worn](https://polyhaven.com/a/wooden_bookshelf_worn) | Ulan Cabanilla |
+| [wooden ladder](https://polyhaven.com/a/wooden_ladder) | Miroslav Turura |
+| [wooden military crate](https://polyhaven.com/a/wooden_military_crate) | Prabhjinder Singh |
+| [wooden picnic table](https://polyhaven.com/a/wooden_picnic_table) | Ulan Cabanilla |
+| [worn metal rack](https://polyhaven.com/a/worn_metal_rack) | Luca B |
+
+## Façades
+
+8 façade materials by [Lennart Demes, ambientCG](https://ambientcg.com), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): [Facade023B](https://ambientcg.com/view?id=Facade023B), [Facade023C](https://ambientcg.com/view?id=Facade023C), [Facade021C](https://ambientcg.com/view?id=Facade021C), [Facade022B](https://ambientcg.com/view?id=Facade022B), [Facade022C](https://ambientcg.com/view?id=Facade022C), [Facade024C](https://ambientcg.com/view?id=Facade024C), [Facade025C](https://ambientcg.com/view?id=Facade025C), [Facade009](https://ambientcg.com/view?id=Facade009). They are packed into `packed/facade_*.nfc`.
+
+## Paintings
+
+Photographs published by the [Metropolitan Museum of Art](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) as Open Access, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+| Painting | Artist | Date |
+| --- | --- | --- |
+| [Island of the Dead](https://www.metmuseum.org/art/collection/search/435683) | Arnold Böcklin | 1880 |
+| [Two Men Contemplating the Moon](https://www.metmuseum.org/art/collection/search/438417) | Caspar David Friedrich | ca. 1825–30 |
+| [Still Life with a Skull and a Writing Quill](https://www.metmuseum.org/art/collection/search/435904) | Pieter Claesz | 1628 |
+| [Vanitas Still Life](https://www.metmuseum.org/art/collection/search/436485) | Jacques de Gheyn II | 1603 |
+| [Self-Portrait](https://www.metmuseum.org/art/collection/search/437397) | Rembrandt (Rembrandt van Rijn) | 1660 |
+| [View of Toledo](https://www.metmuseum.org/art/collection/search/436575) | El Greco (Domenikos Theotokopoulos) | ca. 1599–1600 |
+| [The Death of Socrates](https://www.metmuseum.org/art/collection/search/436105) | Jacques Louis David | 1787 |
+| [Moonlight, Strandgade 30](https://www.metmuseum.org/art/collection/search/441933) | Vilhelm Hammershøi | 1900–1906 |
+| [The Fortune-Teller](https://www.metmuseum.org/art/collection/search/436838) | Georges de La Tour | probably 1630s |
+| [Juan de Pareja (ca. 1608–1670)](https://www.metmuseum.org/art/collection/search/437869) | Velázquez (Diego Rodríguez de Silva y Velázquez) | 1650 |
+| [Wheat Fields](https://www.metmuseum.org/art/collection/search/437549) | Jacob van Ruisdael | ca. 1670 |
+
+## Lettering
+
+Posters, graffiti and neon signs are our own drawings. The typefaces in them, and Barlow Condensed on the screen displays, are open:
+
+- [SIL Open Font License 1.1](fonts-OFL.txt): Barlow Condensed, Anton, Bebas Neue, Rubik Wet Paint, Sedgwick Ave Display, Tilt Neon, M PLUS Rounded 1c, Monoton, Sacramento, Dela Gothic One, Michroma. Ship the licence with `packed/font.nfn`.
+- [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0): Permanent Marker and Rock Salt by Font Diner, Special Elite by Astigmatic.
+
+## Voices
+
+Conversations are spoken by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Short calls of the guards come from [Piper](https://huggingface.co/rhasspy/piper-voices) voices trained on public domain or CC0 recordings. The [list](../voices.json) names each one. The game contains only the finished recordings, not the voice models.
+
+## Sound effects
+
+Every recording listed here is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), so no credit is owed. The people who made them are listed anyway. NULL trims, retimes, filters and layers the recordings. The [audio manifest](../sounds.json) holds the page, download address, size and checksum of each file. The checksums prove that a file is the one listed here. They are not signatures by the authors.
+
+### Freesound
+
+These 117 recordings are by users of [Freesound](https://freesound.org). The files come from [FSD50K](https://zenodo.org/records/4060432), a collection of Freesound recordings published by the site's own research group, through a [file by file copy](https://huggingface.co/datasets/Fhrozen/FSD50k). Titles, authors and the CC0 dedication are taken from the collection's official metadata, which records the licence of every clip. The files were compared with the checksums in the original archives.
+
+| Recording | Author | File in `source/sounds/freesound` | Heard in |
+| --- | --- | --- | --- |
+| [Adding Machine Hand Crank](https://freesound.org/people/weaveofkev/sounds/396467/) | weaveofkev | `adding_machine` | lure |
+| [Air Explosion.wav](https://freesound.org/people/1histori/sounds/401609/) | 1histori | `air_burst` | glitch, vector |
+| [Bundeswehr Bag, Light, Heavy Movement, PROCESSED, 24bit96kHz_003.wav](https://freesound.org/people/Michael%20Klier/sounds/264653/) | Michael Klier | `bag_movement` | mantle, pickup |
+| [Balloon-Burst-01.wav](https://freesound.org/people/Gniffelbaf/sounds/82109/) | Gniffelbaf | `balloon_1` | glitch |
+| [Balloon-Burst-04.wav](https://freesound.org/people/Gniffelbaf/sounds/82116/) | Gniffelbaf | `balloon_4` | glitch |
+| [Fast Sword Swing Sound](https://freesound.org/people/qubodup/sounds/60004/) | qubodup | `bamboo_swing_1` | glitch, razor, power, toss, kindle |
+| [Swosh Sword Swing](https://freesound.org/people/qubodup/sounds/59992/) | qubodup | `bamboo_swing_2` | glitch, razor |
+| [Swoosh 15 Windy](https://freesound.org/people/qubodup/sounds/60002/) | qubodup | `bamboo_swing_3` | glitch, razor, power, toss, overclock_off |
+| [bike_click2.wav](https://freesound.org/people/ChemiCatz/sounds/267908/) | ChemiCatz | `bike_click` | switch, objective, denied |
+| [Blade-11.wav](https://freesound.org/people/shnur_/sounds/336983/) | shnur_ | `blade_11` | razor |
+| [Blade-12.wav](https://freesound.org/people/shnur_/sounds/336982/) | shnur_ | `blade_12` | razor |
+| [Explosive.flac](https://freesound.org/people/qubodup/sounds/189778/) | qubodup | `blast_ied` | blast |
+| [Explosive](https://freesound.org/people/qubodup/sounds/162265/) | qubodup | `blast_ordnance` | blast |
+| [Body fall_02.wav](https://freesound.org/people/Adam_N/sounds/346694/) | Adam_N | `body_fall_2` | body |
+| [Body fall_04.wav](https://freesound.org/people/Adam_N/sounds/346692/) | Adam_N | `body_fall_4` | body |
+| [BodyFall.wav](https://freesound.org/people/000600/sounds/187136/) | 000600 | `body_thump` | body |
+| [SingleBullet1.wav](https://freesound.org/people/BMacZero/sounds/94122/) | BMacZero | `bullet_load` | vector |
+| [thump (on carpet)](https://freesound.org/people/animationIsaac/sounds/133282/) | animationIsaac | `carpet_fall` | body |
+| [charger_port_insert.wav](https://freesound.org/people/vacuumfan7072/sounds/265755/) | vacuumfan7072 | `charger_insert` | pickup |
+| [metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac](https://freesound.org/people/kyles/sounds/405043/) | kyles | `climbing_gear` | body |
+| [38.wav](https://freesound.org/people/adcbicycle/sounds/14186/) | adcbicycle | `cloth_slide` | slide, pickup |
+| [Factory_Crane_Bang.wav](https://freesound.org/people/mickyman5000/sounds/340632/) | mickyman5000 | `crane_bang` | lift_stop |
+| [Factory_Crane_Roll.wav](https://freesound.org/people/mickyman5000/sounds/340634/) | mickyman5000 | `crane_roll` | lift_go, lift_stop |
+| [Dull Decompression Punch Impact Explodes 96kHz](https://freesound.org/people/qubodup/sounds/71274/) | qubodup | `decompression` | glitch, overclock_off |
+| [Deep Thumps.wav](https://freesound.org/people/eardeer/sounds/400997/) | eardeer | `deep_thumps` | glitch, guard, power, powder, burst, overclock_on, overclock_off, blackout_on, blackout_off, blast |
+| [Drill_Hammer_Mode_Switch.wav](https://freesound.org/people/mickyman5000/sounds/340520/) | mickyman5000 | `drill_switch` | switch, power, overclock_off, blackout_on, blackout_off |
+| [elevator door close 1](https://freesound.org/people/Yoyodaman234/sounds/257900/) | Yoyodaman234 | `elevator_door` | door_shut |
+| [VSH-43-fist-kick-short.wav](https://freesound.org/people/newagesoup/sounds/369084/) | newagesoup | `fist_kick_1` | contact, dent, thud, mantle, parry, hurt, body |
+| [VSH-44-fist-kick-short.wav](https://freesound.org/people/newagesoup/sounds/369104/) | newagesoup | `fist_kick_2` | contact, dent, thud, mantle, parry, hurt |
+| [Camera Flash_Crackle_Near_Mono.wav](https://freesound.org/people/_stubb/sounds/406614/) | _stubb | `flash_crackle` | spark |
+| [vivitar 2800d flash - moving parts.wav](https://freesound.org/people/Anthousai/sounds/337230/) | Anthousai | `flash_switches` | switch |
+| [glass-shattering_01.ogg](https://freesound.org/people/C_Rogers/sounds/203375/) | C_Rogers | `glass_shatter_1` | glass |
+| [glass-shattering_02.ogg](https://freesound.org/people/C_Rogers/sounds/203374/) | C_Rogers | `glass_shatter_2` | glass |
+| [glass-shattering_04.ogg](https://freesound.org/people/C_Rogers/sounds/203372/) | C_Rogers | `glass_shatter_4` | glass |
+| [Glass_Smash.wav](https://freesound.org/people/Brokenphono/sounds/343756/) | Brokenphono | `glass_smashes` | glass |
+| [PUNCH-BOXING-02.wav](https://freesound.org/people/newagesoup/sounds/348243/) | newagesoup | `glove_punch` | hurt |
+| [Thump; close.wav](https://freesound.org/people/TylerAM/sounds/389665/) | TylerAM | `ground_thump` | body |
+| [Gym Lights Powering Up](https://freesound.org/people/OBXJohn/sounds/262510/) | OBXJohn | `gym_lights` | power, overclock_on, breaker_on |
+| [Siren ( Carpeted Hallway Direct ).wav](https://freesound.org/people/JohnLaVine333/sounds/405592/) | JohnLaVine333 | `hallway_siren` | alarm |
+| [Hand_Crane_On_Off_1.wav](https://freesound.org/people/mickyman5000/sounds/340709/) | mickyman5000 | `hand_crane_switch` | lift_go |
+| [hand slides- zipper](https://freesound.org/people/morganveilleux/sounds/389995/) | morganveilleux | `hand_slides` | slide |
+| [Hose - Coupler remove](https://freesound.org/people/ldezem/sounds/386182/) | ldezem | `hose_coupler` | vector |
+| [Power_Hose_Gen_Turn_On_Off.wav](https://freesound.org/people/mickyman5000/sounds/340718/) | mickyman5000 | `hose_generator` | power, overclock_on, overclock_off, breaker_on, breaker_off |
+| [Hydrophone drain sink metal kitchen suck.wav](https://freesound.org/people/JavierZumer/sounds/422655/) | JavierZumer | `hydrophone_drain` | blackout_on |
+| [inhale](https://freesound.org/people/inseedee/sounds/394732/) | inseedee | `inhale` | overclock_on, blackout_off |
+| [Lock rattle 1.wav](https://freesound.org/people/Adam_N/sounds/164649/) | Adam_N | `lock_rattle` | denied |
+| [Laser_Machine_Lateral_Shift.wav](https://freesound.org/people/mickyman5000/sounds/340645/) | mickyman5000 | `machine_shift_1` | door_open, door_shut |
+| [Laser_Machine_Diagonal_Shift.wav](https://freesound.org/people/mickyman5000/sounds/340697/) | mickyman5000 | `machine_shift_2` | door_open |
+| [Laser_Machine_Diagonal_Shift_2.wav](https://freesound.org/people/mickyman5000/sounds/340696/) | mickyman5000 | `machine_shift_3` | door_shut |
+| [Knife Stab.wav](https://freesound.org/people/neilsher/sounds/411743/) | neilsher | `melon_stabs` | contact |
+| [door metal big heavy close kinda slam thud echo offmic.wav](https://freesound.org/people/kyles/sounds/406197/) | kyles | `metal_door` | power, door_shut, lift_go, lift_stop, breaker_on, breaker_off |
+| [Metal Object Soft Hits.aif](https://freesound.org/people/RutgerMuller/sounds/104364/) | RutgerMuller | `metal_taps` | lure |
+| [Nail_Gun.wav](https://freesound.org/people/tec%20studios/sounds/362329/) | tec studios | `nail_gun` | vector |
+| [telephone_hang up_near.wav](https://freesound.org/people/_stubb/sounds/406240/) | _stubb | `phone_hang_up` | pickup, denied |
+| [telephone_pick up_near_mono.wav](https://freesound.org/people/_stubb/sounds/406244/) | _stubb | `phone_pick_up` | pickup |
+| [big smash with glass break.wav](https://freesound.org/people/drewkelly/sounds/171996/) | drewkelly | `printer_smash` | wreck_glass, glass |
+| [Unknown Gun Firing](https://freesound.org/people/AugustSandberg/sounds/231247/) | AugustSandberg | `range_shots` | guard |
+| [Single Shots, Bursts at Shooting Range 01](https://freesound.org/people/qubodup/sounds/161969/) | qubodup | `range_single_shots` | guard |
+| [Ratchet_Triple_Click_Slow.wav](https://freesound.org/people/mickyman5000/sounds/340577/) | mickyman5000 | `ratchet` | lure |
+| [singing bowl - single strike 4](https://freesound.org/people/s-light/sounds/411481/) | s-light | `singing_bowl` | objective |
+| [splat.ogg](https://freesound.org/people/gprosser/sounds/360942/) | gprosser | `splat` | contact |
+| [staple gun shooting.wav](https://freesound.org/people/aerror/sounds/328768/) | aerror | `staple_gun` | vector |
+| [Bathtub Submerge.wav](https://freesound.org/people/Glitchedtones/sounds/322391/) | Glitchedtones | `submerge` | blackout_on, blackout_off |
+| [Sword_Clash (12).wav](https://freesound.org/people/JohnBuhr/sounds/326782/) | JohnBuhr | `sword_clash_12` | parry |
+| [Sword_Clash (22).wav](https://freesound.org/people/JohnBuhr/sounds/326838/) | JohnBuhr | `sword_clash_22` | parry |
+| [Sword_Clash (38).wav](https://freesound.org/people/JohnBuhr/sounds/326851/) | JohnBuhr | `sword_clash_38` | parry |
+| [Sword_Clash (46).wav](https://freesound.org/people/JohnBuhr/sounds/326795/) | JohnBuhr | `sword_clash_46` | parry |
+| [Sword Movement Single 3](https://freesound.org/people/deleted_user_6479820/sounds/395264/) | deleted_user_6479820 | `sword_move_1` | razor |
+| [Sword Movement Single 2](https://freesound.org/people/deleted_user_6479820/sounds/395265/) | deleted_user_6479820 | `sword_move_2` | razor |
+| [Sword Movement Single 1](https://freesound.org/people/deleted_user_6479820/sounds/395266/) | deleted_user_6479820 | `sword_move_3` | razor |
+| [train door open 1a](https://freesound.org/people/Yoyodaman234/sounds/341198/) | Yoyodaman234 | `train_door` | door_open, door_shut |
+| [Ventilation shut down.wav](https://freesound.org/people/jokallset/sounds/395881/) | jokallset | `ventilation_off` | overclock_on, breaker_off |
+| [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/) | weaveofkev | `welding_sparks` | glitch, breaker_on, spark |
+| [Wing Flap (Flag Flapping) 4a](https://freesound.org/people/ani_music/sounds/244976/) | ani_music | `wing_flap` | glitch |
+| [ratSqueak.wav](https://freesound.org/people/Zabuhailo/sounds/143125/) | Zabuhailo | `rat_squeak` | squeak |
+| [Chuột07.wav](https://freesound.org/people/SieuAmThanh/sounds/397651/) | SieuAmThanh | `rat_angry` | squeak |
+| [writing - chalk - center 01.wav](https://freesound.org/people/Anthousai/sounds/398491/) | Anthousai | `chalk_scribble` | patter |
+| [howl.wav](https://freesound.org/people/taure/sounds/369589/) | taure | `werewolf_howl` | howl |
+| [Snar_Sniffl.wav](https://freesound.org/people/taure/sounds/369590/) | taure | `snarl_sniffle` | sniff |
+| [Sniffing Dog.wav](https://freesound.org/people/ritaclare/sounds/353107/) | ritaclare | `dog_sniffing` | sniff |
+| [Angry Growl](https://freesound.org/people/Matvej/sounds/157890/) | Matvej | `robot_growl` | howl, snarl |
+| [Slowmo Voice Growl.wav](https://freesound.org/people/Stereo%20Surgeon/sounds/261336/) | Stereo Surgeon | `slow_growl` | snarl |
+| [splat.ogg](https://freesound.org/people/gprosser/sounds/360942/) | gprosser | `wet_splat` | glue |
+| [Rip quickly](https://freesound.org/people/baryy/sounds/409142/) | baryy | `quick_rip` | unglue |
+| [toy ratchet.wav](https://freesound.org/people/monotraum/sounds/376195/) | monotraum | `toy_ratchet` | reel |
+| [bottle break.wav](https://freesound.org/people/DeezSoundzTho/sounds/407431/) | DeezSoundzTho | `bottle_break` | bottle |
+| [breaking_glass.wav](https://freesound.org/people/Mystikuum/sounds/376462/) | Mystikuum | `breaking_glass` | bottle |
+| [Smash.wav](https://freesound.org/people/Yin_Yang_Jake007/sounds/406112/) | Yin_Yang_Jake007 | `bottle_smash` | bottle |
+| [Bottle hitting a table](https://freesound.org/people/Mikirog/sounds/331646/) | Mikirog | `bottle_on_table` | clink |
+| [Small_Glass_Bottle_Wood_Floor.wav](https://freesound.org/people/tcrocker68/sounds/235602/) | tcrocker68 | `bottle_on_wood` | clink |
+| [24 - Coger botella.wav](https://freesound.org/people/MichaelGillighan/sounds/429234/) | MichaelGillighan | `bottle_picked_up` |  |
+| [pbr_can 12 woodblock.wav](https://freesound.org/people/Ayavaron/sounds/126481/) | Ayavaron | `can_hit` | can, douse, powder, burst |
+| [20131119_Tapping Beer Can_ZoomH6XY.wav](https://freesound.org/people/Soundscape_Leuphana/sounds/210083/) | Soundscape_Leuphana | `can_taps` | can |
+| [Aluminum Can 3.wav](https://freesound.org/people/ingudios/sounds/119462/) | ingudios | `can_crinkle` | can |
+| [emptycanrattle.wav](https://freesound.org/people/ipears1/sounds/118073/) | ipears1 | `can_rattle` |  |
+| [Steam](https://freesound.org/people/altfuture/sounds/174628/) | altfuture | `steam_leak` | loop_steam |
+| [Hissing Sound.wav](https://freesound.org/people/Yin_Yang_Jake007/sounds/406089/) | Yin_Yang_Jake007 | `gas_hiss` |  |
+| [Air Hiss](https://freesound.org/people/josepharaoh99/sounds/367125/) | josepharaoh99 | `air_hiss` | burst |
+| [fire_crackling_oven.WAV](https://freesound.org/people/Fasolt/sounds/91114/) | Fasolt | `fire_oven` | kindle, loop_fire |
+| [sizzle1-water-into-hot-pan.wav](https://freesound.org/people/davidh4976/sounds/405756/) | davidh4976 | `water_on_hot_pan` | douse |
+| [DSV1_SuspensfulRhodes05_G_77bpm.wav](https://freesound.org/people/Djeuphoria/sounds/428299/) | Djeuphoria | `rhodes_1` |  |
+| [DSV1_SuspensfulRhodes06_G_77bpm.wav](https://freesound.org/people/Djeuphoria/sounds/428300/) | Djeuphoria | `rhodes_2` |  |
+| [Car Alarm in Parking Structure.wav](https://freesound.org/people/erkanozan/sounds/51747/) | erkanozan | `car_alarm` | honk, chirp |
+| [alarm bell.mp3](https://freesound.org/people/Mrtenant/sounds/418705/) | Mrtenant | `ship_bell` | loop_bell |
+| [Shower running.mp3](https://freesound.org/people/Caitlin_100/sounds/365657/) | Caitlin_100 | `shower_running` | loop_shower |
+| [FireExtinguisher.wav](https://freesound.org/people/Planet-Leader/sounds/155516/) | Planet-Leader | `extinguisher` | powder, puff |
+| [Whoosh.wav](https://freesound.org/people/kingsrow/sounds/181577/) | kingsrow | `gas_whoosh` | ignite |
+| [fire-whoosh.wav](https://freesound.org/people/hnhnh/sounds/244926/) | hnhnh | `fire_whoosh` | ignite |
+| [Vending machine](https://freesound.org/people/Emma7073/sounds/250194/) | Emma7073 | `vending` | vend |
+| [vendingmachine](https://freesound.org/people/Emma7073/sounds/250195/) | Emma7073 | `vending_2` | dent |
+| [0005_Crystal Lamp with Swing Front.wav](https://freesound.org/people/Andreas.Mustola/sounds/84526/) | Andreas.Mustola | `chandelier_swing` | creak |
+| [Steel - Chain drop](https://freesound.org/people/ldezem/sounds/386213/) | ldezem | `steel_chain_drop` | snap, wreck_scrap |
+| [Steel - Combination drop short](https://freesound.org/people/ldezem/sounds/386218/) | ldezem | `steel_junk_drop` | wreck_cargo, wreck_scrap, wreck_glass |
+| [Wood_Metal_Chain_Smash_Hall.aif](https://freesound.org/people/RutgerMuller/sounds/104003/) | RutgerMuller | `plank_chain_smash` | wreck_cargo |
+| [guitar-twang-muted-a.wav](https://freesound.org/people/JoostDev/sounds/340293/) | JoostDev | `string_twang` | snap |
+| [cemeterygate3.aif](https://freesound.org/people/celadon_noise/sounds/399453/) | celadon_noise | `iron_gate` | creak |
+| [Metallic_Chain_Dropping_Onto_Wood.wav](https://freesound.org/people/mickyman5000/sounds/340534/) | mickyman5000 | `chain_on_wood` | snap, wreck_cargo |
+
+### OpenGameArt
+
+| Pack | Author | Folder in `source/sounds` | Files used |
+| --- | --- | --- | --- |
+| [Metal footsteps on concrete](https://opengameart.org/content/metal-footsteps-on-concrete) | Named on the page | `boots/` | 8 |
+| [75 CC0 breaking, falling and hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `break75/` | 9 |
+| [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Named on the page | `fantozzi/` | 10 |
+| [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | `loops30/` | 1 |
+| [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `metal100/` | 3 |
+| [Female high pitched scream](https://opengameart.org/content/female-high-pitched-scream-sfx) | Named on the page | `scream_a/` | 1 |
+| [Female scream](https://opengameart.org/content/female-scream-1) | Named on the page | `scream_b/` | 1 |
+| [Girly scream](https://opengameart.org/content/girly-scream) | Named on the page | `scream_c/` | 1 |
+| [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | rubberduck | `sfx100/` | 8 |
+| [100 CC0 SFX 2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | `sfx100v2/` | 4 |
+| [Rain and long thunder](https://opengameart.org/content/rain-long-thunder) | Named on the page | `storm/` | 1 |
+| [15 vocal male strain, hurt, pain and jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) | Named on the page | `strain/` | 6 |
+| [40 CC0 water, splash and slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | rubberduck | `water40/` | 11 |
+
+### Kenney
+
+| Original pack | Source files |
+| --- | --- |
+| [RPG Audio](https://kenney.nl/assets/rpg-audio) | `cloth2.ogg` |
+
+This file is checked by its Git blob ID against a [pinned mirror](https://github.com/iwenzhou/kenney/tree/b7729283e47d38f203d85560cfda5b2c1fd6fc7e).
+
+## Patrol rig
+
+[Cesium Man](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CesiumMan/README.md) © 2017 Cesium, distributed through Khronos under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Retain this attribution in distributions containing the rig.
+
+NULL repacks the skin and samples the walk animation. The game scales and poses the lower body and adds VNS materials and armor. The original GLB includes the © 2015 Cesium mark under a [separate notice](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/LICENSES/LicenseRef-LegalMark-Cesium.txt). The packed rig omits the logo texture. See the [source manifest](../rig.json) for the download and verification data.
+
+## People
+
+[Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft, under the [MIT License](rocketbox-MIT.txt). Ship that notice with every copy of `packed/*.nac`.
+
+NULL uses eleven avatars and part of the motion capture. It reduces the skeleton to 34 bones, recolors some clothing, and derives roughness from the original specular maps. Aiming, striking, staggering, cowering, sneaking and falling are NULL's own poses built on that skeleton. The security armor and carbine are NULL's own geometry. The player combines the hooded jacket of `Male_Adult_18` with the trousers, boots and gloves of `Police_Male_02`, both dyed and dirtied. The player's mask, plates, belt, coat, blade and launcher are NULL's own geometry. The [actor manifest](../actors.json) pins the source commit, byte counts and SHA-256 hashes.

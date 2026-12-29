@@ -1,0 +1,250 @@
+//! Describes the player's surroundings to the sound system, once per frame.
+//!
+//! The mixer knows nothing about rooms, guards or machines. This file answers its
+//! questions from the state of the game: how big is this room, how high up are we,
+//! how much trouble is the player in, and which machines are humming nearby?
+use super::*;
+use audio::{Ambience, Hum};
+use std::sync::OnceLock;
+
+/// Machines farther away than this are not worth mixing.
+const EARSHOT: f32 = 15.;
+/// Most machines heard at once. More would blur into noise.
+const CHOIR: usize = 7;
+
+/// A machine built into the level that makes a constant sound.
+struct Source {
+    p: V,
+    hum: Hum,
+    gain: f32,
+    /// Falls silent when this circuit is cut.
+    circuit: Option<Circuit>,
+}
+
+/// Every humming thing in the level, collected once.
+fn sources() -> &'static [Source] {
+    static LIST: OnceLock<Vec<Source>> = OnceLock::new();
+    LIST.get_or_init(|| {
+        let l = level();
+        // The circuit that feeds a place is that of the nearest lamp in the same
+        // room. Each lamp knows the box of the room it lights.
+        let circuit = |p: V| {
+            l.lamps
+                .iter()
+                .filter(|lamp| {
+                    p.0 >= lamp.min.0 && p.0 <= lamp.max.0
+                        && p.1 >= lamp.min.1 && p.1 <= lamp.max.1
+                        && p.2 >= lamp.min.2 && p.2 <= lamp.max.2
+                })
+                .min_by(|a, b| (a.p - p).len().total_cmp(&(b.p - p).len()))
+                .map(|lamp| lamp.circuit)
+        };
+        let mut out: Vec<Source> = Vec::new();
+        // Furniture is solid as well, but a sofa does not hum.
+        let furniture: Vec<V> = l.things.iter().map(|t| t.bounds().p).collect();
+        for b in &l.w {
+            if b.kind == Kind::Prop && furniture.iter().any(|p| (*p - b.p).len() < 0.01) {
+                continue;
+            }
+            let (hum, gain) = match b.kind {
+                Kind::Rack => (Hum::Servers, 0.55),
+                Kind::Machine | Kind::Prop => (Hum::Fan, 0.4),
+                Kind::Core => (Hum::Transformer, 0.7),
+                Kind::Stall => (Hum::Neon, 0.35),
+                _ => continue,
+            };
+            // Neighbouring racks count as one, or an aisle would be deafening.
+            if out.iter().any(|s| s.hum == hum && (s.p - b.p).len() < 5.) {
+                continue;
+            }
+            out.push(Source { p: b.p, hum, gain, circuit: circuit(b.p) });
+        }
+        // The furniture of the back rooms that has a motor or a transformer in it.
+        for unit in backrooms::UNITS {
+            use backrooms::What;
+            let (hum, gain) = match unit.what {
+                What::Pump => (Hum::Fan, 0.6),
+                What::Vending => (Hum::Neon, 0.4),
+                What::Vault => (Hum::Transformer, 0.4),
+                What::Grow | What::Console => (Hum::Neon, 0.25),
+                _ => continue,
+            };
+            let p = unit.at + Y;
+            if !out.iter().any(|s| s.hum == hum && (s.p - p).len() < 4.) {
+                out.push(Source { p, hum, gain, circuit: circuit(p) });
+            }
+        }
+        for d in &l.devices {
+            if matches!(d.kind, Gadget::Breaker | Gadget::Generator) {
+                let gain = if d.kind == Gadget::Generator { 1. } else { 0.4 };
+                out.push(Source { p: d.p, hum: Hum::Transformer, gain, circuit: Some(d.circuit) });
+            }
+        }
+        // Steam rising from the street is only a whisper.
+        for p in steam::GRATES {
+            out.push(Source { p: p + Y * 0.2, hum: Hum::Steam, gain: 0.22, circuit: None });
+        }
+        // Somebody's boombox runs on batteries.
+        for t in l.things.iter().filter(|t| t.item == clutter::Piece::Boombox) {
+            out.push(Source { p: t.p + Y * 0.2, hum: Hum::Tape, gain: 0.5, circuit: None });
+        }
+        for (a, b) in &l.pools {
+            out.push(Source { p: (*a + *b) * 0.5, hum: Hum::Water, gain: 0.5, circuit: None });
+        }
+        out
+    })
+}
+
+impl Game {
+    /// Everything the mixer wants to know about this moment.
+    pub fn ambience(&self, paused: bool) -> Ambience {
+        let ear = self.eye();
+        // Outside of every named zone counts as open air.
+        let (open, echo) = self.zone_at(ear).map_or((1., 0.1), |z| (z.open, z.echo));
+        let live = Circuit::ALL.iter().filter(|c| self.live(**c)).count();
+        // The machines that matter, nearest first.
+        let mut near: Vec<(f32, &Source)> = sources()
+            .iter()
+            .filter(|s| s.circuit.is_none_or(|c| self.live(c)))
+            .map(|s| ((s.p - ear).len(), s))
+            .filter(|s| s.0 < EARSHOT)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut hums: Vec<(V, Hum, f32, f32)> = near
+            .into_iter()
+            .take(CHOIR)
+            .map(|(_, s)| (s.p, s.hum, s.gain, self.muffle(ear, s.p)))
+            .collect();
+        for (i, (p, _)) in steam::VALVES.iter().enumerate() {
+            let loud = self.hiss(i);
+            if loud > 0. && (*p - ear).len() < EARSHOT {
+                hums.push((*p, Hum::Steam, loud, self.muffle(ear, *p)));
+            }
+        }
+        for (i, p) in hearth::HEARTHS.iter().enumerate() {
+            if self.burning(i) && (*p - ear).len() < EARSHOT {
+                let p = *p + Y * hearth::RIM;
+                hums.push((p, Hum::Fire, 0.6, self.muffle(ear, p + Y * 0.3)));
+            }
+        }
+        // Bigger fires, the closest few.
+        let mut fires: Vec<&blaze::Fire> = self.fires.iter().filter(|f| f.gap(ear) < EARSHOT).collect();
+        fires.sort_by(|a, b| a.gap(ear).total_cmp(&b.gap(ear)));
+        for f in fires.into_iter().take(4) {
+            let p = f.mid() + Y * f.h.1;
+            hums.push((p, Hum::Fire, 1.1 * f.vigor(), self.muffle(ear, p + Y * 0.2)));
+        }
+        // Sprinklers, and the bell that comes with them.
+        if self.bell > 0. {
+            let mut wet: Vec<V> = sprinkle::heads().iter().zip(&self.nozzles).filter(|(_, n)| n.left > 0.).map(|(h, _)| h.p - Y * 1.4).collect();
+            wet.sort_by(|a, b| (*a - ear).len().total_cmp(&(*b - ear).len()));
+            for p in wet.into_iter().take(4) {
+                hums.push((p, Hum::Shower, 0.6, self.muffle(ear, p)));
+            }
+            // One bell next to every red box on that storey.
+            let boxes = sprinkle::buttons().iter().map(|&i| level().things[i].p + Y * 0.8).filter(|p| self.evacuated(*p - Y));
+            if let Some(p) = boxes.chain([self.bell_at + Y]).min_by(|a, b| (*a - ear).len().total_cmp(&(*b - ear).len())) {
+                hums.push((p, Hum::Bell, 0.7 * self.bell.min(1.), self.muffle(ear, p)));
+            }
+        }
+        // Sirens sound from the cameras of the building that raised them.
+        if self.alarm > 0. {
+            let siren = (0..self.cams.len())
+                .filter(|&i| self.live(self.cams[i].circuit))
+                .map(|i| self.cams[i].p)
+                .min_by(|a, b| (*a - ear).len().total_cmp(&(*b - ear).len()));
+            if let Some(p) = siren {
+                hums.push((p, Hum::Alarm, (self.alarm / 4.).min(1.) * 0.7, self.muffle(ear, p)));
+            }
+        }
+        Ambience {
+            ear,
+            yaw: self.yaw,
+            indoors: 1. - open,
+            underground: (-ear.1 / 3.).clamp(0., 1.),
+            height: ear.1.max(0.),
+            room: echo,
+            tension: self.tension(),
+            slow: self.slow > 0.,
+            cloaked: self.cloak > 0.,
+            paused,
+            claps: storm::claps(self.clock),
+            power: live as f32 / Circuit::ALL.len() as f32,
+            hums,
+        }
+    }
+
+    /// How much solid walls dampen a sound on its way to the ear, 0..1.
+    pub fn muffle(&self, ear: V, from: V) -> f32 {
+        // Stop a little short: the machine itself must not block its own hum.
+        let gap = from - ear;
+        let far = gap.len();
+        if far < 1.5 || visible(&self.w, ear, from - gap * (1.3 / far)) {
+            return 0.;
+        }
+        // Concrete floors stop more than thin partitions do.
+        if gap.1.abs() > 3.5 {
+            0.85
+        } else {
+            0.6
+        }
+    }
+
+    /// How dangerous the moment is: 0 calm, 0.5 being searched for, 1 a fight.
+    pub fn tension(&self) -> f32 {
+        let ear = self.b.p;
+        let alarm = if self.alarm > 0. { 0.6 } else { 0. };
+        self.guards
+            .iter()
+            .filter(|g| g.up() && g.hostile() && g.turned <= 0.)
+            .map(|g| {
+                let far = (g.b.p - ear).len();
+                let level: f32 = match g.mind {
+                    Mind::Combat => 1.,
+                    Mind::Search => 0.65,
+                    Mind::Investigate => 0.5,
+                    Mind::Suspicious => 0.35,
+                    _ => g.alert * 0.4,
+                };
+                // Someone excited on another floor is no immediate threat.
+                level * (1.4 - far / 40.).clamp(0., 1.)
+            })
+            .fold(alarm, f32::max)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn surroundings_change_between_street_station_and_offices() {
+        let mut g = Game::new();
+        let street = g.ambience(false);
+        assert!(street.indoors < 0.3 && street.underground == 0.);
+        g.b.p = V(-34., -6., -12.);
+        let station = g.ambience(false);
+        assert!(station.indoors > 0.7 && station.underground == 1.);
+        assert!(station.room > street.room);
+        assert!(station.hums.iter().any(|h| h.1 == Hum::Water));
+        g.b.p = V(0., 15., -40.);
+        assert!(g.ambience(false).hums.iter().any(|h| h.1 == Hum::Servers));
+        // Cut the archive's power: the servers stop humming.
+        g.power[Circuit::Archive as usize] = false;
+        let servers = |g: &Game| {
+            let hums = g.ambience(false).hums;
+            hums.into_iter().filter(|h| h.1 == Hum::Servers && h.0 .1 > 14.).count()
+        };
+        assert_eq!(servers(&g), 0);
+        assert!(g.ambience(false).power < 1.);
+    }
+    #[test]
+    fn tension_follows_the_nearest_threat() {
+        let mut g = Game::new();
+        assert_eq!(g.tension(), 0.);
+        g.guards[1].mind = Mind::Combat;
+        g.guards[1].b.p = g.b.p + X * 3.;
+        assert_eq!(g.tension(), 1.);
+        g.guards[1].sleep = true;
+        assert_eq!(g.tension(), 0.);
+    }
+}

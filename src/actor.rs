@@ -1,0 +1,1626 @@
+//! Draws animated people.
+//!
+//! The pieces, in the order a frame uses them:
+//!
+//! 1. [`Motion`] (motion.rs) says what a character is doing.
+//! 2. [`Library`] turns that into a [`Pose`]: one rotation per bone relative to
+//!    its parent, sampled from clips and mixed.
+//! 3. [`Body::place`] walks the skeleton from the pelvis outwards using this
+//!    avatar's own limb lengths, which gives every bone a place in the world.
+//! 4. The vertex shader (actor.vert) moves each vertex with its bones.
+//!
+//! Retargeting falls out of step 3. Clips hold only rotations, so one walk plays
+//! on every avatar. The pelvis height is scaled by leg length, which keeps the
+//! feet on the ground.
+//!
+//! Files come from tools/pack_actors.py, which documents their byte layout.
+//! Security characters add rigid plates from armor.rs to the same mesh.
+use super::*;
+use crate::motion::{Act, Look, Motion};
+use std::mem::size_of;
+
+/// The player builds on the same skeletons, clips and shaders.
+#[path = "hero.rs"]
+pub(super) mod hero;
+
+/// Bones per avatar. The order is BONES in tools/actor_rig.py.
+const BONES: usize = 34;
+/// Extra matrix after the body bones that positions the held weapon.
+pub(super) const WEAPON: usize = BONES;
+/// Matrices sent to the GPU: every bone, plus one for the weapon.
+const SLOTS: usize = BONES + 1;
+
+/// Indices of the bones that code refers to by name.
+#[allow(non_snake_case)]
+pub(super) mod Bone {
+    pub const SPINE: usize = 1;
+    pub const SPINE1: usize = 2;
+    pub const CHEST: usize = 3;
+    pub const NECK: usize = 4;
+    pub const HEAD: usize = 5;
+    /// First of clavicle, upper arm, forearm, hand and six finger bones.
+    pub const L_ARM: usize = 6;
+    pub const R_ARM: usize = 16;
+    pub const R_HAND: usize = 19;
+    /// First of thigh, calf, foot, toe.
+    pub const L_LEG: usize = 26;
+    pub const R_LEG: usize = 30;
+}
+
+// ------------------------------------------------------------------ rotations
+
+/// A rotation as a unit quaternion (x, y, z, w).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Quat([f32; 4]);
+
+impl Quat {
+    /// The rotation that changes nothing.
+    const NONE: Quat = Quat([0., 0., 0., 1.]);
+
+    /// Turn about the vertical axis. Positive angles turn +Z towards +X.
+    fn yaw(angle: f32) -> Quat {
+        let (s, c) = (angle * 0.5).sin_cos();
+        Quat([0., s, 0., c])
+    }
+
+    /// Apply `b` first, then `self`.
+    fn then(self, b: Quat) -> Quat {
+        let ([ax, ay, az, aw], [bx, by, bz, bw]) = (self.0, b.0);
+        Quat([
+            aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz,
+        ])
+    }
+
+    /// The opposite rotation.
+    fn inverse(self) -> Quat {
+        let [x, y, z, w] = self.0;
+        Quat([-x, -y, -z, w])
+    }
+
+    /// The images of the X, Y and Z axes, i.e. the matrix columns.
+    fn axes(self) -> [V; 3] {
+        let [x, y, z, w] = self.0;
+        [
+            V(
+                1. - 2. * (y * y + z * z),
+                2. * (x * y + z * w),
+                2. * (x * z - y * w),
+            ),
+            V(
+                2. * (x * y - z * w),
+                1. - 2. * (x * x + z * z),
+                2. * (y * z + x * w),
+            ),
+            V(
+                2. * (x * z + y * w),
+                2. * (y * z - x * w),
+                1. - 2. * (x * x + y * y),
+            ),
+        ]
+    }
+
+    /// Turn a vector by this rotation.
+    fn rotate(self, v: V) -> V {
+        let [x, y, z] = self.axes();
+        x * v.0 + y * v.1 + z * v.2
+    }
+
+    /// Inverse of [`Quat::axes`], for a right-handed orthonormal frame.
+    fn from_axes([x, y, z]: [V; 3]) -> Quat {
+        // Four equivalent formulas divide by a different component. Use the one
+        // with the largest divisor to avoid losing precision.
+        let q = if x.0 + y.1 + z.2 > 0. {
+            [y.2 - z.1, z.0 - x.2, x.1 - y.0, 1. + x.0 + y.1 + z.2]
+        } else if x.0 > y.1 && x.0 > z.2 {
+            [1. + x.0 - y.1 - z.2, x.1 + y.0, z.0 + x.2, y.2 - z.1]
+        } else if y.1 > z.2 {
+            [x.1 + y.0, 1. - x.0 + y.1 - z.2, y.2 + z.1, z.0 - x.2]
+        } else {
+            [z.0 + x.2, y.2 + z.1, 1. - x.0 - y.1 + z.2, x.1 - y.0]
+        };
+        Quat(q).unit()
+    }
+
+    /// Rescale to length 1. Only unit quaternions are pure rotations.
+    fn unit(self) -> Quat {
+        let n = self.0.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
+        Quat(self.0.map(|v| v / n))
+    }
+
+    /// Blend towards `b`. A straight line between nearby rotations, normalised,
+    /// is indistinguishable from the exact arc and much cheaper.
+    fn mix(self, b: Quat, t: f32) -> Quat {
+        let dot: f32 = self.0.iter().zip(b.0).map(|(a, b)| a * b).sum();
+        // q and -q are the same rotation. Flip one to take the short way round.
+        let sign = if dot < 0. { -t } else { t };
+        Quat(std::array::from_fn(|i| {
+            self.0[i] * (1. - t) + b.0[i] * sign
+        }))
+        .unit()
+    }
+}
+
+/// A rigid placement: rotate, then move.
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    turn: Quat,
+    at: V,
+}
+
+impl Frame {
+    /// The placement of `b`, given relative to this one.
+    fn then(self, b: Frame) -> Frame {
+        Frame {
+            turn: self.turn.then(b.turn),
+            at: self.at + self.turn.rotate(b.at),
+        }
+    }
+
+    /// The placement that undoes this one: world space back to local space.
+    fn inverse(self) -> Frame {
+        let turn = self.turn.inverse();
+        Frame {
+            turn,
+            at: turn.rotate(self.at) * -1.,
+        }
+    }
+
+    /// Blend position and rotation towards `b`, with `t` from 0 to 1.
+    fn mix(self, b: Frame, t: f32) -> Frame {
+        Frame {
+            turn: self.turn.mix(b.turn, t),
+            at: self.at * (1. - t) + b.at * t,
+        }
+    }
+}
+
+/// S-curve from 0 to 1 for softer starts and stops.
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+// ---------------------------------------------------------------------- clips
+
+/// Body shape at one instant: bone rotations relative to their parents, and the
+/// pelvis position in metres on the shared animation rig.
+#[derive(Clone)]
+struct Pose {
+    root: V,
+    turn: [Quat; BONES],
+}
+
+impl Pose {
+    /// Blend every bone towards `b`. Mixing rotations keeps limbs their full
+    /// length, which mixing vertex positions would not.
+    fn mix(&self, b: &Pose, t: f32) -> Pose {
+        Pose {
+            root: self.root * (1. - t) + b.root * t,
+            turn: std::array::from_fn(|i| self.turn[i].mix(b.turn[i], t)),
+        }
+    }
+
+    /// Orientation of the lowest spine bone relative to the actor.
+    fn spine(&self) -> Quat {
+        self.turn[0].then(self.turn[Bone::SPINE])
+    }
+
+    /// Turn the hips by an angle in radians while the chest keeps its direction.
+    fn twist(&mut self, angle: f32) {
+        let chest = self.spine().then(self.turn[Bone::SPINE1]);
+        let yaw = Quat::yaw(angle);
+        self.turn[0] = yaw.then(self.turn[0]);
+        self.root = yaw.rotate(self.root);
+        // Undo the hip turn one bone up, so it does not reach the shoulders.
+        self.turn[Bone::SPINE1] = self.spine().inverse().then(chest);
+    }
+
+    /// Put `upper`'s chest, arms and head on this pose's legs. The chest keeps
+    /// its aim direction instead of inheriting the sway of walking hips.
+    fn carry_upper(&mut self, upper: &Pose) {
+        let chest = upper.spine().then(upper.turn[Bone::SPINE1]);
+        self.turn[Bone::SPINE1..Bone::L_LEG]
+            .copy_from_slice(&upper.turn[Bone::SPINE1..Bone::L_LEG]);
+        self.turn[Bone::SPINE1] = self.spine().inverse().then(chest);
+    }
+}
+
+/// One animation, decoded from clips.nac.
+struct Clip {
+    frames: Vec<Pose>,
+    fps: f32,
+    looped: bool,
+}
+
+impl Clip {
+    /// Pose at a frame position that may fall between two stored frames.
+    fn at(&self, frame: f32) -> Pose {
+        let n = self.frames.len();
+        let frame = if self.looped {
+            frame.rem_euclid(n as f32)
+        } else {
+            frame.clamp(0., (n - 1) as f32)
+        };
+        let i = (frame as usize).min(n - 1);
+        let next = if self.looped {
+            (i + 1) % n
+        } else {
+            (i + 1).min(n - 1)
+        };
+        self.frames[i].mix(&self.frames[next], frame - i as f32)
+    }
+
+    /// Pose at a time in seconds. Looping clips wrap, others hold the last frame.
+    fn seconds(&self, time: f32) -> Pose {
+        self.at(time * self.fps)
+    }
+
+    /// Pose at a fraction of the loop, for clips driven by distance.
+    fn cycle(&self, phase: f32) -> Pose {
+        self.at(phase * self.frames.len() as f32)
+    }
+}
+
+/// Clip names in the file, in the order of the constants below.
+const CLIPS: [&str; 23] = [
+    "idle_m", "idle_f", "walk_m", "walk_f", "run_m", "run_f", "talk_m", "talk_f", "sit_m", "sit_f",
+    "look", "repair", "carry", "aim", "strike", "stagger", "sneak", "work", "cower", "fall",
+    "drop", "held", "slung",
+];
+// The first five come in pairs: male, then female at the next index.
+const IDLE: usize = 0;
+const WALK: usize = 2;
+const RUN: usize = 4;
+const TALK: usize = 6;
+const SIT: usize = 8;
+const LOOK: usize = 10;
+const REPAIR: usize = 11;
+const CARRY: usize = 12;
+const AIM: usize = 13;
+const STRIKE: usize = 14;
+const STAGGER: usize = 15;
+const SNEAK: usize = 16;
+const WORK: usize = 17;
+const COWER: usize = 18;
+/// Two deaths: forwards, then backwards.
+const FALL: usize = 19;
+/// In a sleeper hold, and carried over a shoulder.
+const HELD: usize = 21;
+const SLUNG: usize = 22;
+
+/// Every clip, plus where a carbine sits in the right hand.
+struct Library {
+    parents: [usize; BONES],
+    grip: Frame,
+    clips: Vec<Clip>,
+}
+
+/// Bounds-checked little-endian reader for packed files.
+struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    /// The next `n` bytes, or an error if the file is too short.
+    fn take(&mut self, n: usize) -> Result<&'a [u8], &'static str> {
+        if n > self.0.len() {
+            return Err("file ends early");
+        }
+        let (head, tail) = self.0.split_at(n);
+        self.0 = tail;
+        Ok(head)
+    }
+
+    /// A u32 that must not exceed `limit`, so a damaged file cannot ask for a
+    /// huge allocation.
+    fn count(&mut self, limit: usize) -> Result<usize, &'static str> {
+        let n = u32::from_le_bytes(self.take(4)?.try_into().unwrap()) as usize;
+        if n == 0 || n > limit {
+            return Err("count out of range");
+        }
+        Ok(n)
+    }
+
+    /// `N` floats, all of them finite.
+    fn floats<const N: usize>(&mut self) -> Result<[f32; N], &'static str> {
+        let bytes = self.take(N * 4)?;
+        let values: [f32; N] = std::array::from_fn(|i| {
+            f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap())
+        });
+        if values.iter().any(|v| !v.is_finite() || v.abs() > 1000.) {
+            return Err("number out of range");
+        }
+        Ok(values)
+    }
+
+    /// A rotation matrix stored row by row, followed by a position.
+    fn frame(&mut self) -> Result<Frame, &'static str> {
+        let m = self.floats::<9>()?;
+        let axes = std::array::from_fn(|c| V(m[c], m[3 + c], m[6 + c]));
+        if axes.iter().any(|a: &V| (a.len() - 1.).abs() > 0.01) {
+            return Err("bone axes are not unit length");
+        }
+        let [x, y, z] = self.floats()?;
+        Ok(Frame {
+            turn: Quat::from_axes(axes),
+            at: V(x, y, z),
+        })
+    }
+}
+
+impl Library {
+    /// Parse and check clips.nac. tools/pack_actors.py documents the layout.
+    fn read(bytes: &[u8]) -> Result<Self, &'static str> {
+        Self::parse(bytes, &CLIPS)
+    }
+
+    /// The same for any library that holds exactly these clips in this order.
+    fn parse(bytes: &[u8], names: &[&str]) -> Result<Self, &'static str> {
+        let mut r = Reader(bytes);
+        if r.take(4)? != b"NCL1" {
+            return Err("not a clip library");
+        }
+        if r.count(100)? != names.len() || r.count(100)? != BONES {
+            return Err("unexpected clip or bone count");
+        }
+        let mut parents = [0; BONES];
+        for (i, &p) in r.take(BONES.next_multiple_of(4))?[..BONES]
+            .iter()
+            .enumerate()
+        {
+            // Playback fills bones in order, so a parent has to come first.
+            if i > 0 && p as usize >= i {
+                return Err("bone listed before its parent");
+            }
+            parents[i] = p as usize;
+        }
+        let grip = r.frame()?;
+        let mut clips = Vec::new();
+        for &name in names {
+            let label = r.take(12)?;
+            if &label[..name.len()] != name.as_bytes()
+                || label[name.len()..].iter().any(|&b| b != 0)
+            {
+                return Err("clips are missing or out of order");
+            }
+            let count = r.count(4096)?;
+            let looped = r.take(4)? != [0; 4];
+            let [fps, stride] = r.floats()?;
+            if !(1. ..=120.).contains(&fps) {
+                return Err("bad frame rate");
+            }
+            // The simulation advances the legs without seeing this file. If the
+            // two disagree about step length, every foot slides.
+            let expected = match name {
+                "walk_m" | "walk_f" | "sneak" | "walk" => Act::Walk.stride(),
+                "run_m" | "run_f" | "run" => Act::Run.stride(),
+                "jog" => Act::Jog.stride(),
+                "sprint" => Act::Sprint.stride(),
+                "prowl" => Act::Prowl.stride(),
+                _ => None,
+            };
+            let expected = expected.unwrap_or(0.);
+            if (stride - expected).abs() > 0.04 * expected {
+                return Err("stride does not match motion.rs");
+            }
+            let roots = (0..count)
+                .map(|_| r.floats().map(|[x, y, z]| V(x, y, z)))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut frames = Vec::with_capacity(count);
+            for root in roots {
+                let mut turn = [Quat::NONE; BONES];
+                for q in &mut turn {
+                    let b = r.take(8)?;
+                    let raw = Quat(std::array::from_fn(|i| {
+                        i16::from_le_bytes([b[i * 2], b[i * 2 + 1]]) as f32 / 32767.
+                    }));
+                    let size: f32 = raw.0.iter().map(|v| v * v).sum();
+                    if (size - 1.).abs() > 0.01 {
+                        return Err("rotation is not unit length");
+                    }
+                    *q = raw.unit();
+                }
+                frames.push(Pose { root, turn });
+            }
+            clips.push(Clip {
+                frames,
+                fps,
+                looped,
+            });
+        }
+        if !r.0.is_empty() {
+            return Err("trailing data");
+        }
+        Ok(Self {
+            parents,
+            grip,
+            clips,
+        })
+    }
+
+    /// Pose for a single act, before any fading between acts.
+    fn act(&self, act: Act, time: f32, m: &Motion, armed: bool, female: bool, back: bool) -> Pose {
+        let own = |i: usize| &self.clips[i + female as usize];
+        // Legs driven by distance. Barely moving characters settle into standing,
+        // so nobody freezes on one leg when blocked.
+        let steps = |clip: &Clip, rest: Pose, full: f32| {
+            let mut walk = clip.cycle(m.cycle);
+            walk.twist(m.heading);
+            rest.mix(&walk, smooth(m.speed / full))
+        };
+        let mut pose = match act {
+            Act::Idle => own(IDLE).seconds(time),
+            Act::Walk => steps(own(WALK), own(IDLE).seconds(time), 0.5),
+            Act::Run | Act::Jog | Act::Sprint => steps(own(RUN), own(IDLE).seconds(time), 0.8),
+            // A crouch holds its step when still. Standing up would give it away.
+            Act::Sneak | Act::Prowl => {
+                let mut p = self.clips[SNEAK].cycle(m.cycle);
+                p.twist(m.heading);
+                p
+            }
+            Act::Talk => own(TALK).seconds(time),
+            Act::Sit => own(SIT).seconds(time),
+            Act::Desk => {
+                let mut p = own(SIT).seconds(time);
+                p.carry_upper(&self.clips[WORK].seconds(time));
+                p
+            }
+            Act::Work => self.clips[WORK].seconds(time),
+            Act::Alert => self.clips[LOOK].seconds(time),
+            Act::Aim => {
+                let aim = self.clips[AIM].seconds(time);
+                let mut walk = own(WALK).cycle(m.cycle);
+                walk.twist(m.heading);
+                walk.carry_upper(&aim);
+                aim.mix(&walk, smooth(m.speed / 0.5))
+            }
+            Act::Strike => self.clips[STRIKE].seconds(time),
+            Act::Stagger => self.clips[STAGGER].seconds(time),
+            Act::Cower => self.clips[COWER].seconds(time),
+            Act::Fall => self.clips[FALL + back as usize].seconds(time),
+            Act::Repair => self.clips[REPAIR].seconds(time),
+            Act::Held => self.clips[HELD].seconds(time),
+            Act::Slung => self.clips[SLUNG].seconds(time),
+            // Only the player jumps, slides and climbs. See hero.rs.
+            Act::Air | Act::Slide | Act::Climb => own(IDLE).seconds(time),
+        };
+        if armed && in_hands(act) && !matches!(act, Act::Aim | Act::Strike) {
+            // Both hands on the weapon. Copying the arms relative to the chest
+            // means the weapon rides along with every step and turn.
+            let arms = Bone::L_ARM..Bone::L_LEG;
+            pose.turn[arms.clone()].copy_from_slice(&self.clips[CARRY].frames[0].turn[arms]);
+        }
+        pose
+    }
+
+    /// Pose for the whole motion, including the fade from the previous act.
+    fn pose(&self, m: &Motion, armed: bool, female: bool, back: bool) -> Pose {
+        let now = self.act(m.act, m.time, m, armed, female, back);
+        if m.blend >= 1. {
+            return now;
+        }
+        self.act(m.last, m.last_time, m, armed, female, back)
+            .mix(&now, smooth(m.blend))
+    }
+}
+
+/// Acts that keep a weapon in both hands. Otherwise it hangs on the back.
+fn in_hands(act: Act) -> bool {
+    !matches!(
+        act,
+        Act::Sit | Act::Desk | Act::Work | Act::Cower | Act::Repair | Act::Fall | Act::Held | Act::Slung
+    )
+}
+
+// --------------------------------------------------------------------- bodies
+
+/// Interleaved vertex as the GPU sees it.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Vertex {
+    position: [f32; 3],
+    normal: [f32; 3],
+    uv: [f32; 2],
+    joints: [u8; 4],
+    weights: [u8; 4],
+    /// Armour colour with alpha 255, or alpha 0 to use the texture.
+    tint: [u8; 4],
+}
+
+/// One avatar file: mesh, skeleton and compressed textures, still on the CPU.
+struct Avatar<'a> {
+    vertices: Vec<Vertex>,
+    indices: Vec<u32>,
+    /// Where each bone sits in the unposed mesh.
+    bind: [Frame; BONES],
+    /// Joint position in the parent's frame. These are the limb lengths.
+    offset: [V; BONES],
+    /// This avatar's pelvis height relative to the animation rig's.
+    hip: f32,
+    /// Metres to raise the body so its soles touch the floor.
+    lift: f32,
+    /// Joints of cloth that hangs from the belt, only on the player.
+    chains: Vec<[V; hero::LINKS + 1]>,
+    size: (i32, i32),
+    mips: usize,
+    /// Colour, then surface: BC3 blocks for all mips, largest first.
+    images: [&'a [u8]; 2],
+}
+
+/// Bytes in one BC3 mip level: 16 for each 4x4 block of pixels.
+fn level_bytes((w, h): (i32, i32), level: usize) -> usize {
+    let blocks = |v: i32| ((v >> level).max(1) as usize).div_ceil(4);
+    blocks(w) * blocks(h) * 16
+}
+
+impl<'a> Avatar<'a> {
+    /// Parse and check one avatar. tools/pack_actors.py documents the layout.
+    fn read(bytes: &'a [u8]) -> Result<Self, &'static str> {
+        let mut r = Reader(bytes);
+        // The second kind belongs to the player: it adds cloth and vertex colours.
+        let own = match r.take(4)? {
+            b"NAC1" => false,
+            b"NAC2" => true,
+            _ => return Err("not an avatar"),
+        };
+        let (nv, ni) = (r.count(65_536)?, r.count(400_000)?);
+        if r.count(100)? != BONES || ni % 3 != 0 {
+            return Err("unexpected bone or index count");
+        }
+        let size = (r.count(4096)? as i32, r.count(4096)? as i32);
+        let mips = r.count(12)?;
+        let [hip, lift] = r.floats()?;
+        if !(0.5..2.).contains(&hip) || lift.abs() > 0.2 {
+            return Err("implausible proportions");
+        }
+        let mut bind = [Frame {
+            turn: Quat::NONE,
+            at: O,
+        }; BONES];
+        let mut offset = [O; BONES];
+        for i in 0..BONES {
+            bind[i] = r.frame()?;
+            let [x, y, z] = r.floats()?;
+            offset[i] = V(x, y, z);
+        }
+        let mut chains = Vec::new();
+        if own {
+            let mut word = || Ok::<_, &'static str>(u32::from_le_bytes(r.take(4)?.try_into().unwrap()));
+            match (word()? as usize, word()? as usize) {
+                (0, 0) => {}
+                (hero::CHAINS, hero::LINKS) => {
+                    for _ in 0..hero::CHAINS {
+                        let mut chain = [O; hero::LINKS + 1];
+                        for joint in &mut chain {
+                            let [x, y, z] = r.floats()?;
+                            *joint = V(x, y, z);
+                        }
+                        chains.push(chain);
+                    }
+                }
+                _ => return Err("unexpected number of cloth bones"),
+            }
+        }
+        let bones = if chains.is_empty() { BONES } else { SLOTS + hero::CHAINS * hero::LINKS };
+        let mut vertices = Vec::with_capacity(nv);
+        for _ in 0..nv {
+            let [x, y, z, a, b, c, u, v] = r.floats()?;
+            let joints: [u8; 4] = r.take(4)?.try_into().unwrap();
+            let weights: [u8; 4] = r.take(4)?.try_into().unwrap();
+            if joints.iter().any(|&j| j as usize >= bones)
+                || weights.iter().map(|&w| w as u32).sum::<u32>() != 255
+            {
+                return Err("bad skin weights");
+            }
+            let tint = if own { r.take(4)?.try_into().unwrap() } else { [255, 255, 255, 0] };
+            vertices.push(Vertex {
+                position: [x, y, z],
+                normal: [a, b, c],
+                uv: [u, v],
+                joints,
+                weights,
+                tint,
+            });
+        }
+        let indices: Vec<u32> = r
+            .take(ni * 4)?
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        if indices.iter().any(|&i| i as usize >= nv) {
+            return Err("index outside mesh");
+        }
+        let total = (0..mips).map(|l| level_bytes(size, l)).sum();
+        let images = [r.take(total)?, r.take(total)?];
+        if !r.0.is_empty() {
+            return Err("trailing data");
+        }
+        Ok(Self {
+            vertices,
+            indices,
+            bind,
+            offset,
+            hip,
+            lift,
+            chains,
+            size,
+            mips,
+            images,
+        })
+    }
+
+    /// Append the rigid pieces for a security type.
+    fn equip(&mut self, look: Look) {
+        let joints: Vec<V> = self.bind.iter().map(|f| f.at).collect();
+        self.attach(armor::suit(look, &joints));
+    }
+
+    /// Append rigid pieces to the mesh.
+    fn attach(&mut self, parts: Vec<armor::Part>) {
+        for part in parts {
+            let place = |p: V| part.axes[0] * p.0 + part.axes[1] * p.1 + part.axes[2] * p.2;
+            let first = self.vertices.len() as u32;
+            for (p, n, c) in part.batch.corners() {
+                let at = part.origin + place(V(p[0], p[1], p[2]));
+                let normal = place(V(n[0], n[1], n[2])).unit();
+                self.vertices.push(Vertex {
+                    position: [at.0, at.1, at.2],
+                    normal: [normal.0, normal.1, normal.2],
+                    uv: [0.; 2],
+                    joints: [part.bone as u8, 0, 0, 0],
+                    weights: [255, 0, 0, 0],
+                    tint: c.map(byte),
+                });
+            }
+            // Batches store quads. Split each into two triangles.
+            for q in (first..self.vertices.len() as u32).step_by(4) {
+                self.indices.extend([q, q + 1, q + 3, q + 1, q + 2, q + 3]);
+            }
+        }
+    }
+}
+
+/// A 0..1 colour channel as a byte.
+fn byte(v: f32) -> u8 {
+    (v * 255. + 0.5) as u8
+}
+
+/// The skeleton half of an avatar, kept after its mesh moves to the GPU.
+struct Body {
+    bind: [Frame; BONES],
+    offset: [V; BONES],
+    hip: f32,
+    lift: f32,
+}
+
+/// One 3x4 matrix per bone slot, as rows for the shader.
+type Palette = [[f32; 4]; SLOTS * 3];
+
+impl Body {
+    /// Forward kinematics: the placement of every bone relative to the actor's
+    /// feet. Each bone starts from its parent's result, so a hip rotation reaches
+    /// the toes without the clip having to say so.
+    fn bones(&self, parents: &[usize; BONES], pose: &Pose) -> [Frame; BONES] {
+        let mut out = [Frame {
+            turn: pose.turn[0],
+            at: pose.root * self.hip + Y * self.lift,
+        }; BONES];
+        for i in 1..BONES {
+            out[i] = out[parents[i]].then(Frame {
+                turn: pose.turn[i],
+                at: self.offset[i],
+            });
+        }
+        out
+    }
+
+    /// Put the feet on whatever is really under them: stairs, kerbs, ledges.
+    ///
+    /// The clips were recorded on a flat floor. On stairs one foot would hang in
+    /// the air and the other sink in, so this looks up the floor under each foot,
+    /// moves the ankle by the difference and bends the leg to match. `drawn` is the
+    /// place the body is drawn at and `floor` the height its rules stand on; see
+    /// `Motion::trail` for why they differ.
+    fn plant(&self, bones: &mut [Frame; BONES], nav: &nav::Nav, m: &Motion, drawn: V, turn: Quat, scale: f32, floor: f32) {
+        // Only for poses that stand on their feet.
+        let weight = {
+            let (now, before) = (stands(m.act) as u8 as f32, stands(m.last) as u8 as f32);
+            before + (now - before) * m.blend
+        };
+        if weight <= 0. {
+            return;
+        }
+        let under = |at: V| nav.ground(V(at.0, floor, at.2)).unwrap_or(floor) - drawn.1;
+        let mut rise = [0f32; 2];
+        for (rise, leg) in rise.iter_mut().zip([Bone::L_LEG, Bone::R_LEG]) {
+            let (ankle, toe) = (bones[leg + 2].at, bones[leg + 3].at);
+            let place = |q: V| drawn + turn.rotate(q) * scale;
+            let ahead = (place(toe) - place(ankle)).flat().unit();
+            // A foot on the ground stands on one tread, the highest it touches.
+            let planted = under(place(ankle)).max(under(place(toe)));
+            // A foot in the air glides over the edges as if they were a ramp.
+            let middle = (place(ankle) + place(toe)) * 0.5;
+            let samples = [-0.24, -0.12, 0., 0.12, 0.24].map(|s| under(middle + ahead * s));
+            let ramp = samples.iter().sum::<f32>() / 5.;
+            let steep = samples.iter().fold(0f32, |a, s| a.max((s - ramp).abs()));
+            let lift = (ankle.1 - self.bind[leg + 2].at.1).min(toe.1 - self.bind[leg + 3].at.1);
+            let t = (lift / 0.07).clamp(0., 1.);
+            let air = t * t * (3. - 2. * t);
+            *rise = (planted + (ramp + steep * 0.35 - planted) * air) * weight / scale;
+        }
+        if rise.iter().all(|r| r.abs() < 0.004) {
+            return;
+        }
+        // Lower the hips until both legs reach.
+        let mut drop = 0f32;
+        for (rise, leg) in rise.iter().zip([Bone::L_LEG, Bone::R_LEG]) {
+            let (hip, knee, ankle) = (bones[leg].at, bones[leg + 1].at, bones[leg + 2].at);
+            let full = (knee - hip).len() + (ankle - knee).len();
+            let reach = (ankle - hip).len().clamp(full * 0.97, full * 0.995);
+            let to = ankle + Y * *rise - hip;
+            let straight = (reach * reach - to.flat().dot(to.flat())).max(0.).sqrt();
+            drop = drop.max(-to.1 - straight);
+        }
+        for bone in bones.iter_mut() {
+            bone.at.1 -= drop;
+        }
+        for (rise, leg) in rise.iter().zip([Bone::L_LEG, Bone::R_LEG]) {
+            let goal = bones[leg + 2].at + Y * (*rise + drop);
+            reach(bones, leg, goal);
+        }
+    }
+
+    /// Raise the right hand to hold an umbrella over the head, `open` of the way
+    /// from what the arm was doing. Returns where the umbrella is.
+    fn hold_up(&self, lib: &Library, bones: &mut [Frame; BONES], open: f32) -> Frame {
+        const ARM: usize = Bone::R_ARM + 1;
+        // The hand a forearm's length in front of the shoulder, and the shaft
+        // leaning back so that the middle of the roof is above the head.
+        let grip = bones[ARM].at + V(0.045, -0.20, 0.25);
+        let shaft = (bones[Bone::HEAD].at + V(0., 0.66, 0.05) - grip).unit();
+        let ahead = (Z - shaft * shaft.dot(Z)).unit();
+        let side = V(
+            shaft.1 * ahead.2 - shaft.2 * ahead.1,
+            shaft.2 * ahead.0 - shaft.0 * ahead.2,
+            shaft.0 * ahead.1 - shaft.1 * ahead.0,
+        );
+        let mut umbrella = Frame { turn: Quat::from_axes([side, shaft, ahead]), at: grip };
+        // A hand holds this shaft the way it holds the grip of a carbine.
+        let hand = umbrella.then(lib.grip.inverse());
+        let was = bones[Bone::R_HAND];
+        let goal = was.mix(hand, open);
+        // Elbow down and a little out to the side.
+        bend(bones, ARM, goal.at, V(-0.35, -1., -0.25));
+        let wrist = Frame { turn: goal.turn, at: bones[Bone::R_HAND].at };
+        // The fingers go wherever the hand goes.
+        bones[Bone::R_HAND] = was;
+        let change = wrist.then(was.inverse());
+        for bone in &mut bones[Bone::R_HAND..Bone::L_LEG] {
+            *bone = change.then(*bone);
+        }
+        umbrella.at = bones[Bone::R_HAND].then(lib.grip).at;
+        umbrella
+    }
+
+    /// Where the weapon is, relative to the actor's feet.
+    fn weapon(&self, lib: &Library, m: &Motion, back: bool, bones: &[Frame; BONES]) -> Frame {
+        let held = |b: &[Frame; BONES]| b[Bone::R_HAND].then(lib.grip);
+        let act = if m.blend < 0.5 { m.last } else { m.act };
+        if m.act == Act::Fall {
+            // Let go at the moment of death. The weapon falls from wherever it
+            // was held and settles on its side next to the body.
+            let before = Motion {
+                act: m.last,
+                blend: 1.,
+                ..*m
+            };
+            let pose = lib.act(before.act, m.last_time - m.time, &before, true, false, back);
+            let start = held(&self.bones(&lib.parents, &pose));
+            let floor = Frame {
+                turn: Quat::from_axes([V(0., 1., 0.), V(-0.86, 0., 0.5), V(0.5, 0., 0.86)]),
+                at: V(-0.46, 0.028, 0.34),
+            };
+            // Distance fallen grows with time squared.
+            let t = (m.time / 0.46).min(1.);
+            return start.mix(floor, t * t);
+        }
+        if in_hands(act) {
+            return held(bones);
+        }
+        // Slung diagonally across the back, moving with the chest.
+        let sling = Frame {
+            turn: Quat::from_axes([V(0., 0., -1.), V(0.80, 0.60, 0.), V(0.60, -0.80, 0.)]),
+            at: V(-0.10, 1.40, -0.29),
+        };
+        bones[Bone::CHEST]
+            .then(self.bind[Bone::CHEST].inverse())
+            .then(sling)
+    }
+
+    /// Bone matrices that take the unposed mesh into the world.
+    ///
+    /// Undoing the bind placement expresses a vertex relative to its bone. The
+    /// posed placement then carries it along. `scale` enlarges the whole actor.
+    /// With `nav` the feet follow the floor of the level.
+    fn place(&self, lib: &Library, m: &Motion, cast: &Role, p: V, facing: V, nav: Option<&nav::Nav>) -> Palette {
+        let armed = cast.armed;
+        let mut pose = lib.pose(m, armed, cast.female, cast.back);
+        let open = if armed { 0. } else { smooth(m.umbrella) };
+        if open > 0. {
+            // Fingers closed, as around the handle of a weapon.
+            let fist = &lib.clips[CARRY].frames[0];
+            for i in Bone::R_HAND + 1..Bone::L_LEG {
+                pose.turn[i] = pose.turn[i].mix(fist.turn[i], open);
+            }
+        }
+        let mut bones = self.bones(&lib.parents, &pose);
+        let umbrella = (open > 0.).then(|| self.hold_up(lib, &mut bones, open));
+        let world = Quat::yaw(facing.0.atan2(facing.2));
+        let floor = p.1;
+        let p = p + Y * m.trail;
+        if let Some(nav) = nav {
+            self.plant(&mut bones, nav, m, p, world, cast.scale, floor);
+        }
+        let mut out = [[0.; 4]; SLOTS * 3];
+        for slot in 0..SLOTS {
+            let mut size = cast.scale;
+            let f = if slot < BONES {
+                bones[slot].then(self.bind[slot].inverse())
+            } else if armed {
+                self.weapon(lib, m, cast.back, &bones)
+            } else if let Some(f) = umbrella {
+                // Unfolds as the arm goes up.
+                size *= open;
+                f
+            } else {
+                break;
+            };
+            let [x, y, z] = world.then(f.turn).axes().map(|a| a * size);
+            let t = p + world.rotate(f.at) * cast.scale;
+            out[slot * 3] = [x.0, y.0, z.0, t.0];
+            out[slot * 3 + 1] = [x.1, y.1, z.1, t.1];
+            out[slot * 3 + 2] = [x.2, y.2, z.2, t.2];
+        }
+        out
+    }
+}
+
+/// Whether an act stands on its feet, as opposed to sitting, lying or flying.
+fn stands(act: Act) -> bool {
+    use Act::*;
+    !matches!(act, Sit | Desk | Cower | Fall | Air | Slide | Climb | Held | Slung)
+}
+
+/// Bend a leg so that its ankle arrives at `goal`. Bones keep their length, the
+/// knee keeps pointing the way it did, and the foot keeps its angle to the floor.
+fn reach(bones: &mut [Frame; BONES], leg: usize, goal: V) {
+    let (hip, knee, ankle) = (bones[leg].at, bones[leg + 1].at, bones[leg + 2].at);
+    // The knee's direction, measured from the straight line between hip and
+    // ankle. A leg that was almost straight has none, so lean towards the front
+    // of the foot, which is the way knees bend.
+    let was = (ankle - hip).unit();
+    let front = (bones[leg + 3].at - ankle).flat().unit();
+    let out = (knee - hip) - was * (knee - hip).dot(was) + front * 0.03;
+    let toe = bones[leg + 3].at;
+    bend(bones, leg, goal, out);
+    bones[leg + 3].at = toe + bones[leg + 2].at - ankle;
+}
+
+/// Bring the end of a chain of two bones to `goal`, with the joint in the middle
+/// pointing towards `out`. The last bone keeps its direction.
+fn bend(bones: &mut [Frame; BONES], leg: usize, goal: V, out: V) {
+    let (hip, knee, ankle) = (bones[leg].at, bones[leg + 1].at, bones[leg + 2].at);
+    let (upper, lower) = ((knee - hip).len(), (ankle - knee).len());
+    let line = goal - hip;
+    let far = line.len().clamp((upper - lower).abs() + 0.05, (upper + lower) * 0.9995);
+    let line = line.unit();
+    let out = (out - line * out.dot(line)).unit();
+    // Law of cosines: how far along the line the knee is, and how far beside it.
+    let along = (upper * upper - lower * lower + far * far) / (2. * far);
+    let aside = (upper * upper - along * along).max(0.).sqrt();
+    let bent = hip + line * along + out * aside;
+    let end = hip + line * far;
+    bones[leg].turn = Quat::arc(knee - hip, bent - hip).then(bones[leg].turn);
+    bones[leg + 1].turn = Quat::arc(ankle - knee, end - bent).then(bones[leg + 1].turn);
+    bones[leg + 1].at = bent;
+    bones[leg + 2].at = end;
+}
+
+/// How a [`Look`] is played: which model, and small differences.
+struct Role {
+    model: usize,
+    female: bool,
+    armed: bool,
+    /// Falls backwards rather than forwards.
+    back: bool,
+    scale: f32,
+    /// Multiplies the clothing colour.
+    dye: V,
+}
+
+/// Avatar files. Security types reuse the trooper with different armour.
+const MODELS: [(&str, Option<Look>); 16] = [
+    ("voss", None),
+    ("exec_m", None),
+    ("exec_f", None),
+    ("doctor_m", None),
+    ("doctor_f", None),
+    ("civilian_a", None),
+    ("civilian_b", None),
+    ("civilian_c", None),
+    ("worker", None),
+    ("subject", None),
+    ("trooper", Some(Look::Guard)),
+    ("trooper", Some(Look::Enforcer)),
+    ("trooper", Some(Look::Marksman)),
+    ("trooper", Some(Look::Warden)),
+    ("trooper", Some(Look::Hunter)),
+    ("exec_m", Some(Look::Protector)),
+];
+
+/// Choose the body, colour and weapon handling for a look.
+fn role(look: Look) -> Role {
+    const PLAIN: V = V(1., 1., 1.);
+    // Repeat bodies in new colours before a crowd starts to look cloned.
+    const DYES: [V; 7] = [
+        PLAIN,
+        V(0.62, 0.70, 0.86),
+        V(0.88, 0.70, 0.62),
+        V(0.52, 0.56, 0.55),
+        V(0.42, 0.40, 0.46),
+        V(0.78, 0.74, 0.56),
+        V(0.58, 0.74, 0.70),
+    ];
+    let dyed = |n: u8, kinds: u8| DYES[(n / kinds) as usize % DYES.len()];
+    let (model, female, dye) = match look {
+        Look::Voss => (0, false, PLAIN),
+        Look::Executive(n) => (1 + n as usize % 2, n % 2 == 1, dyed(n, 2)),
+        Look::Scientist(n) => (3 + n as usize % 2, n % 2 == 1, PLAIN),
+        Look::Civilian(n) => (5 + n as usize % 3, n % 3 == 1, dyed(n, 3)),
+        Look::Worker(n) => (8, false, dyed(n, 1)),
+        Look::Technician => (8, false, V(0.50, 0.58, 0.72)),
+        Look::Subject(n) => (9, true, dyed(n, 1)),
+        Look::Guard => (10, false, PLAIN),
+        Look::Enforcer => (11, false, V(1.05, 0.95, 0.88)),
+        Look::Marksman => (12, false, V(0.85, 0.85, 1.)),
+        Look::Warden => (13, false, V(1.3, 1.35, 1.4)),
+        Look::Hunter => (14, false, V(0.40, 0.36, 0.30)),
+        Look::Protector => (15, false, V(0.17, 0.17, 0.20)),
+    };
+    Role {
+        model,
+        female,
+        armed: look.armed(),
+        back: matches!(look, Look::Voss | Look::Enforcer | Look::Scientist(_)),
+        scale: match look {
+            Look::Enforcer | Look::Hunter => 1.07,
+            // People come in different heights.
+            Look::Civilian(n) => [1., 0.96, 1.03, 0.94, 1.05][n as usize % 5],
+            _ => 1.,
+        },
+        dye,
+    }
+}
+
+// ------------------------------------------------------------------------ GPU
+
+const ARRAY: u32 = 0x8892;
+const ELEMENT: u32 = 0x8893;
+const FLOAT: u32 = 0x1406;
+const UBYTE: u32 = 0x1401;
+/// GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, the GL name for BC3.
+const BC3: u32 = 0x83f3;
+extern "C" {
+    fn glGenVertexArrays(n: i32, ids: *mut u32);
+    fn glBindVertexArray(id: u32);
+    fn glGenBuffers(n: i32, ids: *mut u32);
+    fn glBindBuffer(target: u32, id: u32);
+    fn glBufferData(target: u32, size: isize, data: *const c_void, usage: u32);
+    fn glDrawElements(mode: u32, count: i32, kind: u32, indices: *const c_void);
+    fn glBindAttribLocation(program: u32, index: u32, name: *const u8);
+    fn glEnableVertexAttribArray(index: u32);
+    fn glVertexAttribPointer(
+        index: u32,
+        size: i32,
+        kind: u32,
+        normalized: u8,
+        stride: i32,
+        ptr: *const c_void,
+    );
+    fn glUniform4fv(location: i32, count: i32, values: *const [f32; 4]);
+    fn glActiveTexture(unit: u32);
+    fn glCompressedTexImage2D(
+        target: u32,
+        level: i32,
+        format: u32,
+        w: i32,
+        h: i32,
+        border: i32,
+        size: i32,
+        data: *const u8,
+    );
+}
+
+/// Vertex inputs in slot order: name, components, type, byte offset.
+const INPUTS: [(&[u8], i32, u32, usize); 6] = [
+    (b"position\0", 3, FLOAT, 0),
+    (b"normal\0", 3, FLOAT, 12),
+    (b"uv\0", 2, FLOAT, 24),
+    (b"joints\0", 4, UBYTE, 32),
+    (b"weights\0", 4, UBYTE, 36),
+    (b"tint\0", 4, UBYTE, 40),
+];
+
+/// A linked shader and the uniforms that change per actor.
+struct Program {
+    id: u32,
+    bones: i32,
+    eye: i32,
+    dye: i32,
+    torn: i32,
+    lantern: i32,
+    lantern_color: i32,
+}
+
+impl Program {
+    /// Compile and link the shaders, then look up their inputs once.
+    unsafe fn build(vertex: &str, fragment: &str) -> Self {
+        let id = compile(vertex, fragment);
+        // compile() links with arbitrary input slots. Fix them and link again, so
+        // both programs can share one vertex layout.
+        for (slot, input) in INPUTS.iter().enumerate() {
+            glBindAttribLocation(id, slot as u32, input.0.as_ptr());
+        }
+        glLinkProgram(id);
+        Self {
+            id,
+            bones: glGetUniformLocation(id, b"bones\0".as_ptr()),
+            eye: glGetUniformLocation(id, b"eye\0".as_ptr()),
+            dye: glGetUniformLocation(id, b"dye\0".as_ptr()),
+            torn: glGetUniformLocation(id, b"torn\0".as_ptr()),
+            lantern: glGetUniformLocation(id, b"lantern\0".as_ptr()),
+            lantern_color: glGetUniformLocation(id, b"lanternColor\0".as_ptr()),
+        }
+    }
+}
+
+/// One avatar after upload: GPU handles and what is needed to pose it.
+struct Model {
+    body: Body,
+    vao: u32,
+    count: i32,
+    /// Colour and surface texture names.
+    maps: [u32; 2],
+    /// Where the body map ends in U, so the dye skips faces and hair.
+    clothes: f32,
+    /// Colour of its umbrella's glowing shaft.
+    lantern: Option<u32>,
+}
+
+/// All characters, ready to draw.
+pub(super) struct Cast {
+    main: Program,
+    shadow: Program,
+    library: Library,
+    models: Vec<Model>,
+    /// The player, if the files are there.
+    hero: Option<hero::Hero>,
+}
+
+/// First texture name. This renderer names its textures by hand from 1 upwards.
+const FIRST_MAP: u32 = 200;
+/// Texture units borrowed while drawing, and what surface.rs keeps bound there.
+const UNITS: [(u32, u32); 2] = [(14, 15), (15, 16)];
+
+/// Send the compressed colour and surface maps, with their mips, to the GPU.
+unsafe fn upload_maps(avatar: &Avatar, first: u32) -> [u32; 2] {
+    glActiveTexture(33984 + UNITS[0].0);
+    for (image, name) in avatar.images.iter().zip(first..) {
+        glBindTexture(3553, name);
+        let mut rest = *image;
+        for level in 0..avatar.mips {
+            let (data, tail) = rest.split_at(level_bytes(avatar.size, level));
+            rest = tail;
+            glCompressedTexImage2D(
+                3553,
+                level as i32,
+                BC3,
+                avatar.size.0 >> level,
+                avatar.size.1 >> level,
+                0,
+                data.len() as i32,
+                data.as_ptr(),
+            );
+        }
+        glTexParameteri(3553, 0x813d, avatar.mips as i32 - 1); // TEXTURE_MAX_LEVEL
+        glTexParameteri(3553, 10241, 9987);
+        glTexParameteri(3553, 10240, 9729);
+    }
+    glBindTexture(3553, UNITS[0].1);
+    glActiveTexture(33984);
+    [first, first + 1]
+}
+
+/// Send a mesh to the GPU once. Returns a vertex array that remembers its layout.
+unsafe fn upload_mesh(vertices: &[Vertex], indices: &[u32]) -> u32 {
+    let mut vao = 0;
+    let mut buffers = [0; 2];
+    glGenVertexArrays(1, &mut vao);
+    glGenBuffers(2, buffers.as_mut_ptr());
+    glBindVertexArray(vao);
+    glBindBuffer(ARRAY, buffers[0]);
+    glBufferData(
+        ARRAY,
+        size_of_val(vertices) as isize,
+        vertices.as_ptr().cast(),
+        0x88e4,
+    );
+    glBindBuffer(ELEMENT, buffers[1]);
+    glBufferData(
+        ELEMENT,
+        size_of_val(indices) as isize,
+        indices.as_ptr().cast(),
+        0x88e4,
+    );
+    for (slot, &(name, size, kind, offset)) in INPUTS.iter().enumerate() {
+        // Weights and colours are fractions of 255. Bone numbers stay whole.
+        let fraction = kind == UBYTE && name != b"joints\0";
+        glEnableVertexAttribArray(slot as u32);
+        glVertexAttribPointer(
+            slot as u32,
+            size,
+            kind,
+            fraction as u8,
+            size_of::<Vertex>() as i32,
+            offset as *const c_void,
+        );
+    }
+    glBindVertexArray(0);
+    glBindBuffer(ARRAY, 0);
+    vao
+}
+
+impl Cast {
+    /// Read, check and upload every avatar, and build the armoured versions.
+    /// Panics on a damaged file, like the other asset loaders.
+    pub(super) unsafe fn load() -> Cast {
+        let library = Library::read(&assets::read("clips.nac")).expect("invalid clips.nac");
+        let vertex = include_str!("actor.vert");
+        let main = Program::build(vertex, &lit(include_str!("actor.frag")));
+        let shadow = Program::build(
+            &vertex.replacen(
+                "#version 120",
+                concat!(
+                    "#version 120\n#define SUN_PASS\n",
+                    include_str!("shadow.glsl")
+                ),
+                1,
+            ),
+            "#version 120\nvoid main(){}",
+        );
+        glUseProgram(main.id);
+        surface::sampler(main.id, "paint", UNITS[0].0 as i32);
+        surface::sampler(main.id, "finish", UNITS[1].0 as i32);
+        surface::sampler(main.id, "wear", 1);
+        let mut models: Vec<Model> = Vec::new();
+        for (i, (name, armor)) in MODELS.into_iter().enumerate() {
+            let bytes = assets::read(&format!("{name}.nac"));
+            let mut avatar = Avatar::read(&bytes).unwrap_or_else(|e| panic!("{name}.nac: {e}"));
+            // Consecutive security types share the trooper's textures.
+            let maps = match models.last() {
+                Some(m) if i > 0 && MODELS[i - 1].0 == name => m.maps,
+                _ => upload_maps(&avatar, FIRST_MAP + i as u32 * 2),
+            };
+            if let Some(look) = armor {
+                avatar.equip(look);
+            }
+            // The street and the better sort of people bring umbrellas.
+            let umbrella = match name {
+                "exec_m" | "exec_f" if armor.is_none() => Some(i + 2),
+                "civilian_a" | "civilian_b" | "civilian_c" => Some(i - 5),
+                _ => None,
+            };
+            if let Some(kind) = umbrella {
+                avatar.attach(armor::umbrella(kind));
+            }
+            models.push(Model {
+                vao: upload_mesh(&avatar.vertices, &avatar.indices),
+                count: avatar.indices.len() as i32,
+                maps,
+                clothes: avatar.size.1 as f32 / avatar.size.0 as f32,
+                lantern: umbrella.map(|k| armor::SHAFTS[k % armor::SHAFTS.len()]),
+                body: Body {
+                    bind: avatar.bind,
+                    offset: avatar.offset,
+                    hip: avatar.hip,
+                    lift: avatar.lift,
+                },
+            });
+        }
+        let hero = hero::Hero::load();
+        assert_eq!(glGetError(), 0, "character upload failed");
+        Cast {
+            main,
+            shadow,
+            library,
+            models,
+            hero,
+        }
+    }
+
+    /// The lit program, so the caller can set the shared lighting uniforms.
+    pub(super) fn program(&self) -> u32 {
+        self.main.id
+    }
+
+    /// The depth-only program of the shadow pass.
+    pub(super) fn shadow_program(&self) -> u32 {
+        self.shadow.id
+    }
+
+    /// Draw one character with its feet at `p`, looking along `facing`.
+    ///
+    /// For the main pass the GL matrices must hold the camera. The shadow pass
+    /// ignores them. Changes the current program and restores texture bindings.
+    pub(super) unsafe fn draw(
+        &self,
+        look: Look,
+        motion: &Motion,
+        p: V,
+        facing: V,
+        eye: V,
+        shadow: bool,
+    ) {
+        let role = role(look);
+        let model = &self.models[role.model];
+        let palette = model.body.place(&self.library, motion, &role, p, facing, Some(&level().nav));
+        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time]);
+    }
+
+    /// Draw only a glowing outline of a character, for seeing somebody through
+    /// walls. The caller sets up blending, and a depth test that passes behind
+    /// things.
+    pub(super) unsafe fn ghost(&self, look: Look, motion: &Motion, p: V, facing: V, eye: V, glow: V) {
+        let role = role(look);
+        let model = &self.models[role.model];
+        let palette = model.body.place(&self.library, motion, &role, p, facing, Some(&level().nav));
+        // A brightness below zero cannot be a dye, so it says "outline" (actor.frag).
+        self.submit(model, &palette, glow * -1., eye, false, [0.; 2]);
+    }
+
+    /// Draw a mesh whose bones are already in place. `torn` is how far the person
+    /// has come apart in the middle of a jump, and a number that keeps changing.
+    unsafe fn submit(&self, model: &Model, palette: &[[f32; 4]], dye: V, eye: V, shadow: bool, torn: [f32; 2]) {
+        let program = if shadow { &self.shadow } else { &self.main };
+        glUseProgram(program.id);
+        glUniform4fv(program.bones, palette.len() as i32, palette.as_ptr());
+        glUniform3f(program.torn, torn[0], torn[1], 0.);
+        if !shadow {
+            glUniform3f(program.eye, eye.0, eye.1, eye.2);
+            let dye = [dye.0, dye.1, dye.2, model.clothes];
+            glUniform4fv(program.dye, 1, &dye);
+            // The shaft of an open umbrella, taken from the matrix that places it.
+            let [x, y, z] = [0, 1, 2].map(|r| palette.get(WEAPON * 3 + r).copied().unwrap_or([0.; 4]));
+            let open = V(x[1], y[1], z[1]).len();
+            let color = model.lantern.filter(|_| open > 0.);
+            let half = |r: [f32; 4]| r[1] * 0.55 + r[3];
+            glUniform4fv(program.lantern, 1, &[half(x), half(y), half(z), if color.is_some() { open } else { 0. }]);
+            if let Some(c) = color {
+                let [r, g, b] = [16, 8, 0].map(|s| ((c >> s & 255) as f32 / 255.).powf(2.2));
+                glUniform3f(program.lantern_color, r, g, b);
+            }
+            for ((unit, _), map) in UNITS.into_iter().zip(model.maps) {
+                glActiveTexture(33984 + unit);
+                glBindTexture(3553, map);
+            }
+        }
+        glBindVertexArray(model.vao);
+        glDrawElements(4, model.count, 0x1405, std::ptr::null());
+        glBindVertexArray(0);
+        if !shadow {
+            for (unit, usual) in UNITS {
+                glActiveTexture(33984 + unit);
+                glBindTexture(3553, usual);
+            }
+            glActiveTexture(33984);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const DT: f32 = 1. / 120.;
+    const LOOKS: [Look; 17] = [
+        Look::Voss,
+        Look::Executive(0),
+        Look::Executive(1),
+        Look::Scientist(0),
+        Look::Scientist(1),
+        Look::Civilian(0),
+        Look::Civilian(1),
+        Look::Civilian(2),
+        Look::Worker(0),
+        Look::Subject(0),
+        Look::Guard,
+        Look::Enforcer,
+        Look::Marksman,
+        Look::Warden,
+        Look::Hunter,
+        Look::Protector,
+        Look::Technician,
+    ];
+
+    fn library() -> Library {
+        Library::read(&assets::read("clips.nac")).unwrap()
+    }
+
+    /// Run a test with each avatar's file loaded.
+    fn each(mut test: impl FnMut(Look, &Role, &Avatar, &Body)) {
+        for look in LOOKS {
+            let role = role(look);
+            let bytes = assets::read(&format!("{}.nac", MODELS[role.model].0));
+            let a = Avatar::read(&bytes).unwrap();
+            let body = Body {
+                bind: a.bind,
+                offset: a.offset,
+                hip: a.hip,
+                lift: a.lift,
+            };
+            test(look, &role, &a, &body);
+        }
+    }
+
+    /// The vertex shader's arithmetic, on the CPU.
+    fn skin(palette: &Palette, v: &Vertex) -> V {
+        let [x, y, z] = v.position;
+        let row = |r: usize| {
+            (0..4)
+                .map(|k| {
+                    let m = palette[v.joints[k] as usize * 3 + r];
+                    (m[0] * x + m[1] * y + m[2] * z + m[3]) * v.weights[k] as f32 / 255.
+                })
+                .sum::<f32>()
+        };
+        V(row(0), row(1), row(2))
+    }
+
+    /// Height of the lowest point of the body.
+    fn lowest(a: &Avatar, palette: &Palette) -> f32 {
+        a.vertices
+            .iter()
+            .map(|v| skin(palette, v).1)
+            .fold(f32::MAX, f32::min)
+    }
+
+    /// A character that has already been doing something at a steady speed.
+    fn moving(act: Act, speed: f32) -> Motion {
+        let mut m = Motion::default();
+        m.set(act);
+        for _ in 0..120 {
+            m.advance(Z * (speed * DT), Z, DT);
+        }
+        m
+    }
+
+    #[test]
+    fn every_file_is_valid_and_damage_is_rejected() {
+        let clips = assets::read("clips.nac");
+        for bad in [&clips[..clips.len() - 1], &clips[1..], b"NCL1", b""] {
+            assert!(Library::read(bad).is_err());
+        }
+        let mut b = clips.clone();
+        *b.last_mut().unwrap() ^= 0x7f; // The last rotation loses its unit length.
+        assert!(Library::read(&b).is_err());
+        each(|_, _, a, _| assert!(a.vertices.len() > 1000));
+        let file = assets::read("voss.nac");
+        assert!(Avatar::read(&file[..file.len() - 1]).is_err());
+        let vertex = 36 + 60 * BONES;
+        for (at, value) in [
+            (0, 0u8),                   // Magic.
+            (12, 200),                  // Bone count.
+            (vertex + 3, 0x7f),         // Position far outside the body.
+            (vertex + 32, BONES as u8), // Bone index out of range.
+            (vertex + 36, 0),           // Weights no longer total 255.
+        ] {
+            let mut b = file.clone();
+            b[at] = value;
+            assert!(Avatar::read(&b).is_err(), "byte {at}");
+        }
+    }
+
+    #[test]
+    fn feet_stay_on_the_floor() {
+        let lib = library();
+        each(|look, role, a, body| {
+            for (act, speed) in [
+                (Act::Idle, 0.),
+                (Act::Walk, 1.4),
+                (Act::Sneak, 1.1),
+                (Act::Aim, 0.),
+            ] {
+                let mut m = moving(act, speed);
+                for i in 0..16 {
+                    m.cycle = i as f32 / 16.;
+                    let low = lowest(a, &body.place(&lib, &m, role, O, Z, None));
+                    assert!(low.abs() < 0.03, "{look:?} {act:?} {i}: {low}");
+                }
+            }
+            // Running has a flight phase, but must not sink.
+            let mut m = moving(Act::Run, 3.5);
+            let mut landed = false;
+            for i in 0..16 {
+                m.cycle = i as f32 / 16.;
+                let low = lowest(a, &body.place(&lib, &m, role, O, Z, None));
+                assert!((-0.035..0.12).contains(&low), "{look:?} run {i}: {low}");
+                landed |= low < 0.03;
+            }
+            assert!(landed);
+        });
+    }
+
+    #[test]
+    fn planted_feet_do_not_skate() {
+        let lib = library();
+        each(|look, role, _, body| {
+            for (act, speed) in [(Act::Walk, 1.4), (Act::Run, 3.4)] {
+                let mut m = moving(act, speed);
+                let mut z = 0.;
+                let (mut slip, mut last) = (0., None);
+                let frames = 240;
+                for _ in 0..frames {
+                    z += speed * DT;
+                    m.advance(Z * (speed * DT), Z, DT);
+                    let pose = lib.pose(&m, role.armed, role.female, role.back);
+                    let bones = body.bones(&lib.parents, &pose);
+                    // The ball of the lower foot carries the weight.
+                    let (l, r) = (bones[Bone::L_LEG + 3].at, bones[Bone::R_LEG + 3].at);
+                    let left = l.1 < r.1;
+                    let toe = if left { l } else { r };
+                    let at = toe.2 + z;
+                    if let Some((side, before)) = last {
+                        if side == left && toe.1 < 0.03 {
+                            slip += f32::abs(at - before);
+                        }
+                    }
+                    last = Some((left, at));
+                }
+                let rate = slip / (frames as f32 * DT) / speed;
+                assert!(rate < 0.1, "{look:?} {act:?} slides at {rate} of its speed");
+            }
+        });
+    }
+
+    #[test]
+    fn bones_stay_rigid_in_every_act_and_fade() {
+        let lib = library();
+        each(|look, role, _, body| {
+            for from in Act::ALL {
+                for to in Act::ALL {
+                    let mut m = moving(from, 0.9);
+                    m.set(to);
+                    for _ in 0..3 {
+                        m.advance(X * 0.004, Z, DT * 4.);
+                        let p = body.place(&lib, &m, role, V(3., 4., 5.), X, None);
+                        let used = if role.armed { SLOTS } else { BONES };
+                        for row in &p[..used * 3] {
+                            let n = V(row[0], row[1], row[2]).len();
+                            assert!((n - role.scale).abs() < 1e-3, "{look:?} {from:?} {to:?}");
+                            assert!(row[3].is_finite() && row[3].abs() < 9.);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn feet_find_the_stairs() {
+        // Walk everyone up and down the stairwell and measure from the outside:
+        // soles never deep inside a tread, and one of them always near one.
+        let lib = library();
+        let nav = &level().nav;
+        each(|look, role, _, body| {
+            if role.scale < 0.5 {
+                return;
+            }
+            for (way, act, speed) in [(1., Act::Walk, 1.4), (-1., Act::Walk, 1.4), (1., Act::Run, 3.8)] {
+                // The lower flight climbs towards the north from z = -64.
+                let mut z = if way > 0. { -63.9 } else { -67.3 };
+                let mut m = moving(act, speed);
+                let mut p = V(-16.4, 0., z);
+                p.1 = nav.ground(V(p.0, if way > 0. { 0.3 } else { 2.6 }, z)).unwrap();
+                let (mut worst, mut hover) = (0f32, 0f32);
+                while (-67.35..=-63.85).contains(&z) {
+                    z -= way * speed * DT;
+                    let next = nav.ground(V(p.0, p.1, z)).unwrap_or(p.1);
+                    let step = V(0., next - p.1, -way * speed * DT);
+                    m.advance(step, Z * -way, DT);
+                    p = p + step;
+                    let out = body.place(&lib, &m, role, p, Z * -way, Some(nav));
+                    let mut low = 9f32;
+                    for leg in [Bone::L_LEG, Bone::R_LEG] {
+                        let slot = |bone: usize| {
+                            let q = body.bind[bone].at;
+                            let row = |r: usize| {
+                                let a = out[bone * 3 + r];
+                                a[0] * q.0 + a[1] * q.1 + a[2] * q.2 + a[3]
+                            };
+                            V(row(0), row(1) - q.1 * role.scale, row(2))
+                        };
+                        for bone in [leg + 2, leg + 3] {
+                            let sole = slot(bone);
+                            let above = sole.1 - nav.ground(V(sole.0, p.1, sole.2)).unwrap_or(sole.1);
+                            worst = worst.min(above);
+                            low = low.min(above);
+                        }
+                    }
+                    hover = hover.max(low);
+                }
+                assert!(worst > -0.12, "{look:?} {act:?} {way} sinks {worst} into a stair");
+                assert!(hover < 0.16, "{look:?} {act:?} {way} floats {hover} above the stairs");
+            }
+        });
+    }
+
+    #[test]
+    fn umbrellas_are_held_by_a_hand_and_cover_the_head() {
+        let lib = library();
+        each(|look, role, _, body| {
+            if !matches!(look, Look::Civilian(_) | Look::Executive(_)) {
+                return;
+            }
+            for (act, speed) in [(Act::Idle, 0.), (Act::Walk, 1.2), (Act::Talk, 0.)] {
+                let mut m = moving(act, speed);
+                m.umbrella = 1.;
+                let pose = lib.pose(&m, false, role.female, role.back);
+                let before = body.bones(&lib.parents, &pose);
+                let mut bones = before;
+                let u = body.hold_up(&lib, &mut bones, 1.);
+                // The arm is as long as it was.
+                for i in [Bone::R_ARM + 2, Bone::R_ARM + 3] {
+                    let long = |b: &[Frame; BONES]| (b[i].at - b[i - 1].at).len();
+                    assert!((long(&bones) - long(&before)).abs() < 1e-3, "{look:?} {act:?}");
+                }
+                let palm = (bones[Bone::R_HAND].at - u.at).len();
+                assert!(palm < 0.16, "{look:?} {act:?} {palm}");
+                let top = u.at + u.turn.rotate(Y * 0.96);
+                let head = bones[Bone::HEAD].at;
+                assert!((top - head).flat().len() < 0.2, "{look:?} {act:?} {top:?} {head:?}");
+                assert!(top.1 - head.1 > 0.45, "{look:?} {act:?} {top:?} {head:?}");
+            }
+        });
+    }
+
+    #[test]
+    fn both_hands_reach_the_weapon() {
+        let lib = library();
+        each(|look, role, _, body| {
+            if !role.armed {
+                return;
+            }
+            for (act, speed) in [
+                (Act::Idle, 0.),
+                (Act::Walk, 1.4),
+                (Act::Aim, 0.),
+                (Act::Aim, 1.4),
+            ] {
+                let m = moving(act, speed);
+                let pose = lib.pose(&m, true, false, role.back);
+                let bones = body.bones(&lib.parents, &pose);
+                let gun = body.weapon(&lib, &m, role.back, &bones);
+                // The wrist sits a palm's length from the foregrip.
+                let fore = gun.at + gun.turn.rotate(V(0., 0.035, 0.27));
+                let gap = (bones[Bone::L_ARM + 3].at - fore).len();
+                assert!(gap < 0.12, "{look:?} {act:?}: {gap}");
+                if act == Act::Aim {
+                    assert!(
+                        gun.turn.rotate(Z).dot(Z) > 0.99,
+                        "{look:?} barrel off target"
+                    );
+                }
+            }
+        });
+    }
+}

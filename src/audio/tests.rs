@@ -1,0 +1,522 @@
+//! Checks on the finished output. Nobody listens during a build, so these stand
+//! in for ears: is each sound there, is it in range, and does anything click?
+use super::dsp::{BLOCK, RATE};
+use super::*;
+use crate::{O, X, Z};
+use std::time::Instant;
+
+/// Every surface.
+const FLOORS: [Floor; 5] = [
+    Floor::Stone,
+    Floor::Metal,
+    Floor::Carpet,
+    Floor::Water,
+    Floor::Glass,
+];
+/// Every kind of line.
+const BARKS: [super::Bark; 12] = {
+    use super::Bark::*;
+    [
+        Curious,
+        Investigate,
+        Spotted,
+        Lost,
+        Search,
+        AllClear,
+        BodyFound,
+        Missing,
+        PowerOut,
+        Pain,
+        Scream,
+        Report,
+    ]
+};
+
+/// Every cue the game can send, with positions two metres to the right.
+fn every_cue() -> Vec<Cue> {
+    let p = X * 2.;
+    let mut all = vec![
+        Cue::Glitch,
+        Cue::Power,
+        Cue::Switch,
+        Cue::Vector,
+        Cue::Razor,
+        Cue::Contact,
+        Cue::Slide,
+        Cue::Mantle,
+        Cue::Parry,
+        Cue::Hurt,
+        Cue::Pickup,
+        Cue::Objective,
+        Cue::Denied,
+        Cue::Guard(p),
+        Cue::Lure(p),
+        Cue::Glass(p),
+        Cue::Blast(p),
+        Cue::Spark(p),
+        Cue::Splash(p),
+        Cue::Squeak(p),
+        Cue::Patter(p),
+        Cue::Howl(p),
+        Cue::Glue(p),
+        Cue::Unglue(p),
+        Cue::Reel,
+        Cue::Snarl(p),
+        Cue::Sniff(p),
+        Cue::Body(p),
+        Cue::Alarm(p),
+    ];
+    for on in [true, false] {
+        all.extend([
+            Cue::Overclock(on),
+            Cue::Blackout(on),
+            Cue::Door(p, on),
+            Cue::Lift(p, on),
+            Cue::Breaker(p, on),
+        ]);
+    }
+    for floor in FLOORS {
+        all.extend([
+            Cue::Step(floor, 0.6),
+            Cue::Land(floor, 0.6),
+            Cue::GuardStep(p, floor),
+        ]);
+    }
+    all.extend([0., 0.5, 1.].map(|s| Cue::Crash(p, s)));
+    all.extend([Load::Cargo, Load::Scrap, Load::Chandelier].map(|l| Cue::Wreck(p, l)));
+    all.extend([Cue::Snap(p), Cue::Creak(p)]);
+    all.extend(BARKS.map(|b| Cue::Bark(p, b)));
+    all
+}
+
+/// A quiet spot: indoors without power, so there is almost no ambience.
+fn still() -> Ambience {
+    Ambience {
+        indoors: 0.,
+        underground: 1.,
+        ..Default::default()
+    }
+}
+
+/// Average power: the usual measure of how loud a stretch of sound is.
+fn energy(samples: &[f32]) -> f32 {
+    samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32
+}
+
+/// Largest jump between neighbouring samples in one ear. A click is a jump far
+/// bigger than any around it.
+fn jump(samples: &[f32]) -> f32 {
+    samples
+        .windows(3)
+        .map(|w| (w[2] - w[0]).abs())
+        .fold(0., f32::max)
+}
+
+/// Mix this many seconds at full effects volume.
+fn seconds(mixer: &mut Mixer, time: f32, music: f32, scene: &Ambience) -> Vec<f32> {
+    let mut out = vec![0.; (time * RATE) as usize * 2];
+    mixer.mix(&mut out, 1., music, scene);
+    out
+}
+
+/// A misspelt name in the cue table would only show up when that cue is played.
+#[test]
+fn every_cue_names_its_recordings() {
+    for shot in every_cue().into_iter().flat_map(cues::shots).flatten() {
+        let clips = bank::bank().variants(shot.family);
+        assert!(
+            shot.variant.is_none_or(|i| i < clips.len()),
+            "{}",
+            shot.family
+        );
+        for clip in clips {
+            // Starting or ending away from zero is heard as a click. 32768 is full.
+            let ends = [clip.data[0], clip.data[clip.data.len() - 1]];
+            assert!(
+                ends.iter().all(|x| x.unsigned_abs() < 650),
+                "{}",
+                shot.family
+            );
+        }
+    }
+    // These repeat so often that a single recording would sound like a machine.
+    for family in [
+        "glitch", "vector", "razor", "contact", "guard", "spark", "glass",
+    ] {
+        assert!(bank::bank().variants(family).len() > 1, "{family}");
+    }
+}
+
+/// A missing recording, a late start or a voice that never stops all fail here.
+#[test]
+fn every_cue_is_heard_promptly_and_ends() {
+    for cue in every_cue() {
+        let mut mixer = Mixer::default();
+        let scene = still();
+        seconds(&mut mixer, 0.2, 0., &scene);
+        let quiet = energy(&seconds(&mut mixer, 0.2, 0., &scene));
+        mixer.play(cue, &Listener::default(), 0.);
+        // A tenth of a second is the longest a player should wait for feedback.
+        let start = seconds(&mut mixer, 0.1, 0., &scene);
+        assert!(
+            energy(&start) > quiet * 2. + 1e-6,
+            "{cue:?} is late or silent"
+        );
+        let rest = seconds(&mut mixer, 5., 0., &scene);
+        assert!(!mixer.active(), "{cue:?} never ended");
+        assert!(start
+            .iter()
+            .chain(&rest)
+            .all(|x| x.is_finite() && x.abs() <= 1.));
+    }
+}
+
+/// `Cue::at` must agree with the position each cue was built with.
+#[test]
+fn positions_match_cues() {
+    for cue in every_cue() {
+        assert!(cue.at().is_none_or(|p| p == X * 2.));
+    }
+    assert_eq!(Cue::Step(Floor::Metal, 1.).at(), None);
+    assert_eq!(Cue::Bark(Z, super::Bark::Lost).at(), Some(Z));
+}
+
+/// Left and right swap when the player turns round, and walls remove energy.
+#[test]
+fn stereo_follows_the_head_and_walls_muffle() {
+    let play = |yaw: f32, at: V, muffle: f32| {
+        let mut mixer = Mixer::default();
+        let mut scene = still();
+        scene.yaw = yaw;
+        seconds(&mut mixer, 0.1, 0., &scene);
+        mixer.play(Cue::Guard(at), &Listener { ear: O, yaw }, muffle);
+        let out = seconds(&mut mixer, 0.5, 0., &scene);
+        let ear = |i: usize| energy(&out.iter().skip(i).step_by(2).copied().collect::<Vec<_>>());
+        (ear(0), ear(1))
+    };
+    let (left, right) = play(0., X * 5., 0.);
+    assert!(right > left * 2.);
+    let (left, right) = play(std::f32::consts::PI, X * 5., 0.);
+    assert!(left > right * 2.);
+    let clear = play(0., X * 5., 0.);
+    let behind_wall = play(0., X * 5., 1.);
+    assert!(behind_wall.1 < clear.1 * 0.2);
+    let far = play(0., X * 40., 0.);
+    assert!(far.1 < clear.1 * 0.3);
+}
+
+/// A line already being spoken follows the head, not just its first moment.
+#[test]
+fn a_moving_listener_moves_the_sound() {
+    let mut mixer = Mixer::default();
+    let mut scene = still();
+    mixer.play(
+        Cue::Bark(X * 4., super::Bark::Search),
+        &Listener::default(),
+        0.,
+    );
+    seconds(&mut mixer, 0.4, 0., &scene);
+    // Turn around while the guard is still talking.
+    scene.yaw = std::f32::consts::PI;
+    seconds(&mut mixer, 0.2, 0., &scene);
+    let out = seconds(&mut mixer, 0.4, 0., &scene);
+    let ear = |i: usize| energy(&out.iter().skip(i).step_by(2).copied().collect::<Vec<_>>());
+    assert!(ear(0) > ear(1) * 1.5);
+}
+
+/// Every setting jumps at once and the waveform must stay smooth.
+#[test]
+fn sudden_changes_do_not_click() {
+    // Glitch can move the player from a rooftop to a basement between frames.
+    let hum = |gain| vec![(X * 2., Hum::Fan, gain, 0.), (Z * 3., Hum::Neon, gain, 0.4)];
+    let calm = Ambience {
+        height: 40.,
+        power: 1.,
+        hums: hum(0.),
+        ..Default::default()
+    };
+    let changes: Vec<Ambience> = vec![
+        Ambience {
+            indoors: 1.,
+            room: 1.,
+            ..calm.clone()
+        },
+        Ambience {
+            underground: 1.,
+            room: 0.8,
+            height: -6.,
+            ..calm.clone()
+        },
+        Ambience {
+            cloaked: true,
+            ..calm.clone()
+        },
+        Ambience {
+            slow: true,
+            ..calm.clone()
+        },
+        Ambience {
+            paused: true,
+            ..calm.clone()
+        },
+        Ambience {
+            hums: hum(1.),
+            yaw: 3.,
+            ..calm.clone()
+        },
+        Ambience {
+            tension: 1.,
+            indoors: 1.,
+            power: 0.,
+            ..calm.clone()
+        },
+    ];
+    for (i, next) in changes.iter().enumerate() {
+        let mut mixer = Mixer::default();
+        mixer.wait_for_score();
+        // Compare the instant of change with both steady states around it.
+        let before = jump(&seconds(&mut mixer, 1., 1., &calm));
+        let during = jump(&seconds(&mut mixer, 0.05, 1., next));
+        seconds(&mut mixer, 1., 1., next);
+        let after = jump(&seconds(&mut mixer, 1., 1., next));
+        assert!(
+            during <= before.max(after) * 1.35 + 0.004,
+            "change {i}: {during} against {before} and {after}"
+        );
+    }
+    // The volume sliders as well.
+    let mut mixer = Mixer::default();
+    let steady = jump(&seconds(&mut mixer, 1., 0., &calm));
+    let mut out = vec![0.; 4000];
+    mixer.mix(&mut out, 0., 0., &calm);
+    assert!(jump(&out) <= steady * 1.35 + 0.004);
+}
+
+/// Far too many sounds together must neither overflow nor go beyond full scale.
+#[test]
+fn a_crowd_of_sounds_stays_in_range() {
+    let mut mixer = Mixer::default();
+    mixer.wait_for_score();
+    let scene = Ambience {
+        tension: 1.,
+        ..Default::default()
+    };
+    for _ in 0..4 {
+        for cue in every_cue() {
+            mixer.play(cue, &Listener::default(), 0.);
+        }
+        assert!(mixer.voice_count() <= 48);
+        let out = seconds(&mut mixer, 0.3, 1., &scene);
+        assert!(out.iter().all(|x| x.is_finite() && x.abs() <= 1.));
+    }
+}
+
+/// Danger must be louder than calm, or the score isn't doing its job.
+#[test]
+fn tension_adds_energy() {
+    let level = |tension: f32| {
+        let mut mixer = Mixer::default();
+        mixer.wait_for_score();
+        let scene = Ambience { tension, ..still() };
+        seconds(&mut mixer, 5., 1., &scene);
+        energy(&seconds(&mut mixer, 10., 1., &scene))
+    };
+    let (calm, search, combat) = (level(0.), level(0.5), level(1.));
+    assert!(calm > 1e-6);
+    assert!(search > calm * 1.2, "{calm} {search}");
+    assert!(combat > search * 1.5, "{search} {combat}");
+}
+
+/// The budget is 10 ms of work per second of sound in ordinary play. The worst
+/// case, with everything at its limit, may take 25 ms, or 2.5% of one core.
+#[test]
+fn mixing_is_far_faster_than_playback() {
+    let mut mixer = Mixer::default();
+    mixer.wait_for_score();
+    // Calm, on the street, beside one fan.
+    let quiet = Ambience {
+        height: 5.,
+        power: 1.,
+        hums: vec![(X * 3., Hum::Fan, 1., 0.)],
+        ..Default::default()
+    };
+    // Every layer and every kind of machine at once.
+    let kinds = [
+        Hum::Fan,
+        Hum::Transformer,
+        Hum::Servers,
+        Hum::Neon,
+        Hum::Water,
+        Hum::Alarm,
+    ];
+    let scene = Ambience {
+        indoors: 0.5,
+        underground: 0.3,
+        height: 30.,
+        room: 0.7,
+        tension: 1.,
+        cloaked: true,
+        slow: true,
+        power: 1.,
+        hums: kinds.map(|k| (X * 3., k, 1., 0.3)).to_vec(),
+        ..Default::default()
+    };
+    seconds(&mut mixer, 1., 1., &scene);
+
+    // Best of several runs, since other programs can only make it look slower.
+    let mut time = |fight: bool| {
+        let mut best = f32::MAX;
+        for _ in 0..5 {
+            for i in 0..if fight { 12 } else { 2 } {
+                // Blasts are the longest effects, so repeats pile up to the
+                // voice limit. That is far busier than any real fight.
+                let cue = if fight {
+                    Cue::Blast(X * i as f32)
+                } else {
+                    Cue::Step(Floor::Stone, 1.)
+                };
+                mixer.play(cue, &Listener::default(), 0.2);
+            }
+            let start = Instant::now();
+            seconds(&mut mixer, 1., 1., if fight { &scene } else { &quiet });
+            best = best.min(start.elapsed().as_secs_f32() * 1000.);
+        }
+        best
+    };
+    let (ordinary, extreme) = (time(false), time(true));
+    println!("one second of sound takes {ordinary:.2} ms, at the very worst {extreme:.2} ms");
+    // Unoptimised builds are many times slower and aren't what ships.
+    if !cfg!(debug_assertions) {
+        assert!(ordinary < 10., "{ordinary} ms per second of audio");
+        assert!(extreme < 25., "{extreme} ms per second of audio");
+    }
+}
+
+/// Hearing the same take twice in a row gives the trick away.
+#[test]
+fn repeated_sounds_change_variant() {
+    // Two takes in a row should never match sample for sample.
+    let mut mixer = Mixer::default();
+    let scene = still();
+    let mut last = Vec::new();
+    for _ in 0..6 {
+        mixer.play(Cue::Step(Floor::Stone, 1.), &Listener::default(), 0.);
+        let take = seconds(&mut mixer, 0.6, 0., &scene);
+        assert_ne!(take, last);
+        last = take;
+    }
+}
+
+/// Write a one-minute tour of the audio for listening. Run with
+/// `NULL_DEMO=demo.wav cargo test --release demo_tour -- --ignored`.
+#[test]
+#[ignore]
+fn demo_tour() {
+    use super::Bark;
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let mut mixer = Mixer::default();
+    mixer.wait_for_score();
+    let mut scene = Ambience {
+        power: 1.,
+        ..Default::default()
+    };
+    // (second, cue) for one-shots.
+    let guard = V(6., 0., -8.);
+    let mut script: Vec<(f32, Cue)> = vec![
+        (12.5, Cue::Door(V(1., 1., -2.), true)),
+        (14.5, Cue::Door(V(0., 1., 2.), false)),
+        (17., Cue::Bark(guard, Bark::Report)),
+        (21., Cue::Lure(V(-6., 0., -4.))),
+        (22., Cue::Bark(guard, Bark::Curious)),
+        (25., Cue::Bark(guard, Bark::Investigate)),
+        (28., Cue::Breaker(V(-3., 1., 0.), false)),
+        (29.5, Cue::Bark(guard, Bark::PowerOut)),
+        (33., Cue::Bark(V(-9., 0., -3.), Bark::Search)),
+        (36., Cue::Bark(V(3., 0., -4.), Bark::Spotted)),
+        (37., Cue::Guard(V(3., 1., -4.))),
+        (38.2, Cue::Vector),
+        (38.4, Cue::Glass(V(4., 1., -5.))),
+        (39.5, Cue::Guard(V(-5., 1., -6.))),
+        (40.2, Cue::Hurt),
+        (41., Cue::Overclock(true)),
+        (42., Cue::Razor),
+        (42.1, Cue::Contact),
+        (42.4, Cue::Body(V(1., 0., -1.))),
+        (43., Cue::Bark(V(-5., 0., -6.), Bark::BodyFound)),
+        (45., Cue::Overclock(false)),
+        (46., Cue::Blast(V(-8., 0., -10.))),
+        (46.6, Cue::Bark(V(8., 0., 4.), Bark::Scream)),
+        (48., Cue::Glitch),
+        (50., Cue::Blackout(true)),
+        (54., Cue::Blackout(false)),
+        (55., Cue::Bark(V(-12., -6., -3.), Bark::Lost)),
+        (58., Cue::Objective),
+    ];
+    for i in 0..44 {
+        let floor = if (12.6..48.).contains(&(i as f32 * 1.1)) {
+            Floor::Carpet
+        } else {
+            Floor::Stone
+        };
+        script.push((i as f32 * 0.55 + 1., Cue::Step(floor, 0.35)));
+        script.push((
+            i as f32 * 0.6 + 15.,
+            Cue::GuardStep(guard + X * (i as f32 * -0.2), Floor::Metal),
+        ));
+    }
+    script.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut script = script.into_iter().peekable();
+    let mut out = Vec::new();
+    let total = 62.;
+    while (out.len() / 2) as f32 / RATE < total {
+        let t = (out.len() / 2) as f32 / RATE;
+        let inside = (12.8..48.).contains(&t);
+        scene.indoors = inside as u8 as f32;
+        scene.room = if inside { 0.55 } else { 0. };
+        scene.height = if t >= 48. { 45. } else { 2. };
+        scene.power = if t < 28. { 1. } else { 0. };
+        scene.tension = match t {
+            t if t < 22. => 0.,
+            t if t < 28. => 0.25,
+            t if t < 36. => 0.5,
+            t if t < 50. => 1.,
+            t if t < 56. => 0.5,
+            _ => 0.,
+        };
+        scene.slow = (41.0..45.).contains(&t);
+        scene.cloaked = (50.0..54.).contains(&t);
+        scene.hums = if inside && scene.power > 0. {
+            vec![
+                (V(-2., 2., 0.), Hum::Servers, 0.5, 0.),
+                (V(5., 2., -5.), Hum::Transformer, 0.5, 0.3),
+            ]
+        } else if t < 12.8 {
+            vec![
+                (V(3., 2., -3.), Hum::Neon, 0.5, 0.),
+                (V(-5., 2., -6.), Hum::Fan, 0.7, 0.),
+            ]
+        } else {
+            Vec::new()
+        };
+        while let Some((_, cue)) = script.next_if(|(at, _)| *at <= t) {
+            mixer.play(cue, &Listener::default(), 0.);
+        }
+        let mut block = [0.; BLOCK * 2];
+        mixer.mix(&mut block, 0.8, 0.8, &scene);
+        out.extend(block);
+    }
+    // A minimal WAV header, then 16-bit stereo.
+    let bytes: Vec<u8> = out
+        .iter()
+        .flat_map(|x| ((x * 32767.) as i16).to_le_bytes())
+        .collect();
+    let mut wav = b"RIFF".to_vec();
+    wav.extend((36 + bytes.len() as u32).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    wav.extend(44100u32.to_le_bytes());
+    wav.extend(176400u32.to_le_bytes());
+    wav.extend(b"\x04\0\x10\0data");
+    wav.extend((bytes.len() as u32).to_le_bytes());
+    wav.extend(bytes);
+    std::fs::write(path, wav).unwrap();
+}

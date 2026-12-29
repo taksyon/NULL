@@ -1,0 +1,198 @@
+{
+  "023B": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade023B",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade023B_2K-JPG.zip",
+    "storeys": 8,
+    "files": {
+      "Facade023B_2K-JPG_Color.jpg": {
+        "size": 1916159,
+        "sha256": "f8776baf766bcaac64994f367a986171d2e5823e77a24534fe8e2865c00000c3"
+      },
+      "Facade023B_2K-JPG_Emission.jpg": {
+        "size": 2155682,
+        "sha256": "db2985e7c039e0bcea3a6457befe8206cc52b96505d27839c9fb340abeb23583"
+      },
+      "Facade023B_2K-JPG_Roughness.jpg": {
+        "size": 976752,
+        "sha256": "4f1132adb15a79c3ac4ba8c7969fdd8ffd8827db73d037a3e056df43c91201f5"
+      },
+      "Facade023B_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1047077,
+        "sha256": "4c0e8493b88c51b8742035e64830c9e7c631994105250a8f2b624995b887adc5"
+      }
+    }
+  },
+  "023C": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade023C",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade023C_2K-JPG.zip",
+    "storeys": 8,
+    "files": {
+      "Facade023C_2K-JPG_Color.jpg": {
+        "size": 2058793,
+        "sha256": "12e9f6658b51648b5360f28bd98426b9d7b28585f70399d39dfe015109df99a9"
+      },
+      "Facade023C_2K-JPG_Emission.jpg": {
+        "size": 1069650,
+        "sha256": "338d2ef8e3a5be6632581a3f5a11f6e83193c505768a4c596cdb6e4145f3e83c"
+      },
+      "Facade023C_2K-JPG_Roughness.jpg": {
+        "size": 1285668,
+        "sha256": "66ec30443ae10ac08f094adb1692348fb552f1cd7ea2c1e09c4acff055a6b047"
+      },
+      "Facade023C_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1241417,
+        "sha256": "65cfb03a26cb1ecc7c764298758a4f3a2421d2ddc185bf77059a090cdf70dbe9"
+      }
+    }
+  },
+  "021C": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade021C",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade021C_2K-JPG.zip",
+    "storeys": 12,
+    "files": {
+      "Facade021C_2K-JPG_Color.jpg": {
+        "size": 3358118,
+        "sha256": "75bb3e3ef57ee6e2d83f299e1f163f3a075712b8687f9879aef9bf0ff2ac8fcb"
+      },
+      "Facade021C_2K-JPG_Emission.jpg": {
+        "size": 553077,
+        "sha256": "94cc80b2dd18af612d0a81c0a60354ecb17fc5f30d1f104f5282d00dc88dd281"
+      },
+      "Facade021C_2K-JPG_Roughness.jpg": {
+        "size": 1742843,
+        "sha256": "9b91877d56405c79f02917edad41dd25aff5a3be54b0fc044666b051f74e4623"
+      },
+      "Facade021C_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1070774,
+        "sha256": "463c4719560b375da11e12ee32e3a4697c25d8b68f82cf2149d1b9c4441c6a52"
+      }
+    }
+  },
+  "022B": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade022B",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade022B_2K-JPG.zip",
+    "storeys": 12,
+    "files": {
+      "Facade022B_2K-JPG_Color.jpg": {
+        "size": 3431346,
+        "sha256": "d6a6679ca3eabdb3d6ffb70580a170db6321082fa8eeab6a8c5dd12f979221db"
+      },
+      "Facade022B_2K-JPG_Emission.jpg": {
+        "size": 1089281,
+        "sha256": "18617ab9114ee800c01cfe163d1835d02ed32886bee647eff9289767a15e08c7"
+      },
+      "Facade022B_2K-JPG_Roughness.jpg": {
+        "size": 1886967,
+        "sha256": "45586ed13a1717bfec1261f6ba4c95c2980b168717ed5ade733c62fac4c990cd"
+      },
+      "Facade022B_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1815604,
+        "sha256": "86406d79dbdd9c6f5cb0ed0b05a7e9450d412f725859814a9a01f9f2ca593892"
+      }
+    }
+  },
+  "022C": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade022C",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade022C_2K-JPG.zip",
+    "storeys": 12,
+    "files": {
+      "Facade022C_2K-JPG_Color.jpg": {
+        "size": 3608088,
+        "sha256": "322161cf5b5825f142b8c2b3ef39c070d5e586ba0718d56b17b4ae0a3e3aaa76"
+      },
+      "Facade022C_2K-JPG_Emission.jpg": {
+        "size": 333112,
+        "sha256": "f17d31db66e4810a86a444d4eaf9b5ba58894021db56acd89605debe8ce22eeb"
+      },
+      "Facade022C_2K-JPG_Roughness.jpg": {
+        "size": 2058687,
+        "sha256": "b6b48f3a3530f233d496f974d8322a922b9dc4ca71394de78fb0a075df897f82"
+      },
+      "Facade022C_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1895732,
+        "sha256": "382673071226213f4e7f821f70d1014019843d1b6e6b6f9f6cfa037d79a3aca2"
+      }
+    }
+  },
+  "024C": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade024C",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade024C_2K-JPG.zip",
+    "storeys": 12,
+    "files": {
+      "Facade024C_2K-JPG_Color.jpg": {
+        "size": 1752393,
+        "sha256": "4263d457c9039874632577f35eba7f7b73553acf1335887a0bbf63b5b99f0958"
+      },
+      "Facade024C_2K-JPG_Emission.jpg": {
+        "size": 262214,
+        "sha256": "4d4e69492859390d8b31ec11bef79485d2f0b31f9ca4d66f952f7866727d4661"
+      },
+      "Facade024C_2K-JPG_Roughness.jpg": {
+        "size": 1350563,
+        "sha256": "055085ef4005c9f86b410fa32303827146e9d5350e51b669c0acb6c984557081"
+      },
+      "Facade024C_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1014835,
+        "sha256": "385fb8f061ed34a538d0760d84974f2c67d625906108c5201781bf6f7e468694"
+      }
+    }
+  },
+  "025C": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade025C",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade025C_2K-JPG.zip",
+    "storeys": 12,
+    "files": {
+      "Facade025C_2K-JPG_Color.jpg": {
+        "size": 2365536,
+        "sha256": "864fed90fe1f99a67b293a372b07fc4a596a142ef51d40039c4b276f394820d5"
+      },
+      "Facade025C_2K-JPG_Emission.jpg": {
+        "size": 329431,
+        "sha256": "fe76c12b93f0c7578b466479cf20e63bbea9d0fff697ada5778235d537cc8207"
+      },
+      "Facade025C_2K-JPG_Roughness.jpg": {
+        "size": 1832628,
+        "sha256": "0f46e4e6e47f96e7c5529892e11a4aa4936cde841b13eb9d959b28f309f83cf3"
+      },
+      "Facade025C_2K-JPG_AmbientOcclusion.jpg": {
+        "size": 1649380,
+        "sha256": "ed08f18e21d033585928132e9120397cc2785ca12e257d77a6b0166859d1b492"
+      }
+    }
+  },
+  "009": {
+    "author": "Lennart Demes (ambientCG)",
+    "source": "https://ambientcg.com/view?id=Facade009",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://ambientcg.com/get?file=Facade009_2K-JPG.zip",
+    "storeys": 16,
+    "files": {
+      "Facade009_2K-JPG_Color.jpg": {
+        "size": 1441643,
+        "sha256": "00c78366412197cb298e4653421ee140b2ac2446541c2f1520cb0cb8addc66b7"
+      },
+      "Facade009_2K-JPG_Emission.jpg": {
+        "size": 1271908,
+        "sha256": "a19fd2cf1366a4782313eda7be7c991eb8ab50c35e7e66754446d29cb82e4763"
+      },
+      "Facade009_2K-JPG_Roughness.jpg": {
+        "size": 1897782,
+        "sha256": "359fdb49c5cd5ca03fdfcd667e9124c4e910b1ff575844c38cd6b580e68f8d7a"
+      }
+    }
+  }
+}

@@ -1,0 +1,668 @@
+//! Blade, launcher, enemy fire and everything that hurts.
+//!
+//! Damage to characters always goes through `strike`, damage to the player
+//! always goes through `wounded`. That keeps statistics, sounds and special
+//! rules (armour, blocking, the Reflex upgrade) in one place.
+use super::*;
+
+/// Which face of a box the point `p` lies on, as the direction it looks in.
+pub fn face_of(hit: &Block, p: V) -> V {
+    let offset = p - hit.p;
+    let gap = |v: V| (offset.dot(v).abs() - hit.h.dot(v)).abs();
+    let axis = [X, Y, Z].into_iter().min_by(|a, b| gap(*a).total_cmp(&gap(*b))).unwrap();
+    axis * offset.dot(axis).signum()
+}
+
+impl Game {
+    // --- hurting characters -------------------------------------------------
+
+    /// Take `damage` hit points from a character and throw it by `push`.
+    /// `known` tells whether the victim learns where the attack came from.
+    pub fn strike(&mut self, i: usize, damage: i32, push: V, known: bool) {
+        let g = &mut self.guards[i];
+        if g.hp <= 0 {
+            return;
+        }
+        // The dead are not re-killed, but sleepers can still be murdered.
+        g.hp -= damage;
+        if push != O {
+            g.b.v = push;
+            g.b.ground = false;
+        }
+        if g.hp > 0 {
+            if g.dormant && !g.sleep {
+                self.rouse(i);
+            }
+            let g = &mut self.guards[i];
+            if known && !g.sleep {
+                g.alert = 1.;
+                g.known = self.b.p;
+                g.lost = 0.;
+            }
+            if g.up() {
+                self.speak(i, Bark::Pain);
+            }
+            return;
+        }
+        g.path.clear();
+        g.motion.set(Act::Fall);
+        let (at, civilian, machine, boss) = (g.b.p, g.civilian(), g.machine(), g.boss);
+        g.sleep = false;
+        if civilian {
+            self.tally.civilians += 1;
+        } else if !machine {
+            self.tally.kills += 1;
+        }
+        if machine {
+            self.sounds.push(Cue::Spark(at));
+            self.noise.push((at, 9.));
+        } else {
+            self.sounds.push(Cue::Body(at));
+            self.noise.push((at, 4.));
+        }
+        if boss {
+            self.fate = Fate::Killed;
+            self.sounds.push(Cue::Objective);
+        }
+    }
+    /// Put a character to sleep without lasting harm.
+    pub fn subdue(&mut self, i: usize) {
+        let g = &mut self.guards[i];
+        if !g.up() {
+            return;
+        }
+        g.sleep = true;
+        g.path.clear();
+        g.motion.set(Act::Fall);
+        let boss = g.boss;
+        let at = g.b.p;
+        self.tally.subdued += 1;
+        self.sounds.push(Cue::Body(at));
+        self.noise.push((at, 2.5));
+        self.say(match (boss, self.exposed) {
+            (true, true) => "VOSS ASLEEP   /   SEVER HIS NEURAL LINK",
+            (true, false) => "VOSS ASLEEP   /   EVIDENCE NOT YET BROADCAST",
+            _ => "SUBDUED",
+        });
+        // Close enough to touch: catch their last thought.
+        if (at - self.b.p).len() < 4. {
+            self.recall(i);
+        }
+    }
+
+    // --- hurting the player -------------------------------------------------
+
+    /// Hurt the player. `from` is the attacker's position for things that can
+    /// be blocked, and `None` for fire, falls and the like.
+    pub fn wounded(&mut self, mut damage: f32, from: Option<V>) {
+        if let Some(from) = from {
+            let facing = self.dir().flat().unit().dot((from - self.b.p).flat().unit());
+            if self.block && facing > 0.3 && self.energy > 4. {
+                self.energy -= 6.;
+                damage *= 0.25;
+                self.sounds.push(Cue::Contact);
+            }
+        }
+        // Reflex: time slows down just before a hit that would kill.
+        if self.hp - damage <= 0.
+            && self.has(Upgrade::Reflex)
+            && self.slow <= 0.
+            && self.energy >= 38.
+        {
+            self.energy -= 38.;
+            self.slow = 4.;
+            self.sounds.push(Cue::Overclock(true));
+            self.hp = self.hp.min(12.);
+            return;
+        }
+        self.hp -= damage;
+        self.hit = 0.25;
+        // Being hit loosens the grip on a victim.
+        self.grab = None;
+        if damage > 2. {
+            self.sounds.push(Cue::Hurt);
+        }
+    }
+
+    // --- enemy attacks ------------------------------------------------------
+
+    /// An enemy fires at a point. Bolts are slow enough to dodge or parry.
+    pub fn enemy_shot(&mut self, i: usize, at: V, damage: f32, friendly: bool) {
+        let g = &self.guards[i];
+        let from = g.head() - Y * 0.15 + g.face * 0.35;
+        // Aim is worse against a moving target and at long range.
+        let speed = self.b.v.len();
+        let error = if friendly { 0.01 } else { 0.008 + 0.0035 * speed };
+        let r = |k: u32| chance(self.beat.wrapping_mul(3) + k + i as u32 * 11) * 2. - 1.;
+        let dir = ((at - from).unit() + V(r(0), r(1) * 0.7, r(2)) * error).unit();
+        let pace = if g.role == Role::Marksman { 85. } else { 34. };
+        self.bolts.push(Bolt {
+            p: from,
+            v: dir * pace,
+            life: 1.6,
+            damage,
+            friendly,
+            owner: i,
+        });
+        self.sounds.push(Cue::Guard(from));
+        self.noise.push((from, 17.));
+    }
+    /// A baton swing lands, unless it is parried.
+    pub fn enemy_blow(&mut self, i: usize, damage: f32, heavy: bool) {
+        let from = self.guards[i].b.p;
+        let facing = self.dir().flat().unit().dot((from - self.b.p).flat().unit());
+        if self.parry > 0. && facing > 0.2 {
+            self.sounds.push(Cue::Parry);
+            self.guards[i].stun = 1.9;
+            self.guards[i].fire = 1.5;
+            self.noise.push((self.b.p, 9.));
+            self.say("PARRIED   /   STRIKE NOW");
+            return;
+        }
+        self.wounded(damage, Some(from));
+        if heavy {
+            self.b.v = self.b.v + (self.b.p - from).flat().unit() * 8. + Y * 3.;
+            self.b.ground = false;
+        }
+    }
+    /// Raise the blade. The first moments count as a parry.
+    pub fn guard_up(&mut self, up: bool) {
+        if up && !self.block && self.carry.is_none() {
+            self.parry = 0.24;
+        }
+        self.block = up && self.carry.is_none();
+    }
+
+    /// Move all bolts and see what they hit.
+    pub fn projectiles(&mut self, dt: f32, scene: &[Block]) {
+        // The hologram fades here because it only matters to aiming enemies.
+        if let Some((p, t)) = self.decoy {
+            self.decoy = (t > dt).then_some((p, t - dt));
+        }
+        self.scout(scene);
+        let mut bolts = std::mem::take(&mut self.bolts);
+        bolts.retain_mut(|b| self.fly_bolt(b, dt, scene));
+        self.bolts.extend(bolts);
+    }
+    /// Advance one bolt. Returns whether it is still flying.
+    fn fly_bolt(&mut self, b: &mut Bolt, dt: f32, scene: &[Block]) -> bool {
+        let d = b.v.unit();
+        let step = b.v.len() * dt;
+        let mut reach = step;
+        let mut solid = None;
+        for (i, s) in scene.iter().enumerate() {
+            let t = s.ray(b.p, d);
+            if t < reach {
+                reach = t;
+                solid = Some(i);
+            }
+        }
+        if !b.friendly {
+            if bounds(self.b.p, self.stance()).ray(b.p, d) < reach {
+                let facing = self.dir().dot(d * -1.);
+                if self.parry > 0. && facing > 0.4 {
+                    // Straight back to the sender.
+                    self.sounds.push(Cue::Parry);
+                    let to = self.guards[b.owner].b.p + Y;
+                    b.v = (to - b.p).unit() * b.v.len();
+                    b.friendly = true;
+                    b.life = 1.6;
+                    return true;
+                }
+                self.wounded(b.damage, Some(b.p - d * 3.));
+                return false;
+            }
+        } else {
+            let hit = (0..self.guards.len()).find(|&i| {
+                let g = &self.guards[i];
+                // A reflected bolt may hit its own shooter; a puppet's may not.
+                (i != b.owner || g.turned <= 0.)
+                    && g.up()
+                    && bounds(g.b.p, g.size()).ray(b.p, d) < reach
+            });
+            if let Some(i) = hit {
+                self.strike(i, 2, d * 3. + Y, false);
+                return false;
+            }
+        }
+        if let Some(i) = solid {
+            self.impact(i, b.p + d * reach, d);
+            return false;
+        }
+        b.p = b.p + d * step;
+        b.life -= dt;
+        b.life > 0.
+    }
+    /// Side effects of a shot hitting solid number `i` of the scene.
+    fn impact(&mut self, i: usize, at: V, d: V) {
+        for k in 0..6u32 {
+            let r = |j: u32| chance(self.beat + k * 3 + j) * 2. - 1.;
+            self.fx
+                .push((at - d * 0.05, V(r(0), r(1) + 0.6, r(2)) * 2., 0.22, 0xffd08a));
+        }
+        if i >= self.w.len() {
+            return;
+        }
+        match self.w[i].kind {
+            Kind::Glass => self.shatter(i),
+            Kind::Prop => {
+                let p = self.w[i].p;
+                let prop = PROPS.iter().position(|(k, f)| (*f + Y * k.half().1 - p).len() < 0.1);
+                if let Some(k) = prop {
+                    self.ignite(k);
+                }
+            }
+            _ => {}
+        }
+        self.crack_lamp(at);
+        self.jolt(at, 0.45);
+    }
+    /// A hit on a lamp puts it out for good.
+    pub fn crack_lamp(&mut self, at: V) {
+        if let Some(k) = level().lamps.iter().position(|l| (l.p - at).len() < 0.55 && l.flicker >= 0.) {
+            if !self.dark[k] {
+                self.dark[k] = true;
+                self.sounds.push(Cue::Spark(at));
+                self.noise.push((at, 7.));
+            }
+        }
+    }
+
+    // --- player attacks -----------------------------------------------------
+
+    /// Swing the blade (`blade`) or fire the launcher.
+    pub fn attack(&mut self, blade: bool) {
+        if self.cool > 0. || self.grab.is_some() {
+            return;
+        }
+        if self.held.is_some() {
+            return self.toss();
+        }
+        if self.carry.is_some() {
+            self.say("HANDS FULL   /   [USE] TO PUT DOWN");
+            return;
+        }
+        if self.pounce.is_some() || self.haul.is_some() || blade && (self.pounce(true) || self.haul_down(true)) {
+            return;
+        }
+        let e = self.eye();
+        let d = self.shot();
+        let w = self.scene();
+        let mut t = wall(&w, e, d).min(if blade { 2.7 } else { 80. });
+        let mut who = None;
+        if blade {
+            self.slash = 0.34;
+            self.poise.swing = 0.;
+            self.poise.left = !self.poise.left;
+        } else {
+            if self.ammo[self.round] <= 0 {
+                self.say("EMPTY   /   Q TO CYCLE");
+                return;
+            }
+            self.ammo[self.round] -= 1;
+            self.poise.shot = 0.;
+        }
+        self.cool = match blade {
+            true => 0.4,
+            false if self.has(Upgrade::Cycle) => 0.28,
+            false => 0.55,
+        };
+        self.menace = 8.;
+        self.block = false;
+        self.sounds
+            .push(if blade { Cue::Razor } else { Cue::Vector });
+        self.noise.push((
+            e,
+            match (blade, self.has(Upgrade::Suppressor)) {
+                (true, _) => 3.,
+                (false, true) => 5.,
+                _ => 11.,
+            },
+        ));
+        if self.cloak > 0. && !self.has(Upgrade::VeilStrike) && !blade {
+            // A muzzle flash gives the position away and burns up the veil.
+            self.cloak = self.cloak.min(0.6);
+        }
+        // Dropping onto someone reaches a little farther.
+        let diving = self.b.v.1 < -3.;
+        for (i, g) in self.guards.iter().enumerate() {
+            if !g.up() {
+                continue;
+            }
+            let v = g.b.p + Y * g.size().1 - e;
+            let mut s = bounds(g.b.p, g.size()).ray(e, d);
+            // The blade is generous: anyone in front and in reach counts.
+            if blade && v.unit().dot(d) > 0.63 && visible(&w, e, g.b.p + Y) {
+                s = s.min(v.len() - if diving { 0.9 } else { 0. })
+            }
+            if s < t {
+                t = s;
+                who = Some(i)
+            }
+        }
+        self.exterminate(e, d, t, blade);
+        self.puncture(e, d, t);
+        self.sever(e, d, t, blade);
+        if !blade {
+            self.plink(e, d, t);
+        }
+        let p = e + d * (t - 0.07);
+        if blade {
+            match who {
+                Some(i) => self.blade_hit(i, d),
+                None => self.cut_scenery(&w, e, d, t),
+            }
+            return;
+        }
+        for j in 0..40 {
+            self.fx
+                .push((e + d * t * (j as f32 / 40.), O, 0.13, 0xffcf86))
+        }
+        if self.round == LURE {
+            if t < 80. {
+                self.plant_lure(&w, e, d, t, who);
+            }
+            return;
+        }
+        if self.round >= TAG {
+            return self.special(&w, e, d, t, who);
+        }
+        // Whatever solid thing stopped the round.
+        let solid = (who.is_none() && t < 80.)
+            .then(|| w.iter().position(|b| (b.ray(e, d) - t).abs() < 0.001))
+            .flatten();
+        for b in &mut self.boxes {
+            if (bounds(b.p, BOX).ray(e, d) - t).abs() < 0.02 {
+                b.v = d * 7. + Y * 3.
+            }
+        }
+        match self.round {
+            EMP => return self.pulse(e, d, t, p),
+            BLAST => return self.blast(p, false),
+            SHOCK => {
+                // Water carries the charge to everyone standing in it.
+                if let Some(k) = self.pool_at(p).or_else(|| self.pool_at(p + d * 0.3)) {
+                    self.charge(k);
+                }
+                // So does a floor under a sprinkler.
+                self.electrify(who.map_or(p, |i| self.guards[i].b.p), 0.4);
+                self.sounds.push(Cue::Spark(p));
+            }
+            _ => {}
+        }
+        if let Some(i) = solid {
+            self.impact(i, e + d * t, d);
+            // A round shatters the camera it hits, too.
+            if self.round == 0 && self.has(Upgrade::Ricochet) && w[i].kind != Kind::Glass {
+                self.ricochet(&w[i], e + d * t, d);
+            }
+        }
+        for c in &mut self.cams {
+            let to = c.p - e;
+            if to.unit().dot(d) > 0.9996 - 0.004 / to.len().max(1.) && to.len() < t + 0.5 {
+                c.dead = true;
+                self.sounds.push(Cue::Spark(c.p));
+            }
+        }
+        if let Some(i) = who {
+            self.round_hit(i, d);
+        }
+    }
+
+    /// A spike comes off the wall `hit` at `p`. It finds the nearest opponent it
+    /// can reach from there, or else flies on like light off a mirror.
+    fn ricochet(&mut self, hit: &Block, p: V, d: V) {
+        let n = face_of(hit, p);
+        let p = p + n * 0.06;
+        let next = (0..self.guards.len())
+            .filter(|&i| {
+                let g = &self.guards[i];
+                let to = g.b.p + Y * g.size().1 - p;
+                g.up() && g.hostile() && to.len() < 14. && to.dot(n) > 0. && clear(&self.w, p, p + to)
+            })
+            .min_by(|a, b| {
+                let far = |i: usize| (self.guards[i].b.p - p).len();
+                far(*a).total_cmp(&far(*b))
+            });
+        let to = match next {
+            Some(i) => self.guards[i].b.p + Y * self.guards[i].size().1 - p,
+            None => (d - n * (2. * d.dot(n))) * wall(&self.w, p, d - n * (2. * d.dot(n))).min(8.),
+        };
+        for j in 0..24 {
+            self.fx.push((p + to * (j as f32 / 24.), O, 0.16, 0xffcf86));
+        }
+        self.sounds.push(Cue::Spark(p));
+        if let Some(i) = next {
+            self.round_hit(i, to.unit());
+        }
+    }
+    /// The electromagnetic round: disables electronics around the impact.
+    fn pulse(&mut self, e: V, d: V, t: f32, p: V) {
+        for c in &mut self.cams {
+            let near = (c.p - p).len() < 8.;
+            let direct = (c.p - e).unit().dot(d) > 0.993 && (c.p - e).len() < t + 1.;
+            if near || direct {
+                c.off = 9999.
+            }
+        }
+        for g in &mut self.guards {
+            if (g.b.p - p).len() < 8. && g.up() {
+                // Machines drop out of the air. Helmets and weapons jam.
+                if g.machine() {
+                    g.stun = 14.;
+                } else if g.role == Role::Hunter {
+                    // More machine than man, as it turns out.
+                    g.stun = 7.;
+                    g.keen = false;
+                } else if g.role == Role::Protector {
+                    // Empty coils: no field, no jumps.
+                    (g.coil, g.bare) = (14., 14.);
+                    g.stun = 1.4;
+                    g.motion.flicker = 0.8;
+                } else if g.role != Role::Warden {
+                    g.fire = 10.;
+                    g.alert = 0.;
+                }
+            }
+        }
+        for i in 0..level().devices.len() {
+            let dev = level().devices[i];
+            if dev.kind == Gadget::Breaker && (dev.p - p).len() < 3. {
+                self.switch(dev.circuit, false, dev.p);
+            }
+        }
+        self.drain(p, 6.);
+        self.demagnetise(p, 7.);
+        self.shock(p - d * 0.1, O, shock::Blow::Pulse);
+        self.sounds.push(Cue::Spark(p));
+        self.say("EMP   /   CIRCUITS JAMMED");
+    }
+
+    /// Stick a noise maker to whatever was hit.
+    fn plant_lure(&mut self, w: &[Block], e: V, d: V, t: f32, who: Option<usize>) {
+        // The impact ring lies parallel to the hit face, including
+        // on vertical cargo panels. Resolve the closest slab plane.
+        let hit = who
+            .map(|i| bounds(self.guards[i].b.p, self.guards[i].size()))
+            .or_else(|| w.iter().copied().find(|b| (b.ray(e, d) - t).abs() < 0.001));
+        let Some(hit) = hit else { return };
+        let normal = face_of(&hit, e + d * t);
+        let p = e + d * t + normal * 0.045;
+        let anchor = self
+            .boxes
+            .iter()
+            .enumerate()
+            .find(|(_, b)| (bounds(b.p, BOX).ray(e, d) - t).abs() < 0.001)
+            .map(|(i, b)| (i, p - b.p));
+        self.lures.push(Lure {
+            point: p,
+            normal,
+            anchor,
+            remaining: 3,
+            timer: 0.,
+        });
+    }
+
+    /// Does this attack catch the victim off guard?
+    fn unaware(&self, i: usize) -> bool {
+        let g = &self.guards[i];
+        g.alert < 0.85
+            || self.cloak > 0.
+            || self.b.v.1 < -3.
+            || g.stun > 0.
+            || g.face.dot((self.eye() - g.b.p).flat()) < 0.
+    }
+    fn blade_hit(&mut self, i: usize, d: V) {
+        let silent = self.unaware(i);
+        if self.warded(i) {
+            return;
+        }
+        let g = &self.guards[i];
+        // Heavy armour only opens from behind, when dazed or from above with
+        // the matching upgrade.
+        let front = g.face.dot((self.eye() - g.b.p).flat()) > 0.;
+        let plated = g.role == Role::Enforcer
+            && front
+            && g.stun <= 0.
+            && !(self.b.v.1 < -3. && self.has(Upgrade::Terminal));
+        self.sounds.push(Cue::Contact);
+        if plated {
+            self.guards[i].alert = 1.;
+            self.guards[i].known = self.b.p;
+            self.say("ARMORED   /   PARRY OR GET BEHIND");
+            return;
+        }
+        // Landing on somebody cushions the fall.
+        if self.b.v.1 < -3. {
+            self.b.v.1 = 1.5;
+        }
+        if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {
+            self.cloak = self.cloak.min(1.5);
+        }
+        self.strike(i, if silent { 4 } else { 1 }, d * 4. + Y * 2., true);
+        self.report_hit(i, silent);
+        self.harvest(i);
+    }
+    /// A blade that hits no one still cuts glass, grilles and barrels.
+    fn cut_scenery(&mut self, w: &[Block], e: V, d: V, t: f32) {
+        let hit = w.iter().position(|b| (b.ray(e, d) - t).abs() < 0.001);
+        self.jolt(e + d * t, 0.6);
+        if let Some(i) = hit.filter(|&i| i < self.w.len()) {
+            if matches!(self.w[i].kind, Kind::Glass | Kind::Vent) {
+                self.shatter(i);
+            }
+            if self.has(Upgrade::Monofilament) {
+                self.cut_bolts(i, e + d * t);
+            }
+        }
+    }
+    /// The finest edge there is goes through the bolts of a locked door.
+    fn cut_bolts(&mut self, block: usize, at: V) {
+        let Some(door) = self.doors.iter_mut().find(|d| d.block == block) else { return };
+        match door.lock {
+            Lock::Staff | Lock::Cell => {
+                door.lock = Lock::Free;
+                door.hold = 4.;
+                self.sounds.push(Cue::Spark(at));
+                self.noise.push((at, 14.));
+                self.say("BOLTS CUT");
+            }
+            Lock::Sealed => self.say("TOO THICK TO CUT"),
+            _ => {}
+        }
+    }
+    /// The Capacitor Edge turns a kill into Flux.
+    pub fn harvest(&mut self, i: usize) {
+        if self.guards[i].hp <= 0 && self.has(Upgrade::Edge) {
+            self.energy = (self.energy + 20.).min(100.);
+        }
+    }
+    /// Effect of an ordinary round on a character.
+    fn round_hit(&mut self, i: usize, d: V) {
+        // Current does not care about the Protector's field.
+        if self.round != SHOCK && self.warded(i) {
+            return;
+        }
+        let g = &self.guards[i];
+        let front = g.face.dot(d) < 0.;
+        match self.round {
+            SEDATIVE if g.machine() => self.say("NO EFFECT"),
+            // Voss and heavy armour resist one dart while alert.
+            SEDATIVE if g.boss && g.alert >= 0.85 && !self.exposed => {
+                let g = &mut self.guards[i];
+                g.fire = 5.;
+                g.alert = 0.;
+                self.say("RESISTED   /   TRY AGAIN WHILE HE IS CALM");
+            }
+            SEDATIVE => self.subdue(i),
+            SHOCK => {
+                let g = &mut self.guards[i];
+                g.stun = if g.role == Role::Warden { 1.5 } else { 4.5 };
+                g.aim = 0.;
+                self.say("SHOCKED   /   STRIKE NOW");
+            }
+            _ => {
+                if g.role == Role::Enforcer && front && g.stun <= 0. {
+                    self.guards[i].alert = 1.;
+                    self.guards[i].known = self.b.p;
+                    self.say("ARMORED   /   USE BLAST, SHOCK OR FLANK");
+                    return;
+                }
+                self.strike(i, 1, d * 4. + Y * 2., true);
+                self.report_hit(i, false);
+            }
+        }
+    }
+    pub fn report_hit(&mut self, i: usize, silent: bool) {
+        let g = &self.guards[i];
+        let text = if g.hp > 0 {
+            "ARMOR HIT"
+        } else if g.boss {
+            "VOSS DOWN   /   REACH EXTRACTION"
+        } else if g.civilian() {
+            "CIVILIAN KILLED"
+        } else if silent {
+            "SILENT KILL"
+        } else if g.machine() {
+            "DESTROYED"
+        } else {
+            "GUARD DOWN"
+        };
+        self.say(text)
+    }
+    /// Start a sleeper hold on someone close who is looking the other way.
+    pub fn choke(&mut self) {
+        if self.grab.is_some() || self.carry.is_some() || self.pounce.is_some() || self.haul.is_some() {
+            return;
+        }
+        if self.pounce(false) || self.haul_down(false) {
+            return;
+        }
+        let e = self.eye();
+        let d = self.dir();
+        let victim = (0..self.guards.len())
+            .filter(|&i| {
+                let g = &self.guards[i];
+                let to = g.b.p + Y * 1.2 - e;
+                let behind = g.face.dot((self.b.p - g.b.p).flat().unit()) < 0.2;
+                g.up()
+                    && !g.machine()
+                    && to.len() < 2.2
+                    && to.unit().dot(d) > 0.6
+                    && (behind || g.stun > 0. || self.cloak > 0.)
+            })
+            .min_by(|a, b| {
+                let far = |i: usize| (self.guards[i].b.p - self.b.p).len();
+                far(*a).total_cmp(&far(*b))
+            });
+        match victim {
+            Some(i) => {
+                let heavy = matches!(self.guards[i].role, Role::Enforcer | Role::Warden | Role::Protector);
+                self.grab = Some((i, if heavy { 2.4 } else { 1.5 }));
+                self.guards[i].path.clear();
+                self.sounds.push(Cue::Contact);
+            }
+            None => self.say("GET BEHIND SOMEONE TO SUBDUE THEM"),
+        }
+    }
+}

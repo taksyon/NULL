@@ -1,0 +1,309 @@
+//! What the player's own body is doing, beyond the legs.
+//!
+//! [`Motion`] picks one act for the whole body, which is enough for a guard. The
+//! player can sprint, swing the blade and look up all at once. This file keeps
+//! track of those extra layers: when the last cut began, how far the arm is
+//! raised, which way the hips point. src/hero.rs turns the numbers into a pose.
+//!
+//! Like `Motion` this advances once per fixed step and never feeds back into the
+//! rules or the physics.
+use super::*;
+
+data! {
+    /// Timers count up from the moment something happened. Weights ease between
+    /// 0 and 1.
+    #[derive(Copy)]
+    struct Poise {
+        /// Seconds of animation played so far.
+        clock: f32,
+        /// Seconds since the last cut, shot, power and landing.
+        swing: f32,
+        shot: f32,
+        cast: f32,
+        landed: f32,
+        /// Seconds since a bottle or a can left the hand.
+        tossed: f32,
+        /// The latest cut went from left to right. They alternate.
+        left: bool,
+        /// How hard the last landing was, 0..1.
+        impact: f32,
+        /// Weights: blade in hand, blocking, aiming Glitch, body on the shoulder,
+        /// victim in a hold.
+        armed: f32,
+        guard: f32,
+        aim: f32,
+        carry: f32,
+        grab: f32,
+        /// Who is or was just in that hold.
+        victim: Option<usize>,
+        /// Seconds since the feet left the ground, and smoothed vertical speed.
+        air: f32,
+        rise: f32,
+        /// Height of the ledge being climbed, above the feet.
+        ledge: f32,
+        /// Smoothed horizontal acceleration, m/s², and turning speed, rad/s.
+        lean: V,
+        turn: f32,
+        /// Direction the hips point. When standing they follow the view late, with
+        /// a step.
+        hips: f32,
+        /// Turning on the spot right now, and how much the feet are lifting.
+        stepping: bool,
+        step: f32,
+        /// Last velocity and view direction, to measure changes.
+        velocity: V,
+        yaw: f32,
+    }
+}
+/// Something that happened long ago.
+const PAST: f32 = 99.;
+
+impl Default for Poise {
+    fn default() -> Self {
+        Self {
+            clock: 0.,
+            swing: PAST,
+            shot: PAST,
+            cast: PAST,
+            landed: PAST,
+            tossed: PAST,
+            left: false,
+            impact: 0.,
+            armed: 0.,
+            guard: 0.,
+            aim: 0.,
+            carry: 0.,
+            grab: 0.,
+            victim: None,
+            air: 0.,
+            rise: 0.,
+            ledge: 0.,
+            lean: O,
+            turn: 0.,
+            hips: 0.,
+            stepping: false,
+            step: 0.,
+            velocity: O,
+            yaw: 0.,
+        }
+    }
+}
+
+/// The same angle, brought into -PI..PI.
+pub fn wrap(a: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    (a + PI).rem_euclid(TAU) - PI
+}
+
+/// Move `x` towards `to`. Higher rates get there faster.
+fn ease(x: &mut f32, to: f32, rate: f32, dt: f32) {
+    *x += (to - *x) * (rate * dt).min(1.);
+}
+
+/// Pick a gait for a speed in m/s. A little slack around the limits keeps the
+/// body from flickering between two of them.
+fn gait_for(speed: f32, now: Act) -> Act {
+    const STEPS: [(Act, f32); 5] =
+        [(Act::Idle, 0.), (Act::Walk, 0.3), (Act::Run, 2.1), (Act::Jog, 4.2), (Act::Sprint, 6.7)];
+    let at = STEPS.iter().position(|s| s.0 == now).unwrap_or(0);
+    let fits = |i: usize| speed >= STEPS[i].1 * if i <= at { 0.86 } else { 1. };
+    STEPS[(0..STEPS.len()).rev().find(|&i| fits(i)).unwrap_or(0)].0
+}
+
+impl Game {
+    /// Choose the player's act and advance the animation by one step. `moved` is
+    /// what the physics allowed.
+    pub fn perform(&mut self, moved: V, dt: f32) {
+        let facing = self.dir().flat().unit();
+        let p = &mut self.poise;
+        p.air = if self.b.ground { 0. } else { p.air + dt };
+        let act = if self.mantle.is_some() {
+            Act::Climb
+        } else if self.slide > 0. {
+            Act::Slide
+        } else if p.air > 0.05 {
+            Act::Air
+        } else if self.crouch {
+            Act::Prowl
+        } else {
+            gait_for(self.motion.speed, self.motion.act)
+        };
+        if act != Act::Air && self.motion.act == Act::Air {
+            p.landed = 0.;
+            p.impact = ((-p.rise - 2.5) / 11.).clamp(0.12, 1.);
+        }
+        self.motion.set(act);
+        self.motion.advance(moved, facing, dt);
+
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.landed, &mut p.tossed] {
+            *t = (*t + dt).min(PAST);
+        }
+        p.clock += dt;
+        let velocity = moved * (1. / dt);
+        ease(&mut p.rise, velocity.1, 30., dt);
+        // A Glitch or a wall changes the speed at once. Do not topple over for it.
+        let push = (velocity - p.velocity).flat() * (1. / dt);
+        let push = push * (30. / push.len().max(30.));
+        p.lean = p.lean + (push - p.lean) * (7. * dt).min(1.);
+        p.velocity = velocity;
+        ease(&mut p.turn, wrap(self.yaw - p.yaw).clamp(-0.2, 0.2) / dt, 10., dt);
+        p.yaw = self.yaw;
+
+        // Blade in hand for as long as a fight is fresh in everyone's memory.
+        let busy = self.carry.is_some() || self.grab.is_some() || self.held.is_some();
+        let drawn = !busy && (self.menace > 0. || self.block || self.slash > 0.);
+        ease(&mut p.armed, drawn as u8 as f32, if drawn { 16. } else { 7. }, dt);
+        ease(&mut p.guard, self.block as u8 as f32, 20., dt);
+        ease(&mut p.aim, (self.aim && !busy) as u8 as f32, 14., dt);
+        ease(&mut p.carry, self.carry.is_some() as u8 as f32, 8., dt);
+        ease(&mut p.grab, self.grab.is_some() as u8 as f32, 13., dt);
+        if let Some((i, _)) = self.grab {
+            p.victim = Some(i);
+        } else if p.grab < 0.02 {
+            p.victim = None;
+        }
+        if let Some((goal, _)) = self.mantle {
+            p.ledge = (goal.1 - self.b.p.1).max(0.);
+        } else {
+            ease(&mut p.ledge, 0., 12., dt);
+        }
+
+        // Hips: straight ahead while moving. When standing, let the upper body turn
+        // alone for a while and then catch up with a step.
+        let behind = wrap(self.yaw - p.hips);
+        let moving = self.motion.speed > 0.4 || !self.b.ground;
+        p.stepping = !moving && (behind.abs() > 0.95 || p.stepping && behind.abs() > 0.12);
+        let rate = if moving {
+            12.
+        } else if p.stepping {
+            7.
+        } else {
+            0.
+        };
+        // Never twist the waist farther than a person can.
+        let left = (behind * (1. - (rate * dt).min(1.))).clamp(-1.25, 1.25);
+        p.hips = wrap(self.yaw - left);
+        ease(&mut p.step, p.stepping as u8 as f32, 12., dt);
+        if p.stepping {
+            self.motion.cycle = (self.motion.cycle + dt * 1.5).fract();
+        }
+    }
+    /// The world stands still once the player has died. Let the body finish falling.
+    pub fn collapse(&mut self, dt: f32) {
+        let facing = self.dir().flat().unit();
+        self.motion.set(Act::Fall);
+        self.motion.advance(O, facing, dt);
+        let p = &mut self.poise;
+        p.clock += dt;
+        p.velocity = O;
+        for w in [&mut p.armed, &mut p.guard, &mut p.aim, &mut p.carry, &mut p.grab, &mut p.step] {
+            ease(w, 0., 9., dt);
+        }
+        p.lean = O;
+        p.turn = 0.;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const DT: f32 = 1. / 120.;
+    /// Scancodes of the keys used below.
+    const W: usize = 26;
+    const SHIFT: usize = 225;
+    const CTRL: usize = 224;
+
+    fn street() -> Game {
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        g
+    }
+    fn hold(g: &mut Game, keys: &[usize], seconds: f32) {
+        let mut down = [0; 512];
+        for &k in keys {
+            down[k] = 1;
+        }
+        for _ in 0..(seconds / DT) as usize {
+            g.tick(DT, &down);
+        }
+    }
+
+    #[test]
+    fn keys_pick_the_matching_act() {
+        let mut g = street();
+        hold(&mut g, &[], 0.5);
+        assert_eq!(g.motion.act, Act::Idle);
+        hold(&mut g, &[W], 0.5);
+        assert_eq!(g.motion.act, Act::Jog);
+        hold(&mut g, &[W, SHIFT], 0.5);
+        assert_eq!(g.motion.act, Act::Sprint);
+        hold(&mut g, &[W, SHIFT, CTRL], 0.1);
+        assert_eq!(g.motion.act, Act::Slide);
+        hold(&mut g, &[CTRL], 1.);
+        assert_eq!(g.motion.act, Act::Prowl);
+        hold(&mut g, &[], 0.5);
+        assert_eq!(g.motion.act, Act::Idle);
+        hold(&mut g, &[44], 0.2);
+        assert_eq!(g.motion.act, Act::Air);
+        hold(&mut g, &[], 1.);
+        assert_eq!(g.motion.act, Act::Idle);
+        assert!(g.poise.landed < 1.);
+    }
+
+    #[test]
+    fn hips_follow_the_view_within_reach_of_the_waist() {
+        let mut g = street();
+        hold(&mut g, &[], 0.2);
+        g.yaw = 0.6;
+        hold(&mut g, &[], 1.);
+        assert!(g.poise.hips.abs() < 0.01, "a glance leaves the feet alone");
+        g.yaw = 3.;
+        hold(&mut g, &[], DT * 1.5);
+        assert!(wrap(g.yaw - g.poise.hips).abs() <= 1.2501);
+        assert!(g.poise.stepping);
+        hold(&mut g, &[], 1.);
+        assert!(wrap(g.yaw - g.poise.hips).abs() < 0.13 && !g.poise.stepping);
+    }
+
+    #[test]
+    fn cuts_alternate_and_draw_the_blade() {
+        let mut g = street();
+        g.attack(true);
+        let first = g.poise.left;
+        hold(&mut g, &[], 0.5);
+        assert!(g.poise.armed > 0.9 && (g.poise.swing - 0.5).abs() < 0.02);
+        g.attack(true);
+        assert_ne!(first, g.poise.left);
+        assert_eq!(g.poise.swing, 0.);
+        // It goes back into the sheath once things have calmed down.
+        hold(&mut g, &[], 10.);
+        assert!(g.poise.armed < 0.05);
+    }
+
+    #[test]
+    fn gaits_do_not_flicker_at_their_limits() {
+        let mut act = Act::Run;
+        let mut changes = 0;
+        for i in 0..200 {
+            let next = gait_for(4.2 + 0.2 * (i as f32).sin(), act);
+            changes += (next != act) as usize;
+            act = next;
+        }
+        assert!(changes <= 1);
+        assert_eq!(gait_for(0., Act::Sprint), Act::Idle);
+    }
+
+    #[test]
+    fn death_keeps_falling_after_the_world_stops() {
+        let mut g = street();
+        g.hp = 0.;
+        hold(&mut g, &[], 0.1);
+        assert_ne!(g.motion.act, Act::Fall);
+        for _ in 0..240 {
+            g.collapse(DT);
+        }
+        assert_eq!(g.motion.act, Act::Fall);
+        assert!(g.motion.time > 1.9);
+    }
+}

@@ -1,0 +1,652 @@
+//! NULL. A first-person immersive sim with its own engine and no dependencies.
+//!
+//! How the code is organised
+//! -------------------------
+//! All mission state lives in one plain struct, [`Game`]. The files below add
+//! behaviour to it, one topic each. None of them knows about the window or GPU.
+//!
+//! | File           | What it does                                               |
+//! |----------------|------------------------------------------------------------|
+//! | `math.rs`      | vectors, boxes, rays, line of sight                        |
+//! | `store.rs`     | the `data!` macro and the save format                      |
+//! | `physics.rs`   | moving bodies, stairs, crates, climbing                    |
+//! | `level.rs`     | the district: architecture, lights, items, characters      |
+//! | `nav.rs`       | where characters can walk, and how to get there            |
+//! | `game.rs`      | one simulation step: input, player movement, order of play |
+//! | `world.rs`     | power, doors, lifts, glass, fire, water, cameras, E key    |
+//! | `ai.rs`        | what characters see, hear, decide and do                   |
+//! | `abilities.rs` | Overclock, Ghostwire, Impulse, Blackout, upgrades          |
+//! | `glitch.rs`    | where a Glitch may end, and the jump itself                |
+//! | `combat.rs`    | blade, launcher, enemy fire, parries, takedowns            |
+//! | `mission.rs`   | objectives, documents, endings                             |
+//! | `settings.rs`  | options and files in the user's config folder              |
+//! | `gait.rs`, `motion.rs` | animation state derived from movement              |
+//! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
+//! | `audio.rs`     | mixer. Turns `Cue` events into sound                       |
+//! | `render.rs`    | window, input events, drawing. Reads `Game`, never edits rules |
+//!
+//! The flow of one frame: `render::run` collects input, calls `Game::advance`,
+//! which runs as many fixed 1/120 s `tick`s as needed, and then draws the result.
+use std::{collections::HashMap, time::Instant};
+
+// `data!` must be defined before the modules that use it.
+#[macro_use]
+mod store;
+mod storm;
+use store::Store;
+mod math;
+use math::*;
+mod physics;
+// Attacks from above.
+mod pounce;
+// Where the picture is taken from.
+mod boom;
+use boom::Boom;
+use physics::*;
+mod motion;
+use motion::*;
+mod gait;
+use gait::Gait;
+mod poise;
+mod protector;
+use poise::Poise;
+mod keys;
+mod level;
+mod backrooms;
+mod vending;
+mod loads;
+use level::*;
+mod nav;
+mod outskirts;
+
+mod abilities;
+use abilities::*;
+mod ai;
+mod assets;
+mod audio;
+use audio::{Bark, Cue, Floor};
+mod chatter;
+mod vermin;
+use chatter::{Chat, Hint};
+mod clutter;
+mod combat;
+// Ordinary people, and hiding among them.
+mod crowd;
+mod game;
+mod glitch;
+mod hunter;
+// People on chairs.
+mod seats;
+use glitch::Reach;
+mod listen;
+mod mission;
+use mission::*;
+mod render;
+mod rounds;
+mod settings;
+mod shock;
+// Steam from grates and valves.
+mod steam;
+mod hearth;
+mod blaze;
+mod sprinkle;
+mod motor;
+mod guest;
+// Bottles and cans.
+mod toss;
+mod torch;
+mod world;
+
+data! {
+    /// A character's job. Decides senses, weapons and temperament (see `ai.rs`).
+    #[derive(Hash)]
+    enum Role {
+        Voss, Guard, Enforcer, Marksman, Technician, Warden, Drone, Turret,
+        Scientist, Civilian, Subject, Hunter, Protector,
+    }
+}
+data! {
+    /// What a character is currently busy with. `ai.rs` moves between these.
+    enum Mind {
+        /// Following the daily route.
+        Routine,
+        /// Noticed something. Stands still and looks.
+        Suspicious,
+        /// Walking over to check a place.
+        Investigate,
+        /// Knows where the player is and acts on it.
+        Combat,
+        /// Lost the player. Checks likely hiding places.
+        Search,
+        /// Walking to a broken device to fix it.
+        Errand,
+        /// Unarmed and running away.
+        Flee,
+        /// Hiding.
+        Cower,
+    }
+}
+data! {
+    /// Everyone who is not the player, including drones and turrets.
+    struct Guard {
+        role: Role,
+        look: Look,
+        /// Which entry of `Level::cast` this is, to look up the patrol route.
+        spawn: usize,
+        gait: Gait,
+        motion: Motion,
+        b: Body,
+        home: V,
+        /// Direction the character is looking, horizontal.
+        face: V,
+        /// Point of interest while suspicious or alert.
+        focus: V,
+        /// Seconds of interest left in `focus`.
+        attention: f32,
+        hp: i32,
+        /// Detection meter. The player is recognised at 1.
+        alert: f32,
+        /// Director Voss, the target.
+        boss: bool,
+        sleep: bool,
+        /// Seconds until the next attack is possible.
+        fire: f32,
+        /// Charge-up before a shot or blow lands. Gives the player time to react.
+        aim: f32,
+        mind: Mind,
+        /// Seconds spent in the current state of mind.
+        since: f32,
+        /// Sees the player right now.
+        sees: bool,
+        /// Seconds since the player was last seen.
+        lost: f32,
+        /// Last known position of the player.
+        known: V,
+        /// Watched the player vanish with Glitch, so high places are suspect.
+        blinked: bool,
+        /// Position in the patrol route and time left standing there.
+        leg: usize,
+        wait: f32,
+        /// Waypoints still ahead, nearest last.
+        path: Vec<V>,
+        goal: V,
+        /// Seconds until the path may be recomputed.
+        repath: f32,
+        /// Seconds without getting anywhere.
+        stuck: f32,
+        /// Places already checked during a search.
+        checked: usize,
+        /// Breaker this character is on the way to fix.
+        task: Option<Circuit>,
+        /// Dazed: parried, shocked or jammed.
+        stun: f32,
+        /// Fighting for the player after a Ghostwire hack.
+        turned: f32,
+        /// Boots stuck in foam. Below zero: just got free, and safe for a moment.
+        glued: f32,
+        /// Outlined through walls for the player.
+        marked: f32,
+        /// Already discovered as a body, or reported missing.
+        found: bool,
+        missed: bool,
+        /// The player has seen what went through this person's mind.
+        recalled: bool,
+        /// Seconds until this character may speak again.
+        hush: f32,
+        /// Seconds until an ongoing fight is reported by radio.
+        report: f32,
+        /// Rescued test subject.
+        freed: bool,
+        /// Plugged in and asleep, which only the Retriever ever is. See hunter.rs.
+        dormant: bool,
+        /// Newest crumb of the player's trail it has smelled, and whether it is on
+        /// the trail right now.
+        scent: u32,
+        keen: bool,
+        /// Only the Protector has these, see protector.rs: seconds until he can jump
+        /// again, seconds into a jump, and seconds his field is still down.
+        coil: f32,
+        phase: f32,
+        bare: f32,
+        /// Flashlight: how brightly it shines, how far it points up (radians),
+        /// and whether the owner finds this place too dark without it.
+        torch: f32,
+        /// How far they have settled on their chair, 0..1. See seats.rs.
+        seated: f32,
+        tilt: f32,
+        gloom: bool,
+        /// Left the desk because of the fire bell, not out of fear (sprinkle.rs).
+        drill: bool,
+    }
+}
+impl Guard {
+    /// Conscious and alive.
+    pub fn up(&self) -> bool {
+        self.hp > 0 && !self.sleep
+    }
+    pub fn size(&self) -> V {
+        if self.role == Role::Drone {
+            DRONE
+        } else {
+            HUMAN
+        }
+    }
+    /// Where the eyes (or lens) are.
+    pub fn head(&self) -> V {
+        self.b.p + Y * if self.role == Role::Drone { 0.16 } else { 1.45 }
+    }
+    /// Runs on electricity, so EMP and hacking work on it.
+    pub fn machine(&self) -> bool {
+        matches!(self.role, Role::Drone | Role::Turret)
+    }
+    /// Would fight the player.
+    pub fn hostile(&self) -> bool {
+        !self.dormant && !matches!(
+            self.role,
+            Role::Voss | Role::Scientist | Role::Civilian | Role::Subject
+        )
+    }
+    pub fn civilian(&self) -> bool {
+        matches!(self.role, Role::Scientist | Role::Civilian | Role::Subject)
+    }
+}
+
+data! {
+    /// Noise maker shot by the launcher.
+    // Cargo indices are stable for the mission. A stuck lure follows the crate.
+    struct Lure {
+        point: V,
+        normal: V,
+        anchor: Option<(usize, V)>,
+        remaining: u8,
+        timer: f32,
+    }
+}
+/// Seconds between two pulses of a lure.
+const PULSE_INTERVAL: f32 = 0.72;
+
+data! {
+    /// Visible projectile fired by an enemy, or sent back by a parry.
+    struct Bolt {
+        p: V,
+        v: V,
+        /// Seconds before it fizzles out.
+        life: f32,
+        damage: f32,
+        /// Hurts guards instead of the player.
+        friendly: bool,
+        /// Index of the shooter, so that it is not hit by its own shot.
+        owner: usize,
+    }
+}
+data! {
+    /// Statistics for the closing screen and the optional objectives.
+    #[derive(Default)]
+    struct Tally {
+        kills: i32,
+        civilians: i32,
+        subdued: i32,
+        /// Times the player was positively identified.
+        spotted: i32,
+        /// Bodies that guards discovered.
+        found: i32,
+        rescued: i32,
+        /// Seconds of play.
+        time: f32,
+    }
+}
+data! {
+    /// What became of Voss.
+    #[derive(Default)]
+    enum Fate { #[default] Active, Killed, Severed }
+}
+data! {
+    /// Everything that changes during a mission.
+    struct Game {
+        // --- the world ---
+        /// Every solid. Moving ones (doors, lifts) are updated in place, broken
+        /// ones become `Block::GONE`, so indices never shift.
+        w: Vec<Block>,
+        boxes: Vec<Body>,
+        doors: Vec<Door>,
+        lifts: Vec<Lift>,
+        cams: Vec<Cam>,
+        loot: Vec<Loot>,
+        /// Breaker position per circuit, and the generator that feeds them.
+        power: Vec<bool>,
+        generator: bool,
+        /// Seconds each circuit has been dead, so someone notices eventually.
+        outage: Vec<f32>,
+        /// Lamps that were shot out.
+        dark: Vec<bool>,
+        /// Which of the `PROPS` still stand. Barrels explode.
+        props: Vec<bool>,
+        lures: Vec<Lure>,
+        /// Bottles and cans, and the one in the player's hand (toss.rs).
+        bits: Vec<toss::Bit>,
+        held: Option<toss::Bit>,
+        bolts: Vec<Bolt>,
+        /// Everything that burns right now (blaze.rs).
+        fires: Vec<blaze::Fire>,
+        /// How hot each of `blaze::fuels` is: burning from 1, burnt out at 2.
+        singe: Vec<f32>,
+        /// Scorched ground: middle and radius.
+        scars: Vec<(V, f32)>,
+        /// Clouds of extinguisher powder and the seconds they last, single puffs of it
+        /// (where, how fast, how old), and which extinguishers are empty.
+        mist: Vec<(V, f32)>,
+        powder: Vec<(V, V, f32)>,
+        spent: Vec<bool>,
+        /// The sprinklers, and how long and where the fire bell rings (sprinkle.rs).
+        nozzles: Vec<sprinkle::Nozzle>,
+        bell: f32,
+        bell_at: V,
+        /// Seconds each pool of water stays electrified.
+        charged: Vec<f32>,
+        /// Countdown of every steam valve, 0 when it is ready (steam.rs).
+        steam: Vec<f32>,
+        /// 0 for every fire that burns, else seconds until it is lit again (hearth.rs).
+        embers: Vec<f32>,
+        /// Alarm and battery of every parked car (motor.rs).
+        motors: Vec<motor::Motor>,
+        /// Vending machines, in the order of `vending::machines()`.
+        automats: Vec<vending::Automat>,
+        /// Heavy things on cables, in the order of `loads::RIGS`.
+        slings: Vec<loads::Sling>,
+        /// The appointment card, and how much odd behaviour is still forgiven (guest.rs).
+        pass: guest::Pass,
+        patience: f32,
+
+        // --- characters ---
+        /// `guards[0]` is always Director Voss.
+        guards: Vec<Guard>,
+        /// Seconds the building alarm keeps sounding.
+        alarm: f32,
+        /// Lasting security level, 0..3. Raised by alarms and bodies.
+        heat: i32,
+        /// Countdown to the next radio roll call.
+        rollcall: f32,
+        /// Where the player walked, oldest first, and whether water or rain washed
+        /// the last stretch away.
+        trail: Vec<hunter::Crumb>,
+        washed: bool,
+
+        // --- the player ---
+        gait: Gait,
+        motion: Motion,
+        poise: Poise,
+        b: Body,
+        yaw: f32,
+        pitch: f32,
+        /// Third-person camera, and where it hangs.
+        third: bool,
+        boom: Boom,
+        crouch: bool,
+        /// 0 standing, 1 crouched. Eases the camera height.
+        low: f32,
+        /// Seconds of slide left.
+        slide: f32,
+        /// -1 left, 1 right.
+        lean: f32,
+        /// Climb in progress: where it ends, and whether in a crouch.
+        mantle: Option<(V, bool)>,
+        jump_grace: f32,
+        jump_buffer: f32,
+        /// Distance walked since the last footstep sound.
+        tread: f32,
+        hp: f32,
+        energy: f32,
+        credits: i32,
+        shards: i32,
+        /// Blueprints found and not built yet.
+        plans: i32,
+        /// Staff card found.
+        card: bool,
+        /// Intel files from the approach.
+        clues: usize,
+        /// Proof against Voss: ledger, dossier, key.
+        evidence: [bool; 3],
+        owned: Vec<bool>,
+        ammo: [i32; AMMO.len()],
+        /// Seconds the list of rounds stays on screen after choosing one.
+        picked: f32,
+        /// Jumps the Protector has made.
+        blinks: u32,
+        /// The player does not want to hear from Wren. Set from the options.
+        hushed: bool,
+        /// Foam on the floor and listening posts: where, and seconds left.
+        foam: Vec<(V, f32)>,
+        pings: Vec<(V, f32)>,
+        /// Hanging on the grapple: where it holds, and seconds left.
+        reel: Option<(V, f32)>,
+        round: usize,
+        slow: f32,
+        cloak: f32,
+        /// Seconds during which another Glitch is half price.
+        chain: f32,
+        /// The picture lagging behind the body after a Glitch: how far, and
+        /// seconds left. Drawing only, the rules never look at it.
+        warp: (V, f32),
+        /// Shock waves on their way (shock.rs). Also only for the eye.
+        waves: Vec<shock::Wave>,
+        /// Hologram left behind by Glitch: position and seconds left.
+        decoy: Option<(V, f32)>,
+        /// Camera whose picture the player is watching.
+        remote: Option<usize>,
+        /// Holding the blade up, and seconds left to parry perfectly.
+        block: bool,
+        parry: f32,
+        /// Sleeper hold in progress: victim and seconds left.
+        grab: Option<(usize, f32)>,
+        /// Leap from above in progress: target, and whether to kill. Then its age.
+        pounce: Option<(usize, bool)>,
+        leap: f32,
+        /// Pulling somebody off an edge above: victim, whether to kill, seconds so far.
+        haul: Option<(usize, bool, f32)>,
+        /// Body over the shoulder.
+        carry: Option<usize>,
+        /// How well lit the player is, 0..1. Refreshed a few times a second.
+        light: f32,
+        /// Lost among calm people. Refreshed along with the light. See crowd.rs.
+        mingled: bool,
+        /// Seconds after an attack during which bystanders panic on sight.
+        menace: f32,
+
+        // --- time, screens and effects ---
+        clock: f32,
+        msg: String,
+        timer: f32,
+        cool: f32,
+        hit: f32,
+        flash: f32,
+        slash: f32,
+        menu: bool,
+        shop: bool,
+        won: bool,
+        aim: bool,
+        /// Highlighted line in the upgrade screen.
+        cursor: usize,
+        /// Document on screen.
+        reading: Option<usize>,
+        /// Documents collected so far.
+        notes: Vec<usize>,
+        /// Objectives overlay.
+        journal: bool,
+        /// Words spoken nearby: speaker position, line, seconds left.
+        speech: Vec<(V, String, f32)>,
+        /// Conversation within earshot, and seconds of quiet before the next.
+        chat: Option<Chat>,
+        /// Small life in the corners.
+        rats: Vec<vermin::Rat>,
+        lull: f32,
+        /// Scenes of the script that were heard, by their number.
+        told: Vec<usize>,
+        /// Wren talking: scene, line, seconds left of it.
+        on_air: Option<(usize, usize, f32)>,
+        /// Things that somebody gave away.
+        hints: Vec<Hint>,
+        fx: Vec<(V, V, f32, u32)>,
+        /// Sounds for the mixer since the last frame.
+        sounds: Vec<Cue>,
+        /// Noises characters can hear on the next tick: place and radius.
+        noise: Vec<(V, f32)>,
+
+        // --- mission ---
+        fate: Fate,
+        /// The evidence went out. Voss has no friends left.
+        exposed: bool,
+        /// The debts of Lethe House are wiped. Its people look the other way.
+        forgiven: bool,
+        /// Voss has been found, by sight or by intel.
+        located: bool,
+        tally: Tally,
+        /// Regular update counter for work that need not happen every tick.
+        beat: u32,
+    }
+}
+
+/// Static scenery with imported models.
+#[derive(Clone, Copy, PartialEq)]
+enum Prop {
+    Generator,
+    Barrel,
+}
+impl Prop {
+    const ALL: [Self; 2] = [Self::Generator, Self::Barrel];
+    /// File name of the model.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Generator => "portable_generator",
+            Self::Barrel => "barrel_03",
+        }
+    }
+    /// Half size of its collision box.
+    fn half(self) -> V {
+        match self {
+            Self::Generator => V(0.415, 0.289, 0.283),
+            Self::Barrel => V(0.318, 0.466, 0.32),
+        }
+    }
+}
+// Static equipment shares placement between rendering, collision and sight rays.
+const PROPS: [(Prop, V); 11] = [
+    (Prop::Generator, V(-2.62, 0., 13.7)),
+    (Prop::Barrel, V(-3.49, 0., 13.28)),
+    (Prop::Barrel, V(-4.19, 0., 13.82)),
+    (Prop::Barrel, V(4.85, 0., 10.4)),
+    (Prop::Generator, V(8., 4., 12.)),
+    // Fuel stored where someone will regret it.
+    (Prop::Barrel, V(-11.9, 0., -29.4)),
+    (Prop::Barrel, V(-11.1, 0., -30.1)),
+    (Prop::Barrel, V(9.4, UNDER, -53.)),
+    (Prop::Barrel, V(10.1, UNDER, -52.4)),
+    (Prop::Barrel, V(-29.4, UNDER, -22.)),
+    (Prop::Barrel, V(13.4, 25., -43.8)),
+];
+// Launcher rounds. The constants name the positions in `AMMO`.
+const SEDATIVE: usize = 1;
+const EMP: usize = 2;
+const BLAST: usize = 3;
+const LURE: usize = 4;
+const SHOCK: usize = 5;
+const TAG: usize = 6;
+const GLUE: usize = 7;
+const HOOK: usize = 8;
+const AMMO: [&str; 9] = ["SPIKE", "SEDATIVE", "EMP", "BLAST", "LURE", "SHOCK", "TRACKER", "ADHESIVE", "GRAPPLE"];
+/// Colour of the foam that adhesive rounds leave behind.
+const GLUE_COLOR: u32 = 0xe9dc9a;
+
+// Animation types come from `motion.rs`, which knows nothing about saving, and
+// sounds are gone by the time a save is loaded. Teach the save format both.
+impl Store for Motion {
+    fn put(&self, out: &mut Vec<u8>) {
+        (self.act as u8).put(out);
+        (self.last as u8).put(out);
+        for v in [self.time, self.last_time, self.blend, self.travel, self.speed] {
+            v.put(out);
+        }
+    }
+    fn get(data: &mut &[u8]) -> Option<Self> {
+        let act = |i: u8| Act::ALL.get(i as usize).copied();
+        let mut m = Motion {
+            act: act(u8::get(data)?)?,
+            last: act(u8::get(data)?)?,
+            ..Motion::default()
+        };
+        for v in [
+            &mut m.time,
+            &mut m.last_time,
+            &mut m.blend,
+            &mut m.travel,
+            &mut m.speed,
+        ] {
+            *v = f32::get(data)?;
+        }
+        Some(m)
+    }
+    fn shape(out: &mut String) {
+        out.push_str("Motion1");
+    }
+}
+impl Store for Look {
+    fn put(&self, out: &mut Vec<u8>) {
+        use Look::*;
+        let (kind, variant) = match *self {
+            Voss => (0u8, 0),
+            Executive(i) => (1, i),
+            Scientist(i) => (2, i),
+            Civilian(i) => (3, i),
+            Worker(i) => (4, i),
+            Subject(i) => (5, i),
+            Guard => (6, 0),
+            Enforcer => (7, 0),
+            Marksman => (8, 0),
+            Technician => (9, 0),
+            Warden => (10, 0),
+            Hunter => (11, 0),
+            Protector => (12, 0),
+        };
+        out.extend([kind, variant]);
+    }
+    fn get(data: &mut &[u8]) -> Option<Self> {
+        use Look::*;
+        let (kind, i) = (u8::get(data)?, u8::get(data)?);
+        Some(match kind {
+            0 => Voss,
+            1 => Executive(i),
+            2 => Scientist(i),
+            3 => Civilian(i),
+            4 => Worker(i),
+            5 => Subject(i),
+            6 => Guard,
+            7 => Enforcer,
+            8 => Marksman,
+            9 => Technician,
+            10 => Warden,
+            11 => Hunter,
+            12 => Protector,
+            _ => return None,
+        })
+    }
+    fn shape(out: &mut String) {
+        out.push_str("Look3");
+    }
+}
+impl Store for Cue {
+    fn put(&self, _: &mut Vec<u8>) {}
+    fn get(_: &mut &[u8]) -> Option<Self> {
+        None
+    }
+    fn shape(out: &mut String) {
+        out.push_str("Cue");
+    }
+}
+
+fn main() {
+    render::run()
+}
+
+#[cfg(test)]
+mod incidents;
+#[cfg(test)]
+mod tests;

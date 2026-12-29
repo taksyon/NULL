@@ -1,0 +1,123 @@
+{
+ "island": {
+  "title": "Island of the Dead",
+  "artist": "Arnold Böcklin",
+  "date": "1880",
+  "dimensions": "29 x 48 in. (73.7 x 121.9 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/435683",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-47457-001.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 96624,
+  "sha256": "ab96ddb5f2a390f801449b755a9e90ca3906487303a75d4f5960daeca8081829"
+ },
+ "moon": {
+  "title": "Two Men Contemplating the Moon",
+  "artist": "Caspar David Friedrich",
+  "date": "ca. 1825–30",
+  "dimensions": "13 3/4 x 17 1/4 in. (34.9 x 43.8 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/438417",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-31997-001-NEW.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 128979,
+  "sha256": "ad68275f9a562a1bb16f1d62a2e805ad33e121fb08fb492b575745ad314c6159"
+ },
+ "quill": {
+  "title": "Still Life with a Skull and a Writing Quill",
+  "artist": "Pieter Claesz",
+  "date": "1628",
+  "dimensions": "9 1/2 x 14 1/8 in. (24.1 x 35.9 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/435904",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP145929.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 72081,
+  "sha256": "7ec06ed549d548b837fad9d24b8a89ea885c295703fe746c92fc67da2f21ec75"
+ },
+ "vanitas": {
+  "title": "Vanitas Still Life",
+  "artist": "Jacques de Gheyn II",
+  "date": "1603",
+  "dimensions": "32 1/2 x 21 1/4 in. (82.6 x 54 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/436485",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP143209.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 45295,
+  "sha256": "005795d14e6068434c6a960f5f7c396e382b1270a5158a5e3a32141891385ea7"
+ },
+ "rembrandt": {
+  "title": "Self-Portrait",
+  "artist": "Rembrandt (Rembrandt van Rijn)",
+  "date": "1660",
+  "dimensions": "31 5/8 x 26 1/2 in. (80.3 x 67.3 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/437397",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-16323-001.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 112488,
+  "sha256": "409d6b7b8becb1c95865e4c2425f9a2547640cdfe923eec383ab24a32e75a6e3"
+ },
+ "toledo": {
+  "title": "View of Toledo",
+  "artist": "El Greco (Domenikos Theotokopoulos)",
+  "date": "ca. 1599–1600",
+  "dimensions": "47 3/4 x 42 3/4 in. (121.3 x 108.6 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/436575",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP349564.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 150035,
+  "sha256": "95cb8e9a6410814b2af9bc74dd985fc833e910e85c0a1fcbd14ba25e6f7322a1"
+ },
+ "socrates": {
+  "title": "The Death of Socrates",
+  "artist": "Jacques Louis David",
+  "date": "1787",
+  "dimensions": "51 x 77 1/4 in. (129.5 x 196.2 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/436105",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-13139-001.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 120447,
+  "sha256": "c6795036db3547c886d248ab7c05bdb9878e9ae6d7a32a8f3f201a6a63ccdc61"
+ },
+ "strandgade": {
+  "title": "Moonlight, Strandgade 30",
+  "artist": "Vilhelm Hammershøi",
+  "date": "1900–1906",
+  "dimensions": "16 1/8 x 20 1/8 in. (41 x 51.1 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/441933",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP273105.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 68487,
+  "sha256": "cbf17c149af30041e7ccba9bf4a1fdeac6e1f16178a6e2dcbf034f88db88ec66"
+ },
+ "fortune": {
+  "title": "The Fortune-Teller",
+  "artist": "Georges de La Tour",
+  "date": "probably 1630s",
+  "dimensions": "40 1/8 x 48 5/8 in. (101.9 x 123.5 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/436838",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-14286-015.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 171944,
+  "sha256": "304888a404068aeb9916d9a05bf26a5fdb6844c7b4c0a2f09b4573da1b4bc77f"
+ },
+ "pareja": {
+  "title": "Juan de Pareja (ca. 1608–1670)",
+  "artist": "Velázquez (Diego Rodríguez de Silva y Velázquez)",
+  "date": "1650",
+  "dimensions": "32 x 27 1/2 in. (81.3 x 69.9 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/437869",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-14286-001.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 127115,
+  "sha256": "4d1eeecb0ac57563fbb5205286cc5dead5a8786dc455558cbc10141b3e38bc5c"
+ },
+ "wheat": {
+  "title": "Wheat Fields",
+  "artist": "Jacob van Ruisdael",
+  "date": "ca. 1670",
+  "dimensions": "39 3/8 x 51 1/4 in. (100 x 130.2 cm)",
+  "page": "https://www.metmuseum.org/art/collection/search/437549",
+  "url": "https://images.metmuseum.org/CRDImages/ep/web-large/DP145911.jpg",
+  "license": "CC0 1.0 (The Met Open Access)",
+  "size": 85001,
+  "sha256": "6c873d6190e890014c0574e44610ae4e6ad33da6fd2988c3f000bcf7c7ffa74e"
+ }
+}

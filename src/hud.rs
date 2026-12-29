@@ -1,0 +1,903 @@
+//! Everything drawn flat on top of the 3D picture: status bars, markers,
+//! prompts, documents and menus.
+//!
+//! Coordinates are in a virtual screen that is always 720 units high and as wide
+//! as the window's shape demands, so the layout scales with any resolution.
+//! `text` and `measure` come from letters.rs. Capitals are 7 * size units high.
+use super::*;
+use crate::keys::ACTIONS;
+use crate::settings::{Settings, LINES};
+
+const DIM: u32 = 0x7f93a8;
+
+/// Which page of the pause menu is open.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(super) enum Page {
+    #[default]
+    Main,
+    Options,
+    Controls,
+}
+/// Menu state. Not part of `Game`, since it is not part of the mission.
+#[derive(Default)]
+pub(super) struct Ui {
+    pub page: Page,
+    cursor: usize,
+    /// How far the scene behind the title screen has faded to black.
+    pub dark: f32,
+    /// The action that gets the next key pressed.
+    asking: Option<usize>,
+    /// The first start says "jack in", later visits say "resume".
+    pub started: bool,
+}
+/// What the window has to do after a key press in the menu.
+#[derive(PartialEq)]
+pub(super) enum Request {
+    Nothing,
+    Quit,
+    /// Options changed. Apply them and write them to disk.
+    Apply,
+}
+/// Lines in each of the two columns of controls.
+const HALF: usize = 14;
+const MAIN: [&str; 6] = ["RESUME", "OPTIONS", "CONTROLS", "LOAD QUICKSAVE", "RESTART MISSION", "QUIT"];
+
+impl Ui {
+    /// Handle a key while the pause menu is open.
+    pub fn key(&mut self, k: i32, g: &mut Game, set: &mut Settings) -> Request {
+        let rows = match self.page {
+            Page::Main => MAIN.len(),
+            Page::Options => LINES,
+            // One more to put everything back.
+            Page::Controls => ACTIONS.len() + 1,
+        };
+        match k {
+            // The controls stand in two columns.
+            80 | 4 | 79 | 7 if self.page == Page::Controls => self.cursor = (self.cursor + HALF) % (2 * HALF),
+            82 | 26 => self.cursor = (self.cursor + rows - 1) % rows,
+            81 | 22 => self.cursor = (self.cursor + 1) % rows,
+            // Escape goes back one page, and from the first page into the game.
+            41 if self.page != Page::Main => self.open(Page::Main),
+            41 => self.resume(g),
+            // Left and right change options.
+            80 | 4 | 79 | 7 if self.page == Page::Options => {
+                set.adjust(self.cursor, if matches!(k, 79 | 7) { 1 } else { -1 });
+                return Request::Apply;
+            }
+            40 | 44 => match self.page {
+                Page::Controls if self.cursor < ACTIONS.len() => self.asking = Some(self.cursor),
+                Page::Controls => {
+                    set.keys = Default::default();
+                    return Request::Apply;
+                }
+                Page::Options => {
+                    set.adjust(self.cursor, 1);
+                    return Request::Apply;
+                }
+                Page::Main => match self.cursor {
+                    0 => self.resume(g),
+                    1 => self.open(Page::Options),
+                    2 => self.open(Page::Controls),
+                    3 => g.quickload(),
+                    4 => {
+                        g.key(21);
+                        self.started = true;
+                    }
+                    _ => return Request::Quit,
+                },
+            },
+            21 => {
+                g.key(21);
+                self.started = true;
+            }
+            _ => {}
+        }
+        Request::Nothing
+    }
+    /// Whether the next input goes to [`Ui::answer`].
+    pub fn waiting(&self) -> bool {
+        self.asking.is_some()
+    }
+    /// The key or mouse button for the action that was asked about. Escape changes
+    /// nothing.
+    pub fn answer(&mut self, input: i32, set: &mut Settings) {
+        let Some(action) = self.asking else { return };
+        if input == 41 || set.keys.bind(action, input) {
+            self.asking = None;
+        }
+    }
+    /// The mouse points at (x, y) on the virtual screen. Returns whether there is
+    /// something to click on.
+    pub fn point(&mut self, x: f32, y: f32) -> bool {
+        // Same places as in `menu` below.
+        let (top, step, rows) = match self.page {
+            Page::Main => (270., 46., MAIN.len()),
+            Page::Options => (256., 28., LINES),
+            Page::Controls => {
+                let (column, row) = (((x - 45.) / 298.).floor(), ((y - 256.) / 27.).floor());
+                let cell = column * HALF as f32 + row;
+                let on = (0. ..2.).contains(&column) && (0. ..HALF as f32).contains(&row) && cell as usize <= ACTIONS.len();
+                if on {
+                    self.cursor = cell as usize;
+                }
+                return on;
+            }
+        };
+        let row = ((y - top) / step).floor();
+        let on = (40. ..640.).contains(&x) && row >= 0. && (row as usize) < rows;
+        if on {
+            self.cursor = row as usize;
+        }
+        on
+    }
+    fn open(&mut self, page: Page) {
+        self.page = page;
+        self.cursor = 0;
+    }
+    fn resume(&mut self, g: &mut Game) {
+        g.menu = false;
+        self.started = true;
+        self.open(Page::Main);
+    }
+}
+
+/// Where a point in the world appears on the virtual screen.
+struct Lens {
+    eye: V,
+    forward: V,
+    right: V,
+    up: V,
+    width: f32,
+    slope: f32,
+}
+impl Lens {
+    fn new(g: &Game, width: f32, slope: f32) -> Self {
+        let forward = g.dir();
+        let right = g.right();
+        Self {
+            eye: g.camera(),
+            forward,
+            right,
+            up: V(
+                -forward.1 * right.2,
+                forward.0 * right.2 - forward.2 * right.0,
+                forward.1 * right.0,
+            ),
+            width,
+            slope,
+        }
+    }
+    /// Screen position, and whether the point is in front of the camera.
+    fn at(&self, p: V) -> (f32, f32, bool) {
+        let d = p - self.eye;
+        let depth = d.dot(self.forward);
+        let scale = 360. / (self.slope * depth.max(0.1));
+        (
+            self.width / 2. + d.dot(self.right) * scale,
+            360. - d.dot(self.up) * scale,
+            depth > 0.1,
+        )
+    }
+}
+
+unsafe fn centered(x: f32, y: f32, s: &str, z: f32, c: u32) {
+    text(x - measure(s, z) * 0.5, y, s, z, c);
+}
+/// Text on a dark plate that fits its length.
+unsafe fn plate(x: f32, y: f32, s: &str, z: f32, c: u32) {
+    let w = measure(s, z);
+    rect(x - w / 2. - 12., y - 8., w + 24., 7. * z + 16., INK, 0.86);
+    centered(x, y, s, z, c);
+}
+/// A small square standing on its corner.
+unsafe fn diamond(x: f32, y: f32, r: f32, c: u32, a: f32) {
+    color(c, a);
+    for p in [V(x, y - r, 0.), V(x + r, y, 0.), V(x, y + r, 0.), V(x - r, y, 0.)] {
+        vertex(p);
+    }
+}
+
+/// Draw the whole overlay. `width` is the virtual screen width.
+pub(super) unsafe fn draw(
+    g: &Game,
+    ui: &Ui,
+    set: &Settings,
+    width: f32,
+    slope: f32,
+    reach: Option<Reach>,
+) {
+    letters::begin();
+    glBegin(7);
+    if g.won || g.hp <= 0. {
+        ending(g, width);
+    } else if g.menu {
+        menu(g, ui, set, width);
+    } else if g.shop {
+        shop(g, width);
+    } else {
+        playing(g, set, &Lens::new(g, width, slope), reach);
+        if let Some(i) = g.reading {
+            document(i, set, width);
+        } else if g.journal {
+            journal(g, width);
+        }
+    }
+    glEnd();
+    letters::finish();
+}
+
+unsafe fn title(width: f32, sub: &str) {
+    rect(0., 0., width, 720., INK, 0.47);
+    rect(0., 0., 640., 720., INK, 0.91);
+    heading(sub);
+}
+unsafe fn heading(sub: &str) {
+    rect(54., 55., 48., 5., ICE, 1.);
+    text(55., 80., "NULL", 17., WHITE);
+    text(57., 222., sub, 2., ICE);
+}
+
+unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
+    if ui.started {
+        title(width, "MISSION 01   /   A DEBT OF MEMORY   /   2189");
+    } else {
+        // Nothing hides the scene except where there is something to read.
+        rect(0., 0., width, 720., INK, ui.dark);
+        shade(0., 0., 420., 720., 0.88, 0.7);
+        shade(420., 0., 480., 720., 0.7, 0.);
+        heading("MISSION 01   /   A DEBT OF MEMORY   /   2189");
+    }
+    match ui.page {
+        Page::Main => {
+            for (i, label) in MAIN.iter().enumerate() {
+                let y = 282. + i as f32 * 46.;
+                let on = i == ui.cursor;
+                if on {
+                    rect(56., y - 12., 372., 38., ICE, 1.);
+                }
+                let label = if i == 0 && !ui.started { "JACK IN" } else { label };
+                text(74., y, label, 2.4, if on { INK } else { WHITE });
+            }
+            for (i, line) in [
+                "DIRECTOR VOSS SOLD THE DISTRICT'S MEMORIES.",
+                "GET INTO HIS TOWER. STOP HIM. GET OUT.",
+            ]
+            .iter()
+            .enumerate()
+            {
+                text(57., 590. + i as f32 * 26., line, 2., GOLD);
+            }
+            text(57., 668., "MOUSE, OR ARROWS AND ENTER", 1.6, DIM);
+            if g.timer > 0. {
+                text(330., 668., &g.msg, 1.6, GOLD);
+            }
+        }
+        Page::Options => {
+            for i in 0..LINES {
+                let (name, value) = set.line(i);
+                let y = 262. + i as f32 * 28.;
+                let on = i == ui.cursor;
+                text(57., y, name, 2., if on { ICE } else { WHITE });
+                text(400., y, &value, 2., if on { ICE } else { GOLD });
+                if on {
+                    rect(40., y, 5., 14., ICE, 1.);
+                }
+            }
+            text(57., 640., "CLICK, OR LEFT AND RIGHT TO CHANGE   /   ESC BACK", 1.6, DIM);
+        }
+        Page::Controls => {
+            for i in 0..=ACTIONS.len() {
+                let (x, y) = (57. + (i / HALF) as f32 * 298., 262. + (i % HALF) as f32 * 27.);
+                let on = i == ui.cursor;
+                if on {
+                    rect(x - 12., y - 1., 4., 14., ICE, 1.);
+                }
+                let c = if on { ICE } else { WHITE };
+                let Some(action) = ACTIONS.get(i) else {
+                    text(x, y, "ALL BACK TO NORMAL", 1.7, c);
+                    break;
+                };
+                text(x, y, action.0, 1.7, c);
+                if ui.asking == Some(i) {
+                    text(x + 132., y, "PRESS A KEY", 1.7, RED);
+                } else {
+                    text(x + 132., y, set.keys.name(i), 1.7, if on { ICE } else { GOLD });
+                }
+            }
+            let help = match (ui.asking, ACTIONS.get(ui.cursor)) {
+                (Some(_), _) => "ANY KEY OR MOUSE BUTTON.  ESC LEAVES IT AS IT WAS",
+                (_, Some(action)) => action.2,
+                _ => "EVERY KEY AS IT WAS WHEN THE GAME WAS NEW",
+            };
+            text(57., 648., help, 1.6, WHITE);
+            text(57., 672., "F5 SAVE   F8 LOAD   F9 F10 VOLUME   F11 FULLSCREEN   ESC BACK", 1.6, DIM);
+        }
+    }
+}
+
+/// Where the lines of the upgrade screen begin, and how far apart they are.
+const SHOP: (f32, f32) = (106., 39.5);
+/// Which upgrade the mouse points at, on a virtual screen this wide.
+pub(super) fn point_shop((x, y): (f32, f32), width: f32) -> Option<usize> {
+    let half = UPGRADES.len() / 2;
+    let column = ((x - 44.) / ((width - 112.) / 2.)).floor();
+    let row = ((y - SHOP.0 + 7.) / SHOP.1).floor();
+    ((0. ..2.).contains(&column) && (0. ..half as f32).contains(&row)).then(|| column as usize * half + row as usize)
+}
+unsafe fn shop(g: &Game, width: f32) {
+    rect(0., 0., width, 720., INK, 0.93);
+    text(56., 40., "UPGRADES", 5., WHITE);
+    text(
+        400.,
+        52.,
+        &format!("{} CREDITS     {} SHARDS     {} BLUEPRINTS", g.credits, g.shards, g.plans),
+        2.4,
+        GOLD,
+    );
+    let half = UPGRADES.len() / 2;
+    let column = (width - 112.) / 2.;
+    for (i, o) in UPGRADES.iter().enumerate() {
+        let x = 56. + (i / half) as f32 * column;
+        let y = SHOP.0 + (i % half) as f32 * SHOP.1;
+        let on = i == g.cursor;
+        if on {
+            rect(x - 12., y - 7., column - 16., 37., STEEL, 0.75);
+            rect(x - 12., y - 7., 4., 37., ICE, 1.);
+        }
+        let owned = g.owned[i];
+        let price = if owned {
+            "INSTALLED".into()
+        } else if o.plans > 0 {
+            format!("BLUEPRINT + {} CR", o.credits)
+        } else if o.shards > 0 {
+            format!("{} SHARD{}", o.shards, if o.shards > 1 { "S" } else { "" })
+        } else {
+            format!("{} CR", o.credits)
+        };
+        let affordable = g.affords(o);
+        let c = if owned {
+            ICE
+        } else if affordable {
+            WHITE
+        } else {
+            DIM
+        };
+        text(x, y - 2., o.name, 2., c);
+        text(x, y + 17., o.group, 1.4, ICE);
+        text(x + 78., y + 17., o.effect, 1.4, 0xa9b9c9);
+        let end = x + column - 40.;
+        text(end - measure(&price, 1.5), y + 3., &price, 1.5, if owned { ICE } else { GOLD });
+    }
+    text(56., 672., "CLICK, OR ARROWS AND ENTER TO INSTALL   /   TAB RETURN", 1.8, GOLD);
+}
+
+unsafe fn ending(g: &Game, width: f32) {
+    title(width, "MISSION 01   /   A DEBT OF MEMORY");
+    let c = if g.won { ICE } else { RED };
+    text(56., 270., if g.won { "EXTRACTED" } else { "SIGNAL LOST" }, 6., c);
+    if g.won {
+        text(56., 330., g.verdict(), 3., GOLD);
+    }
+    let t = &g.tally;
+    let rows = [
+        ("TIME", format!("{}:{:02}", t.time as i32 / 60, t.time as i32 % 60)),
+        (
+            "VOSS",
+            match g.fate {
+                Fate::Active => "AT LARGE",
+                Fate::Killed => "KILLED",
+                Fate::Severed => "SEVERED",
+            }
+            .into(),
+        ),
+        ("KILLS", t.kills.to_string()),
+        ("CIVILIANS KILLED", t.civilians.to_string()),
+        ("SUBDUED", t.subdued.to_string()),
+        ("TIMES SPOTTED", t.spotted.to_string()),
+        ("BODIES FOUND", t.found.to_string()),
+        ("SUBJECTS FREED", t.rescued.to_string()),
+    ];
+    for (i, (name, value)) in rows.iter().enumerate() {
+        let y = 384. + i as f32 * 27.;
+        text(57., y, name, 1.9, WHITE);
+        text(330., y, value, 1.9, GOLD);
+    }
+    text(56., 640., "R   /   REPLAY        F8   /   LOAD QUICKSAVE", 2., GOLD);
+}
+
+unsafe fn document(i: usize, set: &Settings, width: f32) {
+    let (heading, lines) = NOTES[i];
+    let x = width / 2. - 360.;
+    rect(0., 0., width, 720., INK, 0.6);
+    rect(x, 120., 720., 470., 0x0d1826, 0.97);
+    rect(x, 120., 720., 4., ICE, 1.);
+    text(x + 36., 150., heading, 2.4, ICE);
+    for (j, line) in lines.iter().enumerate() {
+        text(x + 36., 206. + j as f32 * 32., line, 2.2, WHITE);
+    }
+    text(x + 36., 556., &set.keys.spell("[USE]   /   CLOSE"), 1.7, GOLD);
+}
+
+unsafe fn journal(g: &Game, width: f32) {
+    let x = width - 640.;
+    let goals = g.goals();
+    rect(x, 110., 612., 80. + goals.len() as f32 * 32., INK, 0.92);
+    text(x + 24., 130., "OBJECTIVES", 2.4, ICE);
+    for (i, o) in goals.iter().enumerate() {
+        let y = 172. + i as f32 * 32.;
+        let c = if o.done { ICE } else { DIM };
+        diamond(x + 32., y + 6., 6., c, if o.done { 1. } else { 0.5 });
+        let c = match (o.done, o.optional) {
+            (true, _) => DIM,
+            (false, true) => WHITE,
+            (false, false) => GOLD,
+        };
+        text(x + 52., y, &o.text, 1.8, c);
+    }
+}
+
+/// Status display during the mission.
+unsafe fn playing(g: &Game, set: &Settings, lens: &Lens, reach: Option<Reach>) {
+    let width = lens.width;
+    let x = width / 2.;
+    // Red when hurt, cyan flicker on Glitch.
+    rect(0., 0., width, 720., RED, g.hit);
+    rect(0., 0., width, 720., ICE, g.flash * 0.7);
+    if g.block {
+        rect(x - 60., 356., 24., 8., ICE, 0.8);
+        rect(x + 36., 356., 24., 8., ICE, 0.8);
+    }
+
+    // Objective marker, clamped to the screen edges.
+    if let Some((goal, name)) = g.waypoint().filter(|_| set.marker) {
+        let (mut mx, my, ahead) = lens.at(goal + Y * 2.4);
+        if !ahead {
+            // Behind the camera the projection flips. Push it to one side.
+            mx = if mx > x { 0. } else { width };
+        }
+        let mx = mx.clamp(60., width - 60.);
+        let my = my.clamp(98., 520.);
+        let label = format!("{} M", (goal - g.b.p).len() as i32);
+        centered(mx, my, &label, 2., GOLD);
+        diamond(mx, my + 26., 6., INK, 0.8);
+        diamond(mx, my + 26., 4., GOLD, 1.);
+        text(46., 36., name, 2.4, WHITE);
+    } else {
+        let open = g.goals().into_iter().find(|o| !o.done && !o.optional);
+        if let Some(o) = open {
+            text(46., 36., &o.text, 2.4, WHITE);
+        }
+    }
+    // Where, and what to do. A single line on the left holds it together.
+    rect(32., 34., 3., 58., ICE, 0.9);
+    let place = g.zone_at(g.b.p + Y * 0.5).map_or("THE EDGE", |z| z.name);
+    text(46., 60., place, 1.5, 0xa9b9c9);
+    text(46., 80., &format!("{} CR", g.credits), 1.5, GOLD);
+    text(110., 80., &format!("{} SHARDS", g.shards), 1.5, 0xff8fe0);
+
+    awareness(g, lens);
+
+    // Alarm and lasting security level.
+    if g.alarm > 0. {
+        let c = if (g.clock * 3.).fract() < 0.6 { RED } else { WHITE };
+        plate(x, 40., "ALARM", 2.4, c);
+    }
+    for i in 0..g.heat {
+        rect(x - 30. + i as f32 * 22., 76., 16., 4., RED, 0.9);
+    }
+
+    crosshair(g, x, reach);
+    if let Some((_, left)) = g.grab {
+        rect(x - 60., 420., 120., 6., INK, 0.9);
+        rect(x - 60., 420., 120. * (1. - left / 2.4).clamp(0.05, 1.), 6., ICE, 1.);
+    } else if g.remote.is_none() {
+        if g.prey().is_some() {
+            plate(x, 405., &set.keys.spell("[BLADE]  /  DROP KILL      [SUBDUE]  /  KNOCK OUT"), 2., RED);
+        } else if g.dangling().is_some() {
+            plate(x, 405., &set.keys.spell("[BLADE]  /  PULL DOWN AND KILL      [SUBDUE]  /  PULL DOWN"), 2., RED);
+        } else if let Some(close) = g.tempting() {
+            let how = if close { "[BLADE]  /  CUT IT LOOSE" } else { "[FIRE]  /  CUT IT LOOSE" };
+            plate(x, 405., &set.keys.spell(how), 2., RED);
+        }
+        if let Some(what) = g.target_use() {
+            // With something to throw in the hand, say how.
+            let throw = if g.held.is_some() && what == world::Use::Drop { "[BLADE]  /  THROW      " } else { "" };
+            plate(x, 435., &set.keys.spell(&format!("{throw}[USE]  /  {}", g.use_label(what))), 2., GOLD);
+        }
+    }
+    if g.timer > 0. {
+        plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
+    }
+    hints(g, lens);
+    if set.subtitles {
+        subtitles(g, x);
+    }
+
+    status(g);
+    launcher(g, set, width);
+    powers(g, set, x);
+}
+
+/// A dark patch that fades out towards one side, behind the status displays.
+unsafe fn shade(x: f32, y: f32, w: f32, h: f32, left: f32, right: f32) {
+    color(INK, left);
+    vertex(V(x, y, 0.));
+    color(INK, right);
+    vertex(V(x + w, y, 0.));
+    vertex(V(x + w, y + h, 0.));
+    color(INK, left);
+    vertex(V(x, y + h, 0.));
+}
+/// A straight stroke, for the little drawings of the powers.
+unsafe fn stroke(a: (f32, f32), b: (f32, f32), thick: f32) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let k = thick * 0.5 / (dx * dx + dy * dy).sqrt().max(0.01);
+    let (nx, ny) = (-dy * k, dx * k);
+    for (p, s) in [(a, 1.), (b, 1.), (b, -1.), (a, -1.)] {
+        vertex(V(p.0 + nx * s, p.1 + ny * s, 0.));
+    }
+}
+
+/// Health, Flux and how visible the player is.
+unsafe fn status(g: &Game) {
+    const LONG: f32 = 190.;
+    shade(0., 606., 330., 114., 0.75, 0.);
+    let full = (g.hp / g.vitality()).clamp(0., 1.);
+    let low = full < 0.3 && (g.clock * 2.5).fract() < 0.5;
+    text(34., 624., "VITAL", 1.5, if low { RED } else { WHITE });
+    text(34., 650., "FLUX", 1.5, ICE);
+    for (y, share, c) in [(626., full, RED), (652., g.energy / 100., ICE)] {
+        rect(86., y, LONG, 6., 0x6f8296, 0.25);
+        rect(86., y, LONG * share, 6., c, 1.);
+        // A bright end makes small changes easier to see.
+        rect(86. + LONG * share - 2., y - 2., 2., 10., WHITE, if share > 0. { 0.9 } else { 0. });
+    }
+    // One mark per Glitch the present charge still pays for.
+    let cost = g.glitch_cost();
+    for i in 1..=(100. / cost) as i32 {
+        let at = i as f32 * cost;
+        rect(86. + LONG * at / 100., 660., 2., 3., if g.energy >= at { ICE } else { DIM }, 0.9);
+    }
+    let standing = if g.cloak > 0. { guest::Standing::Stranger } else { g.standing() };
+    // Light, in a word as well: that decides whether to stay or to move.
+    let light = if g.cloak > 0. { 0. } else { g.light };
+    let (word, c) = match light {
+        _ if g.shrouded() && g.cloak <= 0. => ("SHROUDED", ICE),
+        _ if standing == guest::Standing::Guest => ("CUSTOMER", ICE),
+        _ if standing == guest::Standing::Odd => ("WALK NORMALLY", if g.patience > 0. { GOLD } else { RED }),
+        _ if standing == guest::Standing::Astray => ("STAFF ONLY", if g.patience > 0. { GOLD } else { RED }),
+        _ if g.mingled && g.cloak <= 0. => ("IN THE CROWD", ICE),
+        l if l < 0.22 => ("HIDDEN", 0x7f93a8),
+        l if l < 0.5 => ("DIM", 0xc7a878),
+        _ => ("EXPOSED", GOLD),
+    };
+    text(34., 676., "LIGHT", 1.5, DIM);
+    rect(86., 680., LONG, 3., 0x6f8296, 0.25);
+    rect(86., 680., LONG * light, 3., GOLD, 0.95);
+    text(86. + LONG + 10., 676., word, 1.4, c);
+}
+
+/// The loaded round, and what else is in the bracelet.
+unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
+    let edge = width - 34.;
+    shade(width - 330., 606., 330., 114., 0., 0.75);
+    let left = g.ammo[g.round];
+    let count = format!("{left:02}");
+    let name = AMMO[g.round];
+    text(edge - measure(&count, 5.), 624., &count, 5., if left > 0 { GOLD } else { RED });
+    text(edge - 66. - measure(name, 2.4), 624., name, 2.4, WHITE);
+    let hint = set.keys.spell("[NEXT ROUND] / WHEEL");
+    text(edge - 66. - measure(&hint, 1.4), 648., &hint, 1.4, DIM);
+    // One short bar for every kind of round.
+    for (i, n) in g.ammo.iter().enumerate() {
+        let x = edge - (g.ammo.len() - i) as f32 * 16.;
+        let on = i == g.round;
+        rect(x + 4., 676., 12., 4., 0x6f8296, 0.25);
+        rect(x + 4., 676., 12. * (*n as f32 / 12.).min(1.), 4., if on { GOLD } else { WHITE }, if on { 1. } else { 0.55 });
+    }
+    // While choosing: the whole list, with the chosen one lit.
+    let fade = (g.picked / 0.4).min(1.);
+    if fade <= 0. {
+        return;
+    }
+    const ROW: f32 = 21.;
+    let top = 596. - ROW * AMMO.len() as f32;
+    shade(width - 250., top - 8., 250., ROW * AMMO.len() as f32 + 12., 0., 0.7 * fade);
+    for (i, (name, n)) in AMMO.iter().zip(&g.ammo).enumerate() {
+        let y = top + i as f32 * ROW;
+        let c = match i {
+            _ if *n <= 0 => 0x5b6a7a,
+            i if i == g.round => GOLD,
+            _ => 0xb6c4d0,
+        };
+        if i == g.round {
+            rect(width - 6., y - 2., 6., ROW - 3., GOLD, fade);
+        }
+        let count = format!("{n:02}");
+        text(edge - measure(&count, 1.9), y, &count, 1.9, c);
+        text(edge - 44. - measure(name, 1.9), y, name, 1.9, c);
+    }
+}
+
+/// The five powers: which are running, and which the charge is enough for.
+unsafe fn powers(g: &Game, set: &Settings, middle: f32) {
+    const BOX: f32 = 38.;
+    const NAMES: [&str; 5] = ["GLITCH", "TIME", "HACK", "PUSH", "VEIL"];
+    // Their keys, see keys.rs.
+    const CASTS: [&str; 5] = ["[GLITCH]", "[OVERCLOCK]", "[GHOSTWIRE]", "[IMPULSE]", "[BLACKOUT]"];
+    for (i, name) in NAMES.iter().enumerate() {
+        let (x, y) = (middle + (i as f32 - 2.5) * 56. + 9., 650.);
+        // Seconds left of a power that is running, as a share of its height.
+        let running = match i {
+            1 => g.slow / 5.,
+            4 => g.cloak / 5.,
+            _ => 0.,
+        }
+        .clamp(0., 1.);
+        let ready = g.energy >= g.cost(i);
+        let c = if running > 0. {
+            INK
+        } else if ready {
+            ICE
+        } else {
+            0x5b6a7a
+        };
+        rect(x, y, BOX, BOX, INK, 0.62);
+        rect(x, y + BOX * (1. - running), BOX, BOX * running, ICE, 0.9);
+        rect(x, y + BOX - 2., BOX, 2., if ready { ICE } else { 0x5b6a7a }, 0.8);
+        color(c, 1.);
+        let at = |u: f32, v: f32| (x + BOX * 0.5 + u, y + BOX * 0.5 - 2. + v);
+        match i {
+            // A body in two places.
+            0 => {
+                for (u, v, h) in [(-7., -7., 6.), (-7., 1., 7.), (6., -9., 5.), (6., -2., 5.), (6., 5., 5.)] {
+                    stroke(at(u, v), at(u, v + h), 5.);
+                }
+                stroke(at(-3., 0.), at(3., 0.), 2.);
+            }
+            // A clock.
+            1 => {
+                for k in 0..10 {
+                    let p = |k: i32| {
+                        let a = k as f32 * std::f32::consts::TAU / 10.;
+                        at(a.sin() * 10., -a.cos() * 10.)
+                    };
+                    stroke(p(k), p(k + 1), 2.2);
+                }
+                stroke(at(0., 1.), at(0., -7.), 2.2);
+                stroke(at(0., 0.), at(5., 3.), 2.2);
+            }
+            // Three points on one wire.
+            2 => {
+                stroke(at(-8., 7.), at(0., -7.), 2.);
+                stroke(at(0., -7.), at(8., 7.), 2.);
+                for (u, v) in [(-8., 7.), (0., -7.), (8., 7.)] {
+                    let (px, py) = at(u, v);
+                    diamond(px, py, 5., c, 1.);
+                }
+            }
+            // A wave going out.
+            3 => {
+                for k in 0..3 {
+                    let u = -8. + k as f32 * 7.;
+                    let v = 4. + k as f32 * 2.5;
+                    stroke(at(u, -v), at(u + 4., 0.), 2.4);
+                    stroke(at(u + 4., 0.), at(u, v), 2.4);
+                }
+            }
+            // An eye that sees nothing.
+            _ => {
+                for v in [-1., 1.] {
+                    stroke(at(-11., 0.), at(-4., 6. * v), 2.2);
+                    stroke(at(-4., 6. * v), at(4., 6. * v), 2.2);
+                    stroke(at(4., 6. * v), at(11., 0.), 2.2);
+                }
+                stroke(at(-8., 9.), at(8., -9.), 2.4);
+            }
+        }
+        text(x + 3., y + 3., &set.keys.spell(CASTS[i]), 1.1, if running > 0. { INK } else { DIM });
+        centered(x + BOX * 0.5, y + BOX + 6., name, 1.2, if ready { 0xc4d4e2 } else { 0x5b6a7a });
+    }
+}
+
+/// What people nearby are saying. The newest line is at the bottom.
+unsafe fn subtitles(g: &Game, x: f32) {
+    // The room between the status boxes in the corners.
+    const WIDTH: f32 = 600.;
+    const SIZE: f32 = 1.9;
+    let mut rows = Vec::new();
+    for (_, line, _) in &g.speech[g.speech.len().saturating_sub(2)..] {
+        let c = match line.split(':').next() {
+            Some("WREN") => ICE,
+            Some("MEMORY") => 0xd9a8ff,
+            Some("VOSS") => GOLD,
+            _ => 0xc9d6e4,
+        };
+        // Break long lines between words, into rows of about the same length.
+        let all = measure(line, SIZE);
+        let limit = (all / (all / WIDTH).ceil() * 1.1).min(WIDTH);
+        let mut row = String::new();
+        for word in line.split(' ') {
+            if measure(&row, SIZE) + measure(word, SIZE) > limit {
+                rows.push((std::mem::take(&mut row), c));
+            }
+            row += word;
+            row += " ";
+        }
+        rows.push((row, c));
+    }
+    let top = 640. - rows.len() as f32 * 23.;
+    for (i, (row, c)) in rows.iter().enumerate() {
+        let (row, y) = (row.trim_end(), top + i as f32 * 23.);
+        let w = measure(row, SIZE);
+        rect(x - w / 2. - 9., y - 5., w + 18., 23., INK, 0.55);
+        centered(x, y, row, SIZE, *c);
+    }
+}
+
+/// Things that a conversation or a memory gave away: a mark that shines through
+/// walls and grows faint towards the end.
+unsafe fn hints(g: &Game, lens: &Lens) {
+    for h in &g.hints {
+        let (sx, sy, ahead) = lens.at(h.p + Y * 0.15);
+        let on = ahead && (30. ..lens.width - 30.).contains(&sx) && (100. ..590.).contains(&sy);
+        if !on {
+            continue;
+        }
+        let fade = (h.left / 6.).min(1.);
+        let pulse = 5. + (g.clock * 3.).sin();
+        diamond(sx, sy, pulse + 3., INK, 0.7 * fade);
+        diamond(sx, sy, pulse, 0xd9a8ff, fade);
+        let label = format!("{}  {}M", h.what.label(), (h.p - g.b.p).len() as i32);
+        if fade > 0.3 {
+            centered(sx, sy - 22., &label, 1.5, 0xd9a8ff);
+        }
+    }
+}
+
+/// Who has noticed the player, and how much. Guards in view get a marker above
+/// the head, all others a tick on a ring around the crosshair.
+unsafe fn awareness(g: &Game, lens: &Lens) {
+    let x = lens.width / 2.;
+    for p in &g.guards {
+        if !p.up() {
+            continue;
+        }
+        let head = p.b.p + Y * (p.size().1 * 2. + 0.25);
+        let (sx, sy, ahead) = lens.at(head);
+        let on = ahead && sx > 20. && sx < lens.width - 20. && sy > 20. && sy < 700.;
+        if p.marked > 0. && on {
+            diamond(sx, sy + 14., 4., if p.boss { GOLD } else { 0xff8a5c }, 0.8);
+        }
+        let hunting = p.mind == Mind::Combat;
+        let curious = matches!(p.mind, Mind::Suspicious | Mind::Investigate | Mind::Search);
+        if !p.hostile() || p.turned > 0. || p.alert < 0.04 && !curious && !hunting {
+            continue;
+        }
+        let to = p.b.p - g.b.p;
+        if to.len() > 40. {
+            continue;
+        }
+        let c = if hunting {
+            RED
+        } else if curious {
+            GOLD
+        } else {
+            WHITE
+        };
+        let level = if hunting { 1. } else { p.alert };
+        if on {
+            diamond(sx, sy, 9., INK, 0.75);
+            diamond(sx, sy, 2. + 6. * level, c, 1.);
+        } else {
+            let (side, front) = (to.dot(lens.right), to.dot(lens.forward.flat().unit()));
+            let a = side.atan2(front);
+            let (ux, uy) = (a.sin(), -a.cos());
+            let r = 150.;
+            let size = 4. + 7. * level;
+            color(c, 0.9);
+            for (along, across) in [(r + size, 0.), (r, size), (r - 2., 0.), (r, -size)] {
+                vertex(V(
+                    x + ux * along - uy * across,
+                    360. + uy * along + ux * across,
+                    0.,
+                ));
+            }
+        }
+    }
+}
+
+unsafe fn crosshair(g: &Game, x: f32, reach: Option<Reach>) {
+    let poor = g.energy < g.glitch_cost();
+    let tint = aim_tint(g, &reach);
+    let c = if g.aim { tint } else { WHITE };
+    for s in [-1., 1.] {
+        rect(x + 8. * s - 2., 359., 5., 2., c, 1.);
+        rect(x - 1., 359. + 8. * s, 2., 5., c, 1.)
+    }
+    if !g.aim {
+        return;
+    }
+    let label = match reach {
+        _ if poor => "LOW POWER".to_owned(),
+        Some(r) => {
+            let what = match r.ledge {
+                Some(_) => "CLIMB",
+                None if r.ground => "LAND",
+                None => "AIR",
+            };
+            format!("{what} / {:.1}M", (r.p - g.b.p).len())
+        }
+        None => "TOO CLOSE".to_owned(),
+    };
+    centered(x, 390., &label, 2., tint);
+    // The same rising chevrons as on the ledge itself, either side of the text.
+    if reach.is_some_and(|r| r.ledge.is_some()) {
+        let glide = (g.clock * 1.7).fract();
+        for i in 0..2 {
+            let t = (i as f32 + glide) / 2.;
+            let fade = (t * 3.).min((1. - t) * 3.).clamp(0., 1.);
+            for side in [-1., 1.] {
+                chevron(x + 92. * side, 408. - 22. * t, 8., tint, fade);
+            }
+        }
+    }
+}
+/// An arrowhead pointing up, with its tip at (x, y).
+unsafe fn chevron(x: f32, y: f32, r: f32, c: u32, a: f32) {
+    color(c, a);
+    for s in [-1., 1.] {
+        for (dx, dy) in [(0., 0.), (r * s, r * 0.7), (r * s, r * 0.7 + 4.), (0., 4.)] {
+            vertex(V(x + dx, y + dy, 0.));
+        }
+    }
+}
+/// Colour of the Glitch preview: cyan lands, gold arrives in midair, red fails.
+pub(super) fn aim_tint(g: &Game, reach: &Option<Reach>) -> u32 {
+    match reach {
+        _ if g.energy < g.glitch_cost() => RED,
+        Some(r) if r.ground => ICE,
+        Some(_) => GOLD,
+        None => RED,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Pointing and clicking does what the arrow keys and Enter do.
+    #[test]
+    fn menus_work_with_the_mouse() {
+        let (mut ui, mut g, mut set) = (Ui::default(), Game::new(), Settings::default());
+        assert!(!ui.point(100., 100.) && !ui.point(900., 300.));
+        assert!(ui.point(100., 330.));
+        assert!(ui.key(40, &mut g, &mut set) == Request::Nothing);
+        assert!(ui.page == Page::Options);
+        // Third line: field of view.
+        assert!(ui.point(410., 262. + 2. * 28.));
+        let before = set.fov;
+        assert!(ui.key(40, &mut g, &mut set) == Request::Apply);
+        assert_eq!(set.fov, before + 2.);
+        ui.key(41, &mut g, &mut set);
+        assert!(ui.page == Page::Main && g.menu);
+        // Move "forward" to the arrow key.
+        assert!(ui.point(100., 282. + 2. * 46.));
+        ui.key(40, &mut g, &mut set);
+        assert!(ui.page == Page::Controls && ui.point(100., 265.) && !ui.waiting());
+        ui.key(40, &mut g, &mut set);
+        assert!(ui.waiting());
+        ui.answer(82, &mut set);
+        assert!(!ui.waiting() && set.keys.meaning(82) == 26 && set.keys.meaning(26) == 0);
+        assert!(ui.point(370., 262. + 13. * 27.) && !ui.point(370., 262. + 14. * 27.));
+        assert!(ui.key(40, &mut g, &mut set) == Request::Apply);
+        assert_eq!(set, Settings { fov: set.fov, ..Settings::default() });
+        ui.key(41, &mut g, &mut set);
+        assert!(ui.point(100., 285.));
+        ui.key(40, &mut g, &mut set);
+        assert!(!g.menu && ui.started);
+        // The last line quits.
+        assert!(ui.point(100., 282. + 5. * 46.));
+        assert!(ui.key(40, &mut g, &mut set) == Request::Quit);
+    }
+}

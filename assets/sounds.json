@@ -1,0 +1,1664 @@
+{
+  "cloth2.ogg": {
+    "url": "https://raw.githubusercontent.com/iwenzhou/kenney/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20%28295%20files%29/RPG%20sounds%20%2850%20sounds%29/cloth2.ogg",
+    "size": 11787,
+    "git_blob": "45e783913da1c3022c72a52fdda6e6101f98b8fd"
+  },
+  "boots/metal_steps_03.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 23950,
+    "sha256": "b3acc922de124e47e9af039b01af4152c5950d9845b120deabaddab767629114",
+    "member": "metal_steps_03.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_09.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 49168,
+    "sha256": "447b630da90ccebf9baaeaec287c4652c13a757c6fcf795fb45498801cd2cf32",
+    "member": "metal_steps_09.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_11.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 44182,
+    "sha256": "cdd03d26b2d7be8f250f76e5ce619461db2109e4bde41509166a3ed494a9573f",
+    "member": "metal_steps_11.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_15.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 34792,
+    "sha256": "13abc38fcb83647f26ef050a11cdc8d189b782c8431ae5afee31da2660ca2513",
+    "member": "metal_steps_15.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_18.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 37528,
+    "sha256": "3c5df993e00182863b38cfb52746e8d682505fecea146e23ac55da7c0273561a",
+    "member": "metal_steps_18.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_20.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 37492,
+    "sha256": "71964ddec92dda72f099e6ad7a191940fbe392e4e16104c24a3345bad36fa160",
+    "member": "metal_steps_20.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_23.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 39868,
+    "sha256": "7e0699d45a914492f7d377b767e32234b50eac2137e0a852f410e3cbcb2f91d6",
+    "member": "metal_steps_23.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "boots/metal_steps_25.wav": {
+    "url": "https://opengameart.org/sites/default/files/metal_steps_48k24b.7z",
+    "page": "https://opengameart.org/content/metal-footsteps-on-concrete",
+    "license": "CC0-1.0",
+    "size": 67504,
+    "sha256": "9a7b60a96b3c7a718ca82daebf485577af0f5deaad09d15abdeb5e3c5c23acc4",
+    "member": "metal_steps_25.wav",
+    "archive_sha256": "3df6f81f669dd2f5bf83b8dab46cd0942bd86e7d33cc4409f1ba8470a9df488d"
+  },
+  "break75/bfh1_falling_04.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 49591,
+    "sha256": "e6b64465a5f48147dfa9b0ce1d25b8401799acfced320c167c9438790d436048",
+    "author": "rubberduck",
+    "member": "bfh1_falling_04.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_glass_falling_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 20124,
+    "sha256": "444d1d351eada5c0b8849420dd09fcd95024e28fc7423b3f41effd0df1729337",
+    "author": "rubberduck",
+    "member": "bfh1_glass_falling_01.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_glass_falling_02.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 39114,
+    "sha256": "27d1c4f6ded6aab19ce3c573139c65ed756719d6e200ca08bd387d499e27e6e0",
+    "author": "rubberduck",
+    "member": "bfh1_glass_falling_02.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_glass_falling_03.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 25853,
+    "sha256": "60311be4cc96c38de5d79377a5506977528f6c5830557ea5454003e558fc53f1",
+    "author": "rubberduck",
+    "member": "bfh1_glass_falling_03.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_glass_falling_04.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 29033,
+    "sha256": "09c9e3e4b6b3ca5641a820a8709916f7d8ccc66611ac8c2b12f706409a1c2e29",
+    "author": "rubberduck",
+    "member": "bfh1_glass_falling_04.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_hit_02.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 30619,
+    "sha256": "a3bd154c391e65947dcd700dfa64b927676253a2e1d229e63443f0ef5f955474",
+    "author": "rubberduck",
+    "member": "bfh1_hit_02.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_hit_07.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 21880,
+    "sha256": "ef0d78e6079b8e66eeded21564f076ee537b8cfa789b140cb0d9d9e10980e04c",
+    "author": "rubberduck",
+    "member": "bfh1_hit_07.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_metal_falling_02.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 31167,
+    "sha256": "e40e73a05a9b1ae7d45e24aa898bf610b32334dae80a5c00abe3e2ce0f7d207a",
+    "author": "rubberduck",
+    "member": "bfh1_metal_falling_02.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "break75/bfh1_rock_falling_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "page": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "license": "CC0-1.0",
+    "size": 36250,
+    "sha256": "9e58d2d3302c1bad27267cef6a2b3b47bb636f49f77d8e4b986ac81a26e80d7b",
+    "author": "rubberduck",
+    "member": "bfh1_rock_falling_01.ogg",
+    "archive_sha256": "e6ee04d91c5f4d30cfda1260d2c9d1faf96fda36319287215fbd07bcb1a80451"
+  },
+  "fantozzi/Fantozzi-SandL1.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 40317,
+    "sha256": "93a2630579a82507e3c6ceab9b012f71a50cf8922f4beadb14057dcc0636b099",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-SandL1.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-SandL2.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 30870,
+    "sha256": "9bb57478cc96e1410cae27d926aa8d77d5f2d368d9776822f63cf0b37c6d2faf",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-SandL2.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-SandR1.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 36934,
+    "sha256": "3514d12f3369297233e915814364ed02902003d4103b010371c2ac15c2aa48fe",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-SandR1.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-SandR2.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 30328,
+    "sha256": "0356f659313887f01a9f21fd5bedf57a77073d0d74d57b5621279ee453a80f3c",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-SandR2.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-StoneL1.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 37045,
+    "sha256": "7cfa4a2f500ae2bd19a961022296611d837c34ca2e556fe68deb692388f49971",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-StoneL1.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-StoneL2.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 33441,
+    "sha256": "dcbd6be44af4b3206daa36c5398035ca527bb057c51ce00482b9ca6356be2468",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-StoneL2.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-StoneL3.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 34318,
+    "sha256": "37a25f4254cf8f2e56d271912b0569f3bb15c57bf3fde9de492466eb23853b0d",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-StoneL3.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-StoneR1.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 36412,
+    "sha256": "7073bddd2e3ba432e15a83844180c0ebc52835c2c6bab0fa902ee5952499c729",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-StoneR1.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-StoneR2.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 34323,
+    "sha256": "d66330b4a32e93b0dfdcb8c53667654de8702a0fa48b2d06c48d94dc66b3e1cc",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-StoneR2.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "fantozzi/Fantozzi-StoneR3.flac": {
+    "url": "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
+    "page": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+    "license": "CC0-1.0",
+    "size": 35929,
+    "sha256": "b98f2c4b932242739ce8687206f7eb3313ce30afd4af7b7e148507c5cbd26787",
+    "member": "Fantozzi-footsteps/flac/Fantozzi-StoneR3.flac",
+    "archive_sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+  },
+  "loops30/machine_11.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_loops.zip",
+    "page": "https://opengameart.org/content/30-cc0-sfx-loops",
+    "license": "CC0-1.0",
+    "size": 283898,
+    "sha256": "ca9c20c27e8d5c47911e02992662b8ad44afd54fecee20bb523e25fdb2b8080a",
+    "author": "rubberduck",
+    "member": "machine_11.ogg",
+    "archive_sha256": "9c013474c7e56192a0d1b2840535a1e1d8b93166948d4a9f7136bb6c3d5421cd"
+  },
+  "metal100/metal_falling_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+    "page": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "license": "CC0-1.0",
+    "size": 64014,
+    "sha256": "84f68de4298918630f328087486619e4b80892f7655724f9d391af730b37cea0",
+    "author": "rubberduck",
+    "member": "metal_falling_01.ogg",
+    "archive_sha256": "be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878"
+  },
+  "metal100/metal_slam_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+    "page": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "license": "CC0-1.0",
+    "size": 24256,
+    "sha256": "a335ccf202578bd740f930f0648a4dcbbbce3ebb2519335be023532578f56176",
+    "author": "rubberduck",
+    "member": "metal_slam_01.ogg",
+    "archive_sha256": "be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878"
+  },
+  "metal100/misc_06.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+    "page": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "license": "CC0-1.0",
+    "size": 31099,
+    "sha256": "9f6d3a779148408b130a3e8bb2b214b61158afa90331e3570e05240dc426c519",
+    "author": "rubberduck",
+    "member": "misc_06.ogg",
+    "archive_sha256": "be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878"
+  },
+  "scream_a/screams_0.ogg": {
+    "url": "https://opengameart.org/sites/default/files/screams_0.ogg",
+    "page": "https://opengameart.org/content/female-high-pitched-scream-sfx",
+    "license": "CC0-1.0",
+    "size": 143566,
+    "sha256": "9f9b64086cba7873adb20ef9e3bc14596f8041cc62ece191a1afb6d0b8d5a209"
+  },
+  "scream_b/female_scream_1.ogg": {
+    "url": "https://opengameart.org/sites/default/files/female_scream_1.ogg",
+    "page": "https://opengameart.org/content/female-scream-1",
+    "license": "CC0-1.0",
+    "size": 33339,
+    "sha256": "87b1a695b0106f9af6ca83b1f9f362b0d201663878aff231d634af69cd8ab516"
+  },
+  "scream_c/wscream_2_0.wav": {
+    "url": "https://opengameart.org/sites/default/files/wscream_2_0.wav",
+    "page": "https://opengameart.org/content/girly-scream",
+    "license": "CC0-1.0",
+    "size": 33418,
+    "sha256": "a0bf899dce4ae36325f04bb394eb39e359bbe9b1188454384e8d51b0acc45a8f"
+  },
+  "sfx100/door_close_03.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 20918,
+    "sha256": "36f3e2337d7e606c431049f12704f42b9f2582a5b9149b7f682fcd2ee42fe4b4",
+    "author": "rubberduck",
+    "member": "door_close_03.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/metal_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 27067,
+    "sha256": "f638423b1c67c9aeb0db9410b968ca1a89de728f3117f1bdd35a4fc7be4130ed",
+    "author": "rubberduck",
+    "member": "metal_01.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/metal_03.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 17804,
+    "sha256": "35ec56e5136e7091f36470c3e502e714819c9ff843baff0910b095571459f274",
+    "author": "rubberduck",
+    "member": "metal_03.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/metal_04.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 33808,
+    "sha256": "e5ac67a63335d849ffbc4a02fa60ceede0747e7854ebc3554c745b2d52f652cd",
+    "author": "rubberduck",
+    "member": "metal_04.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/metal_05.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 34713,
+    "sha256": "b00d199e024b2d5f336bb3fee7ed2f890770caca739a497cb1bdc517119ea380",
+    "author": "rubberduck",
+    "member": "metal_05.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/metal_07.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 30116,
+    "sha256": "16b6d8272f13ee84b40cb9e0863d412fcbf88e1ce46a5c59691eb53e18ed7d17",
+    "author": "rubberduck",
+    "member": "metal_07.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/metal_08.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 34506,
+    "sha256": "e563b1e5b137484250d70b800d2dab329dab601532f5aab9eef6db659d128a84",
+    "author": "rubberduck",
+    "member": "metal_08.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100/slam_06.ogg": {
+    "url": "https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx",
+    "license": "CC0-1.0",
+    "size": 23331,
+    "sha256": "46852b9233249ea9c146f8f49780ab0cb585d6d509f56f4ab3ca46fd6f8648ed",
+    "author": "rubberduck",
+    "member": "slam_06.ogg",
+    "archive_sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+  },
+  "sfx100v2/sfx100v2_door_03.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx-2",
+    "license": "CC0-1.0",
+    "size": 12603,
+    "sha256": "9776b3858ca41bb6e8363b8195a70ebc70e3404a6c08ead1907177c65ccd04b6",
+    "author": "rubberduck",
+    "member": "sfx100v2_door_03.ogg",
+    "archive_sha256": "0fc61b4494e2e893c0c015ced4877b3f689c7d84a48cb61daecd7ddb52db797b"
+  },
+  "sfx100v2/sfx100v2_loop_highway.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx-2",
+    "license": "CC0-1.0",
+    "size": 187109,
+    "sha256": "e20f1110657b69dccc15a23dc16863a9186123818bc1de38209f85cc771c4678",
+    "author": "rubberduck",
+    "member": "sfx100v2_loop_highway.ogg",
+    "archive_sha256": "0fc61b4494e2e893c0c015ced4877b3f689c7d84a48cb61daecd7ddb52db797b"
+  },
+  "sfx100v2/sfx100v2_loop_machine_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx-2",
+    "license": "CC0-1.0",
+    "size": 83979,
+    "sha256": "18aa96bda8feb81ffa4158545749a4fddbd419124025832d0014bb0ddfaecc8a",
+    "author": "rubberduck",
+    "member": "sfx100v2_loop_machine_01.ogg",
+    "archive_sha256": "0fc61b4494e2e893c0c015ced4877b3f689c7d84a48cb61daecd7ddb52db797b"
+  },
+  "sfx100v2/sfx100v2_thunder_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "page": "https://opengameart.org/content/100-cc0-sfx-2",
+    "license": "CC0-1.0",
+    "size": 51493,
+    "sha256": "8a4f1dee999546b363f989eff92174375eeae7c241dc9beaa0892fb131ef12a9",
+    "author": "rubberduck",
+    "member": "sfx100v2_thunder_01.ogg",
+    "archive_sha256": "0fc61b4494e2e893c0c015ced4877b3f689c7d84a48cb61daecd7ddb52db797b"
+  },
+  "storm/rain-thunder.ogg": {
+    "url": "https://opengameart.org/sites/default/files/rain-thunder.ogg",
+    "page": "https://opengameart.org/content/rain-long-thunder",
+    "license": "CC0-1.0",
+    "size": 875624,
+    "sha256": "9499fd1aefa3b5d8ba3764ea46d15c00ab449be7e19c029290a1f52228f1434c"
+  },
+  "strain/slightscream-01.flac": {
+    "url": "https://opengameart.org/sites/default/files/slightscreams.7z",
+    "page": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+    "license": "CC0-1.0",
+    "size": 80126,
+    "sha256": "f7ed88189eb9861384fbcf984733be9702f0ed8b0d0724fba34928b13289d91a",
+    "member": "slightscream-01.flac",
+    "archive_sha256": "3220b234efed17305bef05fe82c5d2e2b38302ae02b0d188021af9b045499a1e"
+  },
+  "strain/slightscream-03.flac": {
+    "url": "https://opengameart.org/sites/default/files/slightscreams.7z",
+    "page": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+    "license": "CC0-1.0",
+    "size": 93247,
+    "sha256": "4d150f341ac621a7d8b6d0891d946c6c934964b0b5ef06a00ffe24ddacfea235",
+    "member": "slightscream-03.flac",
+    "archive_sha256": "3220b234efed17305bef05fe82c5d2e2b38302ae02b0d188021af9b045499a1e"
+  },
+  "strain/slightscream-06.flac": {
+    "url": "https://opengameart.org/sites/default/files/slightscreams.7z",
+    "page": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+    "license": "CC0-1.0",
+    "size": 95804,
+    "sha256": "ee3fe078219715be8cc3dadcb60dca12c129e820eb5c901ab5cef1ed0b631bbe",
+    "member": "slightscream-06.flac",
+    "archive_sha256": "3220b234efed17305bef05fe82c5d2e2b38302ae02b0d188021af9b045499a1e"
+  },
+  "strain/slightscream-08.flac": {
+    "url": "https://opengameart.org/sites/default/files/slightscreams.7z",
+    "page": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+    "license": "CC0-1.0",
+    "size": 74973,
+    "sha256": "4fea98031db3d9e8b882c7a85d9477f5e874838c4be48c21320b9c594129238f",
+    "member": "slightscream-08.flac",
+    "archive_sha256": "3220b234efed17305bef05fe82c5d2e2b38302ae02b0d188021af9b045499a1e"
+  },
+  "strain/slightscream-11.flac": {
+    "url": "https://opengameart.org/sites/default/files/slightscreams.7z",
+    "page": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+    "license": "CC0-1.0",
+    "size": 56191,
+    "sha256": "4d58e441ddf1aa372ceac29943446d3628c5432d00a10d4a190140f277e98f38",
+    "member": "slightscream-11.flac",
+    "archive_sha256": "3220b234efed17305bef05fe82c5d2e2b38302ae02b0d188021af9b045499a1e"
+  },
+  "strain/slightscream-14.flac": {
+    "url": "https://opengameart.org/sites/default/files/slightscreams.7z",
+    "page": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+    "license": "CC0-1.0",
+    "size": 100002,
+    "sha256": "fbbc63c46c922689b3b55c62d910f3dff060327d416fc44feeffb27ced126eaa",
+    "member": "slightscream-14.flac",
+    "archive_sha256": "3220b234efed17305bef05fe82c5d2e2b38302ae02b0d188021af9b045499a1e"
+  },
+  "water40/loop_rain.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 290435,
+    "sha256": "4e836ff06b7d88b97c17ec08f43c3678201bee1ec414bcb456252f784a7be4a4",
+    "author": "rubberduck",
+    "member": "loop_rain.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/loop_water_02.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 269372,
+    "sha256": "2a39d9c6d3069e94f15b092f15bcfac7de54ca1bdc7c0b9a02b151bda6f3a29d",
+    "author": "rubberduck",
+    "member": "loop_water_02.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_01.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 64822,
+    "sha256": "156f4df0fa1a552d1c4e451284a55000417ea871954dc4b5e0d4302a49e228a8",
+    "author": "rubberduck",
+    "member": "splash_01.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_04.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 46571,
+    "sha256": "58dddea3843b89e9504e6f174ea49cd061b1002bb6ae8a94f358409fabb8340a",
+    "author": "rubberduck",
+    "member": "splash_04.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_06.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 25975,
+    "sha256": "3581e5bee7307cbe6be17715714029259685ba283cb3423938378506b386afb4",
+    "author": "rubberduck",
+    "member": "splash_06.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_07.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 62804,
+    "sha256": "307e6ea8d4ed122d1f54377437194daf4c2d6103d3a04dd9128c3d7a342d46b8",
+    "author": "rubberduck",
+    "member": "splash_07.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_08.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 36747,
+    "sha256": "fd4c9c8fbfe4ac7348644918a73b1d004b037bac3ef24a1303549b705624828a",
+    "author": "rubberduck",
+    "member": "splash_08.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_11.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 56216,
+    "sha256": "408bd00463f8aba63b470c424b90672c71e8b8596d2cbc23b0d467752b18199a",
+    "author": "rubberduck",
+    "member": "splash_11.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_13.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 38631,
+    "sha256": "10bf42f906ea0366c2091405b7d355e74a496b1fe1c4bd40d8965d703c0db2d7",
+    "author": "rubberduck",
+    "member": "splash_13.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_14.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 27752,
+    "sha256": "018984c8e03488b65d4c2dd6e08a9c2115b395ded80cf7209f893e7e664c5d0e",
+    "author": "rubberduck",
+    "member": "splash_14.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "water40/splash_15.ogg": {
+    "url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0",
+    "size": 25671,
+    "sha256": "9b0ef483f0d8939199c10ecf26d952fda92637cb7e1f323decb9388a07a79b03",
+    "author": "rubberduck",
+    "member": "splash_15.ogg",
+    "archive_sha256": "7cd39abb49d4362a37ba18dc0e454c7dc1d08029d4e5b683149046bc237b2eba"
+  },
+  "freesound/adding_machine.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/396467.wav",
+    "page": "https://freesound.org/people/weaveofkev/sounds/396467/",
+    "title": "Adding Machine Hand Crank",
+    "author": "weaveofkev",
+    "license": "CC0-1.0",
+    "size": 305432,
+    "sha256": "6747c6af728b5454ca265bc835617165fea1d0c824f70ba1c26983fe11e2748a"
+  },
+  "freesound/air_burst.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/401609.wav",
+    "page": "https://freesound.org/people/1histori/sounds/401609/",
+    "title": "Air Explosion.wav",
+    "author": "1histori",
+    "license": "CC0-1.0",
+    "size": 181090,
+    "sha256": "1ba02d5487203807fa6023556a64a27c2cbdd50347f8cdc0bc477719847e1ff7"
+  },
+  "freesound/bag_movement.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/264653.wav",
+    "page": "https://freesound.org/people/Michael%20Klier/sounds/264653/",
+    "title": "Bundeswehr Bag, Light, Heavy Movement, PROCESSED, 24bit96kHz_003.wav",
+    "author": "Michael Klier",
+    "license": "CC0-1.0",
+    "size": 61818,
+    "sha256": "b0ba6d236d8f5c42a2f5ead4f647d77fe4145a61ca230fd21798baadd98efb26"
+  },
+  "freesound/balloon_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/82109.wav",
+    "page": "https://freesound.org/people/Gniffelbaf/sounds/82109/",
+    "title": "Balloon-Burst-01.wav",
+    "author": "Gniffelbaf",
+    "license": "CC0-1.0",
+    "size": 153224,
+    "sha256": "0d2fc0cf7cfd0e73e688b8815c833d51baff986660ebf936c16576993446afd2"
+  },
+  "freesound/balloon_4.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/82116.wav",
+    "page": "https://freesound.org/people/Gniffelbaf/sounds/82116/",
+    "title": "Balloon-Burst-04.wav",
+    "author": "Gniffelbaf",
+    "license": "CC0-1.0",
+    "size": 98122,
+    "sha256": "423cf1d7a399e8a20a29e31b1049f1fe47cba3a5d45ffd09de10c4373b750ad8"
+  },
+  "freesound/bamboo_swing_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/60004.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/60004/",
+    "title": "Fast Sword Swing Sound",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 33902,
+    "sha256": "55bb3ceee391e3b569555c6e3e0563aedcc934fbc2fbd821d1340950694847f4"
+  },
+  "freesound/bamboo_swing_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/59992.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/59992/",
+    "title": "Swosh Sword Swing",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 36726,
+    "sha256": "5fe41800c33fa57fbffcf228bc21d922d28cb26bb5097076ce8861cf7858d01a"
+  },
+  "freesound/bamboo_swing_3.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/60002.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/60002/",
+    "title": "Swoosh 15 Windy",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 36726,
+    "sha256": "95549117c843291a48681568349fe84b9ba9dfce166dc6f99e12c026c8d4053f"
+  },
+  "freesound/bike_click.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/267908.wav",
+    "page": "https://freesound.org/people/ChemiCatz/sounds/267908/",
+    "title": "bike_click2.wav",
+    "author": "ChemiCatz",
+    "license": "CC0-1.0",
+    "size": 52816,
+    "sha256": "566d251c82196f87950651de418a745bc560d2019a0e51981be8a03433e8b57a"
+  },
+  "freesound/blade_11.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/336983.wav",
+    "page": "https://freesound.org/people/shnur_/sounds/336983/",
+    "title": "Blade-11.wav",
+    "author": "shnur_",
+    "license": "CC0-1.0",
+    "size": 44178,
+    "sha256": "075166fbab2bf5460fbba356a1b2b4a5ac4212df4e9dd2d43bac7c7877b64544"
+  },
+  "freesound/blade_12.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/336982.wav",
+    "page": "https://freesound.org/people/shnur_/sounds/336982/",
+    "title": "Blade-12.wav",
+    "author": "shnur_",
+    "license": "CC0-1.0",
+    "size": 44178,
+    "sha256": "32b2010741656ce4ee3e4e306bac318a52dc528cf18755a32fce5fa50bbfab28"
+  },
+  "freesound/blast_ied.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/189778.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/189778/",
+    "title": "Explosive.flac",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 747834,
+    "sha256": "8eb3c90179f2434f7a389a7e5c451bd8d6ab3638699fa9d4dbebf204b7453c21"
+  },
+  "freesound/blast_ordnance.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/162265.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/162265/",
+    "title": "Explosive",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 160158,
+    "sha256": "c663a1ce77ba113a68d27a18bf7ac6450a512395c33bee3282418a86c59699f3"
+  },
+  "freesound/body_fall_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/346694.wav",
+    "page": "https://freesound.org/people/Adam_N/sounds/346694/",
+    "title": "Body fall_02.wav",
+    "author": "Adam_N",
+    "license": "CC0-1.0",
+    "size": 142964,
+    "sha256": "c7773a1a6a7984c2bd53c630aef5ba2547d85a5a3b57d74c80959eaeba935d2c"
+  },
+  "freesound/body_fall_4.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/346692.wav",
+    "page": "https://freesound.org/people/Adam_N/sounds/346692/",
+    "title": "Body fall_04.wav",
+    "author": "Adam_N",
+    "license": "CC0-1.0",
+    "size": 121128,
+    "sha256": "4e6040edb174ec5a199902a037ed78d7da0aef41e2b3024bee90265dd51f7f05"
+  },
+  "freesound/body_thump.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/187136.wav",
+    "page": "https://freesound.org/people/000600/sounds/187136/",
+    "title": "BodyFall.wav",
+    "author": "000600",
+    "license": "CC0-1.0",
+    "size": 85050,
+    "sha256": "a3df05323d2c31eab1487b4580f9f60b04c53013c5871e50807f3b4a3d0385d7"
+  },
+  "freesound/bullet_load.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/94122.wav",
+    "page": "https://freesound.org/people/BMacZero/sounds/94122/",
+    "title": "SingleBullet1.wav",
+    "author": "BMacZero",
+    "license": "CC0-1.0",
+    "size": 26702,
+    "sha256": "7e207d6da754104e7e7f52c05354583740d622231f6cd545165718ac2538c4fa"
+  },
+  "freesound/carpet_fall.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/133282.wav",
+    "page": "https://freesound.org/people/animationIsaac/sounds/133282/",
+    "title": "thump (on carpet)",
+    "author": "animationIsaac",
+    "license": "CC0-1.0",
+    "size": 91416,
+    "sha256": "d98614dd3944ad2f731b826906555e90c3f928c82ade0fb8700993e53e55af88"
+  },
+  "freesound/charger_insert.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/265755.wav",
+    "page": "https://freesound.org/people/vacuumfan7072/sounds/265755/",
+    "title": "charger_port_insert.wav",
+    "author": "vacuumfan7072",
+    "license": "CC0-1.0",
+    "size": 46596,
+    "sha256": "71eef76410bfa9d5e6debb5ca9585d3c0e1d5fe70c5379bd30c7dac26824ef9d"
+  },
+  "freesound/climbing_gear.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/405043.wav",
+    "page": "https://freesound.org/people/kyles/sounds/405043/",
+    "title": "metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac",
+    "author": "kyles",
+    "license": "CC0-1.0",
+    "size": 2582508,
+    "sha256": "c07b24791f9d111e46c2473c78919c9535397bbacaa47af5850bcf9d26853780"
+  },
+  "freesound/cloth_slide.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/14186.wav",
+    "page": "https://freesound.org/people/adcbicycle/sounds/14186/",
+    "title": "38.wav",
+    "author": "adcbicycle",
+    "license": "CC0-1.0",
+    "size": 443470,
+    "sha256": "e4d83def2bcf8434dad3f82c7d1afeb65e2ffcd29eaa0bceab34fa8c9f664cb2"
+  },
+  "freesound/crane_bang.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340632.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340632/",
+    "title": "Factory_Crane_Bang.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 151164,
+    "sha256": "75c4f3a4c4e6a857f19ab450ff0d09c2f732ae43a3f9e404c815083d7c51280d"
+  },
+  "freesound/crane_roll.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340634.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340634/",
+    "title": "Factory_Crane_Roll.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 459528,
+    "sha256": "371320e2864c6b97082cc385171d9ebe45d1280282eca6165d47ef1dd6062a75"
+  },
+  "freesound/decompression.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/71274.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/71274/",
+    "title": "Dull Decompression Punch Impact Explodes 96kHz",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 66792,
+    "sha256": "264be58e04aacd6baa996dfc8e052236d19d2999300678cf7e6c955b2e373e32"
+  },
+  "freesound/deep_thumps.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/400997.wav",
+    "page": "https://freesound.org/people/eardeer/sounds/400997/",
+    "title": "Deep Thumps.wav",
+    "author": "eardeer",
+    "license": "CC0-1.0",
+    "size": 1310900,
+    "sha256": "0de2e68b2139c73846dbf3dfd88c4b6009796daf9646848e67f25375c106d10e"
+  },
+  "freesound/drill_switch.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340520.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340520/",
+    "title": "Drill_Hammer_Mode_Switch.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 37434,
+    "sha256": "0857a8322167fbb61e90462053424dd686834c514ac060eff91859bf212eb768"
+  },
+  "freesound/elevator_door.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/257900.wav",
+    "page": "https://freesound.org/people/Yoyodaman234/sounds/257900/",
+    "title": "elevator door close 1",
+    "author": "Yoyodaman234",
+    "license": "CC0-1.0",
+    "size": 639054,
+    "sha256": "9166f1272291a716e96220c9b01bcbc449aae5761089657d159eb70dd49a8643"
+  },
+  "freesound/fist_kick_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369084.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369084/",
+    "title": "VSH-43-fist-kick-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 94710,
+    "sha256": "140f1c1908fec580be23275c66662ad67f1352ef1b1f76c29736e717923e6032"
+  },
+  "freesound/fist_kick_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369104.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369104/",
+    "title": "VSH-44-fist-kick-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 73578,
+    "sha256": "e27067cfde185122e7e8e43b0a904b16e56e6d7f0e1eb91cd51d2190aa3b3bf4"
+  },
+  "freesound/flash_crackle.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/406614.wav",
+    "page": "https://freesound.org/people/_stubb/sounds/406614/",
+    "title": "Camera Flash_Crackle_Near_Mono.wav",
+    "author": "_stubb",
+    "license": "CC0-1.0",
+    "size": 94942,
+    "sha256": "4939de6c6dc47e6a194b828b453947c9cdc0b1bbebb0c6a1b87e6a733595ae19"
+  },
+  "freesound/flash_switches.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/337230.wav",
+    "page": "https://freesound.org/people/Anthousai/sounds/337230/",
+    "title": "vivitar 2800d flash - moving parts.wav",
+    "author": "Anthousai",
+    "license": "CC0-1.0",
+    "size": 1943850,
+    "sha256": "f53859d52d57b4fd30a1a5f58006c41833a375044cd8d4b7c00ffad6a52614f5"
+  },
+  "freesound/glass_shatter_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/203375.wav",
+    "page": "https://freesound.org/people/C_Rogers/sounds/203375/",
+    "title": "glass-shattering_01.ogg",
+    "author": "C_Rogers",
+    "license": "CC0-1.0",
+    "size": 124878,
+    "sha256": "1c5befa0d056da7a9a370a3057455fcb14d126c148508796fae1c0e07a945ebf"
+  },
+  "freesound/glass_shatter_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/203374.wav",
+    "page": "https://freesound.org/people/C_Rogers/sounds/203374/",
+    "title": "glass-shattering_02.ogg",
+    "author": "C_Rogers",
+    "license": "CC0-1.0",
+    "size": 67790,
+    "sha256": "f177d0094bcf79c4fcfc0414b81a7ba96c08758cc14b72e26092e088f593fb3c"
+  },
+  "freesound/glass_shatter_4.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/203372.wav",
+    "page": "https://freesound.org/people/C_Rogers/sounds/203372/",
+    "title": "glass-shattering_04.ogg",
+    "author": "C_Rogers",
+    "license": "CC0-1.0",
+    "size": 72398,
+    "sha256": "4bfc9c83aa67ca9299aa2cc98ccbe0e48a12104705b2834be540392acf573a75"
+  },
+  "freesound/glass_smashes.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/343756.wav",
+    "page": "https://freesound.org/people/Brokenphono/sounds/343756/",
+    "title": "Glass_Smash.wav",
+    "author": "Brokenphono",
+    "license": "CC0-1.0",
+    "size": 1540686,
+    "sha256": "9ff3fa9d1bbcb8f90fe196e70c5baa68ebfb589ec6109476f0339e6c56a52ce0"
+  },
+  "freesound/glove_punch.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/348243.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/348243/",
+    "title": "PUNCH-BOXING-02.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 113004,
+    "sha256": "102dc566fb3851c674de15925172816cab809f165eb1e964e70c090a0e6844b2"
+  },
+  "freesound/ground_thump.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/389665.wav",
+    "page": "https://freesound.org/people/TylerAM/sounds/389665/",
+    "title": "Thump; close.wav",
+    "author": "TylerAM",
+    "license": "CC0-1.0",
+    "size": 129258,
+    "sha256": "6fcde4422fc65b8a0610d06abbab6dba03fd9daed380b3339629398ccd253e15"
+  },
+  "freesound/gym_lights.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/262510.wav",
+    "page": "https://freesound.org/people/OBXJohn/sounds/262510/",
+    "title": "Gym Lights Powering Up",
+    "author": "OBXJohn",
+    "license": "CC0-1.0",
+    "size": 1106614,
+    "sha256": "90817e3d11fea5d59245bdf5fda653b5ba5525c3e4205d1dfb90bfa639f43f47"
+  },
+  "freesound/hallway_siren.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/405592.wav",
+    "page": "https://freesound.org/people/JohnLaVine333/sounds/405592/",
+    "title": "Siren ( Carpeted Hallway Direct ).wav",
+    "author": "JohnLaVine333",
+    "license": "CC0-1.0",
+    "size": 1234878,
+    "sha256": "f676a11a6219432c16a400bf436d83f3e1d944dd9cb5b9d868c5f6005275b141"
+  },
+  "freesound/hand_crane_switch.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340709.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340709/",
+    "title": "Hand_Crane_On_Off_1.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 212866,
+    "sha256": "2f9cf2c3bd23d3f9431d0a4201770d42f2df35f986d8937ef58ed9ce39b0aac5"
+  },
+  "freesound/hand_slides.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/389995.wav",
+    "page": "https://freesound.org/people/morganveilleux/sounds/389995/",
+    "title": "hand slides- zipper",
+    "author": "morganveilleux",
+    "license": "CC0-1.0",
+    "size": 645738,
+    "sha256": "06321a182395063c0fc26536b210536dda7c025056adb2e6166674b81055c6c1"
+  },
+  "freesound/hose_coupler.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386182.wav",
+    "page": "https://freesound.org/people/ldezem/sounds/386182/",
+    "title": "Hose - Coupler remove",
+    "author": "ldezem",
+    "license": "CC0-1.0",
+    "size": 66228,
+    "sha256": "df89a4632b8b58ccf762f9ee06588de04c6b7fba866e45007e85cc4f9a9b276b"
+  },
+  "freesound/hose_generator.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340718.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340718/",
+    "title": "Power_Hose_Gen_Turn_On_Off.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 321852,
+    "sha256": "2209796e259a11a8b1dde0c3c6a4c6189bfecd2402b08b6a7344e31e77f8ddbf"
+  },
+  "freesound/hydrophone_drain.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/422655.wav",
+    "page": "https://freesound.org/people/JavierZumer/sounds/422655/",
+    "title": "Hydrophone drain sink metal kitchen suck.wav",
+    "author": "JavierZumer",
+    "license": "CC0-1.0",
+    "size": 1534992,
+    "sha256": "c67fd7d43055a1e496f2421ed073f3aafbd85ee886bbb96466daa29ae415494b"
+  },
+  "freesound/inhale.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/394732.wav",
+    "page": "https://freesound.org/people/inseedee/sounds/394732/",
+    "title": "inhale",
+    "author": "inseedee",
+    "license": "CC0-1.0",
+    "size": 259324,
+    "sha256": "25bb0824cc4c11a3beddfe127cf87e95d55bf92f53828d6440c5f38e8c206584"
+  },
+  "freesound/lock_rattle.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/164649.wav",
+    "page": "https://freesound.org/people/Adam_N/sounds/164649/",
+    "title": "Lock rattle 1.wav",
+    "author": "Adam_N",
+    "license": "CC0-1.0",
+    "size": 56164,
+    "sha256": "e3455fd963e7469c8529abeef83b94bb67cc4d1260b8a73b0891946b8c728d70"
+  },
+  "freesound/machine_shift_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340645.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340645/",
+    "title": "Laser_Machine_Lateral_Shift.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 161494,
+    "sha256": "91c057c3758d9193610138486f25c925a8135db89ca9c40098c17db73e56d32f"
+  },
+  "freesound/machine_shift_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340697.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340697/",
+    "title": "Laser_Machine_Diagonal_Shift.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 242202,
+    "sha256": "b56ef7c756ce243a1a4dec98ec3d7a534d5949403adf32f76e034969c694eff5"
+  },
+  "freesound/machine_shift_3.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340696.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340696/",
+    "title": "Laser_Machine_Diagonal_Shift_2.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 262380,
+    "sha256": "34db9d2fa1d937c2a0501ea4c51a2a17b3bedd1b196e913b17e02956722c2c73"
+  },
+  "freesound/melon_stabs.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/411743.wav",
+    "page": "https://freesound.org/people/neilsher/sounds/411743/",
+    "title": "Knife Stab.wav",
+    "author": "neilsher",
+    "license": "CC0-1.0",
+    "size": 197666,
+    "sha256": "513e091da2bb120a3e579cfc808a44f22404e9ce255a5bc3762a4b8012f25fe2"
+  },
+  "freesound/metal_door.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/406197.wav",
+    "page": "https://freesound.org/people/kyles/sounds/406197/",
+    "title": "door metal big heavy close kinda slam thud echo offmic.wav",
+    "author": "kyles",
+    "license": "CC0-1.0",
+    "size": 261264,
+    "sha256": "fc5189b8520575514e9c5ef647fe38774b10250b05dfb34db9301dff33ecd8dd"
+  },
+  "freesound/metal_taps.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/104364.wav",
+    "page": "https://freesound.org/people/RutgerMuller/sounds/104364/",
+    "title": "Metal Object Soft Hits.aif",
+    "author": "RutgerMuller",
+    "license": "CC0-1.0",
+    "size": 99304,
+    "sha256": "d1d5ebf72f0f0c6926da789207fb27189277adcabd430d9b4e1b5c2b80f7daf8"
+  },
+  "freesound/nail_gun.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/362329.wav",
+    "page": "https://freesound.org/people/tec%20studios/sounds/362329/",
+    "title": "Nail_Gun.wav",
+    "author": "tec studios",
+    "license": "CC0-1.0",
+    "size": 32592,
+    "sha256": "184317c912f343c4ff6b867a33a4f0f6ced7ee43abd7e86df5cc0bcfae6726d9"
+  },
+  "freesound/phone_hang_up.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/406240.wav",
+    "page": "https://freesound.org/people/_stubb/sounds/406240/",
+    "title": "telephone_hang up_near.wav",
+    "author": "_stubb",
+    "license": "CC0-1.0",
+    "size": 37146,
+    "sha256": "aabad1cb7d68e3eb4a32321b92b169136638353e368f9b612d3c0e4c0bf71666"
+  },
+  "freesound/phone_pick_up.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/406244.wav",
+    "page": "https://freesound.org/people/_stubb/sounds/406244/",
+    "title": "telephone_pick up_near_mono.wav",
+    "author": "_stubb",
+    "license": "CC0-1.0",
+    "size": 38182,
+    "sha256": "9051e3208fd5bfc7e34d96103fe84b4d044a73387b9782aba86aa797a1472b81"
+  },
+  "freesound/printer_smash.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/171996.wav",
+    "page": "https://freesound.org/people/drewkelly/sounds/171996/",
+    "title": "big smash with glass break.wav",
+    "author": "drewkelly",
+    "license": "CC0-1.0",
+    "size": 308842,
+    "sha256": "b88a0c9d807df186f5b67e6eb08bf4e00b5f9d00085b3b9c214fa86845b7d62a"
+  },
+  "freesound/range_shots.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/231247.wav",
+    "page": "https://freesound.org/people/AugustSandberg/sounds/231247/",
+    "title": "Unknown Gun Firing",
+    "author": "AugustSandberg",
+    "license": "CC0-1.0",
+    "size": 551106,
+    "sha256": "cd540a915740fa45d390bf95d63298a80a9cc9d498892ee345ee3621955482dd"
+  },
+  "freesound/range_single_shots.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/161969.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/161969/",
+    "title": "Single Shots, Bursts at Shooting Range 01",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 163302,
+    "sha256": "ebb7081ee2c7cc81e6f26596815164e2b6c8849d1178d14faef71cef9b482382"
+  },
+  "freesound/ratchet.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340577.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340577/",
+    "title": "Ratchet_Triple_Click_Slow.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 56094,
+    "sha256": "ef9789ea1c21eacace9f55002eef95904ac856a9c0c61e0672ba259ada5e0287"
+  },
+  "freesound/singing_bowl.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/411481.wav",
+    "page": "https://freesound.org/people/s-light/sounds/411481/",
+    "title": "singing bowl - single strike 4",
+    "author": "s-light",
+    "license": "CC0-1.0",
+    "size": 970252,
+    "sha256": "e00d7cb6caf915c6aa7613a97e53da56ab403abbb09122e765c600200ecd756f"
+  },
+  "freesound/splat.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/360942.wav",
+    "page": "https://freesound.org/people/gprosser/sounds/360942/",
+    "title": "splat.ogg",
+    "author": "gprosser",
+    "license": "CC0-1.0",
+    "size": 69070,
+    "sha256": "95e07b9fbeb453444abf2e8427ea22ab78632dce6e63c12fab1c42e5722fd7c9"
+  },
+  "freesound/staple_gun.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/328768.wav",
+    "page": "https://freesound.org/people/aerror/sounds/328768/",
+    "title": "staple gun shooting.wav",
+    "author": "aerror",
+    "license": "CC0-1.0",
+    "size": 525274,
+    "sha256": "a56a303e42bd3331194505e745f9880efb5b37ada3615cb254d089cfbcfc884c"
+  },
+  "freesound/submerge.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/322391.wav",
+    "page": "https://freesound.org/people/Glitchedtones/sounds/322391/",
+    "title": "Bathtub Submerge.wav",
+    "author": "Glitchedtones",
+    "license": "CC0-1.0",
+    "size": 218194,
+    "sha256": "4298577e508c54e43871fd43291cc77cb372adbad18db6c27cf62ed2ad496493"
+  },
+  "freesound/sword_clash_12.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/326782.wav",
+    "page": "https://freesound.org/people/JohnBuhr/sounds/326782/",
+    "title": "Sword_Clash (12).wav",
+    "author": "JohnBuhr",
+    "license": "CC0-1.0",
+    "size": 116286,
+    "sha256": "5fa0b83c8560f316a9f175b05f49309aa3b45b9ed4197adfd99e73d3cf1ef945"
+  },
+  "freesound/sword_clash_22.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/326838.wav",
+    "page": "https://freesound.org/people/JohnBuhr/sounds/326838/",
+    "title": "Sword_Clash (22).wav",
+    "author": "JohnBuhr",
+    "license": "CC0-1.0",
+    "size": 96488,
+    "sha256": "938b0f35349019a33d9c571ea51c28af2c97c2739182e71700c85849d3e16483"
+  },
+  "freesound/sword_clash_38.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/326851.wav",
+    "page": "https://freesound.org/people/JohnBuhr/sounds/326851/",
+    "title": "Sword_Clash (38).wav",
+    "author": "JohnBuhr",
+    "license": "CC0-1.0",
+    "size": 122000,
+    "sha256": "b93db8aaafa57ba7697d88a6eaf14562d73e58c637691c31e23665fb907dcbd8"
+  },
+  "freesound/sword_clash_46.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/326795.wav",
+    "page": "https://freesound.org/people/JohnBuhr/sounds/326795/",
+    "title": "Sword_Clash (46).wav",
+    "author": "JohnBuhr",
+    "license": "CC0-1.0",
+    "size": 103842,
+    "sha256": "1ed43d2c342edbd3e66f40e3885a13cf2c5b9fa8d4325ca5e028e109f67fe37c"
+  },
+  "freesound/sword_move_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395264.wav",
+    "page": "https://freesound.org/people/deleted_user_6479820/sounds/395264/",
+    "title": "Sword Movement Single 3",
+    "author": "deleted_user_6479820",
+    "license": "CC0-1.0",
+    "size": 60194,
+    "sha256": "c709c6b36939ae84cbf363ba7f312f48e91ae354f10973af2d9b529a2e835f6c"
+  },
+  "freesound/sword_move_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395265.wav",
+    "page": "https://freesound.org/people/deleted_user_6479820/sounds/395265/",
+    "title": "Sword Movement Single 2",
+    "author": "deleted_user_6479820",
+    "license": "CC0-1.0",
+    "size": 51348,
+    "sha256": "8e6be76daa3404dc55948fb58d5d0c71c64cad0b71e23f172a8681604fd5f09d"
+  },
+  "freesound/sword_move_3.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395266.wav",
+    "page": "https://freesound.org/people/deleted_user_6479820/sounds/395266/",
+    "title": "Sword Movement Single 1",
+    "author": "deleted_user_6479820",
+    "license": "CC0-1.0",
+    "size": 42948,
+    "sha256": "4f312a39b95b1648af9cb1d441bdc7b1e7be94b24c15477a934e4e92dcf3b78f"
+  },
+  "freesound/train_door.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/341198.wav",
+    "page": "https://freesound.org/people/Yoyodaman234/sounds/341198/",
+    "title": "train door open 1a",
+    "author": "Yoyodaman234",
+    "license": "CC0-1.0",
+    "size": 392702,
+    "sha256": "0127db4dbde60cbf2f72d8f65fe3871dda8b75a3ece1f848fdca0ff0e39c0aec"
+  },
+  "freesound/ventilation_off.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395881.wav",
+    "page": "https://freesound.org/people/jokallset/sounds/395881/",
+    "title": "Ventilation shut down.wav",
+    "author": "jokallset",
+    "license": "CC0-1.0",
+    "size": 2160978,
+    "sha256": "9ddcf5b4455e8d6e13bc5a78213c2f1e04f3e859fbdc5cce0a69016e2b38b274"
+  },
+  "freesound/welding_sparks.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/396240.wav",
+    "page": "https://freesound.org/people/weaveofkev/sounds/396240/",
+    "title": "Welding_Electric Sparks.wav",
+    "author": "weaveofkev",
+    "license": "CC0-1.0",
+    "size": 396978,
+    "sha256": "93366afe329a7331f6533d30c72fc3cdfdc3736b5a87b753261aa50a00e918e6"
+  },
+  "freesound/wing_flap.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/244976.wav",
+    "page": "https://freesound.org/people/ani_music/sounds/244976/",
+    "title": "Wing Flap (Flag Flapping) 4a",
+    "author": "ani_music",
+    "license": "CC0-1.0",
+    "size": 64656,
+    "sha256": "a65fdc586c796c60dca758bb2a63e698e83bd6a6e0b8e06c80cc925f4f7f9187"
+  },
+  "freesound/rat_squeak.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/143125.wav",
+    "page": "https://freesound.org/people/Zabuhailo/sounds/143125/",
+    "title": "ratSqueak.wav",
+    "author": "Zabuhailo",
+    "license": "CC0-1.0",
+    "size": 931470,
+    "sha256": "aa7a7598d8a2ba2f07a626f7595fd819f15b88d6487e55880d034aef82c9800d"
+  },
+  "freesound/rat_angry.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/397651.wav",
+    "page": "https://freesound.org/people/SieuAmThanh/sounds/397651/",
+    "title": "Chuột07.wav",
+    "author": "SieuAmThanh",
+    "license": "CC0-1.0",
+    "size": 103886,
+    "sha256": "b7bde5ec35568c9cd0e31a4615bd8b0eb1c1922cab1f7ab5b9ea5c931baddd9a"
+  },
+  "freesound/chalk_scribble.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/398491.wav",
+    "page": "https://freesound.org/people/Anthousai/sounds/398491/",
+    "title": "writing - chalk - center 01.wav",
+    "author": "Anthousai",
+    "license": "CC0-1.0",
+    "size": 537708,
+    "sha256": "5bc6ca39061bb671241a36e0d02a99ef3641681c6a6bdc2475711e6ca434a6e6"
+  },
+  "freesound/werewolf_howl.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369589.wav",
+    "page": "https://freesound.org/people/taure/sounds/369589/",
+    "title": "howl.wav",
+    "author": "taure",
+    "license": "CC0-1.0",
+    "size": 2182398,
+    "sha256": "13d70e19e5a31fd3f2fc9dd40924801229a3771ba200a6d12fd0ec00e975f97f"
+  },
+  "freesound/snarl_sniffle.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369590.wav",
+    "page": "https://freesound.org/people/taure/sounds/369590/",
+    "title": "Snar_Sniffl.wav",
+    "author": "taure",
+    "license": "CC0-1.0",
+    "size": 1329230,
+    "sha256": "8aaf4a23ec039329e0d615d01650885858b1999ee457e4292e94ccc3d681eb97"
+  },
+  "freesound/dog_sniffing.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/353107.wav",
+    "page": "https://freesound.org/people/ritaclare/sounds/353107/",
+    "title": "Sniffing Dog.wav",
+    "author": "ritaclare",
+    "license": "CC0-1.0",
+    "size": 281678,
+    "sha256": "e5ba9e7469d458093bf87d5345cf5f423d7bf80409b36bc51467788a8fad59b4"
+  },
+  "freesound/robot_growl.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/157890.wav",
+    "page": "https://freesound.org/people/Matvej/sounds/157890/",
+    "title": "Angry Growl",
+    "author": "Matvej",
+    "license": "CC0-1.0",
+    "size": 458654,
+    "sha256": "5528d63e5798eb86a7e8f8a3d8353f4b6c0df08b2f7b9d563ffd9e48b630eb73"
+  },
+  "freesound/slow_growl.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/261336.wav",
+    "page": "https://freesound.org/people/Stereo%20Surgeon/sounds/261336/",
+    "title": "Slowmo Voice Growl.wav",
+    "author": "Stereo Surgeon",
+    "license": "CC0-1.0",
+    "size": 240718,
+    "sha256": "da660077bc9cf731cec7fa29d3a1ad9dc1fa24d74c4370d245c4c41dbfda39cb"
+  },
+  "freesound/wet_splat.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/360942.wav",
+    "page": "https://freesound.org/people/gprosser/sounds/360942/",
+    "title": "splat.ogg",
+    "author": "gprosser",
+    "license": "CC0-1.0",
+    "size": 69070,
+    "sha256": "95e07b9fbeb453444abf2e8427ea22ab78632dce6e63c12fab1c42e5722fd7c9"
+  },
+  "freesound/quick_rip.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/409142.wav",
+    "page": "https://freesound.org/people/baryy/sounds/409142/",
+    "title": "Rip quickly",
+    "author": "baryy",
+    "license": "CC0-1.0",
+    "size": 57296,
+    "sha256": "a2a0511f3c0cfa32665362b291be18b7d699e6d3619cae2fe378b06decfa36e3"
+  },
+  "freesound/toy_ratchet.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/376195.wav",
+    "page": "https://freesound.org/people/monotraum/sounds/376195/",
+    "title": "toy ratchet.wav",
+    "author": "monotraum",
+    "license": "CC0-1.0",
+    "size": 1520330,
+    "sha256": "475476262391a414464e5d679fb562bad1d01f34ff4a452ad6bf20663ad764c4"
+  },
+  "freesound/bottle_break.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/407431.wav",
+    "page": "https://freesound.org/people/DeezSoundzTho/sounds/407431/",
+    "title": "bottle break.wav",
+    "author": "DeezSoundzTho",
+    "license": "CC0-1.0",
+    "size": 49230,
+    "sha256": "42d32a3dc3e3d35acf270b5b5f3a6f9deb11d6763e8e31bd903072973d376bed"
+  },
+  "freesound/breaking_glass.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/376462.wav",
+    "page": "https://freesound.org/people/Mystikuum/sounds/376462/",
+    "title": "breaking_glass.wav",
+    "author": "Mystikuum",
+    "license": "CC0-1.0",
+    "size": 584638,
+    "sha256": "5240d5ec48f9e81e8871668f8456ae6a3799ceffde34e1bc923af843c79fa72c"
+  },
+  "freesound/bottle_smash.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/406112.wav",
+    "page": "https://freesound.org/people/Yin_Yang_Jake007/sounds/406112/",
+    "title": "Smash.wav",
+    "author": "Yin_Yang_Jake007",
+    "license": "CC0-1.0",
+    "size": 290958,
+    "sha256": "ed542b64de7b606ec0a9640a0fa7fce71bc14b8a465ce2626fdeab0cfe970e59"
+  },
+  "freesound/bottle_on_table.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/331646.wav",
+    "page": "https://freesound.org/people/Mikirog/sounds/331646/",
+    "title": "Bottle hitting a table",
+    "author": "Mikirog",
+    "license": "CC0-1.0",
+    "size": 97358,
+    "sha256": "ad5bb826607c6511f12dfa4f7a6ee803b37dc28b656f20e395ff337882d37da2"
+  },
+  "freesound/bottle_on_wood.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/235602.wav",
+    "page": "https://freesound.org/people/tcrocker68/sounds/235602/",
+    "title": "Small_Glass_Bottle_Wood_Floor.wav",
+    "author": "tcrocker68",
+    "license": "CC0-1.0",
+    "size": 161940,
+    "sha256": "49dd5d8c9ad86af119eea2bcc1e66cd54c733e3f8d2d8c8813f0fa0096cae81c"
+  },
+  "freesound/bottle_picked_up.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/429234.wav",
+    "page": "https://freesound.org/people/MichaelGillighan/sounds/429234/",
+    "title": "24 - Coger botella.wav",
+    "author": "MichaelGillighan",
+    "license": "CC0-1.0",
+    "size": 81606,
+    "sha256": "3fcabdf872005cc3d7d7154943c477860d56cb09369665cce170a784487b96ef"
+  },
+  "freesound/can_hit.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/126481.wav",
+    "page": "https://freesound.org/people/Ayavaron/sounds/126481/",
+    "title": "pbr_can 12 woodblock.wav",
+    "author": "Ayavaron",
+    "license": "CC0-1.0",
+    "size": 28754,
+    "sha256": "5dc08363d333bb6b03dd998b9b5347dec75cc0f27dd436ea0712cbfbe36e8561"
+  },
+  "freesound/can_taps.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/210083.wav",
+    "page": "https://freesound.org/people/Soundscape_Leuphana/sounds/210083/",
+    "title": "20131119_Tapping Beer Can_ZoomH6XY.wav",
+    "author": "Soundscape_Leuphana",
+    "license": "CC0-1.0",
+    "size": 92124,
+    "sha256": "c8ba14b85a6356171b5888ab3e07efc4b55d6ede448b0a7f6317525c3d115e78"
+  },
+  "freesound/can_crinkle.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/119462.wav",
+    "page": "https://freesound.org/people/ingudios/sounds/119462/",
+    "title": "Aluminum Can 3.wav",
+    "author": "ingudios",
+    "license": "CC0-1.0",
+    "size": 121592,
+    "sha256": "20ac21ed7c25d59e19c2e2a584df75347e0e0db30179548b44be8ae83fdb3700"
+  },
+  "freesound/can_rattle.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/118073.wav",
+    "page": "https://freesound.org/people/ipears1/sounds/118073/",
+    "title": "emptycanrattle.wav",
+    "author": "ipears1",
+    "license": "CC0-1.0",
+    "size": 195766,
+    "sha256": "94a1fef2448239f9369a44f8bba3144d6790c9f84503acd1ffd3f5e7184dd65e"
+  },
+  "freesound/steam_leak.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/174628.wav",
+    "page": "https://freesound.org/people/altfuture/sounds/174628/",
+    "title": "Steam",
+    "author": "altfuture",
+    "license": "CC0-1.0",
+    "size": 1217768,
+    "sha256": "09669c3075e1abb7c75311e2ef8f78e893946bc41e4b17a8b1467c62b8229208"
+  },
+  "freesound/gas_hiss.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/406089.wav",
+    "page": "https://freesound.org/people/Yin_Yang_Jake007/sounds/406089/",
+    "title": "Hissing Sound.wav",
+    "author": "Yin_Yang_Jake007",
+    "license": "CC0-1.0",
+    "size": 470190,
+    "sha256": "af288632c3a2ba9a7188cb721e00903bf18f8e417640ce4d64da03692c635011"
+  },
+  "freesound/air_hiss.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/367125.wav",
+    "page": "https://freesound.org/people/josepharaoh99/sounds/367125/",
+    "title": "Air Hiss",
+    "author": "josepharaoh99",
+    "license": "CC0-1.0",
+    "size": 195458,
+    "sha256": "8a8503a31c6295125533fcc40f8f355c07417c8ae940174b9194ea223db96bea"
+  },
+  "freesound/fire_oven.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/91114.wav",
+    "page": "https://freesound.org/people/Fasolt/sounds/91114/",
+    "title": "fire_crackling_oven.WAV",
+    "author": "Fasolt",
+    "license": "CC0-1.0",
+    "size": 1450062,
+    "sha256": "05635ad5c2d75b234415aca83de39c7fb4ba6d3b0cbff7cc18cb9192c7888be1"
+  },
+  "freesound/water_on_hot_pan.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/405756.wav",
+    "page": "https://freesound.org/people/davidh4976/sounds/405756/",
+    "title": "sizzle1-water-into-hot-pan.wav",
+    "author": "davidh4976",
+    "license": "CC0-1.0",
+    "size": 1836474,
+    "sha256": "8f49c42f9b4f93877df58f9f0e0bf762104f0ed09ba8545b898a450f6b73e5a0"
+  },
+  "freesound/rhodes_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/428299.wav",
+    "page": "https://freesound.org/people/Djeuphoria/sounds/428299/",
+    "title": "DSV1_SuspensfulRhodes05_G_77bpm.wav",
+    "author": "Djeuphoria",
+    "license": "CC0-1.0",
+    "size": 1099716,
+    "sha256": "1dfbe3d2b9ffe734a9db19489636ea606de11de7fbafbd834b92b6ef6bb0a61f"
+  },
+  "freesound/rhodes_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/428300.wav",
+    "page": "https://freesound.org/people/Djeuphoria/sounds/428300/",
+    "title": "DSV1_SuspensfulRhodes06_G_77bpm.wav",
+    "author": "Djeuphoria",
+    "license": "CC0-1.0",
+    "size": 1099716,
+    "sha256": "29c9c8273d842de5aab6cb6fb2be14351b6f38a32624f4fd952711d0defcf9e0"
+  },
+  "freesound/car_alarm.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/51747.wav",
+    "page": "https://freesound.org/people/erkanozan/sounds/51747/",
+    "title": "Car Alarm in Parking Structure.wav",
+    "author": "erkanozan",
+    "license": "CC0-1.0",
+    "size": 231422,
+    "sha256": "fee721c7faab8c47fa50b9727ff029871caeb4c00562a99c133310aaa2cea26e"
+  },
+  "freesound/ship_bell.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/418705.wav",
+    "page": "https://freesound.org/people/Mrtenant/sounds/418705/",
+    "title": "alarm bell.mp3",
+    "author": "Mrtenant",
+    "license": "CC0-1.0",
+    "size": 411436,
+    "sha256": "329b87d182da8ec97e81073d92f6c57f672933c4fe9bd4ac7f7a54bb2ab51c56"
+  },
+  "freesound/shower_running.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/365657.wav",
+    "page": "https://freesound.org/people/Caitlin_100/sounds/365657/",
+    "title": "Shower running.mp3",
+    "author": "Caitlin_100",
+    "license": "CC0-1.0",
+    "size": 891726,
+    "sha256": "a3b0d2d1036f9e8c399844dad47c99610807b81fbc61be6d53097e2e50c5e4fa"
+  },
+  "freesound/extinguisher.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/155516.wav",
+    "page": "https://freesound.org/people/Planet-Leader/sounds/155516/",
+    "title": "FireExtinguisher.wav",
+    "author": "Planet-Leader",
+    "license": "CC0-1.0",
+    "size": 1042510,
+    "sha256": "454b67e655d300ce195fe4437f79499d26d2271310852b7ab9de0873c8530735"
+  },
+  "freesound/gas_whoosh.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/181577.wav",
+    "page": "https://freesound.org/people/kingsrow/sounds/181577/",
+    "title": "Whoosh.wav",
+    "author": "kingsrow",
+    "license": "CC0-1.0",
+    "size": 798246,
+    "sha256": "fe2dfda2cfb4654a1840aabc8c8afa1889d94de84a089466ccc0e116f66d45fa"
+  },
+  "freesound/fire_whoosh.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/244926.wav",
+    "page": "https://freesound.org/people/hnhnh/sounds/244926/",
+    "title": "fire-whoosh.wav",
+    "author": "hnhnh",
+    "license": "CC0-1.0",
+    "size": 340278,
+    "sha256": "f5b7290b3ee348c4b071ef16cd277e1dd4a5d77c8580b6ea7466067d3b85091e"
+  },
+  "freesound/vending.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/250194.wav",
+    "page": "https://freesound.org/people/Emma7073/sounds/250194/",
+    "title": "Vending machine",
+    "author": "Emma7073",
+    "license": "CC0-1.0",
+    "size": 593166,
+    "sha256": "fb66555649840e522c0c588b00ef57b7a44c64060ae83a6f484dd781652ce2f2"
+  },
+  "freesound/vending_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/250195.wav",
+    "page": "https://freesound.org/people/Emma7073/sounds/250195/",
+    "title": "vendingmachine",
+    "author": "Emma7073",
+    "license": "CC0-1.0",
+    "size": 593166,
+    "sha256": "28ca21efa7ca259a38f055a77618e4c40df11810c8bf7854c80690478c5d62ca"
+  },
+  "freesound/chandelier_swing.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/84526.wav",
+    "page": "https://freesound.org/people/Andreas.Mustola/sounds/84526/",
+    "title": "0005_Crystal Lamp with Swing Front.wav",
+    "author": "Andreas.Mustola",
+    "license": "CC0-1.0",
+    "size": 300444,
+    "sha256": "81e28376bcec8eb9f48cdbc72e798ef3f9df48c72392b6bb82d5dd8ebbf89848"
+  },
+  "freesound/steel_chain_drop.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386213.wav",
+    "page": "https://freesound.org/people/ldezem/sounds/386213/",
+    "title": "Steel - Chain drop",
+    "author": "ldezem",
+    "license": "CC0-1.0",
+    "size": 66228,
+    "sha256": "81ff22c618d5ea75d3d79bbf0e70a78209a039c8c57eb273984d2a48f82dfb6a"
+  },
+  "freesound/steel_junk_drop.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386218.wav",
+    "page": "https://freesound.org/people/ldezem/sounds/386218/",
+    "title": "Steel - Combination drop short",
+    "author": "ldezem",
+    "license": "CC0-1.0",
+    "size": 66228,
+    "sha256": "9ccfb30fec58578666fb638421deac361e97d325a353f4c138bfff79ac78b11f"
+  },
+  "freesound/plank_chain_smash.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/104003.wav",
+    "page": "https://freesound.org/people/RutgerMuller/sounds/104003/",
+    "title": "Wood_Metal_Chain_Smash_Hall.aif",
+    "author": "RutgerMuller",
+    "license": "CC0-1.0",
+    "size": 308778,
+    "sha256": "133a4ac088db44a8409eb29211022ec4fe17c351c595627c043aa7478aa5d4e8"
+  },
+  "freesound/string_twang.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340293.wav",
+    "page": "https://freesound.org/people/JoostDev/sounds/340293/",
+    "title": "guitar-twang-muted-a.wav",
+    "author": "JoostDev",
+    "license": "CC0-1.0",
+    "size": 129374,
+    "sha256": "0287d8c610b5ad15292159f5483fe2b9c41cbb57aaa7bcf0f70b93b9a321598a"
+  },
+  "freesound/iron_gate.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/399453.wav",
+    "page": "https://freesound.org/people/celadon_noise/sounds/399453/",
+    "title": "cemeterygate3.aif",
+    "author": "celadon_noise",
+    "license": "CC0-1.0",
+    "size": 301568,
+    "sha256": "082799e2913d0f38d3745b98cf6ef0b4fc0d71f6a109c8081a84913f8bde898a"
+  },
+  "freesound/chain_on_wood.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340534.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340534/",
+    "title": "Metallic_Chain_Dropping_Onto_Wood.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 39410,
+    "sha256": "7be5a14b435cc54838b9472d49ddf1ebdcc16f769b7b1085b879ea24609c5fad"
+  }
+}

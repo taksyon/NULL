@@ -1,0 +1,289 @@
+//! Everything the player hears.
+//!
+//! The simulation never touches sound samples. It reports two things:
+//!
+//! * [`Cue`]s, one per event: "a door opened here", "the player landed on metal".
+//! * One [`Ambience`] per frame, describing the space around the listener:
+//!   indoors or out, how high up, how tense, which machines are humming nearby.
+//!
+//! The [`Mixer`] turns those into stereo audio. Its parts, in signal order:
+//!
+//! ```text
+//!   Cue ──> cues.rs   which recording, how loud, how far it carries
+//!             │
+//!             v
+//!           voice.rs  one playing clip: distance, left/right, muffling ─┐
+//!   Ambience ─┬─> beds.rs   rain, wind, city, vents, hums ──────────────┤
+//!             │                                                        ├─> mixer.rs ─> speakers
+//!             ├─> reverb.rs  echoes of the current room ───────────────┤
+//!             └─> score.rs   music layers that follow tension ─────────┘
+//! ```
+//!
+//! `bank.rs` holds the recordings, `dsp.rs` the small filters everything shares
+//! and `speaker.rs` the thread that feeds SDL.
+//!
+//! Two rules keep the output clean. Audio is made in blocks of at most
+//! [`dsp::BLOCK`] frames, with decisions made once per block. And any value that
+//! can change while sound is playing slides to its new setting instead of
+//! jumping, because a jump in volume is a step in the waveform, heard as a click.
+use super::{loads::Load, V};
+
+// The parts described above. Only the mixer and the speaker are visible outside.
+mod bank;
+mod beds;
+mod cues;
+mod dsp;
+mod mixer;
+mod reverb;
+mod score;
+mod speaker;
+#[cfg(test)]
+mod tests;
+mod voice;
+
+pub use mixer::Mixer;
+pub use speaker::{Frame, Speaker};
+
+/// What a foot lands on. Selects the footstep recordings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Floor {
+    Stone,
+    Metal,
+    Carpet,
+    Water,
+    Glass,
+}
+
+/// What a guard is saying. Each has three spoken variants by different voices.
+/// `Scream` is a civilian and the only one not heard through a helmet radio.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bark {
+    Curious,
+    Investigate,
+    Spotted,
+    Lost,
+    Search,
+    AllClear,
+    BodyFound,
+    Missing,
+    PowerOut,
+    Pain,
+    Scream,
+    Report,
+}
+
+/// One sound event. Variants holding a [`V`] happen at that point in the world
+/// (metres). The rest belong to the player and play centred.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cue {
+    Glitch,
+    Power,
+    Switch,
+    Vector,
+    Razor,
+    /// The blade connecting.
+    Contact,
+    /// Player footstep. Loudness runs from 0 (creeping) to 1 (sprinting).
+    Step(Floor, f32),
+    /// Player landing. Loudness 0..1 with fall speed.
+    Land(Floor, f32),
+    Slide,
+    Mantle,
+    Parry,
+    Hurt,
+    Pickup,
+    Objective,
+    /// Not enough Flux, a locked door, or an empty launcher.
+    Denied,
+    /// True when time slows, false when it resumes.
+    Overclock(bool),
+    /// True on fading out of sight, false on reappearing.
+    Blackout(bool),
+    /// A guard firing.
+    Guard(V),
+    Lure(V),
+    GuardStep(V, Floor),
+    /// Something heavy hitting something hard. Strength 0..1 picks the size.
+    Crash(V, f32),
+    Glass(V),
+    /// A bottle bursting, a bottle touching something, and an empty can hitting
+    /// the ground with a strength of 0..1.
+    Smash(V),
+    Clink(V),
+    Can(V, f32),
+    /// Something leaving the player's hand.
+    Whoosh,
+    Blast(V),
+    Spark(V),
+    /// True for opening.
+    Door(V, bool),
+    /// True on departure, false on arrival.
+    Lift(V, bool),
+    /// True when power comes on.
+    Breaker(V, bool),
+    Splash(V),
+    /// A rat has an opinion.
+    Squeak(V),
+    /// A rat in a hurry.
+    Patter(V),
+    /// Adhesive foam bursting, and boots tearing loose from it.
+    Glue(V),
+    Unglue(V),
+    /// The reel of the grapple.
+    Reel,
+    /// The Retriever: let loose or on the attack, angry, and on the trail.
+    Howl(V),
+    Snarl(V),
+    Sniff(V),
+    /// The Protector: coils charging, a jump, and his field taking a blow.
+    Charge(V),
+    Blink(V),
+    Ward(V),
+    /// A steam valve giving way.
+    Burst(V),
+    /// A fire being put out, and lit again.
+    Douse(V),
+    /// The horn of a parked car, and the two short ones when it gives up.
+    Honk(V),
+    Chirp(V),
+    Kindle(V),
+    /// Something going up in flames, an extinguisher bursting, and one in use (blaze.rs).
+    Ignite(V),
+    Powder(V),
+    /// A vending machine at work, and one that has been kicked.
+    Vend(V),
+    Dent(V),
+    /// A cable breaking, one that bears a swinging load, and that load arriving (loads.rs).
+    Snap(V),
+    Creak(V),
+    Wreck(V, Load),
+    Puff(V),
+    /// A person hitting the ground.
+    Body(V),
+    Alarm(V),
+    Bark(V, Bark),
+    /// A line of the script, by the name of its recording. Without a place it is
+    /// heard right at the ear.
+    Say(Option<V>, &'static str),
+    /// Break that line off.
+    Hush(&'static str),
+}
+
+impl Cue {
+    /// Where the sound comes from, or `None` for the player's own sounds.
+    /// The simulation uses this to test for walls in between.
+    pub fn at(&self) -> Option<V> {
+        use Cue::*;
+        match *self {
+            Guard(p)
+            | Lure(p)
+            | GuardStep(p, _)
+            | Crash(p, _)
+            | Glass(p)
+            | Smash(p)
+            | Clink(p)
+            | Can(p, _)
+            | Blast(p)
+            | Spark(p)
+            | Door(p, _)
+            | Lift(p, _)
+            | Breaker(p, _)
+            | Splash(p)
+            | Squeak(p)
+            | Patter(p)
+            | Glue(p)
+            | Unglue(p)
+            | Howl(p)
+            | Snarl(p)
+            | Sniff(p)
+            | Charge(p)
+            | Blink(p)
+            | Ward(p)
+            | Burst(p)
+            | Douse(p)
+            | Honk(p)
+            | Chirp(p)
+            | Kindle(p)
+            | Ignite(p)
+            | Powder(p)
+            | Vend(p)
+            | Dent(p)
+            | Snap(p)
+            | Creak(p)
+            | Wreck(p, _)
+            | Puff(p)
+            | Body(p)
+            | Alarm(p)
+            | Bark(p, _) => Some(p),
+            Say(p, _) => p,
+            _ => None,
+        }
+    }
+}
+
+/// How long a recording from the sound bank lasts, in seconds.
+pub fn length(clip: &str) -> f32 {
+    let c = bank::bank().clip(clip);
+    c.data.len() as f32 / (c.speed * dsp::RATE)
+}
+
+/// The player's head: position in metres and heading in radians.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Listener {
+    pub ear: V,
+    pub yaw: f32,
+}
+
+/// A machine or fixture that makes a continuous sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hum {
+    Fan,
+    Transformer,
+    Servers,
+    Neon,
+    Water,
+    Steam,
+    /// Wood burning in a drum.
+    Fire,
+    /// A slow tune from somebody's boombox.
+    Tape,
+    Alarm,
+    /// A fire bell, and a sprinkler (sprinkle.rs).
+    Bell,
+    Shower,
+}
+
+/// The listener's surroundings this frame. Values may jump freely between
+/// frames, such as when Glitch moves the player indoors. The mixer smooths them.
+#[derive(Clone, Debug, Default)]
+pub struct Ambience {
+    /// Listener position in metres.
+    pub ear: V,
+    /// Listener heading in radians.
+    pub yaw: f32,
+    /// 0 in the open, 1 fully inside a building.
+    pub indoors: f32,
+    /// 0 at street level or above, 1 in the undercity.
+    pub underground: f32,
+    /// Metres above the street. Brings in wind and thins out traffic.
+    pub height: f32,
+    /// Size of the space for echoes: 0 is outdoors or a closet, 1 a great hall.
+    pub room: f32,
+    /// Drives the score: 0 calm, 0.5 being searched for, 1 in combat.
+    pub tension: f32,
+    /// Overclock is active.
+    pub slow: bool,
+    /// Blackout is active.
+    pub cloaked: bool,
+    /// A menu is open.
+    pub paused: bool,
+    /// Thunderclaps heard since the mission began, and how close the last one
+    /// was. The mixer plays one whenever the count changes.
+    pub claps: (i32, f32),
+    /// Share of the building's circuits that are live, 0..1. Silences vents and
+    /// public address when the power is cut.
+    pub power: f32,
+    /// Nearby machines: position, kind, gain 0..1, and muffle 0 (clear) to 1
+    /// (behind walls). Leave out machines that are switched off.
+    pub hums: Vec<(V, Hum, f32, f32)>,
+}

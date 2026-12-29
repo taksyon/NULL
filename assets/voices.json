@@ -1,0 +1,32 @@
+{
+  "norman": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/en_US-norman-medium.onnx",
+    "size": 63531379,
+    "sha256": "b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71",
+    "dataset": "LibriVox recordings, public domain"
+  },
+  "john": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/john/medium/en_US-john-medium.onnx",
+    "size": 63531379,
+    "sha256": "789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988",
+    "dataset": "LibriVox recordings, public domain"
+  },
+  "kristin": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+    "size": 63531379,
+    "sha256": "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4",
+    "dataset": "LibriVox recordings, public domain"
+  },
+  "joe": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/joe/medium/en_US-joe-medium.onnx",
+    "size": 63221984,
+    "sha256": "abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2",
+    "dataset": "OHF-Voice voice-datasets, CC0"
+  },
+  "kokoro": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+    "size": 349894751,
+    "sha256": "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11",
+    "dataset": "Kokoro-82M v1.0 by hexgrad, Apache 2.0. The hash is that of model.onnx inside the archive"
+  }
+}

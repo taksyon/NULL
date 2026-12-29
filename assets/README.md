@@ -1,0 +1,91 @@
+# NULL asset pipeline
+
+The game uses the files in `packed/`. These are already built. No network or import tools are needed to play. The engine checks `NULL_ASSETS` for an explicit packed directory, then `assets/packed` beside the executable, then the development checkout. For distribution, copy the packed folder and credits with the binary. Use `--procedural` to bypass file loading and render simple collision proxies for the imported equipment.
+
+## Rebuild from source
+
+Run from the project root using Python 3.11+, ImageMagick 7 and meshoptimizer's `gltfpack`. The verified source set is about 90 MiB. The uncompressed runtime data takes about 194 MiB on disk.
+
+    python3 -B tools/fetch_assets.py --check
+    python3 -B tools/pack_assets.py
+    python3 -B tools/pack_rig.py
+    nix-shell --run 'python3 benchmark.py'
+
+To restore missing or modified copies of the pinned sources, run `python3 -B tools/fetch_assets.py` with curl and network access. Local edits to these files will be replaced. Keep custom work in a separate directory. The normal build and importer do not download files.
+
+## Adding a static asset
+
+1. Keep source provenance and license information alongside the [credits](licenses/README.md). The download manifest currently targets Poly Haven. A catalog entry names a source directory and maps relative filenames to URLs, byte counts and MD5 checksums. The material needs `Diffuse`, `nor_gl` and `arm` filenames. ARM means occlusion, roughness and metalness in RGB order.
+2. For a prop, set `mesh` to the glTF or GLB source. Prepare one opaque material atlas with UV0, vertex normals and a floor-level pivot in meters. The offline packer calls gltfpack with quantization disabled and expects a single baked static mesh. It skips transmissive primitives. Skins, animations, multiple independent material atlases and arbitrary scene graphs are outside this importer.
+3. Repack. Register prop names and half extents in `Prop` and place them in `PROPS` in `src/main.rs`. The two prop types use units 10–13. Character leather uses 14–15. Bind textures per pass before adding more materials on the 16-unit GL target. For new architectural materials, register a sampler pair in `src/surface.rs` and assign the surface in `src/wet.frag`.
+4. Check placement with the Rust tests. Inspect the equipment in frame 9 of `--capture --details` and repeat both hardware benchmarks. Each benchmark records a digest of the external asset set alongside the executable digest.
+
+## Runtime formats
+
+Integers and floats are little endian. NMT1 starts with four magic bytes and a u32 square dimension, followed by two tightly packed RGBA8 images in top-down row order. The first stores display-encoded RGB and ambient occlusion. The second stores OpenGL normal XY, roughness and metalness. The engine reconstructs normal Z and builds mipmaps on load.
+
+NMS1 contains its four magic bytes, a u32 vertex count, a u32 index count, then 8 f32 values per vertex (position XYZ, normal XYZ, UV) and u32 triangle indices. The Rust loader validates lengths, finite attributes and index bounds before uploading an interleaved vertex buffer and 32-bit index buffer. Both the main and reflection passes reuse the same mesh for every placement of a prop type. The display-list fallback remains available through `--legacy-geometry`.
+
+## Patrol animation
+
+The dedicated rig packer expects the Cesium Man GLB identified in [rig.json](rig.json). The fetcher checks the size, Git blob ID and SHA-256. The NSK1 runtime file carries the weighted mesh and 48 poses sampled at 24 Hz for 19 joints. The Rust loader caches skinned poses shared by regular guards. Use frame 17 to inspect a stride and `--procedural` to compare the original gait. Keep the [CC BY attribution](licenses/README.md) with the packed rig.
+
+## Sound effects
+
+The same fetcher verifies 182 CC0 recordings listed in `sounds.json`. The [credits](licenses/README.md) name each author and page. Rebuild the sound bank with FFmpeg on PATH.
+
+    python3 -B tools/fetch_assets.py --check
+    python3 -B tools/pack_sounds.py
+
+`tools/pack_sounds.py` describes how each sound is layered. The result, `sfx/bank.bin`, holds every clip as signed 16-bit mono samples. Rust embeds it at compile time, so rebuild after changing the mix. No sound files need to be installed beside the binary.
+
+New or changed effects are brought to a fixed loudness, listed under `BALANCE`. Those numbers were measured from the mix that was balanced by ear in play. Change them only on purpose. `src/audio/cues.rs` sets how loud each event is in the game.
+
+To add a recording, put it in `source/sounds/<pack>/` and give it an entry in `sounds.json` with its page, author, licence, size and SHA-256. Use CC0 only. The fetcher refuses download addresses it doesn't know.
+
+To exercise the mixer and SDL without a display, run the development executable with `--sound-check`.
+
+## Other files in `packed/`
+
+| File | Contents | Made by |
+| --- | --- | --- |
+| `clutter.ncl` | Models and pictures of everything in `src/clutter.rs`, posters and paintings included | `tools/pack_clutter.py`, `tools/draw_posters.py` |
+| `facade_*.nfc` | Walls of the distant buildings | `tools/pack_facades.py` |
+| `font.nfn` | Letters of the screen displays as distances to their outline | `tools/pack_font.py` |
+| `relief.ndh` | How deep the joints of the materials are | `tools/pack_assets.py` |
+| `signs.nsg` | Neon signs as distances to their tubes | `tools/draw_signs.py` |
+
+The header of each tool describes its format.
+
+## Speech
+
+`script.txt` holds every line that is spoken in the game, and says how to add one. Afterwards run `tools/pack_speech.py` with the folder of the Kokoro model from `voices.json`. It speaks only what is new and writes `sfx/speech.bin`. The game stops at the start and names the line if a recording is missing.
+
+## People
+
+`packed/*.nac` holds eleven avatars and `clips.nac`, the animation library they share. Rebuilding needs Blender 4.2 or newer, ImageMagick 7 and about 0.95 GB of sources, which are not part of the project.
+
+    python3 -B tools/fetch_actors.py
+    blender -b --factory-startup --disable-autoexec -P tools/pack_actors.py --
+
+Both tools take another source directory as an argument. After changing a pose, pass the directory and `clips` to the packer to rebuild only the animations. The header of `tools/pack_actors.py` documents both file layouts.
+
+- `tools/actor_rig.py` reads skeletons and motion capture, and provides the IK used for posing.
+- `tools/actor_poses.py` lists every clip and defines the hand-made ones.
+- `src/motion.rs` decides what a character is doing and how far into a step they are.
+- `src/actor.rs` turns that into bone matrices and draws the body. `src/armor.rs` adds security gear.
+
+The player is built from parts of two of the same avatars plus our own armor, mask and coat. This writes `null.nac` (the body), `null_arms.nac` (finer arms for the first person) and `null_clips.nac`:
+
+    blender -b --factory-startup --disable-autoexec -P tools/pack_player.py --
+
+It takes the source directory and any of the names `body`, `arms` and `clips` as arguments. Without these three files the game draws a simpler player.
+
+- `tools/pack_player.py` picks the clothes, dyes them and places plates, belt and light seams.
+- `tools/player_shapes.py` makes plates, seams and the coat out of plain numbers.
+- `tools/player_poses.py` holds the player's poses. The `fp_` ones are seen through the player's eyes.
+- `src/poise.rs` tracks what the arms, hips and head are doing. `src/hero.rs` layers the clips, swings the coat and draws. `src/arsenal.rs` models the blade and the launcher.
+
+`python3 tools/tour.py FOLDER hero hands` photographs the player in every act.
+
+To add a person, give `actors.json` a model entry, repack it, and add it to `MODELS` and `role()` in `src/actor.rs`. Run the game with `--cast` to render every act to `cast<N>.rgba` (1280 by 720, bottom row first). `--benchmark --crowd` measures 25 people on screen.

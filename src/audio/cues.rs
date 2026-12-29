@@ -1,0 +1,210 @@
+//! What each game event sounds like.
+//!
+//! A cue becomes one or two [`Shot`]s: a family of recordings plus how loud it
+//! is and how far it carries. This is the file to edit when balancing the game.
+//! Bank clips are already matched for loudness, so gains compare directly:
+//! doubling a gain here doubles that sound relative to everything else.
+use super::{Bark, Cue, Floor, Load};
+
+/// Start one recording from a family of variants.
+#[derive(Clone, Copy)]
+pub struct Shot {
+    /// Name in the bank without the variant number.
+    pub family: &'static str,
+    /// Loudness beside the source, where 1 plays the recording as stored.
+    pub gain: f32,
+    /// Metres at which it falls to half volume. Unused for the player's sounds.
+    pub reach: f32,
+    /// Share sent to the room's reverb.
+    pub send: f32,
+    /// Playback speed. Below 1 is lower and slower.
+    pub pitch: f32,
+    /// Random pitch spread, as a fraction. Repeated sounds need some, or the ear
+    /// notices the copies. Voices and musical sounds get little or none.
+    pub vary: f32,
+    /// Play this exact variant rather than a random one.
+    pub variant: Option<usize>,
+}
+
+/// A shot with the usual reverb and pitch spread.
+const fn shot(family: &'static str, gain: f32, reach: f32) -> Shot {
+    Shot {
+        family,
+        gain,
+        reach,
+        send: 0.5,
+        pitch: 1.,
+        vary: 0.04,
+        variant: None,
+    }
+}
+
+impl Shot {
+    // Small setters, so a table row only mentions what is unusual about it.
+    /// Change the share sent to the reverb.
+    const fn send(mut self, send: f32) -> Self {
+        self.send = send;
+        self
+    }
+    /// Change the playback speed.
+    const fn pitch(mut self, pitch: f32) -> Self {
+        self.pitch = pitch;
+        self
+    }
+    /// Change the random pitch spread.
+    const fn vary(mut self, vary: f32) -> Self {
+        self.vary = vary;
+        self
+    }
+}
+
+/// Footstep recordings for a surface.
+fn step(floor: Floor) -> &'static str {
+    match floor {
+        Floor::Stone => "step_stone",
+        Floor::Metal => "step_metal",
+        Floor::Carpet => "step_carpet",
+        Floor::Water => "step_water",
+        Floor::Glass => "step_glass",
+    }
+}
+
+/// Voice recordings for a line.
+fn bark(line: Bark) -> &'static str {
+    match line {
+        Bark::Curious => "bark_curious",
+        Bark::Investigate => "bark_investigate",
+        Bark::Spotted => "bark_spotted",
+        Bark::Lost => "bark_lost",
+        Bark::Search => "bark_search",
+        Bark::AllClear => "bark_allclear",
+        Bark::BodyFound => "bark_bodyfound",
+        Bark::Missing => "bark_missing",
+        Bark::PowerOut => "bark_powerout",
+        Bark::Pain => "bark_pain",
+        Bark::Scream => "bark_scream",
+        Bark::Report => "bark_report",
+    }
+}
+
+/// The sounds for a cue. The second slot is an optional extra layer.
+pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
+    let one = |s: Shot| [Some(s), None];
+    let two = |a: Shot, b: Shot| [Some(a), Some(b)];
+    match cue {
+        // In the hand: nearly dry, so they read as close.
+        Cue::Glitch => one(shot("glitch", 0.42, 1.).send(0.35).vary(0.02)),
+        Cue::Power => one(shot("power", 0.26, 1.).send(0.3).vary(0.02)),
+        Cue::Switch => one(shot("switch", 0.22, 1.).send(0.1).vary(0.02)),
+        Cue::Vector => one(shot("vector", 0.53, 1.)),
+        Cue::Razor => one(shot("razor", 0.44, 1.).send(0.2)),
+        Cue::Contact => one(shot("contact", 0.48, 1.).send(0.25)),
+        Cue::Parry => one(shot("parry", 0.8, 1.)),
+        Cue::Hurt => one(shot("hurt", 0.85, 1.).send(0.1)),
+        Cue::Pickup => one(shot("pickup", 0.4, 1.).send(0.15).vary(0.)),
+        Cue::Objective => one(shot("objective", 0.5, 1.).send(0.4).vary(0.)),
+        Cue::Denied => one(shot("denied", 0.4, 1.).send(0.05).vary(0.)),
+        Cue::Overclock(on) => {
+            one(
+                shot(if on { "overclock_on" } else { "overclock_off" }, 0.75, 1.)
+                    .send(0.2)
+                    .vary(0.),
+            )
+        }
+        Cue::Blackout(on) => one(
+            shot(if on { "blackout_on" } else { "blackout_off" }, 0.6, 1.)
+                .send(0.2)
+                .vary(0.),
+        ),
+        // The square root lifts quiet steps a little. Players rely on hearing
+        // how much noise they make, even when creeping.
+        Cue::Step(floor, loud) => {
+            let loud = loud.clamp(0., 1.);
+            one(shot(step(floor), 0.05 + 0.4 * loud * loud.sqrt(), 1.).vary(0.07))
+        }
+        Cue::Land(floor, loud) => {
+            let loud = loud.clamp(0., 1.);
+            two(
+                shot(step(floor), 0.15 + 0.4 * loud, 1.).pitch(0.84),
+                shot("thud", 0.1 + 0.8 * loud, 1.),
+            )
+        }
+        Cue::Slide => one(shot("slide", 0.5, 1.)),
+        Cue::Mantle => one(shot("mantle", 0.4, 1.).send(0.25)),
+        // In the world. Reach follows how far each would carry in a quiet street.
+        Cue::Guard(_) => one(shot("guard", 0.85, 16.).send(0.8)),
+        Cue::Lure(_) => one(shot("lure", 0.55, 10.5)),
+        Cue::GuardStep(_, floor) => two(
+            shot("boot", 0.42, 5.).vary(0.07),
+            // A hint of the surface, so a guard on glass or in water stands out.
+            shot(step(floor), 0.16, 5.).pitch(0.88),
+        ),
+        Cue::Crash(_, strength) => {
+            let strength = strength.clamp(0., 1.);
+            let mut s = shot("crash", 0.35 + 0.65 * strength, 6. + 8. * strength).send(0.7);
+            s.variant = Some((strength * 2.99) as usize);
+            one(s)
+        }
+        Cue::Glass(_) => one(shot("glass", 0.95, 12.).send(0.7)),
+        Cue::Smash(_) => one(shot("bottle", 0.9, 11.).send(0.6).vary(0.05)),
+        Cue::Clink(_) => one(shot("clink", 0.4, 5.).send(0.3).vary(0.08)),
+        Cue::Can(_, strength) => one(shot("can", 0.2 + 0.5 * strength.clamp(0., 1.), 7.).send(0.4).vary(0.12)),
+        Cue::Whoosh => one(shot("toss", 0.3, 1.).vary(0.08)),
+        Cue::Douse(_) => one(shot("douse", 0.55, 6.).send(0.4)),
+        Cue::Honk(_) => one(shot("honk", 0.95, 16.).send(0.6)),
+        Cue::Chirp(_) => one(shot("chirp", 0.6, 12.).send(0.5)),
+        Cue::Kindle(_) => one(shot("kindle", 0.4, 6.).send(0.3)),
+        Cue::Ignite(_) => one(shot("ignite", 0.8, 10.).vary(0.08).send(0.5)),
+        Cue::Powder(_) => one(shot("powder", 0.9, 11.).send(0.7)),
+        Cue::Vend(_) => one(shot("vend", 0.7, 7.).send(0.4)),
+        Cue::Dent(_) => one(shot("dent", 0.8, 9.).vary(0.08).send(0.5)),
+        Cue::Snap(_) => one(shot("snap", 0.9, 14.).send(0.6)),
+        Cue::Creak(_) => one(shot("creak", 0.5, 8.).vary(0.1).send(0.6)),
+        Cue::Wreck(_, load) => {
+            let family = match load {
+                Load::Cargo => "wreck_cargo",
+                Load::Scrap => "wreck_scrap",
+                Load::Chandelier | Load::Vials => "wreck_glass",
+            };
+            one(shot(family, 1.3, 18.).vary(0.03).send(0.8))
+        }
+        Cue::Puff(_) => one(shot("puff", 0.45, 6.).vary(0.08).send(0.4)),
+        Cue::Burst(_) => one(shot("burst", 1., 13.).send(0.7)),
+        Cue::Blast(_) => one(shot("blast", 1.9, 30.).send(1.)),
+        Cue::Spark(_) => one(shot("spark", 0.5, 6.).vary(0.12)),
+        Cue::Door(_, open) => one(shot(if open { "door_open" } else { "door_shut" }, 0.55, 6.)),
+        Cue::Lift(_, go) => one(shot(if go { "lift_go" } else { "lift_stop" }, 0.65, 8.)),
+        Cue::Breaker(_, on) => {
+            one(shot(if on { "breaker_on" } else { "breaker_off" }, 0.85, 12.).send(0.8))
+        }
+        Cue::Squeak(_) => one(shot("squeak", 0.3, 3.5).vary(0.1)),
+        Cue::Patter(_) => one(shot("patter", 0.32, 3.).vary(0.08)),
+        Cue::Glue(_) => one(shot("glue", 0.7, 8.).send(0.3)),
+        Cue::Unglue(_) => one(shot("unglue", 0.6, 8.).send(0.3)),
+        Cue::Reel => one(shot("reel", 0.4, 1.).send(0.15).vary(0.03)),
+        // The howl is meant to be heard two floors away.
+        Cue::Howl(_) => one(shot("howl", 1.1, 30.).send(1.3).vary(0.03)),
+        Cue::Snarl(_) => one(shot("snarl", 0.8, 10.).send(0.6).vary(0.05)),
+        Cue::Sniff(_) => one(shot("sniff", 0.55, 8.).send(0.5).vary(0.06)),
+        // The player's own sounds, turned down in pitch and out in the room.
+        Cue::Charge(_) => one(shot("power", 0.6, 11.).pitch(0.62).send(0.7).vary(0.02)),
+        Cue::Blink(_) => one(shot("glitch", 0.95, 14.).pitch(0.78).send(0.9).vary(0.03)),
+        Cue::Ward(_) => one(shot("parry", 0.8, 9.).pitch(0.72).send(0.6).vary(0.03)),
+        Cue::Splash(_) => one(shot("splash", 0.6, 7.)),
+        Cue::Body(_) => one(shot("body", 0.75, 6.)),
+        Cue::Alarm(_) => one(shot("alarm", 0.6, 20.).send(0.8).vary(0.)),
+        Cue::Bark(_, line) => {
+            let loud = match line {
+                Bark::Spotted | Bark::BodyFound | Bark::Scream => 1.15,
+                Bark::Report | Bark::Curious => 0.7,
+                _ => 0.9,
+            };
+            one(shot(bark(line), loud, 10.).send(0.6).vary(0.015))
+        }
+        // Conversations do not carry far. That is why one has to sneak up on them.
+        Cue::Say(Some(_), line) => one(shot(line, 0.72, 6.).send(0.45).vary(0.)),
+        Cue::Say(None, line) => one(shot(line, 0.6, 1.).send(0.04).vary(0.)),
+        // Handled by the mixer.
+        Cue::Hush(_) => [None, None],
+    }
+}

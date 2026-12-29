@@ -1,0 +1,623 @@
+//! One simulation step, and everything the player's own body does.
+//!
+//! `tick` is the heart of the game. Its order matters: input and movement come
+//! first, then machines, then characters (who react to the noises made so far),
+//! then projectiles. The world can run slower than the player: while Overclock
+//! is active, `delta` (world time) is smaller than `dt` (player time).
+use super::*;
+
+impl Game {
+    pub fn new() -> Self {
+        let l = level();
+        // Turn every entry of the cast list into a living character.
+        let mut guards = l
+            .cast
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let post = &s.route[0];
+                Guard {
+                    role: s.role,
+                    look: s.look,
+                    spawn: i,
+                    gait: Gait::default(),
+                    motion: Motion::default(),
+                    b: body(post.p),
+                    home: post.p,
+                    face: post.face,
+                    focus: post.p,
+                    attention: 0.,
+                    hp: s.role.stats().hp,
+                    alert: 0.,
+                    boss: i == 0,
+                    sleep: false,
+                    fire: 0.,
+                    aim: 0.,
+                    mind: Mind::Routine,
+                    since: 0.,
+                    sees: false,
+                    lost: 99.,
+                    known: O,
+                    blinked: false,
+                    leg: 0,
+                    // Spread the first departures so patrols do not march in step.
+                    wait: post.wait * (0.3 + 0.7 * chance(i as u32)),
+                    path: Vec::new(),
+                    goal: post.p,
+                    repath: 0.,
+                    stuck: 0.,
+                    checked: 0,
+                    task: None,
+                    stun: 0.,
+                    turned: 0.,
+                    glued: 0.,
+                    marked: 0.,
+                    found: false,
+                    missed: false,
+                    recalled: false,
+                    hush: 0.,
+                    report: 0.,
+                    freed: false,
+                    dormant: s.role == Role::Hunter,
+                    scent: 0,
+                    keen: false,
+                    coil: 0.,
+                    phase: 0.,
+                    bare: 0.,
+                    torch: 0.,
+                    seated: 0.,
+                    tilt: 0.,
+                    gloom: false,
+                    drill: false,
+                }
+            })
+            .collect::<Vec<_>>();
+        // Whoever has a chair is already on it.
+        for g in &mut guards {
+            if let Some(seat) = l.seats.iter().find(|s| s.post == g.home) {
+                (g.b.p, g.face, g.seated) = (seat.p, seat.face, 1.);
+                g.motion.set(l.cast[g.spawn].route[0].act);
+            }
+        }
+        Self {
+            w: l.w.clone(),
+            boxes: l.boxes.iter().map(|p| body(*p)).collect(),
+            doors: l.doors.clone(),
+            lifts: l.lifts.clone(),
+            cams: l.cams.clone(),
+            loot: l.loot.clone(),
+            power: vec![true; Circuit::ALL.len()],
+            generator: true,
+            outage: vec![0.; Circuit::ALL.len()],
+            dark: vec![false; l.lamps.len()],
+            props: vec![true; PROPS.len()],
+            lures: Vec::new(),
+            steam: vec![0.; steam::VALVES.len()],
+            embers: vec![0.; hearth::HEARTHS.len()],
+            motors: vec![motor::Motor::FULL; motor::CARS.len()],
+            automats: vec![vending::Automat::NEW; vending::machines().count()],
+            slings: loads::hang(l),
+            pass: guest::Pass::Missing,
+            patience: guest::PATIENCE,
+            bits: toss::lay_out(l),
+            held: None,
+            bolts: Vec::new(),
+            fires: Vec::new(),
+            singe: vec![0.; blaze::fuels().len()],
+            scars: Vec::new(),
+            mist: Vec::new(),
+            powder: Vec::new(),
+            spent: vec![false; blaze::extinguishers().len()],
+            nozzles: vec![sprinkle::Nozzle::default(); sprinkle::heads().len()],
+            bell: 0.,
+            bell_at: O,
+            charged: vec![0.; l.pools.len()],
+            guards,
+            alarm: 0.,
+            heat: 0,
+            rollcall: 50.,
+            trail: Vec::new(),
+            washed: false,
+            gait: Gait::default(),
+            motion: Motion::default(),
+            poise: Poise::default(),
+            b: body(START),
+            yaw: 0.,
+            pitch: 0.295,
+            third: false,
+            boom: Boom::default(),
+            crouch: false,
+            low: 0.,
+            slide: 0.,
+            lean: 0.,
+            mantle: None,
+            jump_grace: 0.,
+            jump_buffer: 0.,
+            tread: 0.,
+            hp: 100.,
+            energy: 100.,
+            credits: 0,
+            shards: 0,
+            plans: 0,
+            card: false,
+            clues: 0,
+            evidence: [false; 3],
+            owned: vec![false; Upgrade::ALL.len()],
+            ammo: [12, 6, 4, 3, 4, 4, 3, 3, 4],
+            picked: 0.,
+            hushed: false,
+            blinks: 0,
+            foam: Vec::new(),
+            pings: Vec::new(),
+            reel: None,
+            round: 0,
+            slow: 0.,
+            cloak: 0.,
+            chain: 0.,
+            warp: (O, 0.),
+            waves: Vec::new(),
+            decoy: None,
+            remote: None,
+            block: false,
+            parry: 0.,
+            grab: None,
+            pounce: None,
+            leap: 0.,
+            haul: None,
+            carry: None,
+            light: 0.5,
+            mingled: false,
+            menace: 0.,
+            clock: 0.,
+            msg: String::new(),
+            timer: 0.,
+            cool: 0.,
+            hit: 0.,
+            flash: 0.,
+            slash: 0.,
+            menu: true,
+            shop: false,
+            won: false,
+            aim: false,
+            cursor: 0,
+            reading: None,
+            notes: Vec::new(),
+            journal: false,
+            speech: Vec::new(),
+            chat: None,
+            rats: vermin::litter(),
+            lull: 5.,
+            told: Vec::new(),
+            on_air: None,
+            hints: Vec::new(),
+            fx: Vec::new(),
+            sounds: Vec::new(),
+            noise: Vec::new(),
+            fate: Fate::Active,
+            exposed: false,
+            forgiven: false,
+            located: false,
+            tally: Tally::default(),
+            beat: 0,
+        }
+    }
+
+    // --- where the player is and looks -------------------------------------
+
+    /// Unit vector of the view direction. Yaw 0 looks north.
+    pub fn dir(&self) -> V {
+        V(
+            self.yaw.sin() * self.pitch.cos(),
+            self.pitch.sin(),
+            -self.yaw.cos() * self.pitch.cos(),
+        )
+    }
+    pub fn right(&self) -> V {
+        V(self.yaw.cos(), 0., self.yaw.sin())
+    }
+    pub fn eye(&self) -> V {
+        // On stairs the eyes rise evenly although the body jumps from tread to tread.
+        let height = 1.62 - 0.62 * self.low + self.motion.trail;
+        self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5)
+    }
+    /// Collision size. Crouching and sliding make the player shorter.
+    pub fn stance(&self) -> V {
+        if self.crouch || self.slide > 0. {
+            LOW
+        } else {
+            HUMAN
+        }
+    }
+    /// Every solid including crates. Crates come last (see `cargo_step`).
+    pub fn scene(&self) -> Vec<Block> {
+        let mut a = Vec::with_capacity(self.w.len() + self.boxes.len());
+        a.extend_from_slice(&self.w);
+        a.extend(self.boxes.iter().map(|b| bounds(b.p, BOX)));
+        a
+    }
+    /// Show a line of text at the bottom of the screen.
+    pub fn say(&mut self, m: &str) {
+        self.msg = m.into();
+        self.timer = 3.5
+    }
+
+    // --- time --------------------------------------------------------------
+
+    /// Run as many fixed steps as fit into the elapsed real time. The rest is
+    /// carried over, so results do not depend on the frame rate.
+    pub fn advance(&mut self, remainder: &mut f64, elapsed: f64, keys: &[u8]) {
+        const STEP: f64 = 1. / 120.;
+        *remainder += elapsed.min(0.1);
+        while *remainder >= STEP {
+            self.tick(STEP as f32, keys);
+            *remainder -= STEP;
+        }
+    }
+    /// True while a screen covers the game and time stands still.
+    pub fn frozen(&self) -> bool {
+        self.menu || self.shop || self.won || self.hp <= 0. || self.reading.is_some()
+    }
+    /// Advance the whole game by `dt` seconds. `keys` holds one byte per
+    /// keyboard key (SDL scancode), non-zero while it is held.
+    pub fn tick(&mut self, dt: f32, keys: &[u8]) {
+        if self.frozen() {
+            return;
+        }
+        self.beat = self.beat.wrapping_add(1);
+        for t in [
+            &mut self.flash,
+            &mut self.slash,
+            &mut self.hit,
+            &mut self.cool,
+            &mut self.timer,
+            &mut self.cloak,
+            &mut self.slow,
+            &mut self.chain,
+            &mut self.menace,
+            &mut self.parry,
+            &mut self.warp.1,
+        ] {
+            *t = (*t - dt).max(0.)
+        }
+        self.tally.time += dt;
+        // Suspended Execution slows everything, the player included, while
+        // Glitch is being aimed in midair.
+        let hang = self.aim && !self.b.ground && self.has(Upgrade::Suspend) && self.energy > 1.;
+        if hang {
+            self.energy -= dt * 14.;
+        }
+        let dt = if hang { dt * 0.25 } else { dt };
+        let delta = dt * self.world_rate();
+        self.clock += delta;
+        self.energy = (self.energy + dt * 9.).min(100.);
+
+        let mut w = self.scene();
+        let crashes = cargo_step(&mut self.boxes, &mut w, delta);
+        for (at, radius) in crashes {
+            self.sounds.push(Cue::Crash(at, (radius / 15.).min(1.)));
+            self.noise.push((at, radius));
+            if radius > 6. {
+                self.startle(at, 0.7);
+            }
+        }
+        self.machines(delta);
+        // Doors and lifts moved, so rebuild the list the bodies collide with.
+        let w = self.scene();
+        self.walk(dt, keys, &w);
+        self.swing(dt);
+        self.lure_pulses(delta);
+        self.hold(dt);
+        self.hauling(dt);
+        self.watch(delta, &w);
+        self.vermin(delta);
+        self.scent();
+        self.release();
+        self.minds(delta, &w);
+        self.torches(delta);
+        self.projectiles(delta, &w);
+        self.clatter(delta, &w);
+        self.hazards(delta);
+        self.blaze(delta);
+        self.sprinkle(delta);
+        self.vent(delta);
+        self.tend(delta);
+        self.honk(delta);
+        self.dispense(delta);
+        self.receive(delta);
+        self.leftovers(delta);
+        self.picked = (self.picked - dt).max(0.);
+        self.chatter(dt, delta);
+
+        for (p, v, t, _) in &mut self.fx {
+            *p = *p + *v * dt;
+            *t -= dt
+        }
+        self.fx.retain(|f| f.2 > 0.);
+        self.spread(dt);
+        for s in &mut self.speech {
+            s.2 -= dt;
+        }
+        self.speech.retain(|s| s.2 > 0.);
+        if self.hp <= 0. {
+            self.remote = None;
+        }
+    }
+
+    // --- movement ----------------------------------------------------------
+
+    fn walk(&mut self, dt: f32, keys: &[u8], w: &[Block]) {
+        // Watching through a camera leaves the body standing still.
+        let away = self.remote.is_some() || self.grab.is_some() || self.pounce.is_some();
+        let key = |k: usize| !away && keys[k] != 0;
+        let (forward, back, left, right) = (key(26), key(22), key(4), key(7));
+        let (sprint, jump, low) = (key(225), key(44), key(224) || key(6));
+
+        // Stand up only where there is headroom.
+        let was = self.crouch;
+        self.crouch = low
+            || (self.crouch || self.slide > 0.)
+                && w.iter().any(|b| b.overlaps(bounds(self.b.p, HUMAN)));
+        self.low += ((self.crouch || self.slide > 0.) as u8 as f32 - self.low)
+            * (dt * 14.).min(1.);
+
+        let f = self.dir().flat().unit();
+        let side = V(-f.2, 0., f.0);
+        let mut pace: f32 = if self.crouch {
+            2.3
+        } else if self.block {
+            3.
+        } else if sprint {
+            8.
+        } else {
+            5.
+        };
+        if self.has(Upgrade::Fleet) {
+            pace *= 1.12;
+        }
+        if self.carry.is_some() && !self.has(Upgrade::Strength) {
+            pace = pace.min(3.2);
+        }
+        let wet = self.pool_at(self.b.p).is_some();
+        if wet {
+            pace *= 0.75;
+        }
+        if self.foam.iter().any(|(p, _)| (*p - self.b.p).flat().len() < rounds::PATCH && (p.1 - self.b.p.1).abs() < 0.4) {
+            pace *= 0.4;
+        }
+        let wish = (f * ((forward as i32 - back as i32) as f32)
+            + side * ((right as i32 - left as i32) as f32))
+            .unit()
+            * pace;
+
+        // Crouching at a sprint becomes a slide: keep the speed, lose control.
+        let speed = self.b.v.flat().len();
+        if low && !was && self.b.ground && speed > 6.2 && self.slide <= 0. {
+            self.slide = 0.75;
+            self.b.v = self.b.v + self.b.v.flat().unit() * 2.2;
+            self.sounds.push(Cue::Slide);
+            self.noise.push((self.b.p, 5.));
+        }
+        if self.slide > 0. {
+            self.slide -= dt;
+            self.b.v = self.b.v - self.b.v.flat() * (dt * 0.9);
+            if speed < 2.6 || !self.b.ground && self.slide < 0.4 {
+                self.slide = 0.;
+            }
+        } else {
+            // Approach the wanted velocity quickly on the ground, gently in air.
+            self.b.v = self.b.v
+                + (wish - self.b.v.flat()) * (dt * if self.b.ground { 24. } else { 7. }).min(1.);
+        }
+
+        // Forgive a jump pressed slightly before landing (buffer) or slightly
+        // after running off an edge (grace).
+        self.jump_grace = if self.b.ground {
+            0.08
+        } else {
+            (self.jump_grace - dt).max(0.)
+        };
+        if (jump || self.jump_buffer > 0.) && self.jump_grace > 0. && !away {
+            self.jump_grace = 0.;
+            self.jump_buffer = 0.;
+            self.slide = 0.;
+            self.b.v.1 = 7.7;
+        } else {
+            self.jump_buffer = (self.jump_buffer - dt).max(0.);
+        }
+
+        // Lean with Z and X, stopping short of walls.
+        let mut lean = (key(27) as i32 - key(29) as i32) as f32;
+        if lean != 0. {
+            let from = self.b.p + Y * (1.5 - 0.55 * self.low);
+            let room = wall(w, from, self.right() * lean) - 0.22;
+            lean *= (room / 0.5).clamp(0., 1.);
+        }
+        self.lean += (lean - self.lean) * (dt * 11.).min(1.);
+
+        // Climbing: hold forward and jump against a ledge.
+        if self.mantle.is_none()
+            && forward
+            && jump
+            && !self.crouch
+            && !self.b.ground
+            && self.carry.is_none()
+            && (-9.0..=3.5).contains(&self.b.v.1)
+        {
+            self.mantle = mantle_goal(self.b.p, f, w);
+            if self.mantle.is_some() {
+                self.sounds.push(Cue::Mantle);
+            }
+        }
+        match self.mantle {
+            // Pulling up into a low space folds the body on the way.
+            Some((_, true)) => self.crouch = true,
+            _ if self.crouch => self.mantle = None,
+            _ => {}
+        }
+        if self.b.v.flat().len() > 9. {
+            self.mantle = None;
+        }
+        self.reeling(dt, f, jump, w);
+        self.dive(dt);
+        let before = self.b;
+        let size = self.stance();
+        if let Some((goal, _)) = self.mantle {
+            let d = goal - self.b.p;
+            // Use ordinary axis collision even during the climb. A moving crate
+            // can interrupt the animation, and a lost support leads to a fall.
+            let lifting = d.1 > 0.001;
+            let velocity = if lifting {
+                Y * (d.1 / dt).min(5.)
+            } else {
+                d.flat().unit() * (d.flat().len() / dt).min(4.)
+            };
+            self.b.v = velocity + Y * (22. * dt);
+            let impact = step(&mut self.b, size, w, dt);
+            if impact.is_some() || (goal - self.b.p).len() < 0.002 {
+                self.mantle = None;
+                self.b.v = O;
+                self.jump_buffer = 0.;
+            }
+        } else {
+            let local = near(w, self.b.p, size, 0.8);
+            stride(&mut self.b, size, &local, dt);
+        }
+        let moved = self.b.p - before.p;
+        self.gait.advance(moved, f, self.b.ground, self.crouch, dt);
+        self.perform(moved, dt);
+        self.landing(before);
+        self.weigh(before);
+        self.footsteps(moved, sprint, wet);
+        // Anything below the undercity is the open drop between towers.
+        if self.b.p.1 < -14. {
+            self.hp = 0.
+        }
+        // Light changes slowly. Ten updates a second are plenty.
+        if self.beat.is_multiple_of(12) {
+            self.light = self.light_at(self.b.p + Y, w);
+            self.mingled = self.among_people();
+        }
+    }
+
+    /// Sound and injury from touching down.
+    fn landing(&mut self, before: Body) {
+        let speed = -before.v.1;
+        if !self.b.ground || before.ground || speed < 4. {
+            return;
+        }
+        let floor = self.floor_at(self.b.p);
+        let mut loud = ((speed - 4.) / 16.).clamp(0.1, 1.);
+        if self.has(Upgrade::SoftStep) {
+            loud *= 0.5;
+        }
+        self.sounds.push(Cue::Land(floor, loud));
+        self.noise.push((self.b.p, loud * 14.));
+        self.startle(self.b.p, 0.25);
+        // Falls up to about nine metres are safe. Water breaks any fall.
+        let safe = if self.has(Upgrade::Cushion) { 27. } else { 20. };
+        if speed > safe && floor != Floor::Water {
+            self.wounded((speed - safe) * 6., None);
+        }
+    }
+    /// Footstep sounds, and the noise guards can hear.
+    fn footsteps(&mut self, moved: V, sprint: bool, wet: bool) {
+        if !self.b.ground || self.slide > 0. {
+            return;
+        }
+        self.tread += moved.flat().len();
+        if self.tread < if sprint { 2.3 } else { 1.6 } {
+            return;
+        }
+        self.tread = 0.;
+        let floor = self.floor_at(self.b.p);
+        let mut radius: f32 = if self.crouch {
+            1.2
+        } else if sprint {
+            10.
+        } else {
+            4.5
+        };
+        radius *= match floor {
+            Floor::Carpet => 0.5,
+            Floor::Metal => 1.3,
+            Floor::Water => 1.5,
+            _ => 1.,
+        };
+        if self.has(Upgrade::SoftStep) {
+            radius *= 0.45;
+        }
+        self.sounds.push(Cue::Step(floor, (radius / 11.).clamp(0.08, 1.)));
+        if wet {
+            self.sounds.push(Cue::Splash(self.b.p));
+        }
+        self.noise.push((self.b.p, radius));
+    }
+
+    // --- keys --------------------------------------------------------------
+
+    /// React to a key press (SDL scancode).
+    pub fn key(&mut self, k: i32) {
+        // R restarts, but only from the pause menu or after the mission ended.
+        if k == 21 && (self.menu || self.won || self.hp <= 0.) {
+            *self = Self::new();
+            self.menu = false;
+            return;
+        }
+        if self.won || self.hp <= 0. {
+            return;
+        }
+        // Any of the usual keys closes a document.
+        if self.reading.is_some() {
+            if matches!(k, 8 | 40 | 41 | 44) {
+                self.reading = None;
+            }
+            return;
+        }
+        if k == 41 || self.menu && k == 40 {
+            self.menu = !self.menu;
+            self.shop = false;
+            self.aim = false;
+            return;
+        }
+        if self.menu {
+            return;
+        }
+        if k == 43 {
+            self.shop = !self.shop;
+            self.aim = false;
+            return;
+        }
+        if self.shop {
+            self.browse(k);
+            return;
+        }
+        // Leave a camera feed with E or 3. From there 3 can also hop onwards.
+        if self.remote.is_some() {
+            match k {
+                8 | 44 => self.remote = None,
+                32 => self.hop(),
+                _ => {}
+            }
+            return;
+        }
+        match k {
+            20 => self.cycle(1),
+            30..=34 => self.power((k - 30) as usize),
+            44 => self.jump_buffer = 0.1,
+            25 => self.third = !self.third,
+            5 => self.swap_shoulder(),
+            8 => self.interact(),
+            9 => self.attack(true),
+            10 => self.choke(),
+            13 => self.journal = !self.journal,
+            _ => {}
+        }
+    }
+    /// Select another launcher round.
+    pub fn cycle(&mut self, by: i32) {
+        let n = AMMO.len() as i32;
+        self.round = (self.round as i32 + by).rem_euclid(n) as usize;
+        self.picked = 1.8;
+        self.sounds.push(Cue::Switch);
+    }
+}
