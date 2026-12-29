@@ -270,9 +270,19 @@ impl Game {
 
     // --- player attacks -----------------------------------------------------
 
+    /// The end of the launcher's barrel: under the left palm, low beside the view. Seen
+    /// from outside the arm is stretched out at the height of the chest.
+    pub fn muzzle(&self) -> V {
+        let (d, r) = (self.dir(), self.right());
+        let up = V(d.1 * -r.2, r.2 * d.0 - r.0 * d.2, r.0 * d.1);
+        match self.third {
+            true => self.eye() + d * 0.56 - r * 0.20 - Y * 0.24,
+            false => self.eye() + d * 0.46 - r * 0.19 - up * 0.13,
+        }
+    }
     /// Swing the blade (`blade`) or fire the launcher.
     pub fn attack(&mut self, blade: bool) {
-        if self.cool > 0. || self.grab.is_some() {
+        if self.cool > 0. || self.grab.is_some() || self.hurry() {
             return;
         }
         if self.held.is_some() {
@@ -296,11 +306,12 @@ impl Game {
             self.poise.left = !self.poise.left;
         } else {
             if self.ammo[self.round] <= 0 {
-                self.say("EMPTY   /   Q TO CYCLE");
+                self.say("EMPTY   /   [NEXT ROUND] TO CYCLE");
                 return;
             }
             self.ammo[self.round] -= 1;
             self.poise.shot = 0.;
+            self.poise.drum += 1.;
         }
         self.cool = match blade {
             true => 0.4,
@@ -354,9 +365,11 @@ impl Game {
             }
             return;
         }
+        // The trail starts at the wrist and meets the line of sight at the target.
+        let (from, to) = (self.muzzle(), e + d * t);
         for j in 0..40 {
             self.fx
-                .push((e + d * t * (j as f32 / 40.), O, 0.13, 0xffcf86))
+                .push((from.mix(to, j as f32 / 40.), O, 0.13, 0xffcf86))
         }
         if self.round == LURE {
             if t < 80. {
@@ -442,7 +455,8 @@ impl Game {
             let near = (c.p - p).len() < 8.;
             let direct = (c.p - e).unit().dot(d) > 0.993 && (c.p - e).len() < t + 1.;
             if near || direct {
-                c.off = 9999.
+                c.off = 9999.;
+                c.mine = 0.;
             }
         }
         for g in &mut self.guards {
@@ -632,7 +646,7 @@ impl Game {
     }
     /// Start a sleeper hold on someone close who is looking the other way.
     pub fn choke(&mut self) {
-        if self.grab.is_some() || self.carry.is_some() || self.pounce.is_some() || self.haul.is_some() {
+        if self.grab.is_some() || self.carry.is_some() || self.pounce.is_some() || self.haul.is_some() || self.hurry() {
             return;
         }
         if self.pounce(false) || self.haul_down(false) {

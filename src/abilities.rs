@@ -11,7 +11,7 @@ data! {
         Range, SlowLong, WireLong, Force, VeilLong,
         DoubleGlitch, Momentum, Suspend, Silent, Terminal, Afterimage,
         SlowDeep, Reflex, Puppet, Launch, Pull, VeilStrike,
-        Vitality, Fleet, Cushion, Strength, SoftStep, Capacity, Suppressor,
+        Vitality, Fleet, Cushion, Strength, SoftStep, AirStep, Capacity, Suppressor,
         Cycle, Ricochet, Edge, Monofilament,
     }
 }
@@ -38,10 +38,10 @@ const fn offer(
 const fn plan(group: &'static str, name: &'static str, effect: &'static str) -> Offer {
     Offer { group, name, effect, credits: 50, shards: 0, plans: 1 }
 }
-pub const UPGRADES: [Offer; 28] = [
+pub const UPGRADES: [Offer; 29] = [
     offer("GLITCH", "EXTENDED RANGE", "11 m becomes 17 m", 50, 0),
     offer("OVERCLOCK", "LONG BURST", "5 s becomes 9 s", 50, 0),
-    offer("GHOSTWIRE", "ROOT ACCESS", "Hacks are permanent", 50, 0),
+    offer("GHOSTWIRE", "ROOT ACCESS", "Hacks, and hijacked eyes, are permanent", 50, 0),
     offer("IMPULSE", "AMPLIFIER", "60 percent more force", 50, 0),
     offer("BLACKOUT", "DEEP VEIL", "5 s becomes 10 s", 50, 0),
     offer("GLITCH", "DOUBLE GLITCH", "Second jump at half cost", 0, 1),
@@ -61,6 +61,7 @@ pub const UPGRADES: [Offer; 28] = [
     offer("BODY", "CUSHION", "Survive longer falls", 100, 0),
     offer("BODY", "STRENGTH", "Carry bodies at full speed", 50, 0),
     offer("BODY", "SOFT STEP", "Quieter steps and landings", 100, 0),
+    offer("BODY", "AIR STEP", "Hold [JUMP] to jump again in midair", 50, 0),
     offer("VECTOR", "CAPACITY", "More rounds from supplies", 50, 0),
     offer("VECTOR", "SUPPRESSOR", "Shots are hard to hear", 100, 0),
     plan("VECTOR", "RAPID CYCLE", "Half the wait between shots"),
@@ -70,6 +71,8 @@ pub const UPGRADES: [Offer; 28] = [
 ];
 /// Flux cost of each power, in the order of their keys.
 const COST: [f32; 5] = [22., 38., 18., 28., 42.];
+/// Seconds a hijacked camera works for the player.
+const HIJACK: f32 = 22.;
 
 impl Game {
     pub fn has(&self, u: Upgrade) -> bool {
@@ -115,7 +118,11 @@ impl Game {
             // Up, down (arrows or W/S). The list is shown in two columns.
             82 | 26 => self.cursor = (self.cursor + n - 1) % n,
             81 | 22 => self.cursor = (self.cursor + 1) % n,
-            79 | 80 | 4 | 7 => self.cursor = (self.cursor + n / 2) % n,
+            // The left column may be one longer than the right one.
+            79 | 80 | 4 | 7 => {
+                let half = n.div_ceil(2);
+                self.cursor = if self.cursor < half { (self.cursor + half).min(n - 1) } else { self.cursor - half };
+            }
             40 | 44 | 8 => self.buy(self.cursor),
             30..=34 => self.buy((k - 30) as usize),
             _ => {}
@@ -147,6 +154,9 @@ impl Game {
 
     /// Use power 0..4 if there is enough Flux.
     pub fn power(&mut self, i: usize) {
+        if self.pounce.is_some() || self.hurry() {
+            return;
+        }
         let cost = self.cost(i);
         if self.energy < cost {
             self.say("LOW CHARGE");
@@ -160,6 +170,8 @@ impl Game {
                 }
                 // The discount applies to every second jump, not to all of them.
                 self.chain = if self.chain > 0. { 0. } else { 1.6 };
+                // Arriving somewhere gives the second jump back.
+                (self.leapt, self.stepped) = (false, false);
                 Cue::Glitch
             }
             1 => {
@@ -180,10 +192,12 @@ impl Game {
                     self.b.ground = false;
                     self.jump_grace = 0.;
                     self.noise.push((self.b.p, 12.));
+                    self.shock(e, self.dir(), shock::Blow::Push);
                 } else {
                     self.blast(e, true);
                 }
-                Cue::Power
+                // The launch off the floor always pushes.
+                Cue::Well(!launch && self.has(Upgrade::Pull) && self.crouch)
             }
             _ => {
                 self.cloak = if self.has(Upgrade::VeilLong) { 10. } else { 5. };
@@ -192,6 +206,8 @@ impl Game {
         };
         self.sounds.push(cue);
         self.poise.cast = 0.;
+        self.poise.power = i;
+        self.poise.inward = self.waves.last().is_some_and(|w| w.kind == shock::Blow::Pull);
         self.energy -= cost;
     }
 
@@ -248,12 +264,14 @@ impl Game {
         }
         match best {
             Some((_, Prey::Cam(i))) => {
-                if self.cams[i].off > 0. {
+                if self.cams[i].mine > 0. {
                     // Already ours: look through it, free of charge.
                     self.enter_feed(i);
                     return false;
                 }
-                self.cams[i].off = if long { 9999. } else { 22. };
+                let time = if long { 9999. } else { HIJACK };
+                self.cams[i].off = self.cams[i].off.max(time);
+                self.cams[i].mine = time;
                 let origin = self.cams[i].p;
                 // Its signal jams the helmets of guards in view.
                 for g in &mut self.guards {
@@ -266,7 +284,7 @@ impl Game {
                         g.fire = 6.;
                     }
                 }
-                self.say("CAMERA HIJACKED   /   3 AGAIN TO SEE THROUGH IT");
+                self.say("CAMERA HIJACKED   /   IT WATCHES FOR YOU   /   [GHOSTWIRE] AGAIN FOR ITS PICTURE");
             }
             Some((_, Prey::Guard(i))) => {
                 let g = &mut self.guards[i];
@@ -300,12 +318,16 @@ impl Game {
     }
     /// Switch the view to a hijacked camera.
     fn enter_feed(&mut self, i: usize) {
+        if self.remote.is_none() {
+            self.gaze = Some((self.yaw, self.pitch));
+        }
         self.remote = Some(i);
+        self.tuned = 0.;
         let d = self.cam_dir(i);
         self.yaw = d.0.atan2(-d.2);
         self.pitch = d.1.asin();
         self.aim = false;
-        self.sounds.push(Cue::Power);
+        self.sounds.push(Cue::Lens);
         self.say("CAMERA FEED   /   [USE] TO LEAVE, [GHOSTWIRE] TO HOP");
     }
     /// From one camera feed, jump to another camera in view.
@@ -317,6 +339,7 @@ impl Game {
                 let to = self.cams[i].p - o;
                 i != from
                     && !self.cams[i].dead
+                    && self.live(self.cams[i].circuit)
                     && to.unit().dot(d) > 0.95
                     && visible(&w, o, self.cams[i].p)
             })
@@ -333,7 +356,8 @@ impl Game {
             return;
         }
         self.energy -= COST[2];
-        self.cams[i].off = self.cams[i].off.max(22.);
+        self.cams[i].off = self.cams[i].off.max(HIJACK);
+        self.cams[i].mine = self.cams[i].mine.max(HIJACK);
         self.enter_feed(i);
     }
     /// Mark guards that the active camera feed is looking at.
@@ -350,8 +374,8 @@ impl Game {
                 }
             }
         }
-        // The feed ends with the camera.
-        if self.cams[i].dead || !self.live(self.cams[i].circuit) {
+        // The feed ends with the hijack, the power or the camera.
+        if !self.cam_ours(i) {
             self.remote = None;
             self.say("SIGNAL LOST");
         }
@@ -429,7 +453,7 @@ impl Game {
         for i in 0..26 {
             let a = i as f32 * 2.4;
             let spread = V(a.sin(), a.cos() * 0.7, (a * 3.).sin()) * 8.;
-            self.fx.push((p, spread + d * if pull { -4. } else { 18. }, 0.38, 0x55ffee));
+            self.fx.push((p, spread + d * if pull { -4. } else { 18. }, 0.38, 0x1f5a5c));
         }
     }
     /// Explosion: hurts, throws, breaks glass and ignites fuel within `r`.

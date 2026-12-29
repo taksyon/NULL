@@ -6,6 +6,7 @@ varying vec3 local;   // position before placing, for patterns that stick
 varying vec4 col;     // tint, and how dull the surface is
 varying vec2 tag;     // surface type (see fittings.rs) and shelter
 varying vec2 spot;    // place on the lightmap, 0 for things that move
+varying vec4 rim;     // metres to the edges of the face, 50 if there is none (geometry.rs)
 uniform vec4 place;   // offset, and turn around the vertical axis in radians
 uniform vec3 roll;    // rotors only: angle around their own axis, and size
 uniform vec3 lean;    // loads on a cable only: which way is down for them
@@ -32,6 +33,7 @@ void main(){
     n=vec3(c*normal.x+s*normal.z,normal.y,c*normal.z-s*normal.x);
     col=gl_Color;
     tag=gl_MultiTexCoord0.xy;
+    rim=50.-gl_MultiTexCoord1;
     spot=gl_MultiTexCoord0.w<1.?gl_MultiTexCoord0.zw:vec2(0.);
     gl_Position=gl_ModelViewProjectionMatrix*vec4(p,1.);
 }

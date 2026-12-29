@@ -335,7 +335,11 @@ fn dress(b: &mut Batch, t: &Tower, tier: usize, side: i32, w: &Wall, (y0, y1): (
                 w.slab(b, (u + s, y, 0.), (u + s + 0.06, y + 1., 1.5), PLATE, 0x2b3036);
             }
             if r(k + 1) > 0.62 {
-                w.light(b, (u + 0.5, y + 0.3, 0.02), (u + 1.5, y + 2.4, 0.06), if r(k + 2) > 0.5 { 0xffb066 } else { 0x7fc4d8 }, 0.22);
+                // A balcony door with a curtain behind it. The last number tells
+                // city.frag where its lower edge is.
+                let (p, q) = (w.at(u + 0.5, y + 0.3, 0.02), w.at(u + 1.5, y + 2.4, 0.06));
+                b.tag([kind::LIGHT, 0.22, 0., 1000. + y + 0.3]);
+                cube(b, (p + q) * 0.5, (q - p).abs(), if r(k + 2) > 0.5 { 0xffb066 } else { 0x7fc4d8 });
             }
             if r(k + 3) > 0.6 {
                 // Laundry.

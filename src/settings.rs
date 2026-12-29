@@ -12,8 +12,11 @@ pub struct Settings {
     /// Mouse speed, 1 is the default.
     pub mouse: f32,
     pub invert: bool,
-    /// Vertical field of view in degrees.
+    /// Vertical field of view in degrees. That is what the drawing needs. Players
+    /// know the horizontal one, see `across`.
     pub fov: f32,
+    /// Size of the player's own hands and weapons on the screen, in percent.
+    pub hands: i32,
     /// How far behind the player the third-person camera hangs, in metres.
     pub distance: f32,
     /// Volumes, 0..10.
@@ -39,7 +42,8 @@ impl Default for Settings {
         Self {
             mouse: 1.,
             invert: false,
-            fov: 74.,
+            fov: upright(105.),
+            hands: 100,
             distance: boom::LENGTHS.2,
             effects: 8,
             voices: 8,
@@ -55,56 +59,83 @@ impl Default for Settings {
     }
 }
 /// Number of lines in the options screen.
-pub const LINES: usize = 13;
+pub const LINES: usize = 14;
+
+/// The horizontal field of view, in degrees, that a vertical one gives on a screen
+/// of 16 to 9. Wider screens show more at the sides, narrower ones less.
+fn across(upright: f32) -> f32 {
+    2. * ((upright.to_radians() * 0.5).tan() * 16. / 9.).atan().to_degrees()
+}
+/// The other way round.
+fn upright(across: f32) -> f32 {
+    2. * ((across.to_radians() * 0.5).tan() * 9. / 16.).atan().to_degrees()
+}
+/// Narrowest and widest picture, horizontally.
+const VIEW: (f32, f32) = (75., 120.);
 
 impl Settings {
     /// Label and current value of one line in the options screen.
     pub fn line(&self, i: usize) -> (&'static str, String) {
         let switch = |on: bool| if on { "ON" } else { "OFF" }.to_string();
         match i {
-            0 => ("MOUSE SPEED", format!("{:.1}", self.mouse)),
-            1 => ("INVERT MOUSE", switch(self.invert)),
-            2 => ("FIELD OF VIEW", format!("{:.0}", self.fov)),
-            3 => ("THIRD-PERSON DISTANCE", format!("{:.1} M", self.distance)),
-            4 => ("EFFECTS VOLUME", format!("{}", self.effects)),
-            5 => ("VOICE VOLUME", format!("{}", self.voices)),
-            6 => ("MUSIC VOLUME", format!("{}", self.music)),
-            7 => ("WREN ON THE RADIO", switch(self.wren)),
-            8 => ("SUBTITLES", switch(self.subtitles)),
-            9 => ("OBJECTIVE MARKER", switch(self.marker)),
-            10 => ("LIGHTNING", if self.flashes { "FLASHES" } else { "SOFT" }.to_string()),
-            11 => ("HIGH QUALITY", switch(self.quality)),
+            0 => ("FIELD OF VIEW", format!("{:.0}", across(self.fov))),
+            1 => ("SIZE OF YOUR HANDS", format!("{} %", self.hands)),
+            2 => ("MOUSE SPEED", format!("{:.1}", self.mouse)),
+            3 => ("INVERT MOUSE", switch(self.invert)),
+            4 => ("THIRD-PERSON DISTANCE", format!("{:.1} M", self.distance)),
+            5 => ("EFFECTS VOLUME", format!("{}", self.effects)),
+            6 => ("VOICE VOLUME", format!("{}", self.voices)),
+            7 => ("MUSIC VOLUME", format!("{}", self.music)),
+            8 => ("WREN ON THE RADIO", switch(self.wren)),
+            9 => ("SUBTITLES", switch(self.subtitles)),
+            10 => ("OBJECTIVE MARKER", switch(self.marker)),
+            11 => ("LIGHTNING", if self.flashes { "FLASHES" } else { "SOFT" }.to_string()),
+            12 => ("HIGH QUALITY", switch(self.quality)),
             _ => ("RESOLUTION", format!("{} %", self.scale)),
         }
+    }
+    /// Wider (`by` = 1) or narrower (`by` = -1), in steps of five degrees. Also on
+    /// F7 and F6.
+    pub fn widen(&mut self, by: i32) {
+        let now = across(self.fov).round() / 5.;
+        let next = if by > 0 { now.floor() + 1. } else { now.ceil() - 1. } * 5.;
+        self.fov = upright(next.clamp(VIEW.0, VIEW.1));
+    }
+    /// How far the picture spreads at present, compared with a new game.
+    pub fn spread(&self) -> f32 {
+        let half = |fov: f32| (fov.to_radians() * 0.5).tan();
+        half(self.fov) / half(Self::default().fov)
     }
     /// Change one line up (`by` = 1) or down (`by` = -1).
     pub fn adjust(&mut self, i: usize, by: i32) {
         let f = by as f32;
         match i {
-            0 => self.mouse = ((self.mouse + f * 0.1) * 10.).round().clamp(1., 40.) / 10.,
-            1 => self.invert = !self.invert,
-            2 => self.fov = (self.fov + f * 2.).clamp(56., 100.),
-            3 => {
+            0 => self.widen(by),
+            1 => self.hands = (self.hands + by * 10).clamp(70, 130),
+            2 => self.mouse = ((self.mouse + f * 0.1) * 10.).round().clamp(1., 40.) / 10.,
+            3 => self.invert = !self.invert,
+            4 => {
                 let (short, long, _) = boom::LENGTHS;
                 self.distance = (((self.distance + f * 0.5) * 2.).round() / 2.).clamp(short, long)
             }
-            4 => self.effects = (self.effects + by).clamp(0, 10),
-            5 => self.voices = (self.voices + by).clamp(0, 10),
-            6 => self.music = (self.music + by).clamp(0, 10),
-            7 => self.wren = !self.wren,
-            8 => self.subtitles = !self.subtitles,
-            9 => self.marker = !self.marker,
-            10 => self.flashes = !self.flashes,
-            11 => self.quality = !self.quality,
+            5 => self.effects = (self.effects + by).clamp(0, 10),
+            6 => self.voices = (self.voices + by).clamp(0, 10),
+            7 => self.music = (self.music + by).clamp(0, 10),
+            8 => self.wren = !self.wren,
+            9 => self.subtitles = !self.subtitles,
+            10 => self.marker = !self.marker,
+            11 => self.flashes = !self.flashes,
+            12 => self.quality = !self.quality,
             _ => self.scale = (self.scale + by * 10).clamp(50, 100),
         }
     }
     fn write(&self) -> String {
         format!(
-            "mouse {}\ninvert {}\nfov {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nquality {}\n{}",
+            "mouse {}\ninvert {}\nfov {}\nhands {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nquality {}\n{}",
             self.mouse,
             self.invert,
             self.fov,
+            self.hands,
             self.distance,
             self.scale,
             self.effects,
@@ -129,7 +160,8 @@ impl Settings {
             let number = value.parse::<f32>().ok().filter(|n| n.is_finite());
             match (name, number) {
                 ("mouse", Some(n)) => s.mouse = n.clamp(0.1, 4.),
-                ("fov", Some(n)) => s.fov = n.clamp(56., 100.),
+                ("fov", Some(n)) => s.fov = n.clamp(upright(VIEW.0), upright(VIEW.1)),
+                ("hands", Some(n)) => s.hands = (n as i32).clamp(70, 130),
                 ("distance", Some(n)) => s.distance = n.clamp(boom::LENGTHS.0, boom::LENGTHS.1),
                 ("scale", Some(n)) => s.scale = (n as i32).clamp(50, 100),
                 ("effects", Some(n)) => s.effects = (n as i32).clamp(0, 10),
@@ -145,6 +177,7 @@ impl Settings {
                 _ => {}
             }
         }
+        s.keys.mend();
         s
     }
     pub fn load() -> Self {
@@ -213,6 +246,9 @@ impl Game {
             && self.motors.len() == motor::CARS.len()
             && self.automats.len() == vending::machines().count()
             && self.slings.len() == loads::RIGS.len()
+            && self.climber.line.is_none_or(|(i, _)| i < lines::LINES.len())
+            && self.climber.on.is_none_or(|i| i < pipes::ROUTES.len())
+            && self.finish.is_none_or(|f| f.victim.max(f.second.unwrap_or(0)) < self.guards.len())
     }
 }
 
@@ -226,7 +262,35 @@ mod tests {
             s.adjust(i, -1);
         }
         assert_eq!(Settings::read(&s.write()), s);
-        let odd = Settings::read("fov 9000\nmouse NaN\nnonsense\nmusic -4");
-        assert_eq!((odd.fov, odd.mouse, odd.music), (100., 1., 0));
+        let odd = Settings::read("fov 9000\nhands 5\nmouse NaN\nnonsense\nmusic -4");
+        assert_eq!((odd.line(0).1.as_str(), odd.hands, odd.mouse, odd.music), ("120", 70, 1., 0));
+    }
+
+    /// The number in the menu is the horizontal one, in even steps.
+    #[test]
+    fn field_of_view_is_shown_as_players_know_it() {
+        // 90 degrees across are 59 upright on a 16:9 screen.
+        assert!((across(58.715) - 90.).abs() < 0.01 && (upright(90.) - 58.715).abs() < 0.01);
+        let mut s = Settings::default();
+        assert_eq!(s.line(0), ("FIELD OF VIEW", "105".to_string()));
+        assert!((s.spread() - 1.).abs() < 1e-5);
+        s.widen(1);
+        assert_eq!(s.line(0).1, "110");
+        for _ in 0..20 {
+            s.widen(-1);
+        }
+        assert_eq!(s.line(0).1, "75");
+        // The 74 upright of the last version are 107. The next step is even again.
+        let mut old = Settings::read("fov 74");
+        assert_eq!(old.line(0).1, "107");
+        old.adjust(0, 1);
+        assert_eq!(old.line(0).1, "110");
+        old = Settings::read("fov 74");
+        old.adjust(0, -1);
+        assert_eq!(old.line(0).1, "105");
+        for _ in 0..20 {
+            old.widen(1);
+        }
+        assert_eq!(old.line(0).1, "120");
     }
 }

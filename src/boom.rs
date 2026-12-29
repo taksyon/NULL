@@ -42,9 +42,7 @@ impl Game {
             return self.cams[i].p + self.dir() * 0.35;
         }
         // Right after a Glitch the picture is still on its way (see glitch.rs).
-        // Squaring makes it leave fast and arrive softly.
-        let behind = self.warping();
-        self.viewpoint() + self.warp.0 * (behind * behind)
+        self.viewpoint() + self.warp.0 * self.lag()
     }
     /// The boom: which way it points from the eyes, and how long it wants to be.
     fn reach_back(&self) -> (V, f32) {

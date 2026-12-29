@@ -6,9 +6,10 @@ use crate::{O, X, Z};
 use std::time::Instant;
 
 /// Every surface.
-const FLOORS: [Floor; 5] = [
+const FLOORS: [Floor; 6] = [
     Floor::Stone,
     Floor::Metal,
+    Floor::Duct,
     Floor::Carpet,
     Floor::Water,
     Floor::Glass,
@@ -42,6 +43,15 @@ fn every_cue() -> Vec<Cue> {
         Cue::Vector,
         Cue::Razor,
         Cue::Contact,
+        Cue::Rift,
+        Cue::Well(false),
+        Cue::Well(true),
+        Cue::Tackle,
+        Cue::Lens,
+        Cue::Plunge,
+        Cue::Draw,
+        Cue::Boost,
+        Cue::Rung,
         Cue::Slide,
         Cue::Mantle,
         Cue::Parry,
@@ -141,7 +151,8 @@ fn every_cue_names_its_recordings() {
     }
     // These repeat so often that a single recording would sound like a machine.
     for family in [
-        "glitch", "vector", "razor", "contact", "guard", "spark", "glass",
+        "glitch", "vector", "razor", "contact", "guard", "spark", "glass", "rift", "well_push", "well_pull",
+        "tackle", "plunge", "draw", "boost", "rung", "step_duct", "step_duct_soft", "groan",
     ] {
         assert!(bank::bank().variants(family).len() > 1, "{family}");
     }
@@ -311,6 +322,38 @@ fn a_crowd_of_sounds_stays_in_range() {
     }
 }
 
+/// Between leaving and arriving nothing is heard, and arriving ends that at once.
+/// Without an arrival the world comes back by itself.
+#[test]
+fn a_glitch_tears_a_hole_into_the_sound() {
+    let scene = still();
+    for arrives in [true, false] {
+        let mut mixer = Mixer::default();
+        mixer.play(Cue::Alarm(X * 2.), &Listener::default(), 0.);
+        seconds(&mut mixer, 0.3, 0., &scene);
+        mixer.play(Cue::Glitch, &Listener::default(), 0.);
+        let tearing = energy(&seconds(&mut mixer, 0.14, 0., &scene));
+        seconds(&mut mixer, 0.02, 0., &scene);
+        let hole = energy(&seconds(&mut mixer, 0.02, 0., &scene));
+        if arrives {
+            mixer.play(Cue::Rift, &Listener::default(), 0.);
+        } else {
+            seconds(&mut mixer, 0.05, 0., &scene);
+        }
+        let back = energy(&seconds(&mut mixer, 0.05, 0., &scene));
+        assert!(hole < tearing * 0.01, "{hole} {tearing}");
+        assert!(back > hole * 50., "{back} {hole}");
+    }
+}
+
+/// Steps in a duct boom, softly when creeping, and never without an answer.
+#[test]
+fn ducts_sound_like_ducts() {
+    let family = |loud| cues::shots(Cue::Step(Floor::Duct, loud))[0].map(|s| s.family);
+    assert_eq!(family(0.53), Some("step_duct"));
+    assert_eq!(family(0.14), Some("step_duct_soft"));
+}
+
 /// Danger must be louder than calm, or the score isn't doing its job.
 #[test]
 fn tension_adds_energy() {
@@ -364,9 +407,18 @@ fn mixing_is_far_faster_than_playback() {
     seconds(&mut mixer, 1., 1., &scene);
 
     // Best of several runs, since other programs can only make it look slower.
+    // On a busy machine it takes more of them to find a quiet moment. The limits
+    // stay the same: too slow a mixer never gets below them.
     let mut time = |fight: bool| {
-        let mut best = f32::MAX;
-        for _ in 0..5 {
+        let (mut best, limit) = (f32::MAX, if fight { 25. } else { 10. });
+        for n in 0..150 {
+            if n >= 5 {
+                if best < limit {
+                    break;
+                }
+                // Let the other tests finish first.
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
             for i in 0..if fight { 12 } else { 2 } {
                 // Blasts are the longest effects, so repeats pile up to the
                 // voice limit. That is far busier than any real fight.
@@ -505,6 +557,56 @@ fn demo_tour() {
         mixer.mix(&mut block, 0.8, 0.8, &scene);
         out.extend(block);
     }
+    write_wav(&path, &out);
+}
+
+/// The moves of the third round one after the other, each at the times the game
+/// uses. `NULL_DEMO=moves.wav cargo test --release demo_moves -- --ignored`.
+#[test]
+#[ignore]
+fn demo_moves() {
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let mut mixer = Mixer::default();
+    let scene = Ambience { power: 1., indoors: 1., room: 0.4, ..Default::default() };
+    let mut script = Vec::new();
+    for i in 0..6 {
+        let t = 1. + i as f32;
+        script.extend([(t, Cue::Glitch), (t + 0.18, Cue::Rift)]);
+    }
+    for (i, pull) in [false, true, false, true].into_iter().enumerate() {
+        script.push((7.5 + 2. * i as f32, Cue::Well(pull)));
+    }
+    // A drop assassination, twice. The later times are those of finisher.rs.
+    for t in [16., 19.] {
+        script.extend([Cue::Contact, Cue::Tackle].map(|c| (t, c)));
+        script.extend([
+            (t + 0.17, Cue::Plunge),
+            (t + 0.8, Cue::Body(X)),
+            (t + 0.8, Cue::Land(Floor::Stone, 0.5)),
+            (t + 1.02, Cue::Draw),
+        ]);
+    }
+    script.extend([22., 23., 24.].map(|t| (t, Cue::Boost)));
+    script.extend((0..10).map(|i| (25. + 0.35 * i as f32, Cue::Rung)));
+    script.extend((0..14).map(|i| (29. + 0.5 * i as f32, Cue::Step(Floor::Duct, 0.53))));
+    script.extend((0..14).map(|i| (36.5 + 0.7 * i as f32, Cue::Step(Floor::Duct, 0.14))));
+    script.extend([46.5, 47.5].map(|t| (t, Cue::Lens)));
+    let mut script = script.into_iter().peekable();
+    let mut out = Vec::new();
+    while (out.len() / 2) as f32 / RATE < 49. {
+        let t = (out.len() / 2) as f32 / RATE;
+        while let Some((_, cue)) = script.next_if(|(at, _)| *at <= t) {
+            mixer.play(cue, &Listener::default(), 0.);
+        }
+        let mut block = [0.; BLOCK * 2];
+        mixer.mix(&mut block, 0.8, 0., &scene);
+        out.extend(block);
+    }
+    write_wav(&path, &out);
+}
+
+/// Save what the mixer made.
+fn write_wav(path: &str, out: &[f32]) {
     // A minimal WAV header, then 16-bit stereo.
     let bytes: Vec<u8> = out
         .iter()

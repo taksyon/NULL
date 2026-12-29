@@ -4,15 +4,16 @@ The Spire is the reference level. Keep the Rust simulation and the existing NixO
 
 ## Where things stand (29 December 2026)
 
-The mission can be played from the street to the roof and back. The first playtest asked for real recordings, a better Glitch, places above the guards, a darker and grimier city and a better player character. All of that is in the second playtest build, along with fire, crowds, Lethe House, furnished back rooms and hanging loads.
+The mission can be played from the street to the roof and back. The second playtest asked for more to climb, ducts as roads, a Glitch that looks like one, drop assassinations, a second jump, powers on the mouse, a visible body, a better grip on the blade and a picture closer to a photograph. All of that is in the third playtest build.
 
-**Next, after the second playtest**
+**Next, after the third playtest**
 
-1. Whatever the playtest shows.
-2. Smoother thin lines while moving (temporal antialiasing).
-3. More life on the roofs and in the empty corners of the terrace.
-4. Shadows of people indoors.
-5. The market and Lethe House as part of the benchmark.
+1. Whatever the playtest shows. Nothing new has been judged in motion or by ear yet.
+2. Win back speed. The new light costs about a third of the frame rate, most of it for drawing the tower.
+3. The two duct entrances that don't work, and more light in tunnels and pipes.
+4. Smoother thin lines while moving (temporal antialiasing).
+5. Blood that leaves stains, and hands that close around what they hold.
+6. The market and Lethe House as part of the benchmark.
 
 The section below describes the renderer before this work.
 

@@ -478,7 +478,16 @@ impl Library {
             Act::Strike => self.clips[STRIKE].seconds(time),
             Act::Stagger => self.clips[STAGGER].seconds(time),
             Act::Cower => self.clips[COWER].seconds(time),
-            Act::Fall => self.clips[FALL + back as usize].seconds(time),
+            Act::Fall => {
+                let mut p = self.clips[FALL + falls_back(m, back) as usize].seconds(time);
+                if m.supine < 0 {
+                    // Pushed down from behind: the cheek on the floor, the face to
+                    // the side, where whoever kneels on them can see it.
+                    let turn = Quat([(FACE * 0.5).sin(), 0., 0., (FACE * 0.5).cos()]);
+                    p.turn[Bone::HEAD] = p.turn[Bone::HEAD].then(Quat::NONE.mix(turn, smooth((time - 0.6) / 0.5)));
+                }
+                p
+            }
             Act::Repair => self.clips[REPAIR].seconds(time),
             Act::Held => self.clips[HELD].seconds(time),
             Act::Slung => self.clips[SLUNG].seconds(time),
@@ -505,6 +514,14 @@ impl Library {
     }
 }
 
+/// How far a head turns to the side on the floor, in radians.
+const FACE: f32 = 0.6;
+
+/// Whether somebody falls on their back: usually a matter of taste, but not when
+/// they were pushed (finisher.rs).
+fn falls_back(m: &Motion, usual: bool) -> bool {
+    if m.supine == 0 { usual } else { m.supine > 0 }
+}
 /// Acts that keep a weapon in both hands. Otherwise it hangs on the back.
 fn in_hands(act: Act) -> bool {
     !matches!(
@@ -886,10 +903,121 @@ impl Body {
     }
 }
 
+/// The small things nobody decides to do: metres the chest is raised by breathing,
+/// how far the eyes are shut (0..1), and where they point, right and down.
+/// Only the picture knows about them. `who` keeps people from doing it in unison.
+fn alive(m: &Motion, who: usize) -> [f32; 4] {
+    if matches!(m.act, Act::Fall | Act::Slung) {
+        // Dead or asleep. The eyes close during the fall.
+        return [0., (m.time * 2.5).min(1.), 0., 0.];
+    }
+    let t = m.time + who as f32 * 1.37;
+    // Out of breath when running: fade from a slow breath to a fast one. Changing the
+    // pace of a single one would make the chest tremble whenever the speed changes.
+    let effort = m.speed.clamp(0., 5.) / 5.;
+    let breath = 0.0035 * ((t * 1.5).sin() * (1. - effort) + (t * 4.).sin() * 1.75 * effort);
+    // One blink per stretch of time, at a different moment in each of them.
+    const EVERY: f32 = 3.7;
+    let turn = (t / EVERY).floor();
+    let luck = |k: f32| ((turn * 12.9898 + who as f32 * 3.1 + k).sin() * 43_758.547).rem_euclid(1.);
+    let since = t - turn * EVERY - 0.3 - luck(0.) * 2.8;
+    let shut = (1. - (since - 0.09).abs() / 0.09).max(0.);
+    // Eyes jump from one point to the next and rest there.
+    let glance = (t / 1.3 + luck(1.) * 0.4).floor();
+    let jump = |k: f32| ((glance * 78.233 + who as f32 * 1.7 + k).sin() * 43_758.547).rem_euclid(1.) - 0.5;
+    [breath, smooth(shut), jump(0.) * 0.014, jump(2.) * 0.006]
+}
+
+/// A moment at which somebody's eyes are shut, for the pictures of the tour.
+pub(super) fn a_blink(who: usize) -> f32 {
+    let at = |i: i32| i as f32 / 120.;
+    (0..1200).map(at).find(|&time| alive(&Motion { time, ..Motion::default() }, who)[1] > 0.9).unwrap_or(0.)
+}
+
+/// Arms, legs, trunk and head as thick lines for the vertex shader, which uses them
+/// to darken what they cover: two ends each, the thickness in the first one.
+fn limbs(body: &Body, palette: &[[f32; 4]]) -> [[f32; 4]; 20] {
+    // From this joint to that one, and the radius in metres.
+    const LIST: [(usize, usize, f32); 10] = [
+        (7, 8, 0.055),
+        (8, 9, 0.045),
+        (17, 18, 0.055),
+        (18, 19, 0.045),
+        (26, 27, 0.085),
+        (27, 28, 0.06),
+        (30, 31, 0.085),
+        (31, 32, 0.06),
+        (Bone::SPINE, Bone::CHEST, 0.14),
+        (Bone::HEAD, Bone::HEAD, 0.10),
+    ];
+    let place = |bone: usize, up: f32| {
+        let q = body.bind[bone].at + Y * up;
+        let row = |r: usize| {
+            let m = palette[bone * 3 + r];
+            m[0] * q.0 + m[1] * q.1 + m[2] * q.2 + m[3]
+        };
+        [row(0), row(1), row(2)]
+    };
+    let mut out = [[0.; 4]; 20];
+    for (i, (from, to, thick)) in LIST.into_iter().enumerate() {
+        let head = from == to;
+        let [x, y, z] = place(from, if head { 0.05 } else { 0. });
+        out[i * 2] = [x, y, z, thick];
+        let [x, y, z] = place(to, if head { 0.14 } else { 0. });
+        out[i * 2 + 1] = [x, y, z, 0.];
+    }
+    out
+}
+
+/// Where a point of the unposed mesh ends up when it is glued to one bone.
+fn carried(palette: &[[f32; 4]], slot: usize, p: V) -> V {
+    let row = |n: usize| palette.get(slot * 3 + n).map_or(0., |r| r[0] * p.0 + r[1] * p.1 + r[2] * p.2 + r[3]);
+    V(row(0), row(1), row(2))
+}
+
+/// Shadow rods of a posed body, the big ones first: low quality stops after seven.
+/// A thickness below zero marks a joint where the next rod goes on (shades.glsl).
+fn rods(palette: &[[f32; 4]], joint: &[V; BONES]) -> Vec<shades::Rod> {
+    let at = |bone: usize| carried(palette, bone, joint[bone]);
+    let past = |bone: usize, by: V| carried(palette, bone, joint[bone] + by);
+    let (l, r) = (Bone::L_LEG, Bone::R_LEG);
+    let (left, right) = (Bone::L_ARM, Bone::R_ARM);
+    let neck = at(Bone::NECK);
+    let hips = (at(l) + at(r)) * 0.5;
+    let mut out = vec![
+        [(hips, 0.155), (at(Bone::CHEST), 0.165)],
+        [(at(left + 1), 0.085), (at(right + 1), 0.085)],
+        [(neck, 0.06), (past(Bone::HEAD, V(0., 0.11, 0.025)), 0.108)],
+    ];
+    for leg in [l, r] {
+        out.push([(at(leg), 0.088), (at(leg + 1), -0.062)]);
+        out.push([(at(leg + 1), -0.06), (at(leg + 2), 0.045)]);
+    }
+    for leg in [l, r] {
+        out.push([(at(leg + 2) - Y * 0.02, 0.045), (past(leg + 3, Z * 0.05), 0.036)]);
+    }
+    for arm in [left, right] {
+        out.push([(at(arm + 1), 0.062), (at(arm + 2), -0.046)]);
+        out.push([(at(arm + 2), -0.045), (at(arm + 6), 0.036)]);
+    }
+    out
+}
+
 /// Whether an act stands on its feet, as opposed to sitting, lying or flying.
 fn stands(act: Act) -> bool {
     use Act::*;
     !matches!(act, Sit | Desk | Cower | Fall | Air | Slide | Climb | Held | Slung)
+}
+
+/// How dark the lights on somebody's armour are, 0..1. After a fall they stutter
+/// twice and go out.
+fn dying(m: &Motion) -> f32 {
+    if m.act != Act::Fall {
+        return 0.;
+    }
+    let t = m.time - 1.12;
+    let stutter = if (0.10..0.17).contains(&t) || (0.26..0.36).contains(&t) { 0.35 } else { 1. };
+    (t / 0.05).clamp(0., 1.).min(if t < 0.36 { stutter } else { 1. }) * 0.96
 }
 
 /// Bend a leg so that its ankle arrives at `goal`. Bones keep their length, the
@@ -1059,8 +1187,11 @@ struct Program {
     eye: i32,
     dye: i32,
     torn: i32,
+    alive: i32,
+    limbs: i32,
     lantern: i32,
     lantern_color: i32,
+    scan: i32,
 }
 
 impl Program {
@@ -1079,8 +1210,11 @@ impl Program {
             eye: glGetUniformLocation(id, b"eye\0".as_ptr()),
             dye: glGetUniformLocation(id, b"dye\0".as_ptr()),
             torn: glGetUniformLocation(id, b"torn\0".as_ptr()),
+            alive: glGetUniformLocation(id, b"alive\0".as_ptr()),
+            limbs: glGetUniformLocation(id, b"limbs\0".as_ptr()),
             lantern: glGetUniformLocation(id, b"lantern\0".as_ptr()),
             lantern_color: glGetUniformLocation(id, b"lanternColor\0".as_ptr()),
+            scan: glGetUniformLocation(id, b"scan\0".as_ptr()),
         }
     }
 }
@@ -1275,29 +1409,67 @@ impl Cast {
         let role = role(look);
         let model = &self.models[role.model];
         let palette = model.body.place(&self.library, motion, &role, p, facing, Some(&level().nav));
-        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time]);
+        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time, dying(motion)], alive(motion, role.model));
     }
 
-    /// Draw only a glowing outline of a character, for seeing somebody through
-    /// walls. The caller sets up blending, and a depth test that passes behind
-    /// things.
-    pub(super) unsafe fn ghost(&self, look: Look, motion: &Motion, p: V, facing: V, eye: V, glow: V) {
+    /// The body as a few rods, for its shadow (shades.rs).
+    pub(super) fn rods(&self, a: &stage::Actor) -> Vec<shades::Rod> {
+        let role = role(a.look);
+        let model = &self.models[role.model];
+        let palette = model.body.place(&self.library, &a.motion, &role, a.p, a.facing, Some(&level().nav));
+        let mut rods = rods(&palette, &model.body.bind.map(|f| f.at));
+        if role.armed {
+            // From the stock to the muzzle, see `carbine` in armor.rs.
+            let at = |z: f32| carried(&palette, WEAPON, V(0., 0.07, z));
+            rods.push([(at(-0.22), 0.05), (at(0.2), 0.05)]);
+            rods.push([(at(0.2), 0.025), (at(0.5), 0.02)]);
+        } else if a.motion.umbrella > 0.02 {
+            let at = |y: f32| carried(&palette, WEAPON, V(0., y, 0.));
+            rods.push([(at(0.), 0.015), (at(0.8), 0.015)]);
+        }
+        rods
+    }
+
+    /// Draw a character as a scan, for seeing somebody through walls. `how` is
+    /// explained in scan.glsl. The caller sets up blending, and a depth test that
+    /// passes behind things. Returns the ends of all larger bones.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) unsafe fn scan(&self, look: Look, motion: &Motion, p: V, facing: V, eye: V, ink: V, how: [f32; 4]) -> Vec<(V, V)> {
         let role = role(look);
         let model = &self.models[role.model];
         let palette = model.body.place(&self.library, motion, &role, p, facing, Some(&level().nav));
-        // A brightness below zero cannot be a dye, so it says "outline" (actor.frag).
-        self.submit(model, &palette, glow * -1., eye, false, [0.; 2]);
+        glUseProgram(self.main.id);
+        glUniform4fv(self.main.scan, 1, &how);
+        // A brightness below zero cannot be a dye, so it says "scan" (actor.frag).
+        self.submit(model, &palette, ink * -1., eye, false, [0.; 3], [0.; 4]);
+        // The matrix of a bone takes its place in the unposed body into the world.
+        let joint = |i: usize| {
+            let at = model.body.bind[i].at;
+            let [x, y, z] = [0, 1, 2].map(|r| palette[i * 3 + r]);
+            let row = |m: [f32; 4]| m[0] * at.0 + m[1] * at.1 + m[2] * at.2 + m[3];
+            V(row(x), row(y), row(z))
+        };
+        let finger = |i: usize| (Bone::L_ARM + 4..Bone::R_ARM).contains(&i) || (Bone::R_HAND + 1..Bone::L_LEG).contains(&i);
+        let mut bones: Vec<_> = (1..BONES).filter(|&i| !finger(i)).map(|i| (joint(self.library.parents[i]), joint(i))).collect();
+        // The last joint of the head is at its base.
+        let (neck, head) = (joint(Bone::NECK), joint(Bone::HEAD));
+        bones.push((head, head + (head - neck).unit() * 0.15));
+        bones
     }
 
     /// Draw a mesh whose bones are already in place. `torn` is how far the person
-    /// has come apart in the middle of a jump, and a number that keeps changing.
-    unsafe fn submit(&self, model: &Model, palette: &[[f32; 4]], dye: V, eye: V, shadow: bool, torn: [f32; 2]) {
+    /// has come apart in the middle of a jump, a number that keeps changing, and how
+    /// far the lights on their armour have gone out.
+    unsafe fn submit(&self, model: &Model, palette: &[[f32; 4]], dye: V, eye: V, shadow: bool, torn: [f32; 3], alive: [f32; 4]) {
         let program = if shadow { &self.shadow } else { &self.main };
         glUseProgram(program.id);
         glUniform4fv(program.bones, palette.len() as i32, palette.as_ptr());
-        glUniform3f(program.torn, torn[0], torn[1], 0.);
+        glUniform3f(program.torn, torn[0], torn[1], torn[2]);
+        glUniform4fv(program.alive, 1, &alive);
         if !shadow {
             glUniform3f(program.eye, eye.0, eye.1, eye.2);
+            let limbs = limbs(&model.body, palette);
+            glUniform4fv(program.limbs, limbs.len() as i32, limbs.as_ptr());
             let dye = [dye.0, dye.1, dye.2, model.clothes];
             glUniform4fv(program.dye, 1, &dye);
             // The shaft of an open umbrella, taken from the matrix that places it.
@@ -1404,6 +1576,27 @@ mod tests {
         m
     }
 
+    #[test]
+    fn people_blink_and_breathe_and_the_fallen_do_neither() {
+        let mut m = Motion { act: Act::Idle, ..Motion::default() };
+        for who in 0..8 {
+            let (mut shut, mut was, mut blinks) = (0, 0f32, 0);
+            for i in 0..120 * 60 {
+                m.time = i as f32 / 120.;
+                let [breath, lid, x, y] = alive(&m, who);
+                assert!(breath.abs() < 0.008 && (0. ..=1.).contains(&lid));
+                assert!(x.abs() < 0.008 && y.abs() < 0.004, "the iris leaves the eye");
+                shut += (lid > 0.5) as i32;
+                blinks += (lid > 0.5 && was <= 0.5) as i32;
+                was = lid;
+            }
+            assert!((12..=18).contains(&blinks), "{blinks} blinks in a minute");
+            assert!(shut < 120 * 60 / 20, "eyes shut for too long");
+        }
+        m.act = Act::Fall;
+        m.time = 3.;
+        assert_eq!(alive(&m, 0)[..2], [0., 1.]);
+    }
     #[test]
     fn every_file_is_valid_and_damage_is_rejected() {
         let clips = assets::read("clips.nac");
@@ -1589,6 +1782,27 @@ mod tests {
                 let head = bones[Bone::HEAD].at;
                 assert!((top - head).flat().len() < 0.2, "{look:?} {act:?} {top:?} {head:?}");
                 assert!(top.1 - head.1 > 0.45, "{look:?} {act:?} {top:?} {head:?}");
+            }
+        });
+    }
+
+    #[test]
+    fn shadow_rods_stay_inside_the_body() {
+        let lib = library();
+        each(|look, role, a, body| {
+            for (act, speed) in [(Act::Idle, 0.), (Act::Walk, 1.4), (Act::Fall, 0.)] {
+                let palette = body.place(&lib, &moving(act, speed), role, O, Z, None);
+                let skin: Vec<V> = a.vertices.iter().map(|v| skin(&palette, v)).collect();
+                // From the middle of a rod it is never far to the surface of the body, and
+                // the shadow is as tall as its owner.
+                let rods = rods(&palette, &body.bind.map(|f| f.at));
+                for (p, _) in rods.iter().flatten() {
+                    let gap = skin.iter().map(|q| (*q - *p).len()).fold(9., f32::min);
+                    assert!(gap < 0.2, "{look:?} {act:?}: a rod ends {gap} m outside");
+                }
+                let top = |it: &mut dyn Iterator<Item = f32>| it.fold(-9., f32::max);
+                let (tall, shade) = (top(&mut skin.iter().map(|q| q.1)), top(&mut rods.iter().flatten().map(|(p, r)| p.1 + r.abs())));
+                assert!((tall - shade).abs() < 0.2, "{look:?} {act:?}: {tall} m tall, shadow {shade}");
             }
         });
     }

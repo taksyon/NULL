@@ -188,8 +188,8 @@ impl Passes {
         glBindFramebuffer(FBO, if small { self.fb[1] } else { 0 });
     }
     /// The end of a frame begun with `small`.
-    pub(super) unsafe fn stretch(&mut self, window: (i32, i32)) {
-        self.post.get_or_insert_with(|| post::Post::load()).present(self.tex[1], self.size, window);
+    pub(super) unsafe fn stretch(&mut self, window: (i32, i32), clock: f32) {
+        self.post.get_or_insert_with(|| post::Post::load()).present(self.tex[1], self.size, window, clock);
         glBindTexture(3553, 1);
     }
     /// How bright the picture was, as lens.frag knows it. For the tour's report.
@@ -198,10 +198,11 @@ impl Passes {
     }
     /// `clock` paces the slow adjustment to bright and dark; `still` skips the
     /// wait, for a single picture.
-    pub(super) unsafe fn resolve(&mut self, program: u32, clock: f32, still: bool) {
+    pub(super) unsafe fn resolve(&mut self, program: u32, clock: f32, still: bool, slope: f32) {
         glDepthRange(0., 1.);
         let post = self.post.get_or_insert_with(|| post::Post::load());
         post.adapt(self.tex[1], clock, still);
+        post.corners(self.tex[2], self.size.0, self.size.1, slope);
         post.glow(self.tex[1], self.size.0, self.size.1);
         glBindTexture(3553, self.tex[1]);
         glActiveTexture(33985);
@@ -211,9 +212,13 @@ impl Passes {
         surface::sampler(program, "depthMap", 1);
         post::Post::sampler(program);
     }
-    pub(super) unsafe fn finish(&self, window: (i32, i32)) {
+    /// Keep the light of this picture for the reflections of the next one.
+    pub(super) unsafe fn keep(&self, echo: &mut echo::Echo, camera: hall::Camera) {
+        echo.keep(self.tex[1], self.tex[2], self.size, camera);
+    }
+    pub(super) unsafe fn finish(&self, window: (i32, i32), clock: f32) {
         if let Some(post) = &self.post {
-            post.present(post::PICTURE, self.size, window);
+            post.present(post::PICTURE, self.size, window, clock);
         }
         glActiveTexture(33985);
         glBindTexture(3553, 2);

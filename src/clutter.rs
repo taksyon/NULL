@@ -789,7 +789,7 @@ fn laboratories(l: &mut Level) {
         (Cabinet, 10.6, -45.4, S), (Cabinet, 11.6, -45.4, S), (Cabinet, 15.4, -45.4, S), (Cabinet, 16.4, -45.4, S),
         (Microscope, -15.4, -45.6, 10.), (Circuit, -16.4, -45.6, 15.), (Medkit, -11.6, -45.6, 3.), (Meter, -10.6, -45.6, -15.),
         (Microscope, 10.6, -45.6, -12.), (Medkit, 11.6, -45.6, 0.), (Microscope, 15.4, -45.6, 5.), (Thermos, 16.4, -45.6, 0.),
-        (Drawers, -13.5, -45.4, S), (Drawers, 13.5, -45.4, S), (Wheelchair, -17.0, -43.0, 70.), (Wheelchair, 2.7, -36.6, 200.),
+        (Drawers, -13.5, -45.4, S), (Drawers, 13.5, -45.4, S), (Wheelchair, -17.0, -41.9, 70.), (Wheelchair, 2.7, -36.6, 200.),
         (Wheelchair, 16.9, -41.6, -80.), (Clipboard, 9.5, -37.4, 170.), (Clipboard, -5.0, -37.4, 185.),
         (Extinguisher, -4.4, -45.4, S),
         // The cells: a bucket each.

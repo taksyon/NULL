@@ -16,6 +16,7 @@ a public collection of Freesound recordings published by the site's own team.
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,6 +26,8 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1] / "assets"
+# The same folder as the paths below resolve to, also when it is a link.
+SOURCE = (ROOT / "source").resolve()
 
 # Sites are told only that a script is asking, never who or for what project.
 USER_AGENT = "Mozilla/5.0 (compatible; asset-fetch)"
@@ -34,6 +37,16 @@ SOUND_HOSTS = (
     "https://opengameart.org/sites/default/files/",
     "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/",
 )
+
+
+def source_path(path):
+    """Where a source file really is. New recordings may wait in a second folder with
+    the same layout as assets/source, named in NULL_NEW_SOURCES, until they are
+    copied over."""
+    waiting = os.environ.get("NULL_NEW_SOURCES")
+    if waiting and not path.is_file() and path.is_relative_to(ROOT / "source"):
+        return Path(waiting) / path.relative_to(ROOT / "source")
+    return path
 
 
 def verified(path, info):
@@ -78,10 +91,10 @@ def fetch_sounds(check_only):
     for name, info in entries.items():
         if "/" not in name:
             continue  # Handled with the Kenney files in fetch().
-        path = (ROOT / "source" / "sounds" / name).resolve()
+        path = Path(os.path.normpath(ROOT / "source" / "sounds" / name))
         if not path.is_relative_to(ROOT / "source" / "sounds") or not info["url"].startswith(SOUND_HOSTS):
             raise ValueError(name)
-        if verified(path, info):
+        if verified(source_path(path), info):
             continue
         if check_only:
             raise ValueError(f"Missing or modified source: {path}")
@@ -116,7 +129,7 @@ def fetch_facades(check_only):
     """Tower fronts from ambientCG, one zip per front (facades.json)."""
     for name, entry in json.loads((ROOT / "facades.json").read_text()).items():
         folder = (ROOT / "source" / "facades" / name).resolve()
-        if folder.parent != ROOT / "source" / "facades" or not entry["url"].startswith("https://ambientcg.com/get?file="):
+        if folder.parent != SOURCE / "facades" or not entry["url"].startswith("https://ambientcg.com/get?file="):
             raise ValueError(name)
         intact = lambda file, info: (folder / file).is_file() and hashlib.sha256(
             (folder / file).read_bytes()).hexdigest() == info["sha256"]
@@ -166,7 +179,7 @@ def fetch_catalog(check_only=False):
         )
         for name, info in entry["files"].items():
             path = (ROOT / "source" / asset / name).resolve()
-            if not path.is_relative_to(ROOT / "source") or not info["url"].startswith(
+            if not path.is_relative_to(SOURCE) or not info["url"].startswith(
                 prefix
             ):
                 raise ValueError(name)

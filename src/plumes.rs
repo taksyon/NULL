@@ -96,6 +96,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     }
     blasts::dust(g, camera, &mut puffs);
     flames::haze(g, camera, &mut puffs);
+    takedown(g, &mut puffs);
     puffs.sort_by(|a, b| (b.p - camera.eye).len().total_cmp(&(a.p - camera.eye).len()));
     let up = armor::cross(camera.right, camera.forward);
     for q in &puffs {
@@ -106,6 +107,50 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
         for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
             b.normal(x, y, q.seed);
             b.vertex(q.p + camera.right * (x * q.size) + up * (y * q.size));
+        }
+    }
+}
+
+/// What a drop assassination throws into the air (finisher.rs): a short dark spray
+/// when the blade goes in and a little when it comes out, and dust from the floor
+/// when both land. All of it follows from the seconds since the impact.
+fn takedown(g: &Game, puffs: &mut Vec<Puff>) {
+    use crate::finisher::{Blow, IN, OUT};
+    let Some(f) = g.finish.filter(|f| f.blow != Blow::Glance) else { return };
+    let light = lamps::at(g, f.neck + Y * 0.3);
+    let r = |i: i32, j: i32| rand(i * 37 + j * 1009 + f.victim as i32 * 7);
+    let bursts: &[(f32, i32, f32)] = if f.blow == Blow::Blade { &[(IN, 60, 1.), (OUT, 18, 0.6)] } else { &[] };
+    for &(at, many, force) in bursts {
+        for i in 0..many {
+            // The drops leave one after the other, not as one ball.
+            let long = 0.30 + 0.25 * r(i, 0);
+            let a = (f.t - at - 0.07 * r(i, 1)) / long;
+            if !(0. ..1.).contains(&a) {
+                continue;
+            }
+            // Every fifth is a breath of mist, the others are drops.
+            let mist = i % 5 == 0;
+            let t = a * long;
+            let way = f.right() * (0.35 + 1.3 * r(i, 2)) + Y * (0.7 + 1.5 * r(i, 3)) + f.ahead * (1.2 * r(i, 4) - 0.7);
+            let from = f.neck + f.right() * 0.10 + Y * 0.03;
+            let p = from + way * (force * t * if mist { 0.5 } else { 1. }) - Y * if mist { 0. } else { 4.9 * t * t };
+            let (size, cover) = if mist { (0.05 + 0.13 * a, 0.55 * (1. - a)) } else { (0.013 + 0.020 * r(i, 5), 1. - a * a * a) };
+            let l = lamps::scatter(g, &light, p);
+            let bright = (l.0 + l.1 + l.2) / 3. + 0.03;
+            puffs.push(Puff { p, size, cover: cover * f.weight, seed: r(i, 6), light: V(0.62, 0.03, 0.025) * bright });
+        }
+    }
+    let a = (f.t - f.down()) / 0.95;
+    if (0. ..1.).contains(&a) {
+        for i in 0..18 {
+            // Out along the floor from under the body, quick at first.
+            let turn = (i as f32 + r(i, 7)) * std::f32::consts::TAU / 18.;
+            let out = V(turn.cos(), 0., turn.sin());
+            let far = 0.30 + (0.45 + 0.45 * r(i, 8)) * (1. - (1. - a).powi(3)) * (0.7 + 0.5 * f.hard);
+            let p = V(f.neck.0, f.spot.1, f.neck.2) - f.ahead * 0.25 + out * far + Y * (0.07 + 0.16 * a * r(i, 9));
+            let cover = 0.30 * (a * 12.).min(1.) * (1. - a).powf(1.4) * f.weight;
+            let light = lamps::scatter(g, &light, p) * 0.55;
+            puffs.push(Puff { p, size: 0.12 + 0.30 * a, cover, seed: r(i, 10), light });
         }
     }
 }

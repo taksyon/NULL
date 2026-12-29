@@ -1,8 +1,8 @@
 #version 120
-uniform sampler2D frame,depthMap,glow,eye;
+uniform sampler2D frame,depthMap,glow,eye,nooks,veil;
 uniform vec3 lens;
-uniform vec2 ripple;    // a shock wave runs over the picture: how far it is, how strong
 #define NORMAL_LEVEL .012   // brightness of a typical place; no correction there
+#define GLOW .13             // part of the light that the lens scatters
 uniform vec3 view;   // x: tangent of half the vertical field of view
 // Reconstruct view-space distance with the 5 cm near plane and 250 m far plane.
 vec3 positionAt(vec2 uv){
@@ -64,57 +64,108 @@ vec3 shafts(vec2 uv){
     }
     return TORCH_COLOR*sum*haze.x;
 }
+// How far red is shifted against the other colours, on top of the lens itself.
+float fringe=0.;
+// SHARED_NIGHTMARE
+// SHARED_GRAVITY
+// SHARED_FEED
+// Light left over in corners. nooks.frag drew it at half size; of the four nearest
+// values, those count that belong to the same surface as this pixel.
 float occlusion(vec2 uv){
-    vec3 center=positionAt(uv);
-    vec3 normal=cross(dFdx(center),dFdy(center));
-    if(center.z>-.051 || center.z< -38.) return 1.;
-    normal/=max(1.e-10,length(normal));
-    vec2 scale=vec2(clamp(.32*lens.y/(-2.*view.x*center.z),3.,48.))/lens.xy;
-    float blocked=0.;
-    for(int i=0;i<10;i++){
-        float t=float(i)+.5;
-        vec2 point=uv+scale*vec2(cos(t*2.4),sin(t*2.4))*(.12+.088*t);
-        vec3 delta=positionAt(point)-center;
-        float d=max(.001,length(delta));
-        blocked+=max(0.,dot(normal,delta)/d-.09)*(1.-smoothstep(.07,.46,d));
+    float far=-positionAt(uv).z;
+    if(far<.051)return 1.;      // the player's hands
+    vec2 size=floor(lens.xy*.5),at=uv*size-.5,mid=floor(at),f=at-mid;
+    float sum=0.,all=0.;
+    for(int i=0;i<4;i++){
+        vec2 c=vec2(mod(float(i),2.),floor(float(i)*.5));
+        vec2 s=texture2D(nooks,(mid+c+.5)/size).xy;
+        vec2 near=mix(1.-f,f,c);
+        float w=(near.x*near.y+.02)/(.004+abs(s.y-far)/far);
+        sum+=s.x*w;
+        all+=w;
     }
-    return 1.-min(.42,blocked*.115);
+    return sum/all;
+}
+// Smears and dried drops on the glass, 0 to about 1.
+float smudge(vec2 uv){
+    vec2 q=uv*vec2(lens.x/lens.y,1.);
+    float film=.5+.5*sin(q.x*5.3+2.1*sin(q.y*3.7+1.))*sin(q.y*6.1+1.7*sin(q.x*4.3));
+    vec2 at=q*7.+vec2(0.,.5*sin(q.x*3.)),cell=floor(at);
+    vec3 luck=fract(sin(vec3(dot(cell,vec2(12.99,78.23)),dot(cell,vec2(39.35,11.14)),dot(cell,vec2(73.16,52.24))))*4375.5);
+    float r=length(fract(at)-.3-.4*luck.xy)/(.08+.14*luck.z);
+    return .35*film+(luck.z>.45?.65*smoothstep(1.,.7,r)*(.4+.6*r):0.);
+}
+// From light to the colours of the display, like film: dark tones as they are, bright
+// ones flatten out slowly. The channels are first moved a little towards each other and
+// apart again afterwards. For ordinary colours that changes nothing, but a strong red
+// lamp also drives green and blue up the curve, so its core burns out to white.
+vec3 develop(vec3 c){
+    #define SHARE .16
+    c=max(c,vec3(0.));
+    c=mix(c,vec3(dot(c,vec3(.34,.40,.26))),SHARE);
+    c=c*(c+.0005)/(c+.0008);        // the toe: the last trace of light goes gently
+    c=min(c*1.09/(1.+.94*c),vec3(1.));
+    c=(c-SHARE*dot(c,vec3(.34,.40,.26)))/(1.-SHARE);
+    // Dim light looks a touch cooler, as it does to the eye.
+    float l=dot(c,vec3(.25,.65,.10));
+    c*=mix(vec3(.965,1.,1.06),vec3(1.),smoothstep(0.,.07,l));
+    return pow(clamp(c,0.,1.),vec3(1./2.2));
 }
 void main(){
     vec2 uv=gl_FragCoord.xy/lens.xy;
-    float d=length(uv-.5);
-    float tear=sin(floor(uv.y*52.)*107.+lens.z*60.)*lens.z*.6;
-    uv.x+=tear*.08;
-    // The front of the wave bends light like a lens: towards the middle before it,
-    // away from it behind.
-    float bend=0.;
-    if(ripple.y>0.){
-        vec2 q=(uv-.5)*vec2(lens.x/lens.y,1.);
-        float off=(length(q)-ripple.x)/.16;
-        bend=off*exp(-off*off)*ripple.y;
-        uv+=normalize(q+1e-5)*vec2(lens.y/lens.x,1.)*bend*.05;
-    }
+    vec2 off=(uv-.5)*vec2(lens.x/lens.y,1.);
+    // Glitch and Impulse decide where in the picture this pixel looks.
+    uv=nightmareBend(uv);
+    uv=gravityBend(uv);
+    uv=feedBend(uv);
+    // Glass bends red and blue differently, only towards the corners.
+    vec2 split=(uv-.5)*dot(off,off)*.0004;
     vec3 rgb=texture2D(frame,uv).rgb;
-    rgb.r=texture2D(frame,uv+vec2(tear*.12+.0006+bend*.006,0.)).r;
+    rgb.r=texture2D(frame,uv+split+vec2(fringe,0.)).r;
+    rgb.b=texture2D(frame,uv-split).b;
 #ifndef NO_AO
-    rgb*=occlusion(uv);
+    // Corners miss the soft light of the room, not the beam of a lamp. So what is lit
+    // strongly keeps its light, and so does steam in front of a corner.
+    rgb*=mix(occlusion(uv),1.,.9*smoothstep(.05,.40,max(rgb.r,max(rgb.g,rgb.b))));
 #endif
-    rgb+=shafts(uv);
-    // Glitch: smear the picture away from its centre while the camera flies.
-    if(lens.z>0.){
-        float pull=lens.z*.9;
-        for(int i=1;i<9;i++)
-            rgb+=texture2D(frame,mix(uv,vec2(.5),float(i)*pull*.09*d)).rgb;
-        rgb/=9.;
+    // Lamps and tubes are hotter than they were painted, so film burns out in them:
+    // most in the middle, where light surrounds them on all sides, less at the rim.
+    vec3 halo=texture2D(glow,uv).rgb;
+    float peak=max(rgb.r,max(rgb.g,rgb.b)),around=max(halo.r,max(halo.g,halo.b));
+    float hot=smoothstep(1.1,3.2,peak)*smoothstep(.35,2.2,around/(peak+.01));
+    // Painted light strips are one flat colour. Looking a few pixels around tells the
+    // middle of a strip from its rim, which keeps the full colour.
+    if(peak>.8){
+        vec2 ring=vec2(lens.y/lens.x,1.)*.0036;
+        float inside=0.;
+        for(int i=0;i<8;i++){
+            float a=float(i)*.7853982;
+            vec3 c=texture2D(frame,uv+vec2(cos(a),sin(a))*ring).rgb;
+            inside+=smoothstep(.55,.9,max(c.r,max(c.g,c.b))/peak);
+        }
+        // Only strong colours: a wet floor or a white shirt in the light is no lamp.
+        float low=min(rgb.r,min(rgb.g,rgb.b));
+        hot=max(hot,smoothstep(.25,.95,inside/8.)*smoothstep(.8,1.5,peak)*smoothstep(.3,.65,1.-low/peak));
     }
+    rgb*=1.+3.2*hot;
+    rgb+=shafts(uv);
+    rgb=nightmareLight(uv,rgb);
+    rgb=gravityLight(uv,rgb);
     // Eyes get used to the light: dark places open up a little, bright ones calm
     // down. Kept small, because the dark belongs to the player.
     float level=max(texture2D(eye,vec2(.5)).r,.002);
-    rgb*=clamp(pow(NORMAL_LEVEL/level,.2),.80,1.2);
-    // Halo around bright things, prepared by post.rs.
-    rgb+=texture2D(glow,uv).rgb*.16;
-    rgb*=1.13-.9*d*d;
-    // Smooth highlight shoulder followed by the display transfer.
-    rgb=rgb/(1.+rgb*.78);
-    gl_FragColor=vec4(pow(max(rgb,vec3(0.)),vec3(1./2.2)),1.);
+    float open=clamp(pow(NORMAL_LEVEL/level,.2),.80,1.2);
+    // The lens scatters part of the light around where it belongs, prepared by
+    // post.rs. What the halo gains, the sharp picture loses.
+    rgb=mix(rgb,halo,GLOW);
+    // Dirt on the glass shows only while something bright shines into it.
+    vec3 glare=texture2D(veil,uv).rgb;
+    float strong=max(glare.r,max(glare.g,glare.b));
+    if(strong>.12)rgb+=glare*smudge(gl_FragCoord.xy/lens.xy)*.05*smoothstep(.12,.8,strong);
+    rgb*=open;
+    // Less light reaches the corners of a picture.
+    float fall=1.+.27*dot(off,off);
+    rgb*=1.13/(fall*fall);
+    // What Glitch prints over the finished picture.
+    gl_FragColor=vec4(feedInk(nightmareInk(uv,develop(rgb))),1.);
 }

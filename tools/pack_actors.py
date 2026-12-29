@@ -30,6 +30,7 @@ assets/packed/clips.nac
 """
 
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -54,6 +55,8 @@ CATALOG = json.loads((ROOT / "assets/actors.json").read_text())
 
 CELL = 1024  # Pixels per side for the body and head maps.
 MIPS = 8
+# With many threads ImageMagick's compression spends minutes waiting for itself.
+CALM = {**os.environ, "OMP_NUM_THREADS": "1", "MAGICK_THREAD_LIMIT": "1"}
 
 
 class Avatar:
@@ -257,7 +260,7 @@ def compress(image):
             raw.write_bytes((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8).tobytes())
             subprocess.run(["magick", "-size", f"{a}x{b}", "-depth", "8", f"rgba:{raw}",
                             "-define", "dds:compression=dxt5", "-define", "dds:mipmaps=0",
-                            "-define", "dds:cluster-fit=true", str(dds)], check=True)
+                            "-define", "dds:cluster-fit=true", str(dds)], check=True, env=CALM)
             data = dds.read_bytes()
             size = ((a + 3) // 4) * ((b + 3) // 4) * 16
             assert data[:4] == b"DDS " and data[84:88] == b"DXT5" and len(data) == 128 + size

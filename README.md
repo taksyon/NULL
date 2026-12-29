@@ -3,13 +3,17 @@
 **Mission 01 · A Debt of Memory · 2189**
 Director Elias Voss sold the district's memories. Get into his tower, stop him, get out.
 
-![The unclaimed vault, a street camp, the approach, the garden, the atrium and the start of the mission](screenshots/playtest-2.jpg)
+![A drop assassination, Glitch, Impulse, the own body, the launcher and a watched camera](screenshots/playtest-3.jpg)
 
 ## Play
 
     ./play.sh
 
 That is short for `nix-shell --run 'cargo run --release --offline'`. The bundled `./null` is still the old release.
+
+On a laptop with two graphics cards `play.sh` asks for the NVIDIA card. If the picture stays black, or for a long battery, use the built-in one: `CARD=built-in ./play.sh`.
+
+`./play.sh --rich` starts with enough credits, crystals and blueprints to install every upgrade. Good for trying things out.
 
 Use `./play.sh --low` on slower machines, or lower RESOLUTION and switch HIGH QUALITY off in the options. If the mouse is not captured under Wayland, try `SDL_VIDEODRIVER=x11 ./play.sh`.
 
@@ -19,28 +23,42 @@ Quicksaves of older builds no longer load. Options carry over.
 
 ## Controls
 
-Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade screen also work with the mouse.
+Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade screen also work with the mouse. FIELD OF VIEW is the first line of the options.
 
 | Input | Action |
 | --- | --- |
 | WASD, mouse | Move, look |
-| Space | Jump. Hold with W to climb |
-| Shift, C | Sprint, crouch. Both to slide |
-| Z, X | Lean |
-| Right mouse | Hold to aim Glitch, release to go. A chevron shows a ledge you will climb |
-| Left mouse | Fire |
-| Q or wheel | Change round |
-| F | Blade |
-| Middle mouse or Alt | Block. Tap to parry |
+| Space | Jump. Hold with W to climb. With the upgrade AIR STEP: keep holding to jump again in midair, or press twice |
+| Shift | Sprint |
+| C | Crouch, and again to stand. While sprinting: slide |
+| Ctrl | Crouch for as long as you hold it |
+| Q, E | Lean left, right |
+| F | Use, take, carry |
+| V | Blade |
 | G | Subdue from behind |
-| F or G near an edge | Drop onto somebody below, or pull somebody down from above |
-| E | Use, take, carry |
-| 1 to 5 | Glitch, Overclock, Ghostwire, Impulse, Blackout |
+| V or G near an edge | Drop onto somebody below, or pull somebody down from above |
+| Left mouse | Fire |
+| R or wheel | Change round |
+| Middle mouse or Alt | Block. Tap to parry |
+| Right mouse | Hold to aim Glitch, release to go. A chevron shows a ledge you will climb |
 | Tab, J | Upgrades, objectives |
-| V, B | First or third person, other shoulder |
+| T, B | First or third person, other shoulder |
 | F5, F8 | Quicksave, quickload |
+| F6, F7 | Narrower, wider field of view |
 | F9, F10, F11 | Quieter, louder, fullscreen |
 | Esc | Pause. R restarts from the pause menu or after the end |
+
+**Powers**
+
+| Power | Key | Mouse |
+| --- | --- | --- |
+| Glitch | 1 | Right button, with aiming |
+| Overclock | 2 | Tap button 4 |
+| Ghostwire | 3 | Hold button 4, or press button 6 |
+| Impulse | 4 | Tap button 5 |
+| Blackout | 5 | Hold button 5, or press button 7 |
+
+Buttons 4 and 5 are the two by the thumb. Holding means a quarter of a second, and a thin line over the icon shows it.
 
 ## The mission
 
@@ -61,6 +79,9 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 **Above**
 
 - Ducts, beams, cable trays, pallet racks and hanging loads. The lamps hang below them, so whoever sits up there is in the dark.
+- Pipes, cable bundles, ladders and chains with bright steps of bare steel. Walk against one to climb it. Jump against a steel rope from below to ride down on it.
+- The ventilation. Two shafts connect the storeys, crawl ducts lead through walls. Openings have a worn, bright edge.
+- Dropping onto somebody from up there, with V to kill or G to knock out. A second person right beside the first gets a spike.
 - Four heavy loads on cables. Cut the cable with the blade or a spike, or take the power from the magnet, and it lands on whoever is below. Impulse makes them swing, and you can ride them.
 - The crane on the roof of Lethe House, and the gondola that hangs from it.
 
@@ -68,6 +89,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 - The card between the candles in front of the tower. With it you are a customer, as long as you walk and stay out of staff areas.
 - Standing in a crowd while nobody is looking for you.
+- Hijacking a camera. Until the hijack runs out it shows you everybody it sees, through walls. A second Ghostwire opens its picture.
 - Listening. Conversations mark things on the map. Sleeping people remember things.
 - The Retriever in the lab. He follows where you walked. Water breaks the trail.
 - The Protector at Voss's side. He jumps the way you do.
@@ -87,7 +109,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - The rooms behind the north corridor on every floor.
 - Notes. They give away routines, routes and one room that is not on the plans.
 
-Blueprints and crystals pay for 28 upgrades. Wren on the radio can be switched off in the options.
+Blueprints and crystals pay for 29 upgrades. Wren on the radio can be switched off in the options.
 
 Saves and options are in `~/.config/null`.
 
@@ -104,22 +126,29 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/ai.rs`, `src/nav.rs`, `src/crowd.rs` | What characters notice, decide and how they walk |
 | `src/hunter.rs`, `src/protector.rs` | The two special opponents |
 | `src/abilities.rs`, `src/glitch.rs`, `src/combat.rs` | Powers and fights |
+| `src/pounce.rs`, `src/finisher.rs`, `src/clinch.rs` | Drop assassinations: the rules, the scene, the hands |
+| `src/rift.rs`, `src/nightmare.rs`, `src/marker.rs` | What Glitch looks like on the way, and at the place you aim for |
+| `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
+| `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
+| `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
 | `src/world.rs` | Power grid, doors and devices |
 | `src/blaze.rs`, `src/sprinkle.rs`, `src/steam.rs` | Fire, water and steam |
 | `src/loads.rs`, `src/toss.rs`, `src/vending.rs`, `src/motor.rs` | Hanging loads, bottles, vending machines, cars |
 | `src/chatter.rs`, `assets/script.txt` | Conversations, Wren and memories |
 | `src/fittings.rs`, `src/outfit.rs`, `src/rigging.rs` | Turn boxes into desks, racks, stairs and cranes |
 | `src/bake.rs` | Shadows and bounced light, computed at start-up |
+| `src/shades.rs`, `src/shades.glsl` | Shadows of people and moving things in lamp light |
+| `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
 | `src/hall.rs`, `src/post.rs` | Drawing the tower, glow and smooth edges |
 | `src/actor.rs`, `src/motion.rs` | Animated people |
-| `src/hero.rs`, `src/poise.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
+| `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
 
 ### Checks
 
 | Command (inside `nix-shell`) | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 206 tests, including walks from the street to the roof with real key presses |
+| `cargo test --release --offline` | 280 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos, and two duct entrances that don't work yet |
 | `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
 | `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `cargo run --release --offline -- --sound-check` | Plays the main sounds |
@@ -128,8 +157,12 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 
 - One mission. Collision uses upright boxes, so crates do not tumble.
 - The coat passes through walls and furniture. In first person no arms are shown while carrying a body.
-- In third person the launcher always glows cyan, whatever is loaded.
-- Lamps cast shadows from scenery but not from people indoors. People have soft contact shadows instead.
+- In third person the launcher always glows cyan, whatever is loaded, and the gloves are the old ones.
+- You can't get into the shaft of the atrium over the rail of the gallery, nor into the lowest shaft from the machine in the generator hall. The other openings work.
+- Hands don't close all the way around pipes and ropes.
+- Looking straight down with a wide field of view shows two pale strips of the hood.
+- LOW has a simpler Glitch and no bent space around Impulse.
+- Up to eight moving bodies cast shadows on one piece of scenery. Bodies do not shade themselves, and turrets and doors cast none.
 - Floors show an approximate reflection. Only the wet street and the nearest mirror have a real one.
 - Explosions and muzzle flashes light up a room, but cast no shadows, and only one at a time.
 - Voices are synthetic. They were checked by speech recognition, not by ear.

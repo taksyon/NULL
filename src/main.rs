@@ -37,11 +37,19 @@ use store::Store;
 mod math;
 use math::*;
 mod physics;
+// Pipes, ladders and chains to climb.
+mod pipes;
+// Ropes to ride down.
+mod lines;
 // Attacks from above.
 mod pounce;
+// What a drop assassination looks like.
+mod finisher;
 // Where the picture is taken from.
 mod boom;
 use boom::Boom;
+mod rift;
+use rift::Rift;
 use physics::*;
 mod motion;
 use motion::*;
@@ -52,6 +60,7 @@ mod protector;
 use poise::Poise;
 mod keys;
 mod level;
+mod airways;
 mod backrooms;
 mod vending;
 mod loads;
@@ -83,6 +92,8 @@ mod mission;
 use mission::*;
 mod render;
 mod rounds;
+// What hijacked cameras see for the player.
+mod scan;
 mod settings;
 mod shock;
 // Steam from grates and valves.
@@ -382,6 +393,10 @@ data! {
         third: bool,
         boom: Boom,
         crouch: bool,
+        /// The player pressed the key that crouches until it is pressed again, and
+        /// whether they were already running during the last step.
+        sneak: bool,
+        ran: bool,
         /// 0 standing, 1 crouched. Eases the camera height.
         low: f32,
         /// Seconds of slide left.
@@ -390,8 +405,17 @@ data! {
         lean: f32,
         /// Climb in progress: where it ends, and whether in a crouch.
         mantle: Option<(V, bool)>,
+        /// The pipe or ladder in the player's hands (pipes.rs).
+        climber: pipes::Climber,
         jump_grace: f32,
         jump_buffer: f32,
+        /// The jump key during the last step, and whether it was pressed for
+        /// something else and must come up before it jumps.
+        jumping: bool,
+        stale: bool,
+        /// Held since pushing off, and the second jump in midair already used.
+        leapt: bool,
+        stepped: bool,
         /// Distance walked since the last footstep sound.
         tread: f32,
         hp: f32,
@@ -427,10 +451,20 @@ data! {
         /// The picture lagging behind the body after a Glitch: how far, and
         /// seconds left. Drawing only, the rules never look at it.
         warp: (V, f32),
+        /// What the whole screen shows during a Glitch (rift.rs). Only for the eye.
+        rift: Rift,
         /// Shock waves on their way (shock.rs). Also only for the eye.
         waves: Vec<shock::Wave>,
         /// Hologram left behind by Glitch: position and seconds left.
         decoy: Option<(V, f32)>,
+        /// What hijacked cameras know about everybody, and whose turn it is to be
+        /// looked for (scan.rs).
+        sights: Vec<scan::Sight>,
+        turn: usize,
+        /// Seconds since the player began to look through this camera.
+        tuned: f32,
+        /// Where the player looked before that, to look there again afterwards.
+        gaze: Option<(f32, f32)>,
         /// Camera whose picture the player is watching.
         remote: Option<usize>,
         /// Holding the blade up, and seconds left to parry perfectly.
@@ -443,6 +477,8 @@ data! {
         leap: f32,
         /// Pulling somebody off an edge above: victim, whether to kill, seconds so far.
         haul: Option<(usize, bool, f32)>,
+        /// The scene after landing on somebody (finisher.rs).
+        finish: Option<finisher::Finish>,
         /// Body over the shoulder.
         carry: Option<usize>,
         /// How well lit the player is, 0..1. Refreshed a few times a second.
@@ -565,6 +601,7 @@ impl Store for Motion {
         for v in [self.time, self.last_time, self.blend, self.travel, self.speed] {
             v.put(out);
         }
+        ((self.supine + 1) as u8).put(out);
     }
     fn get(data: &mut &[u8]) -> Option<Self> {
         let act = |i: u8| Act::ALL.get(i as usize).copied();
@@ -582,10 +619,11 @@ impl Store for Motion {
         ] {
             *v = f32::get(data)?;
         }
+        m.supine = u8::get(data)?.min(2) as i8 - 1;
         Some(m)
     }
     fn shape(out: &mut String) {
-        out.push_str("Motion1");
+        out.push_str("Motion2");
     }
 }
 impl Store for Look {
@@ -648,5 +686,7 @@ fn main() {
 
 #[cfg(test)]
 mod incidents;
+#[cfg(test)]
+mod moves;
 #[cfg(test)]
 mod tests;

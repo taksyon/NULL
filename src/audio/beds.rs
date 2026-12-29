@@ -85,11 +85,11 @@ pub struct Beds {
     alarm: Looper,
     bell: Looper,
     shower: Looper,
-    /// One cycle of mains hum. Playing it round and round is far cheaper than
-    /// adding up sine waves for every sample.
-    mains: Vec<f32>,
-    /// Playhead in that cycle, in samples.
-    mains_at: f32,
+    /// The hum of coils, once for transformers and once for lamps, and the
+    /// sizzle of old lamps.
+    mains: Looper,
+    tubes: Looper,
+    sizzle: Looper,
 
     // Volumes for each layer. "roof" is rain heard from inside.
     rain_open: Glide,
@@ -139,17 +139,6 @@ const TRAIN: f32 = 13.;
 
 impl Default for Beds {
     fn default() -> Self {
-        // 100 Hz fits exactly 441 samples. Real transformers hum at twice the
-        // mains frequency, with a few overtones from the vibrating core.
-        let mains = (0..441)
-            .map(|i| {
-                let t = TAU * i as f32 / 441.;
-                [(1., 0.6), (2., 0.3), (3., 0.22), (6., 0.08), (9., 0.05)]
-                    .iter()
-                    .map(|(k, a)| (t * k + k).sin() * a)
-                    .sum()
-            })
-            .collect();
         Self {
             dice: Dice::new(0x5ea51de),
             rain: [Looper::new("loop_rain", 0.), Looper::new("loop_rain", 0.47)],
@@ -164,8 +153,9 @@ impl Default for Beds {
             alarm: Looper::new("alarm", 0.),
             bell: Looper::new("loop_bell", 0.),
             shower: Looper::new("loop_shower", 0.),
-            mains,
-            mains_at: 0.,
+            mains: Looper::new("loop_mains", 0.),
+            tubes: Looper::new("loop_tubes", 0.4),
+            sizzle: Looper::new("loop_sizzle", 0.),
             rain_open: Glide::default(),
             rain_roof: Glide::default(),
             wind: Glide::default(),
@@ -398,12 +388,6 @@ impl Beds {
             ear: scene.ear,
             yaw: scene.yaw,
         };
-        // The mains hum for this block, shared by every kind that uses it.
-        let mut mains = [0f32; BLOCK];
-        for value in &mut mains[..frames] {
-            self.mains_at = (self.mains_at + pace) % self.mains.len() as f32;
-            *value = self.mains[self.mains_at as usize];
-        }
         for (kind, bus) in KINDS.iter().zip(&mut self.hums) {
             // Add up what every machine of this kind contributes at each ear.
             let mut clear = [0f32; 2];
@@ -436,17 +420,12 @@ impl Beds {
                 continue;
             }
             let tone = cutoff(420.);
-            for ((frame, echo), &mains) in out.iter_mut().zip(echo.iter_mut()).zip(&mains) {
+            for (frame, echo) in out.iter_mut().zip(echo.iter_mut()) {
                 let sound = match kind {
                     Hum::Fan => self.fan.next(pace) * 0.55,
-                    Hum::Transformer => mains * 0.3,
-                    Hum::Servers => self.servers.next(pace) * 0.55 + mains * 0.03,
-                    Hum::Neon => {
-                        // Gas tubes strike on every mains half-cycle. Squaring the
-                        // hum sharpens it into that dry buzz.
-                        let buzz = mains * mains * mains.signum();
-                        buzz * 0.4 + self.dice.noise() * buzz.abs() * 0.12
-                    }
+                    Hum::Transformer => self.mains.next(pace) * 0.5,
+                    Hum::Servers => self.servers.next(pace) * 0.55,
+                    Hum::Neon => self.tubes.next(pace) * 0.6 + self.sizzle.next(pace) * 0.1,
                     Hum::Water => self.water.next(pace) * 0.6,
                     Hum::Steam => self.steam.next(pace) * 0.6,
                     Hum::Fire => self.fire.next(pace) * 0.7,

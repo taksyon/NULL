@@ -1,6 +1,10 @@
 use super::*;
 #[path = "actor.rs"]
 mod actor;
+#[path = "nightmare.rs"]
+mod nightmare;
+#[path = "gravity.rs"]
+mod gravity;
 #[path = "armor.rs"]
 mod armor;
 // The player's blade and launcher.
@@ -10,24 +14,32 @@ mod arsenal;
 mod geometry;
 #[path = "fittings.rs"]
 mod fittings;
-// Shadows and bounced light, computed at start-up.
+// The ducts of airways.rs.
+#[path = "sheetmetal.rs"]
+mod sheetmetal;
 #[path = "outfit.rs"]
 mod outfit;
 // The loads on cables of loads.rs.
 #[path = "rigging.rs"]
 mod rigging;
+// Shadows and bounced light, computed at start-up.
 #[path = "bake.rs"]
 mod bake;
 #[path = "hall.rs"]
 mod hall;
 #[path = "lamps.rs"]
 mod lamps;
+#[path = "shades.rs"]
+mod shades;
 #[path = "light.rs"]
 mod light;
 #[path = "skin.rs"]
 mod skin;
 #[path = "stage.rs"]
 mod stage;
+// People seen through walls.
+#[path = "sights.rs"]
+mod sights;
 #[path = "portrait.rs"]
 mod portrait;
 #[path = "tour.rs"]
@@ -65,10 +77,15 @@ mod plumes;
 mod blasts;
 #[path = "wiring.rs"]
 mod wiring;
+// The pipes and ladders of pipes.rs.
+#[path = "rungs.rs"]
+mod rungs;
 #[path = "scraps.rs"]
 mod scraps;
 #[path = "pickups.rs"]
 mod pickups;
+#[path = "echo.rs"]
+mod echo;
 #[path = "post.rs"]
 mod post;
 #[path = "props.rs"]
@@ -161,6 +178,7 @@ extern "C" {
     fn glCreateProgram() -> u32;
     fn glAttachShader(id: u32, s: u32);
     fn glLinkProgram(id: u32);
+    fn glGetProgramInfoLog(id: u32, size: i32, length: *mut i32, log: *mut i8);
     fn glGetProgramiv(id: u32, k: u32, v: *mut i32);
     fn glUseProgram(id: u32);
     fn glGetUniformLocation(id: u32, s: *const u8) -> i32;
@@ -190,6 +208,11 @@ fn lit(fragment: &str) -> String {
         .replace("// SHARED_LIGHT", light)
         .replace("// SHARED_HAZE", concat!(include_str!("storm.glsl"), include_str!("haze.glsl")))
         .replace("// SHARED_TORCH", include_str!("torch.glsl"))
+        .replace("// SHARED_SHADES", include_str!("shades.glsl"))
+        .replace("// SHARED_NIGHTMARE", include_str!("nightmare.glsl"))
+        .replace("// SHARED_FEED", include_str!("feed.glsl"))
+        .replace("// SHARED_SCAN", include_str!("scan.glsl"))
+        .replace("// SHARED_GRAVITY", include_str!("gravity.glsl"))
 }
 unsafe fn shader(fragment: &str) -> u32 {
     compile(include_str!("world.vert"), &lit(fragment))
@@ -211,7 +234,9 @@ unsafe fn compile(vertex_src: &str, fragment: &str) -> u32 {
     glLinkProgram(id);
     let mut ok = 0;
     glGetProgramiv(id, 35714, &mut ok);
-    assert_eq!(ok, 1);
+    let mut log = [0; 2048];
+    glGetProgramInfoLog(id, 2048, std::ptr::null_mut(), log.as_mut_ptr());
+    assert_eq!(ok, 1, "shader does not link: {:?}", CStr::from_ptr(log.as_ptr()));
     id
 }
 unsafe fn color(c: u32, a: f32) {
@@ -418,6 +443,8 @@ struct Targets {
     skip_shadows: bool,
     effects: geometry::Stream,
     passes: light::Passes,
+    /// The last picture, for reflections.
+    echo: echo::Echo,
     beams: beams::Beams,
     reflection: (i32, i32),
     /// The mirror in view.
@@ -450,8 +477,10 @@ struct Scene {
     bracer: Mesh,
     launchers: [Mesh; AMMO.len()],
     /// The same weapons as the skinned player carries.
-    razor: Mesh,
+    razor: [Mesh; 3],
     vectors: [Mesh; AMMO.len()],
+    drums: [Mesh; AMMO.len()],
+    flare: Mesh,
     torsos: [Mesh; 3],
     arms: [Mesh; 13],
     patrol: Option<skin::Patrol>,
@@ -467,6 +496,7 @@ struct Scene {
     heaven: u32,
     props: Option<props::Props>,
     litter: litter::Litter,
+    marker: marker::Marker,
 }
 /// A patch of hardened foam: a heap of lumps that shrinks when it gets old.
 fn foam(batch: &mut Batch, p: V, left: f32) {
@@ -556,6 +586,8 @@ fn release(g: &mut Game, code: i32, live: bool) {
 struct View {
     settings: Settings,
     ui: hud::Ui,
+    /// A thumb button on its way from a tap to a hold.
+    thumb: keys::Thumb,
 }
 impl View {
     /// Tangent of half the vertical field of view: how far the picture spreads
@@ -563,7 +595,85 @@ impl View {
     fn slope(&self) -> f32 {
         (self.settings.fov.to_radians() * 0.5).tan()
     }
+    /// A mouse button went down or came up during play.
+    fn button(&mut self, g: &mut Game, button: i32, down: bool, live: bool) {
+        let keys = &self.settings.keys;
+        if down {
+            // Two thumb buttons in quick succession: the first one was a tap.
+            if let Some(code) = self.thumb.overtaken(button, keys) {
+                press(g, code, live);
+            }
+            if let Some(code) = self.thumb.press(button, keys) {
+                press(g, code, live);
+            }
+            return;
+        }
+        match self.thumb.release(button, keys) {
+            Some(code) if live => press(g, code, live),
+            _ => release(g, keys.meaning(keys::MOUSE + button), live),
+        }
+    }
+    /// Time goes by for a thumb button that is held down. Screens that stop the
+    /// game also make it forget the button.
+    fn wait(&mut self, g: &mut Game, seconds: f32) {
+        if g.frozen() {
+            self.thumb.forget();
+        } else if let Some(code) = self.thumb.pass(seconds, &self.settings.keys) {
+            press(g, code, true);
+        }
+    }
 }
+#[test]
+fn mouse_buttons_reach_the_powers() {
+    let (mut g, mut view) = (Game::new(), View::default());
+    g.menu = false;
+    let frame = 1. / 60.;
+    // Tap 4: Overclock, when the button comes up.
+    view.button(&mut g, 4, true, true);
+    view.wait(&mut g, frame);
+    assert_eq!(g.slow, 0.);
+    view.button(&mut g, 4, false, true);
+    assert!(g.slow > 0. && g.cloak == 0.);
+    // Hold 5: Blackout, while it is still down, and no Impulse afterwards.
+    g.energy = 100.;
+    view.button(&mut g, 5, true, true);
+    for _ in 0..20 {
+        view.wait(&mut g, frame);
+    }
+    assert!(g.cloak > 0.);
+    let left = g.energy;
+    view.button(&mut g, 5, false, true);
+    assert_eq!((g.energy, g.waves.len()), (left, 0));
+    // Tap 5: Impulse.
+    g.energy = 100.;
+    view.button(&mut g, 5, true, true);
+    view.button(&mut g, 5, false, true);
+    assert!(g.energy < 100. && !g.waves.is_empty());
+    // A menu in between forgets the button.
+    g.energy = 100.;
+    view.button(&mut g, 5, true, true);
+    g.menu = true;
+    view.wait(&mut g, frame);
+    g.menu = false;
+    view.wait(&mut g, 1.);
+    view.button(&mut g, 5, false, true);
+    assert_eq!(g.energy, 100.);
+    // Button 4 and right after it button 5: the first one is not lost.
+    (g.slow, g.energy) = (0., 100.);
+    view.button(&mut g, 4, true, true);
+    view.button(&mut g, 5, true, true);
+    assert!(g.slow > 0.);
+    view.button(&mut g, 4, false, true);
+    let waves = g.waves.len();
+    view.button(&mut g, 5, false, true);
+    assert_eq!(g.waves.len(), waves + 1);
+    // The right button still aims.
+    view.button(&mut g, 3, true, true);
+    assert!(g.aim);
+    view.button(&mut g, 3, false, true);
+    assert!(!g.aim);
+}
+
 // Match glFrustum below. Test a conservative bounding sphere so shoulders,
 // guns and prone bodies remain visible when the actor origin leaves the frame.
 fn actor_visible(offset: V, forward: V, right: V, aspect: f32, slope: f32) -> bool {
@@ -650,7 +760,7 @@ unsafe fn draw(
     let shrink = view.settings.scale.min(100);
     let (w, h) = ((w * shrink / 100).max(2), (h * shrink / 100).max(2));
     // The view widens for an instant during a Glitch, like a gulp of air.
-    let slope = view.slope() * (1. + 0.22 * g.warping());
+    let slope = view.slope() * (1. + 0.22 * g.gulp());
     // Half height of the picture on the near plane, 5 cm in front of the eye.
     let b = 0.05 * slope as f64;
     let a = aspect as f64 * b;
@@ -661,8 +771,12 @@ unsafe fn draw(
     if scene.cast.is_some() && !targets.staged {
         targets.actors = stage::people(g, seen);
     }
-    let (e, yaw, pitch) = targets.lens.unwrap_or((g.camera(), g.yaw, g.pitch));
+    let (e, yaw, pitch) = targets.lens.unwrap_or_else(|| {
+        let (up, back) = g.recoil();
+        (g.camera() - g.dir() * back, g.yaw, g.pitch + up)
+    });
     lamps::flash(g, e);
+    blasts::bent(post != 0);
     let camera = hall::Camera::new(e, yaw, pitch, aspect, slope);
     // The player's own body: skinned if its files are there. One pose serves the
     // shadow and the main pass.
@@ -670,6 +784,7 @@ unsafe fn draw(
     if let Some(cast) = own {
         cast.pose_player(g, &mut targets.figure);
     }
+    shades::prepare(g, e, &targets.actors, scene.cast.as_ref(), &targets.figure);
     let (forward, right) = (camera.forward, camera.right);
     let focus = light::focus(e, forward);
     let skip = targets.skip_shadows;
@@ -759,10 +874,12 @@ unsafe fn draw(
         pitch,
         0.,
     );
+    targets.echo.feed(scene.hall.program(), false);
     // The room as the nearest mirror shows it, then on to the real one.
     targets.glass.look(scene, g, &camera, &targets.actors, &targets.figure, &mut targets.effects, model);
     if post != 0 {
         targets.passes.world();
+        targets.echo.feed(scene.hall.program(), true);
     } else {
         targets.passes.plain(shrink < 100);
     }
@@ -811,13 +928,13 @@ unsafe fn draw(
         tube(batch, *p + back + Y * 0.36, *p + back + Y * 0.42, 0.05, 0.12, STEEL, 16);
         // A dead camera hangs its head.
         let tilt = if cam.dead { 0.95 } else { -cam.face.unit().1.asin() * 0.6 + 0.12 };
-        let glow = if live { V(0.11, 0.035, 0.035) } else { V(0.03, 0.05, 0.05) };
+        let glow = if live { V(0.11, 0.035, 0.035) } else if g.cam_ours(i) { V(0.02, 0.10, 0.12) } else { V(0.03, 0.03, 0.03) };
         housings.push((joint + back, ahead.0.atan2(ahead.2), tilt, glow));
         // The ring around the lens tells its state from across a room.
         let along = ahead * tilt.cos() - Y * tilt.sin();
         let up = ahead * tilt.sin() + Y * tilt.cos();
         let lens = joint + back + along * 0.545 + up * 0.03;
-        tube(batch, lens, lens + along * 0.03, 0.088, 0.088, if live { RED } else if cam.dead { INK } else { ICE }, 20);
+        tube(batch, lens, lens + along * 0.03, 0.088, 0.088, if live { RED } else if g.cam_ours(i) { ICE } else { INK }, 20);
         tube(batch, lens + along * 0.02, lens + along * 0.034, 0.066, 0.066, INK, 20);
     }
     for lure in &g.lures {
@@ -863,9 +980,6 @@ unsafe fn draw(
     }
     // Ask once per frame. The marker and the HUD show the same answer.
     let reach = if g.aim { g.reach() } else { None };
-    if let Some(r) = &reach {
-        marker::draw(batch, g, r, hud::aim_tint(g, &reach));
-    }
     if let Some(i) = g.prey() {
         marker::prey(batch, g, g.guards[i].b.p);
     }
@@ -911,22 +1025,7 @@ unsafe fn draw(
         human(scene, g.b.p, g.dir().flat(), ICE, false, g.gait)
     }
     glEnable(3042);
-    if let Some(cast) = &scene.cast {
-        // Tagged people glow through whatever is in the way. This comes before the
-        // people themselves, or everybody would hide a part of their own body.
-        glBlendFunc(1, 1);
-        glDepthMask(0);
-        glDepthFunc(516);
-        for b in g.guards.iter().filter(|b| b.marked > 0. && b.up() && stage::is_person(b)) {
-            if actor_visible(b.b.p + Y * 0.9 - e, forward, right, aspect, slope) {
-                let fade = (b.marked / 3.).min(1.) * 0.8;
-                let c = if b.boss { V(1., 0.72, 0.25) } else { V(1., 0.36, 0.18) };
-                cast.ghost(b.look, &b.motion, b.b.p, b.face, e, c * fade);
-            }
-        }
-        glDepthFunc(513);
-        glDepthMask(1);
-    }
+    sights::behind(g, scene.cast.as_ref(), &camera, post == 0);
     glDisable(3042);
     if let (Some(cast), Some(slots)) = (&scene.cast, &scene.people) {
         targets.lookout.look(g, e, &targets.actors);
@@ -945,7 +1044,13 @@ unsafe fn draw(
                 scene.trinkets.in_hand(g, &targets.figure.hand);
             }
         }
+        // Looking down, players see themselves.
+        if !seen && own.is_some() && !targets.photo && g.sees_own_body() {
+            slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
+            cast.draw_own_body(g, &targets.figure, e);
+        }
     }
+    sights::over(g, scene.cast.as_ref(), &camera, post == 0);
     glEnable(3042);
     glUseProgram(0);
     glBlendFunc(770, 771);
@@ -974,8 +1079,17 @@ unsafe fn draw(
     if seen && own.is_some() && g.held.is_some_and(|b| b.lit > 0.) {
         scene.hall.wick(g, &camera, pickups::rag(&targets.figure.hand), &mut targets.effects);
     }
+    // Where a Glitch would end, over everything else, or steam and dust would swallow it.
+    if let Some(r) = &reach {
+        let calm = !view.settings.flashes;
+        scene.marker.draw(&mut targets.effects, scene.legacy, scene.cast.as_ref(), g, r, e, calm, post == 0);
+    }
     glDisable(3042);
-    if post != 0 {
+    // Hands on a victim have to go behind and into them, so for a drop assassination
+    // the arms share the depth and, little by little, the lens of the world.
+    let clasp = if targets.photo { 0. } else { g.clasp() };
+    if clasp > 0. {
+    } else if post != 0 {
         targets.passes.hands();
     } else {
         glClear(256);
@@ -984,13 +1098,15 @@ unsafe fn draw(
     let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none();
     if let (true, Some(cast), Some(slots)) = (hands, own, &scene.people) {
         // The arms keep their own field of view, so that widening the picture does
-        // not stretch them.
+        // not stretch them. SIZE OF YOUR HANDS in the options changes it.
         const SLOPE: f64 = 0.58;
+        let spread = SLOPE * 100. / view.settings.hands.max(1) as f64;
         glMatrixMode(5889);
         glLoadIdentity();
-        let tall = 0.03 * SLOPE;
+        let (near, far) = if clasp > 0. { (0.05, 250.) } else { (0.03, 8.) };
+        let tall = near * (spread + (slope as f64 - spread) * clasp as f64);
         let wide = tall * aspect as f64;
-        glFrustum(-wide, wide, -tall, tall, 0.03, 8.);
+        glFrustum(-wide, wide, -tall, tall, near, far);
         glMatrixMode(5888);
         glRotatef(-pitch.to_degrees(), 1., 0., 0.);
         glRotatef(yaw.to_degrees(), 0., 1., 0.);
@@ -1004,14 +1120,42 @@ unsafe fn draw(
                 scene.hall.wick(g, &camera, pickups::rag(&targets.figure.blade), &mut targets.effects);
                 scene.metal.set(g, &here);
             }
-        } else if g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 {
+        } else if g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 && g.blade_out() {
             glPushMatrix();
             glMultMatrixf(targets.figure.blade.as_ptr());
-            scene.razor.draw();
+            // Fresh in the hand, its parts are still sliding out.
+            for (part, back) in scene.razor.iter().zip(targets.figure.folded()) {
+                glTranslatef(0., -back, 0.);
+                part.draw();
+                glTranslatef(0., back, 0.);
+            }
             glPopMatrix();
         }
         glMultMatrixf(targets.figure.launcher.as_ptr());
         scene.vectors[g.round].draw();
+        glPushMatrix();
+        glTranslatef(arsenal::DRUM.0, arsenal::DRUM.1, arsenal::DRUM.2);
+        glRotatef(g.poise.drum * -60., 0., 0., 1.);
+        scene.drums[g.round].draw();
+        glPopMatrix();
+        // The flash of a shot is over after three or four pictures. Smaller when there is
+        // no glow around it, and for eyes that cannot take flashes.
+        let burn = 1. - g.poise.shot / 0.055;
+        if burn > 0. {
+            let m = arsenal::MUZZLE;
+            let size = (0.45 + 0.75 * burn) * if !view.settings.flashes || post == 0 { 0.5 } else { 1. };
+            glTranslatef(m.0, m.1, m.2);
+            glRotatef(g.clock * 900., 0., 0., 1.);
+            let scale = [size, 0., 0., 0., 0., size, 0., 0., 0., 0., size, 0., 0., 0., 0., 1.];
+            glMultMatrixf(scale.as_ptr());
+            glEnable(3042);
+            glBlendFunc(1, 1);
+            glDepthMask(0);
+            scene.flare.draw();
+            glDepthMask(1);
+            glBlendFunc(770, 771);
+            glDisable(3042);
+        }
         glLoadIdentity();
     } else if hands {
         simple_hands(scene, g, &here);
@@ -1021,7 +1165,7 @@ unsafe fn draw(
     glMatrixMode(5889);
     glLoadIdentity();
     if post != 0 {
-        targets.passes.resolve(post, g.clock, targets.photo || targets.sharp_eyes);
+        targets.passes.resolve(post, g.clock, targets.photo || targets.sharp_eyes, slope);
         targets.beams.lens(post, &camera, here.shelter);
         glUniform3f(
             glGetUniformLocation(post, b"lens\0".as_ptr()),
@@ -1029,8 +1173,9 @@ unsafe fn draw(
             h as f32,
             g.flash,
         );
-        let (far, force) = g.ripple();
-        glUniform2f(glGetUniformLocation(post, b"ripple\0".as_ptr()), far, force);
+        nightmare::tell(post, g, (w, h), view.settings.flashes);
+        gravity::tell(post, g, &camera, !view.settings.flashes);
+        hud::feed::tell(post, g, !view.settings.flashes, aspect);
         glUniform3f(
             glGetUniformLocation(post, b"view\0".as_ptr()),
             slope,
@@ -1041,10 +1186,11 @@ unsafe fn draw(
         quad(V(-1., -1., 0.), X * 2., Y * 2.);
         glEnd();
         glUseProgram(0);
-        targets.passes.finish(window);
+        targets.passes.keep(&mut targets.echo, camera);
+        targets.passes.finish(window, g.clock);
     } else if shrink < 100 {
         glUseProgram(0);
-        targets.passes.stretch(window);
+        targets.passes.stretch(window, g.clock);
     }
     if targets.photo {
         return;
@@ -1056,7 +1202,13 @@ unsafe fn draw(
     // Most of the HUD is see-through.
     glEnable(3042);
     glBlendFunc(770, 771);
-    hud::draw(g, &view.ui, &view.settings, width, slope, reach);
+    if post == 0 {
+        nightmare::slices(g, window, width, view.settings.flashes);
+    }
+    // The display in the player's eye stumbles along with the picture.
+    let jolt = nightmare::jolt(g, view.settings.flashes);
+    glTranslatef(jolt.0, jolt.1, 0.);
+    hud::draw(g, view, width, slope, reach);
     glDisable(3042);
 }
 unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, quick: bool) {
@@ -1227,6 +1379,7 @@ unsafe fn sound_check() {
     let guard = V(4., 0., -5.);
     for (i, cue) in [
         Cue::Glitch,
+        Cue::Rift,
         Cue::Vector,
         Cue::Razor,
         Cue::Razor,
@@ -1245,7 +1398,7 @@ unsafe fn sound_check() {
     .enumerate()
     {
         let mut cues = vec![(cue, 0.)];
-        if i == 3 {
+        if i == 4 {
             cues.push((Cue::Contact, 0.));
         }
         speaker.send(Frame {
@@ -1254,7 +1407,7 @@ unsafe fn sound_check() {
             effects: 0.8,
             music: 0.8,
             scene: Ambience {
-                tension: (i as f32 - 6.).max(0.) / 7.,
+                tension: (i as f32 - 7.).max(0.) / 7.,
                 ..Default::default()
             },
         });
@@ -1352,15 +1505,18 @@ pub fn run() {
             bracer: Mesh::build(legacy, bracer),
             launchers: ROUND_COLORS
                 .map(|c| Mesh::build(legacy, |b| launcher(b, c))),
-            razor: Mesh::build(legacy, arsenal::razor),
+            razor: std::array::from_fn(|i| Mesh::build(legacy, |b| arsenal::razor_part(b, i))),
             vectors: ROUND_COLORS
                 .map(|c| Mesh::build(legacy, |b| arsenal::vector(b, c))),
+            drums: ROUND_COLORS.map(|c| Mesh::build(legacy, |b| arsenal::drum(b, O, c))),
+            flare: Mesh::build(legacy, arsenal::flare),
             torsos: [RED, GOLD, ICE].map(|c| Mesh::build(legacy, |b| torso(b, c))),
             arms: std::array::from_fn(|i| {
                 Mesh::build(legacy, |b| arms(b, (i as f32 - 6.) * 0.028))
             }),
             patrol: imported.then(|| skin::Patrol::load(legacy)),
             cast,
+            marker: marker::Marker::load(),
             thighs: [-1., 1.].map(|side| Mesh::build(legacy, |b| thigh(b, side))),
             shin: Mesh::build(legacy, shin),
             boot: Mesh::build(legacy, boot),
@@ -1423,6 +1579,12 @@ pub fn run() {
                                 view.ui.answer(k, &mut view.settings);
                                 view.settings.save();
                             }
+                            // F6 narrower, F7 wider.
+                            63 | 64 => {
+                                view.settings.widen(if k == 64 { 1 } else { -1 });
+                                g.say(&format!("FIELD OF VIEW   /   {}", view.settings.line(0).1));
+                                view.settings.save();
+                            }
                             // F9 quieter, F10 louder, F11 fullscreen.
                             66 | 67 => {
                                 let by = if k == 67 { 1 } else { -1 };
@@ -1442,12 +1604,28 @@ pub fn run() {
                                 hud::Request::Apply => view.settings.save(),
                                 hud::Request::Nothing => {}
                             },
-                            _ => press(&mut g, view.settings.keys.meaning(k), locked),
+                            _ => {
+                                let code = view.settings.keys.heard(k, &g);
+                                press(&mut g, code, locked)
+                            }
                         }
                     }
+                    // A thumb button for a power: tapped or held? The answer comes when
+                    // it is let go, or after the event loop when it was held.
                     1025 if g.menu && !preview && view.ui.waiting() => {
-                        view.ui.answer(keys::MOUSE + bytes[16] as i32, &mut view.settings);
-                        view.settings.save();
+                        let button = bytes[16] as i32;
+                        if button > 3 && view.ui.can_wait() {
+                            view.thumb.ask(button);
+                        } else {
+                            view.ui.answer(keys::MOUSE + button, &mut view.settings);
+                            view.settings.save();
+                        }
+                    }
+                    1026 if g.menu && view.ui.waiting() => {
+                        if let Some(input) = view.thumb.release_ask(bytes[16] as i32) {
+                            view.ui.answer(input, &mut view.settings);
+                            view.settings.save();
+                        }
                     }
                     // The mouse in a menu. The left button works like Enter, and the
                     // right one goes back or turns an option down.
@@ -1497,12 +1675,14 @@ pub fn run() {
                     }
                     // Mouse buttons: 1 left, 2 middle, 3 right, and more by the thumb.
                     1025 if locked => {
-                        let input = keys::MOUSE + bytes[16] as i32;
-                        press(&mut g, view.settings.keys.meaning(input), true)
+                        view.button(&mut g, bytes[16] as i32, true, true)
+                    }
+                    // USE can be on the mouse as well, and closes a document from there.
+                    1025 if g.reading.is_some() && !g.menu && !preview => {
+                        press(&mut g, view.settings.keys.meaning(keys::MOUSE + bytes[16] as i32), false)
                     }
                     1026 => {
-                        let input = keys::MOUSE + bytes[16] as i32;
-                        release(&mut g, view.settings.keys.meaning(input), locked)
+                        view.button(&mut g, bytes[16] as i32, false, locked)
                     }
                     // Wheel: next or previous round.
                     1027 if locked => g.cycle(-int(20).signum()),
@@ -1510,9 +1690,21 @@ pub fn run() {
                     _ => {}
                 }
             }
+            // A thumb button that is held down long enough.
+            let passed = last.elapsed().as_secs_f32().min(0.1);
+            if g.menu && view.ui.waiting() {
+                if let Some(input) = view.thumb.pass_ask(passed) {
+                    view.ui.answer(input, &mut view.settings);
+                    view.settings.save();
+                }
+            } else {
+                view.wait(&mut g, passed);
+            }
             let active = !preview && !g.frozen();
             if active != locked {
                 locked = active;
+                // A Space that chose something in a menu does not jump as well.
+                g.stale |= active;
                 SDL_SetRelativeMouseMode(locked as i32);
             }
             let mut n = 0;
@@ -1647,6 +1839,9 @@ pub fn run() {
                 let (lens, fov) = title.lens();
                 view.ui.dark = title.dark();
                 targets.lens = Some(lens);
+                // While somebody tries out the field of view, show what it does.
+                let trying = if view.ui.page == hud::Page::Options { view.settings.spread() } else { 1. };
+                let fov = 2. * ((fov.to_radians() * 0.5).tan() * trying).atan().to_degrees();
                 let own = std::mem::replace(&mut view.settings.fov, fov);
                 draw(&mut targets, &title.frame(), &view, w, h, id, post, model, &scene);
                 view.settings.fov = own;

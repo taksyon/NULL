@@ -75,6 +75,7 @@ impl Game {
         }
         for c in self.cams.iter_mut().filter(|c| (c.p - at).len() < 1.2) {
             c.off = c.off.max(FOAM);
+            c.mine = 0.;
             self.msg = "CAMERA BLINDED".into();
             self.timer = 2.;
         }

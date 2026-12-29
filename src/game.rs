@@ -72,6 +72,8 @@ impl Game {
                 }
             })
             .collect::<Vec<_>>();
+        // For trying things out: `--rich` starts with enough to install every upgrade.
+        let rich = std::env::args().any(|a| a == "--rich") as i32;
         // Whoever has a chair is already on it.
         for g in &mut guards {
             if let Some(seat) = l.seats.iter().find(|s| s.post == g.home) {
@@ -127,18 +129,25 @@ impl Game {
             third: false,
             boom: Boom::default(),
             crouch: false,
+            sneak: false,
+            ran: false,
             low: 0.,
             slide: 0.,
             lean: 0.,
             mantle: None,
+            climber: pipes::Climber::default(),
             jump_grace: 0.,
             jump_buffer: 0.,
+            jumping: false,
+            stale: false,
+            leapt: false,
+            stepped: false,
             tread: 0.,
             hp: 100.,
             energy: 100.,
-            credits: 0,
-            shards: 0,
-            plans: 0,
+            credits: 3000 * rich,
+            shards: 40 * rich,
+            plans: 9 * rich,
             card: false,
             clues: 0,
             evidence: [false; 3],
@@ -155,8 +164,13 @@ impl Game {
             cloak: 0.,
             chain: 0.,
             warp: (O, 0.),
+            rift: Rift::default(),
             waves: Vec::new(),
             decoy: None,
+            sights: Vec::new(),
+            turn: 0,
+            tuned: 0.,
+            gaze: None,
             remote: None,
             block: false,
             parry: 0.,
@@ -164,6 +178,7 @@ impl Game {
             pounce: None,
             leap: 0.,
             haul: None,
+            finish: None,
             carry: None,
             light: 0.5,
             mingled: false,
@@ -218,7 +233,8 @@ impl Game {
     pub fn eye(&self) -> V {
         // On stairs the eyes rise evenly although the body jumps from tread to tread.
         let height = 1.62 - 0.62 * self.low + self.motion.trail;
-        self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5)
+        let usual = self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5);
+        self.staged_eye(usual)
     }
     /// Collision size. Crouching and sliding make the player shorter.
     pub fn stance(&self) -> V {
@@ -280,14 +296,17 @@ impl Game {
             *t = (*t - dt).max(0.)
         }
         self.tally.time += dt;
+        if self.rift.step(dt) {
+            self.sounds.push(Cue::Rift);
+        }
         // Suspended Execution slows everything, the player included, while
         // Glitch is being aimed in midair.
-        let hang = self.aim && !self.b.ground && self.has(Upgrade::Suspend) && self.energy > 1.;
+        let hang = self.aim && !self.b.ground && !self.holding() && self.has(Upgrade::Suspend) && self.energy > 1.;
         if hang {
             self.energy -= dt * 14.;
         }
         let dt = if hang { dt * 0.25 } else { dt };
-        let delta = dt * self.world_rate();
+        let delta = dt * self.world_rate() * self.breath();
         self.clock += delta;
         self.energy = (self.energy + dt * 9.).min(100.);
 
@@ -309,10 +328,12 @@ impl Game {
         self.hold(dt);
         self.hauling(dt);
         self.watch(delta, &w);
+        self.overwatch(delta, &w);
         self.vermin(delta);
         self.scent();
         self.release();
         self.minds(delta, &w);
+        self.finishing(dt);
         self.torches(delta);
         self.projectiles(delta, &w);
         self.clatter(delta, &w);
@@ -347,16 +368,36 @@ impl Game {
 
     fn walk(&mut self, dt: f32, keys: &[u8], w: &[Block]) {
         // Watching through a camera leaves the body standing still.
-        let away = self.remote.is_some() || self.grab.is_some() || self.pounce.is_some();
+        let away = self.remote.is_some() || self.grab.is_some() || self.pounce.is_some()
+            || (keys[26] | keys[22] | keys[4] | keys[7] == 0 && self.staged()) || self.hurry();
         let key = |k: usize| !away && keys[k] != 0;
         let (forward, back, left, right) = (key(26), key(22), key(4), key(7));
-        let (sprint, jump, low) = (key(225), key(44), key(224) || key(6));
+        let sprint = key(225);
+        // A Space that closed a document or a camera feed is not a jump as well.
+        self.stale &= keys[44] != 0;
+        let jump = key(44) && !self.stale;
+        let mut fresh = (jump && !self.jumping || self.jump_buffer > 0.) && !away;
+        // Also while the hands are busy, or a key held since before would count as new.
+        self.jumping = keys[44] != 0 && !self.stale;
+
+        // Two ways to crouch: `sneak` stays until the key is pressed again, 224 and
+        // 6 only count while they are held. Breaking into a run ends the first.
+        // Only somebody who is down has to ask for room, all others are standing.
+        let down = self.crouch || self.sneak || self.slide > 0.;
+        let room = !down || !w.iter().any(|b| b.overlaps(bounds(self.b.p, HUMAN)));
+        let run = sprint && (forward || back || left || right);
+        if run && !self.ran && self.slide <= 0. && room {
+            self.sneak = false;
+        }
+        // Without headroom the wish to run is kept until there is some.
+        self.ran = run && (self.ran || !self.sneak);
+        // Looking through a camera, the body stays the way it was.
+        let watching = self.remote.is_some() && self.crouch;
+        let low = key(224) || key(6) || self.sneak || watching || self.staged();
 
         // Stand up only where there is headroom.
         let was = self.crouch;
-        self.crouch = low
-            || (self.crouch || self.slide > 0.)
-                && w.iter().any(|b| b.overlaps(bounds(self.b.p, HUMAN)));
+        self.crouch = low || (self.crouch || self.slide > 0.) && !room;
         self.low += ((self.crouch || self.slide > 0.) as u8 as f32 - self.low)
             * (dt * 14.).min(1.);
 
@@ -403,10 +444,14 @@ impl Game {
             if speed < 2.6 || !self.b.ground && self.slide < 0.4 {
                 self.slide = 0.;
             }
+            // Out of the slide: on the run again with SPRINT held, else crouched.
+            if self.slide <= 0. && run {
+                self.sneak = false;
+            }
         } else {
             // Approach the wanted velocity quickly on the ground, gently in air.
             self.b.v = self.b.v
-                + (wish - self.b.v.flat()) * (dt * if self.b.ground { 24. } else { 7. }).min(1.);
+                + (wish - self.b.v.flat()) * (dt * if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
         }
 
         // Forgive a jump pressed slightly before landing (buffer) or slightly
@@ -416,7 +461,17 @@ impl Game {
         } else {
             (self.jump_grace - dt).max(0.)
         };
+        if self.b.ground {
+            (self.leapt, self.stepped) = (false, false);
+        }
         if (jump || self.jump_buffer > 0.) && self.jump_grace > 0. && !away {
+            // A jump stands up as well.
+            if self.sneak && room {
+                (self.sneak, self.crouch) = (false, false);
+            }
+            self.leapt = jump;
+            // One press, one jump. Just past an edge it would count for both.
+            fresh = false;
             self.jump_grace = 0.;
             self.jump_buffer = 0.;
             self.slide = 0.;
@@ -425,7 +480,7 @@ impl Game {
             self.jump_buffer = (self.jump_buffer - dt).max(0.);
         }
 
-        // Lean with Z and X, stopping short of walls.
+        // Lean, stopping short of walls.
         let mut lean = (key(27) as i32 - key(29) as i32) as f32;
         if lean != 0. {
             let from = self.b.p + Y * (1.5 - 0.55 * self.low);
@@ -434,8 +489,14 @@ impl Game {
         }
         self.lean += (lean - self.lean) * (dt * 11.).min(1.);
 
+        // Climbing a pipe or a ladder replaces everything below (pipes.rs).
+        let start = self.b;
+        let hung = self.holding();
+        let scaling = self.scale(dt, forward as i32 - back as i32, jump, (low, low && !was), w);
+
         // Climbing: hold forward and jump against a ledge.
         if self.mantle.is_none()
+            && !scaling
             && forward
             && jump
             && !self.crouch
@@ -457,11 +518,21 @@ impl Game {
         if self.b.v.flat().len() > 9. {
             self.mantle = None;
         }
+        if hung || self.holding() {
+            // Pushing off from a pipe or a rope is a jump of its own, and the hands
+            // gave the second one back.
+            (self.leapt, self.stepped) = (false, false);
+        } else {
+            self.air_step(f, wish, (jump, fresh && !self.b.ground), w);
+        }
         self.reeling(dt, f, jump, w);
         self.dive(dt);
-        let before = self.b;
+        self.ride(dt);
+        let before = if scaling { start } else { self.b };
         let size = self.stance();
-        if let Some((goal, _)) = self.mantle {
+        if scaling {
+            // Already moved.
+        } else if let Some((goal, _)) = self.mantle {
             let d = goal - self.b.p;
             // Use ordinary axis collision even during the climb. A moving crate
             // can interrupt the animation, and a lost support leads to a fall.
@@ -497,6 +568,82 @@ impl Game {
             self.light = self.light_at(self.b.p + Y, w);
             self.mingled = self.among_people();
         }
+    }
+
+    /// AIR STEP, an upgrade: one more jump in midair. Holding the jump key through
+    /// a jump does it at the top, pressing it again does it at once. `wish` is
+    /// where the player wants to go, `f` where they look. The two switches: the
+    /// key is held, and it has just been pressed in midair.
+    fn air_step(&mut self, f: V, wish: V, (held, fresh): (bool, bool), w: &[Block]) {
+        // How fast it goes up from a standstill. With the height of the first
+        // jump this makes about 1.7 times as high.
+        const LIFT: f32 = 6.45;
+        self.leapt &= held;
+        if self.mantle.is_some() || self.reel.is_some() {
+            (self.leapt, self.stepped) = (false, false);
+            return;
+        }
+        let laden = self.carry.is_some() && !self.has(Upgrade::Strength);
+        let ready = self.has(Upgrade::AirStep) && !self.stepped && !self.b.ground && self.jump_grace <= 0.;
+        if !ready || laden || self.remote.is_some() || self.grab.is_some() || self.pounce.is_some() {
+            return;
+        }
+        let up = self.b.v.1;
+        let alone = self.leapt && !self.aim && (-6.0..=0.5).contains(&up);
+        if !fresh && !alone {
+            return;
+        }
+        let local = near(w, self.b.p, HUMAN, 5.);
+        let climbing = held && wish.dot(f) > 0.;
+        if fresh {
+            // Right above the ground this is the next ordinary jump, a bit early.
+            let soon = bounds(self.b.p + Y * (up * 0.07), self.stance());
+            if up < 0. && local.iter().any(|b| b.overlaps(soon)) {
+                return;
+            }
+            // Already at a ledge: the hands are on their way.
+            if climbing && mantle_goal(self.b.p, f, &local).is_some() {
+                return;
+            }
+        } else if climbing && self.ledge_ahead(f, &local) {
+            return;
+        }
+        // The same height whenever it happens on the way up. In a long fall it
+        // only brakes: nobody steps out of a drop of thirty metres.
+        self.b.v.1 = if up > 0. { (up * up + LIFT * LIFT).sqrt() } else { (up + LIFT + 9.).min(LIFT) };
+        let flat = self.b.v.flat() + wish.unit() * 1.6;
+        self.b.v = Y * self.b.v.1 + flat.unit() * flat.len().min(9.);
+        (self.leapt, self.stepped, self.jump_buffer) = (false, true, 0.);
+        if self.sneak && !local.iter().any(|b| b.overlaps(bounds(self.b.p, HUMAN))) {
+            self.sneak = false;
+        }
+        self.poise.tuck = 0.;
+        self.sounds.push(Cue::Boost);
+        self.noise.push((self.b.p, if self.has(Upgrade::SoftStep) { 2. } else { 4. }));
+        // A ring of light under the boots that is blown outwards and down.
+        for i in 0..22 {
+            let a = i as f32 * std::f32::consts::TAU / 22.;
+            let out = V(a.sin(), 0., a.cos());
+            let r = |k: u32| chance(self.beat.wrapping_mul(31).wrapping_add(i * 7 + k));
+            let drift = self.b.v.flat() * 0.35;
+            self.fx.push((self.b.p + out * 0.2 + Y * 0.04, out * (2.6 + r(1)) - Y * (0.7 + r(2)) + drift, 0.24 + 0.12 * r(3), 0x67fff1));
+        }
+    }
+    /// Whether flying on like this ends at a ledge that the hands can reach.
+    fn ledge_ahead(&self, f: V, local: &[Block]) -> bool {
+        let mut b = self.b;
+        for _ in 0..16 {
+            if mantle_goal(b.p, f, local).is_some_and(|(goal, _)| goal.1 > self.b.p.1 - 0.35) {
+                return true;
+            }
+            // Keep pushing forwards after touching a wall.
+            b.v = b.v + f * 0.6;
+            step(&mut b, HUMAN, local, 1. / 30.);
+            if b.ground {
+                return false;
+            }
+        }
+        false
     }
 
     /// Sound and injury from touching down.
@@ -539,7 +686,7 @@ impl Game {
         };
         radius *= match floor {
             Floor::Carpet => 0.5,
-            Floor::Metal => 1.3,
+            Floor::Metal | Floor::Duct => 1.3,
             Floor::Water => 1.5,
             _ => 1.,
         };
@@ -557,7 +704,7 @@ impl Game {
 
     /// React to a key press (SDL scancode).
     pub fn key(&mut self, k: i32) {
-        // R restarts, but only from the pause menu or after the mission ended.
+        // 21 (R) restarts, but only from the pause menu or after the mission ended.
         if k == 21 && (self.menu || self.won || self.hp <= 0.) {
             *self = Self::new();
             self.menu = false;
@@ -570,6 +717,7 @@ impl Game {
         if self.reading.is_some() {
             if matches!(k, 8 | 40 | 41 | 44) {
                 self.reading = None;
+                self.stale = k == 44;
             }
             return;
         }
@@ -591,10 +739,13 @@ impl Game {
             self.browse(k);
             return;
         }
-        // Leave a camera feed with E or 3. From there 3 can also hop onwards.
+        // Leave a camera feed with USE or JUMP. GHOSTWIRE hops onwards.
         if self.remote.is_some() {
             match k {
-                8 | 44 => self.remote = None,
+                8 | 44 => {
+                    self.remote = None;
+                    self.stale = k == 44;
+                }
                 32 => self.hop(),
                 _ => {}
             }
@@ -604,6 +755,7 @@ impl Game {
             20 => self.cycle(1),
             30..=34 => self.power((k - 30) as usize),
             44 => self.jump_buffer = 0.1,
+            keys::SNEAK => self.sneak = !self.sneak,
             25 => self.third = !self.third,
             5 => self.swap_shoulder(),
             8 => self.interact(),
@@ -618,6 +770,7 @@ impl Game {
         let n = AMMO.len() as i32;
         self.round = (self.round as i32 + by).rem_euclid(n) as usize;
         self.picked = 1.8;
+        self.poise.drum = (self.poise.drum + by as f32).clamp(-3., 3.);
         self.sounds.push(Cue::Switch);
     }
 }

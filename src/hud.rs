@@ -8,6 +8,13 @@ use super::*;
 use crate::keys::ACTIONS;
 use crate::settings::{Settings, LINES};
 
+// Cameras: the count of hijacked ones, and the screen while looking through one.
+#[path = "feed.rs"]
+pub(super) mod feed;
+// The card with the keys, shown when a mission begins.
+#[path = "briefing.rs"]
+mod briefing;
+
 const DIM: u32 = 0x7f93a8;
 
 /// Which page of the pause menu is open.
@@ -38,8 +45,18 @@ pub(super) enum Request {
     /// Options changed. Apply them and write them to disk.
     Apply,
 }
-/// Lines in each of the two columns of controls.
-const HALF: usize = 14;
+/// The controls stand in three columns: moving, fighting and looking, powers.
+/// Each entry is the first action of a column, the last one is the end of the list.
+const COLUMNS: [usize; 4] = [0, 12, 22, ACTIONS.len() + 1];
+const HEADINGS: [&str; 3] = ["MOVE AND ACT", "FIGHT AND LOOK", "POWERS"];
+/// Where the columns begin and how wide they are, the first line, and the step
+/// from line to line.
+const GRID: (f32, f32, f32, f32) = (57., 296., 284., 27.);
+/// Column and row of a line of the controls.
+fn cell(i: usize) -> (usize, usize) {
+    let column = (1..3).rev().find(|c| i >= COLUMNS[*c]).unwrap_or(0);
+    (column, i - COLUMNS[column])
+}
 const MAIN: [&str; 6] = ["RESUME", "OPTIONS", "CONTROLS", "LOAD QUICKSAVE", "RESTART MISSION", "QUIT"];
 
 impl Ui {
@@ -52,8 +69,11 @@ impl Ui {
             Page::Controls => ACTIONS.len() + 1,
         };
         match k {
-            // The controls stand in two columns.
-            80 | 4 | 79 | 7 if self.page == Page::Controls => self.cursor = (self.cursor + HALF) % (2 * HALF),
+            80 | 4 | 79 | 7 if self.page == Page::Controls => {
+                let (column, row) = cell(self.cursor);
+                let to = (column + if matches!(k, 79 | 7) { 1 } else { 2 }) % 3;
+                self.cursor = (COLUMNS[to] + row).min(COLUMNS[to + 1] - 1);
+            }
             82 | 26 => self.cursor = (self.cursor + rows - 1) % rows,
             81 | 22 => self.cursor = (self.cursor + 1) % rows,
             // Escape goes back one page, and from the first page into the game.
@@ -86,7 +106,8 @@ impl Ui {
                     _ => return Request::Quit,
                 },
             },
-            21 => {
+            // Only here: on the page of the keys, R is easily pressed by mistake.
+            21 if self.page == Page::Main => {
                 g.key(21);
                 self.started = true;
             }
@@ -97,6 +118,10 @@ impl Ui {
     /// Whether the next input goes to [`Ui::answer`].
     pub fn waiting(&self) -> bool {
         self.asking.is_some()
+    }
+    /// Whether that input may also be a thumb button that is held down.
+    pub fn can_wait(&self) -> bool {
+        self.asking.is_some_and(crate::keys::Keys::can_wait)
     }
     /// The key or mouse button for the action that was asked about. Escape changes
     /// nothing.
@@ -112,13 +137,17 @@ impl Ui {
         // Same places as in `menu` below.
         let (top, step, rows) = match self.page {
             Page::Main => (270., 46., MAIN.len()),
-            Page::Options => (256., 28., LINES),
+            Page::Options => (250., 27., LINES),
             Page::Controls => {
-                let (column, row) = (((x - 45.) / 298.).floor(), ((y - 256.) / 27.).floor());
-                let cell = column * HALF as f32 + row;
-                let on = (0. ..2.).contains(&column) && (0. ..HALF as f32).contains(&row) && cell as usize <= ACTIONS.len();
+                let column = ((x - GRID.0 + 12.) / GRID.1).floor();
+                let row = ((y - GRID.2 + 6.) / GRID.3).floor();
+                if !(0. ..3.).contains(&column) || row < 0. {
+                    return false;
+                }
+                let cell = COLUMNS[column as usize] + row as usize;
+                let on = cell < COLUMNS[column as usize + 1];
                 if on {
-                    self.cursor = cell as usize;
+                    self.cursor = cell;
                 }
                 return on;
             }
@@ -200,12 +229,12 @@ unsafe fn diamond(x: f32, y: f32, r: f32, c: u32, a: f32) {
 /// Draw the whole overlay. `width` is the virtual screen width.
 pub(super) unsafe fn draw(
     g: &Game,
-    ui: &Ui,
-    set: &Settings,
+    view: &View,
     width: f32,
     slope: f32,
     reach: Option<Reach>,
 ) {
+    let (ui, set) = (&view.ui, &view.settings);
     letters::begin();
     glBegin(7);
     if g.won || g.hp <= 0. {
@@ -213,9 +242,9 @@ pub(super) unsafe fn draw(
     } else if g.menu {
         menu(g, ui, set, width);
     } else if g.shop {
-        shop(g, width);
+        shop(g, set, width);
     } else {
-        playing(g, set, &Lens::new(g, width, slope), reach);
+        playing(g, view, &Lens::new(g, width, slope), reach);
         if let Some(i) = g.reading {
             document(i, set, width);
         } else if g.journal {
@@ -239,12 +268,18 @@ unsafe fn heading(sub: &str) {
 
 unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
     if ui.started {
-        title(width, "MISSION 01   /   A DEBT OF MEMORY   /   2189");
+        // The options leave the right side clear, to judge the picture by.
+        rect(0., 0., width, 720., INK, if ui.page == Page::Options { 0.1 } else { 0.47 });
+        rect(0., 0., if ui.page == Page::Controls { width } else { 640. }, 720., INK, 0.91);
+        heading("MISSION 01   /   A DEBT OF MEMORY   /   2189");
     } else {
         // Nothing hides the scene except where there is something to read.
         rect(0., 0., width, 720., INK, ui.dark);
         shade(0., 0., 420., 720., 0.88, 0.7);
         shade(420., 0., 480., 720., 0.7, 0.);
+        if ui.page == Page::Controls {
+            rect(0., 0., width, 720., INK, 0.6);
+        }
         heading("MISSION 01   /   A DEBT OF MEMORY   /   2189");
     }
     match ui.page {
@@ -275,7 +310,7 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
         Page::Options => {
             for i in 0..LINES {
                 let (name, value) = set.line(i);
-                let y = 262. + i as f32 * 28.;
+                let y = 256. + i as f32 * 27.;
                 let on = i == ui.cursor;
                 text(57., y, name, 2., if on { ICE } else { WHITE });
                 text(400., y, &value, 2., if on { ICE } else { GOLD });
@@ -284,10 +319,15 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
                 }
             }
             text(57., 640., "CLICK, OR LEFT AND RIGHT TO CHANGE   /   ESC BACK", 1.6, DIM);
+            text(57., 664., "F6 AND F7 CHANGE THE FIELD OF VIEW AT ANY TIME", 1.6, DIM);
         }
         Page::Controls => {
+            for (i, heading) in HEADINGS.iter().enumerate() {
+                text(GRID.0 + i as f32 * GRID.1, 256., heading, 1.5, ICE);
+            }
             for i in 0..=ACTIONS.len() {
-                let (x, y) = (57. + (i / HALF) as f32 * 298., 262. + (i % HALF) as f32 * 27.);
+                let (column, row) = cell(i);
+                let (x, y) = (GRID.0 + column as f32 * GRID.1, GRID.2 + row as f32 * GRID.3);
                 let on = i == ui.cursor;
                 if on {
                     rect(x - 12., y - 1., 4., 14., ICE, 1.);
@@ -298,33 +338,37 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
                     break;
                 };
                 text(x, y, action.0, 1.7, c);
+                let key = x + if column == 2 { 172. } else { 138. };
                 if ui.asking == Some(i) {
-                    text(x + 132., y, "PRESS A KEY", 1.7, RED);
+                    text(key, y, if ui.can_wait() { "PRESS OR HOLD" } else { "PRESS A KEY" }, 1.7, RED);
                 } else {
-                    text(x + 132., y, set.keys.name(i), 1.7, if on { ICE } else { GOLD });
+                    text(key, y, set.keys.name(i), 1.7, if on { ICE } else { GOLD });
                 }
             }
             let help = match (ui.asking, ACTIONS.get(ui.cursor)) {
+                (Some(_), _) if ui.can_wait() => "TAP A THUMB BUTTON, OR HOLD IT DOWN TO USE THE HOLD.  ESC LEAVES IT AS IT WAS",
                 (Some(_), _) => "ANY KEY OR MOUSE BUTTON.  ESC LEAVES IT AS IT WAS",
-                (_, Some(action)) => action.2,
+                (_, Some(action)) => action.3,
                 _ => "EVERY KEY AS IT WAS WHEN THE GAME WAS NEW",
             };
             text(57., 648., help, 1.6, WHITE);
-            text(57., 672., "F5 SAVE   F8 LOAD   F9 F10 VOLUME   F11 FULLSCREEN   ESC BACK", 1.6, DIM);
+            text(57., 672., "F5 SAVE   F8 LOAD   F6 F7 FIELD OF VIEW   F9 F10 VOLUME   F11 FULLSCREEN   ESC BACK", 1.6, DIM);
         }
     }
 }
 
 /// Where the lines of the upgrade screen begin, and how far apart they are.
-const SHOP: (f32, f32) = (106., 39.5);
+const SHOP: (f32, f32) = (97., 38.2);
 /// Which upgrade the mouse points at, on a virtual screen this wide.
 pub(super) fn point_shop((x, y): (f32, f32), width: f32) -> Option<usize> {
-    let half = UPGRADES.len() / 2;
+    let half = UPGRADES.len().div_ceil(2);
     let column = ((x - 44.) / ((width - 112.) / 2.)).floor();
-    let row = ((y - SHOP.0 + 7.) / SHOP.1).floor();
-    ((0. ..2.).contains(&column) && (0. ..half as f32).contains(&row)).then(|| column as usize * half + row as usize)
+    let row = ((y - SHOP.0 + 8.) / SHOP.1).floor();
+    let on = (0. ..2.).contains(&column) && (0. ..half as f32).contains(&row);
+    // An odd number of offers leaves the last place of the right column empty.
+    on.then(|| column as usize * half + row as usize).filter(|i| *i < UPGRADES.len())
 }
-unsafe fn shop(g: &Game, width: f32) {
+unsafe fn shop(g: &Game, set: &Settings, width: f32) {
     rect(0., 0., width, 720., INK, 0.93);
     text(56., 40., "UPGRADES", 5., WHITE);
     text(
@@ -334,15 +378,15 @@ unsafe fn shop(g: &Game, width: f32) {
         2.4,
         GOLD,
     );
-    let half = UPGRADES.len() / 2;
+    let half = UPGRADES.len().div_ceil(2);
     let column = (width - 112.) / 2.;
     for (i, o) in UPGRADES.iter().enumerate() {
         let x = 56. + (i / half) as f32 * column;
         let y = SHOP.0 + (i % half) as f32 * SHOP.1;
         let on = i == g.cursor;
         if on {
-            rect(x - 12., y - 7., column - 16., 37., STEEL, 0.75);
-            rect(x - 12., y - 7., 4., 37., ICE, 1.);
+            rect(x - 12., y - 8., column - 16., 37., STEEL, 0.75);
+            rect(x - 12., y - 8., 4., 37., ICE, 1.);
         }
         let owned = g.owned[i];
         let price = if owned {
@@ -362,13 +406,13 @@ unsafe fn shop(g: &Game, width: f32) {
         } else {
             DIM
         };
-        text(x, y - 2., o.name, 2., c);
+        text(x, y - 4., o.name, 2., c);
         text(x, y + 17., o.group, 1.4, ICE);
-        text(x + 78., y + 17., o.effect, 1.4, 0xa9b9c9);
+        text(x + 78., y + 17., &set.keys.spell(o.effect), 1.4, 0xa9b9c9);
         let end = x + column - 40.;
         text(end - measure(&price, 1.5), y + 3., &price, 1.5, if owned { ICE } else { GOLD });
     }
-    text(56., 672., "CLICK, OR ARROWS AND ENTER TO INSTALL   /   TAB RETURN", 1.8, GOLD);
+    text(56., 676., &set.keys.spell("CLICK, OR ARROWS AND ENTER TO INSTALL   /   [UPGRADES] TO RETURN"), 1.8, GOLD);
 }
 
 unsafe fn ending(g: &Game, width: f32) {
@@ -437,18 +481,36 @@ unsafe fn journal(g: &Game, width: f32) {
 }
 
 /// Status display during the mission.
-unsafe fn playing(g: &Game, set: &Settings, lens: &Lens, reach: Option<Reach>) {
+unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
+    let set = &view.settings;
     let width = lens.width;
     let x = width / 2.;
-    // Red when hurt, cyan flicker on Glitch.
+    // Red when hurt.
     rect(0., 0., width, 720., RED, g.hit);
-    rect(0., 0., width, 720., ICE, g.flash * 0.7);
     if g.block {
         rect(x - 60., 356., 24., 8., ICE, 0.8);
         rect(x + 36., 356., 24., 8., ICE, 0.8);
     }
 
+    // Looking through a camera, there is only what the camera's own screen shows.
+    if let Some(i) = g.remote.filter(|&i| i < g.cams.len()) {
+        feed::screen(g, set, lens, i);
+        if g.timer > 0. {
+            plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
+        }
+        if set.subtitles {
+            subtitles(g, x);
+        }
+        feed::count(g);
+        status(g);
+        powers(g, set, view.thumb.progress(&set.keys), x);
+        return;
+    }
+
     // Objective marker, clamped to the screen edges.
+    // Between two places there is nothing to point at: the arrow and the distance are
+    // gone until a Glitch has landed.
+    let landed = g.rift.age >= rift::LANDING;
     if let Some((goal, name)) = g.waypoint().filter(|_| set.marker) {
         let (mut mx, my, ahead) = lens.at(goal + Y * 2.4);
         if !ahead {
@@ -457,10 +519,12 @@ unsafe fn playing(g: &Game, set: &Settings, lens: &Lens, reach: Option<Reach>) {
         }
         let mx = mx.clamp(60., width - 60.);
         let my = my.clamp(98., 520.);
-        let label = format!("{} M", (goal - g.b.p).len() as i32);
-        centered(mx, my, &label, 2., GOLD);
-        diamond(mx, my + 26., 6., INK, 0.8);
-        diamond(mx, my + 26., 4., GOLD, 1.);
+        if landed {
+            let label = format!("{} M", (goal - g.b.p).len() as i32);
+            centered(mx, my, &label, 2., GOLD);
+            diamond(mx, my + 26., 6., INK, 0.8);
+            diamond(mx, my + 26., 4., GOLD, 1.);
+        }
         text(46., 36., name, 2.4, WHITE);
     } else {
         let open = g.goals().into_iter().find(|o| !o.done && !o.optional);
@@ -476,6 +540,7 @@ unsafe fn playing(g: &Game, set: &Settings, lens: &Lens, reach: Option<Reach>) {
     text(110., 80., &format!("{} SHARDS", g.shards), 1.5, 0xff8fe0);
 
     awareness(g, lens);
+    feed::distances(g, lens);
 
     // Alarm and lasting security level.
     if g.alarm > 0. {
@@ -499,6 +564,12 @@ unsafe fn playing(g: &Game, set: &Settings, lens: &Lens, reach: Option<Reach>) {
             let how = if close { "[BLADE]  /  CUT IT LOOSE" } else { "[FIRE]  /  CUT IT LOOSE" };
             plate(x, 405., &set.keys.spell(how), 2., RED);
         }
+        if g.beside_a_stop() {
+            plate(x, 405., &set.keys.spell("[JUMP]  /  STEP ONTO THE LEDGE"), 2., ICE);
+        }
+        if g.under_line() {
+            plate(x, 405., &set.keys.spell("[JUMP]  /  RIDE THE ROPE DOWN"), 2., ICE);
+        }
         if let Some(what) = g.target_use() {
             // With something to throw in the hand, say how.
             let throw = if g.held.is_some() && what == world::Use::Drop { "[BLADE]  /  THROW      " } else { "" };
@@ -513,9 +584,11 @@ unsafe fn playing(g: &Game, set: &Settings, lens: &Lens, reach: Option<Reach>) {
         subtitles(g, x);
     }
 
+    briefing::card(g, set, width);
+    feed::count(g);
     status(g);
     launcher(g, set, width);
-    powers(g, set, x);
+    powers(g, set, view.thumb.progress(&set.keys), x);
 }
 
 /// A dark patch that fades out towards one side, behind the status displays.
@@ -620,7 +693,8 @@ unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
 }
 
 /// The five powers: which are running, and which the charge is enough for.
-unsafe fn powers(g: &Game, set: &Settings, middle: f32) {
+/// `coming` is a power whose thumb button is being held, and how far along it is.
+unsafe fn powers(g: &Game, set: &Settings, coming: Option<(i32, f32)>, middle: f32) {
     const BOX: f32 = 38.;
     const NAMES: [&str; 5] = ["GLITCH", "TIME", "HACK", "PUSH", "VEIL"];
     // Their keys, see keys.rs.
@@ -696,6 +770,16 @@ unsafe fn powers(g: &Game, set: &Settings, middle: f32) {
             }
         }
         text(x + 3., y + 3., &set.keys.spell(CASTS[i]), 1.1, if running > 0. { INK } else { DIM });
+        // The thumb button, above the box. A thin line fills while it is held.
+        let code = 30 + i as i32;
+        if let Some((button, long)) = set.keys.thumb(code) {
+            let label = if long { format!("M{button} HOLD") } else { format!("M{button}") };
+            centered(x + BOX * 0.5, y - 14., &label, 1.1, if ready { 0xa9b9c9 } else { 0x5b6a7a });
+        }
+        if let Some((_, share)) = coming.filter(|c| c.0 == code) {
+            rect(x, y - 4., BOX, 2., 0x6f8296, 0.35);
+            rect(x, y - 4., BOX * share, 2., GOLD, 1.);
+        }
         centered(x + BOX * 0.5, y + BOX + 6., name, 1.2, if ready { 0xc4d4e2 } else { 0x5b6a7a });
     }
 }
@@ -726,7 +810,8 @@ unsafe fn subtitles(g: &Game, x: f32) {
         }
         rows.push((row, c));
     }
-    let top = 640. - rows.len() as f32 * 23.;
+    // Above the names of the thumb buttons, see `powers`.
+    let top = 628. - rows.len() as f32 * 23.;
     for (i, (row, c)) in rows.iter().enumerate() {
         let (row, y) = (row.trim_end(), top + i as f32 * 23.);
         let w = measure(row, SIZE);
@@ -874,22 +959,23 @@ mod tests {
         assert!(ui.point(100., 330.));
         assert!(ui.key(40, &mut g, &mut set) == Request::Nothing);
         assert!(ui.page == Page::Options);
-        // Third line: field of view.
-        assert!(ui.point(410., 262. + 2. * 28.));
-        let before = set.fov;
+        // First line: field of view.
+        assert!(ui.point(410., 256.));
+        let before = set.line(0).1.parse::<i32>().unwrap();
         assert!(ui.key(40, &mut g, &mut set) == Request::Apply);
-        assert_eq!(set.fov, before + 2.);
+        assert_eq!(set.line(0).1, (before + 5).to_string());
         ui.key(41, &mut g, &mut set);
         assert!(ui.page == Page::Main && g.menu);
         // Move "forward" to the arrow key.
         assert!(ui.point(100., 282. + 2. * 46.));
         ui.key(40, &mut g, &mut set);
-        assert!(ui.page == Page::Controls && ui.point(100., 265.) && !ui.waiting());
+        assert!(ui.page == Page::Controls && ui.point(100., 286.) && !ui.waiting());
         ui.key(40, &mut g, &mut set);
         assert!(ui.waiting());
         ui.answer(82, &mut set);
         assert!(!ui.waiting() && set.keys.meaning(82) == 26 && set.keys.meaning(26) == 0);
-        assert!(ui.point(370., 262. + 13. * 27.) && !ui.point(370., 262. + 14. * 27.));
+        // Last line of the third column: everything back.
+        assert!(!ui.point(370., 284. + 10. * 27.) && ui.point(670., 284. + 11. * 27.));
         assert!(ui.key(40, &mut g, &mut set) == Request::Apply);
         assert_eq!(set, Settings { fov: set.fov, ..Settings::default() });
         ui.key(41, &mut g, &mut set);
@@ -899,5 +985,20 @@ mod tests {
         // The last line quits.
         assert!(ui.point(100., 282. + 5. * 46.));
         assert!(ui.key(40, &mut g, &mut set) == Request::Quit);
+    }
+
+    /// Every offer of the upgrade screen has its own place for the mouse.
+    #[test]
+    fn upgrades_are_found_where_they_are_drawn() {
+        let width = 1280.;
+        let half = UPGRADES.len().div_ceil(2);
+        for i in 0..UPGRADES.len() {
+            let x = 60. + (i / half) as f32 * (width - 112.) / 2.;
+            let y = SHOP.0 + (i % half) as f32 * SHOP.1;
+            assert_eq!((point_shop((x, y), width), point_shop((x, y + 25.), width)), (Some(i), Some(i)));
+            assert!(y + 30. < 672.);
+        }
+        assert_eq!(point_shop((700., SHOP.0 + half as f32 * SHOP.1), width), None);
+        assert_eq!(point_shop((700., 660.), width).is_some(), UPGRADES.len().is_multiple_of(2));
     }
 }

@@ -1,5 +1,6 @@
 //! Draws the shock waves of shock.rs: the front of an Impulse, the fire and smoke
-//! of an explosion, and the dust both of them push along the ground.
+//! of an explosion, and the dust both of them push along the ground. With the full
+//! picture quality the front of an Impulse is bent space instead: gravity.glsl.
 use super::*;
 use fittings::skin;
 use plumes::Puff;
@@ -54,6 +55,13 @@ fn ring(b: &mut Batch, eye: V, mid: V, (u, v): (V, V), r: f32, wide: f32, color:
     }
 }
 
+thread_local!(static BENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+/// Tell this file whether lens.frag will bend the finished picture (gravity.glsl).
+/// Without it, Impulse is made of rings and streaks in the air.
+pub(super) fn bent(yes: bool) {
+    BENT.set(yes);
+}
+
 /// Everything that shines.
 pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for w in &g.waves {
@@ -72,6 +80,9 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
             Blow::Thud => continue,
             Blow::Push | Blow::Pull => {}
         }
+        if BENT.get() {
+            continue;
+        }
         // The front of the wave is a piece of a sphere: rings one inside another,
         // the outer ones a little behind.
         let t = w.age / 0.42;
@@ -85,10 +96,39 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
             let (s, c) = angle.sin_cos();
             // Not on top of the eye that sent it.
             let near = ((far - 0.8) / 1.5).clamp(0., 1.);
-            let alpha = 0.20 * share * (1. - t).powf(1.6) * near;
+            let alpha = 0.34 * share * (1. - t).powf(1.6) * near;
             let (mid, r) = (w.p + w.d * (far * c), far * s);
             ring(b, camera.eye, mid, axes, r, 0.04 + 0.030 * far, 0x4fe9e0, alpha, torn + n as f32 * 0.37);
             ring(b, camera.eye, mid, axes, r, 0.008 + 0.0026 * far, 0xc8fffa, alpha * 1.9, torn + n as f32 * 0.37);
+        }
+        // The bright edge of the ball itself, a whole circle that faces the eye.
+        let mid = w.p + w.d * far;
+        let round = sides((mid - camera.eye).unit());
+        let near = ((far - 0.8) / 1.5).clamp(0., 1.) * (1. - t).powf(0.7);
+        let r = 0.25 + 0.6 * ease(w.age / 0.3);
+        const PARTS: usize = 40;
+        let edge = |i: usize| {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / PARTS as f32).sin_cos();
+            mid + (round.0 * c + round.1 * s) * r
+        };
+        for i in 0..PARTS {
+            for (wide, color, alpha) in [(0.06 + 0.012 * far, 0x2fa8a4, 0.5), (0.010 + 0.003 * far, 0xe8fffc, 1.3)] {
+                // streak() draws a little too long. Here that would show as beads.
+                let (from, to) = (edge(i), edge(i + 1));
+                let less = (to - from).unit() * (wide * 0.3).min((to - from).len() * 0.45);
+                streak(b, camera.eye, from + less, to - less, wide, color, alpha * near);
+            }
+        }
+        // Streaks around the line of the aim, drawn out by the speed.
+        for i in 0..22 {
+            let r = |j: i32| rand(i * 23 + j + (w.p.0 * 31.) as i32);
+            let (s, c) = (r(0) * std::f32::consts::TAU).sin_cos();
+            let out = (axes.0 * c + axes.1 * s) * (0.25 + 0.42 * r(1));
+            let (head, tail) = (far * (0.75 + 0.3 * r(2)), far * (0.35 + 0.3 * r(3)));
+            let at = |x: f32| w.p + w.d * x + out * x.max(0.4);
+            let near = ((tail - 0.6) / 1.2).clamp(0., 1.);
+            let color = [0x4fe9e0, 0xc8fffa, 0xff5fc0][i as usize % 3];
+            streak(b, camera.eye, at(tail), at(head), 0.006 + 0.0035 * far, color, 0.55 * (1. - t).powf(1.4) * near);
         }
     }
 }
@@ -207,8 +247,29 @@ pub(super) fn dust(g: &Game, camera: &hall::Camera, puffs: &mut Vec<Puff>) {
                 let r = |j: i32| rand(k as i32 * 131 + i * 19 + j) - 0.5;
                 let far = way(w) * (0.35 + 0.75 * (r(0) + 0.5));
                 let at = V(w.p.0, floor, w.p.2) + ahead * (0.8 + far) + side * (r(1) * far * 1.25) + Y * (0.12 + (0.25 + 0.5 * (r(2) + 0.5)) * a);
-                let cover = 0.30 * (a * 14.).min(1.) * (1. - a).powf(1.3);
+                // Never a wall of dust right in front of the eyes.
+                let near = (((at - camera.eye).len() - 1.) / 2.5).clamp(0., 1.);
+                let cover = 0.30 * (a * 14.).min(1.) * (1. - a).powf(1.3) * near;
                 puff(at, 0.22 + 0.75 * ease(a), cover, r(3) + 0.5, 0.8);
+            }
+            // Grit on the ground forgets its weight as the wave passes over it. It rises,
+            // hangs there for a moment, and then remembers.
+            for i in 0..90 {
+                let r = |j: i32| rand(k as i32 * 71 + i * 37 + j) - 0.5;
+                let far = 1.2 + 6.8 * (r(0) + 0.5);
+                let passed = w.age - if w.kind == Blow::Pull { 0.06 + 0.03 * (8. - far) } else { 0.08 + far / 25. };
+                if passed <= 0. {
+                    continue;
+                }
+                let high = 0.12 + 1.3 * (r(2) + 0.5).powi(2);
+                let drift = if w.kind == Blow::Pull { -1.6 } else { 0.7 } * ease(passed / 0.5);
+                let drop = (w.age - 0.56 - 0.08 * (r(3) + 0.5)).max(0.);
+                let up = high * ease(passed / 0.30) - 11. * drop * drop;
+                if up < 0. {
+                    continue;
+                }
+                let at = V(w.p.0, floor + 0.02 + up, w.p.2) + ahead * (far + drift) + side * (r(1) * (0.8 + far * 0.9));
+                puff(at, 0.007 + 0.016 * (r(4) + 0.5).powi(3), 0.8 * (1. - a * a), r(3) + 0.5, 1.5);
             }
             continue;
         }

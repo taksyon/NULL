@@ -1,7 +1,7 @@
 //! Attacks from above, and from below.
 //!
 //! Standing on a duct or falling past a balcony, the player can drop onto
-//! somebody below: with the blade (F) or with bare hands (G). The leap steers
+//! somebody below: with the blade or with bare hands. The leap steers
 //! itself, because hitting a walking guard from five metres up by hand would be
 //! luck. It is still a real jump through the real world: it can be blocked, and
 //! the victim can walk away under a roof.
@@ -9,6 +9,7 @@
 //! The other way round, whoever stands at an open edge just above the player can be
 //! pulled off it by the ankles. Railings save them.
 use super::*;
+use crate::finisher::Blow;
 use crate::motion::Act;
 
 /// Height of a head above the feet, where the player arrives.
@@ -83,6 +84,7 @@ impl Game {
     pub fn dive(&mut self, dt: f32) {
         let Some((i, lethal)) = self.pounce else { return };
         self.leap += dt;
+        self.lock_on(i, dt);
         let g = &self.guards[i];
         let to = g.b.p - self.b.p;
         let (side, above) = (to.flat(), -to.1);
@@ -93,8 +95,7 @@ impl Game {
         }
         if side.len() < 0.8 && above < HEAD + 0.35 {
             self.pounce = None;
-            // Roll off to the side, softly.
-            self.b.v = side.unit() * 1.5 + Y * 1.2;
+            // What follows is shown by finisher.rs. The rules are settled right here.
             self.bring_down(i, lethal);
             return;
         }
@@ -159,6 +160,8 @@ impl Game {
     /// Follow the fall to its end. Runs once per step.
     pub fn hauling(&mut self, dt: f32) {
         let Some((i, lethal, since)) = self.haul else { return };
+        // Watch them come down.
+        self.lock_on(i, dt);
         let from = self.b.p;
         let g = &mut self.guards[i];
         let above = g.b.p.1 - from.1 > 0.9;
@@ -166,13 +169,17 @@ impl Game {
             self.haul = None;
         } else if above && since < 0.7 {
             // Still on the edge: keep pulling until there is nothing under them.
-            g.b.v = (from - g.b.p).flat().unit() * 3.4 + Y * g.b.v.1.min(0.6);
+            // In the air they slow down, to land in front of the player and not behind.
+            let way = (from - g.b.p).flat();
+            let held = g.b.ground || !clear(&self.w, g.b.p + Y * 0.2, g.b.p - Y * 0.5);
+            let pace = if held { 3.4 } else { ((way.len() - 0.75) * 7.).clamp(0., 3.4) };
+            g.b.v = way.unit() * pace + Y * g.b.v.1.min(0.6);
             self.haul = Some((i, lethal, since + dt));
         } else if g.b.ground && since > 0.15 || since > 1.6 {
             self.haul = None;
+            self.stage(i, if lethal { Blow::Blade } else { Blow::Choke }, None);
             self.sounds.push(Cue::Contact);
             if lethal {
-                self.slash = 0.34;
                 self.menace = 8.;
                 self.sounds.push(Cue::Razor);
                 self.strike(i, 99, O, true);
@@ -181,6 +188,7 @@ impl Game {
             } else {
                 self.subdue(i);
             }
+            self.sounds.retain(|c| !matches!(c, Cue::Body(_)));
         } else {
             self.haul = Some((i, lethal, since + dt));
         }
@@ -193,17 +201,27 @@ impl Game {
         let plated = matches!(g.role, Role::Enforcer | Role::Warden)
             && g.stun <= 0.
             && !self.has(Upgrade::Terminal);
+        let blow = match (plated, lethal) {
+            (true, _) => Blow::Glance,
+            (_, true) => Blow::Blade,
+            _ => Blow::Choke,
+        };
+        // One spike from the wrist for whoever stands right next to them.
+        let second = if blow == Blow::Blade && self.ammo[0] > 0 { self.neighbour(i) } else { None };
+        if let Some(j) = second {
+            self.guards[j].stun = 1.5;
+        }
+        self.stage(i, blow, second);
         self.sounds.push(Cue::Contact);
         if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {
             self.cloak = self.cloak.min(1.5);
         }
+        // No swing here: the blade only goes in a moment later (finisher.rs).
+        self.sounds.push(Cue::Tackle);
         if lethal {
             self.slash = 0.34;
             self.cool = 0.4;
-            self.poise.swing = 0.;
-            self.poise.left = !self.poise.left;
             self.menace = 8.;
-            self.sounds.push(Cue::Razor);
         }
         if plated {
             let from = self.b.p;
@@ -226,6 +244,8 @@ impl Game {
         } else {
             self.subdue(i);
         }
+        // They are still on their feet. finisher.rs plays the thud when they land.
+        self.sounds.retain(|c| !matches!(c, Cue::Body(_)));
     }
 }
 
@@ -270,7 +290,8 @@ mod tests {
             assert_eq!(g.prey(), Some(0));
             if lethal { g.attack(true) } else { g.choke() }
             assert!(g.pounce.is_some());
-            run(&mut g, 1.5);
+            // Long enough for the whole scene of finisher.rs.
+            run(&mut g, 3.);
             assert_eq!(g.guards[0].hp <= 0, lethal);
             assert_eq!(g.guards[0].sleep, !lethal);
             assert_eq!(g.hp, 100., "the landing hurt");

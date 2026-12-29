@@ -118,6 +118,8 @@ data! {
         face: V,
         /// Seconds it stays offline. Hacks set this too.
         off: f32,
+        /// Seconds it still works for the player after a hijack (scan.rs).
+        mine: f32,
         /// How sure it is that it sees someone, 0..1. An alarm sounds at 1.
         see: f32,
         circuit: Circuit,
@@ -291,6 +293,7 @@ pub fn level() -> &'static Level {
         hearth::kindle(&mut l);
         motor::park(&mut l);
         backrooms::build(&mut l);
+        airways::build(&mut l);
         loads::build(&mut l);
         clutter::furnish(&mut l);
         backrooms::stock(&mut l);
@@ -408,7 +411,7 @@ impl Level {
     /// points. `y` is the floor of the storey.
     fn overhead(&mut self, kind: Kind, y: f32, a: (f32, f32), b: (f32, f32)) {
         let (half, tall) = match kind {
-            Kind::Duct => (0.5, 0.42),
+            Kind::Duct => (0.6, 0.42),
             Kind::Beam => (0.2, 0.34),
             _ => (0.36, 0.12),
         };
@@ -574,6 +577,7 @@ impl Level {
             p,
             face: face.unit(),
             off: 0.,
+            mine: 0.,
             see: 0.,
             circuit,
             dead: false,
@@ -1031,6 +1035,10 @@ fn shell(l: &mut Level) {
             // The lift stops at the garden, so the roof is closed over it.
             holes.remove(1);
         }
+        // The shafts of the ventilation. The one in the atrium needs no opening.
+        if i <= 4 {
+            holes.extend(airways::RISERS.iter().filter(|r| !r.cage).map(|r| r.hole()));
+        }
         l.slab(kind, [-18., 18., -70., -33.3], y, 0.4, &holes);
         if i == 5 {
             break;
@@ -1244,7 +1252,8 @@ fn lobby(l: &mut Level) {
     for x in [-15.5, 15.5] {
         l.put(Planter, x, y, -36., V(3., 0.6, 1.2));
         l.put(Seat, x, y, -40.5, V(1.85, 0.7, 0.85));
-        l.put(Seat, x, y, -43.5, V(1.85, 0.7, 0.85));
+        // The western one makes room for the ventilation shaft (airways.rs).
+        l.put(Seat, if x < 0. { -15.2 } else { x }, y, -43.5, V(1.85, 0.7, 0.85));
     }
     l.lamps([-18., 18., -46., -34.], span, (4, 2), 0xf2f6ff, 1., 9., c);
     l.lamps([-6., 6., -58., -46.], (y, 24.6), (1, 1), 0x9fdcff, 1.2, 16., c);

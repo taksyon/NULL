@@ -21,6 +21,9 @@ data! {
         shot: f32,
         cast: f32,
         landed: f32,
+        /// Which power was cast last (0 Glitch, 3 Impulse), and whether it pulled.
+        power: usize,
+        inward: bool,
         /// Seconds since a bottle or a can left the hand.
         tossed: f32,
         /// The latest cut went from left to right. They alternate.
@@ -34,10 +37,16 @@ data! {
         aim: f32,
         carry: f32,
         grab: f32,
+        /// How far the left wrist is turned to show the round that was just chosen,
+        /// and how many places the launcher's magazine still has to turn.
+        look: f32,
+        drum: f32,
         /// Who is or was just in that hold.
         victim: Option<usize>,
         /// Seconds since the feet left the ground, and smoothed vertical speed.
         air: f32,
+        /// Seconds since the second jump in midair pulled the knees up.
+        tuck: f32,
         rise: f32,
         /// Height of the ledge being climbed, above the feet.
         ledge: f32,
@@ -65,6 +74,8 @@ impl Default for Poise {
             swing: PAST,
             shot: PAST,
             cast: PAST,
+            power: 0,
+            inward: false,
             landed: PAST,
             tossed: PAST,
             left: false,
@@ -74,8 +85,11 @@ impl Default for Poise {
             aim: 0.,
             carry: 0.,
             grab: 0.,
+            look: 0.,
+            drum: 0.,
             victim: None,
             air: 0.,
+            tuck: PAST,
             rise: 0.,
             ledge: 0.,
             lean: O,
@@ -115,9 +129,15 @@ impl Game {
     /// what the physics allowed.
     pub fn perform(&mut self, moved: V, dt: f32) {
         let facing = self.dir().flat().unit();
+        let hanging = self.mantle.is_some() || self.holding();
         let p = &mut self.poise;
         p.air = if self.b.ground { 0. } else { p.air + dt };
-        let act = if self.mantle.is_some() {
+        // On somebody's shoulders one crouches, although there is no floor.
+        let perched = self.staged();
+        let p = &mut self.poise;
+        let act = if perched {
+            Act::Prowl
+        } else if hanging {
             Act::Climb
         } else if self.slide > 0. {
             Act::Slide
@@ -135,10 +155,13 @@ impl Game {
         self.motion.set(act);
         self.motion.advance(moved, facing, dt);
 
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.landed, &mut p.tossed] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.landed, &mut p.tossed, &mut p.tuck] {
             *t = (*t + dt).min(PAST);
         }
         p.clock += dt;
+        // `picked` counts down from 1.8 s when a round is chosen.
+        ease(&mut p.look, (self.picked > 0.75) as u8 as f32, 11., dt);
+        ease(&mut p.drum, 0., 12., dt);
         let velocity = moved * (1. / dt);
         ease(&mut p.rise, velocity.1, 30., dt);
         // A Glitch or a wall changes the speed at once. Do not topple over for it.
@@ -151,7 +174,7 @@ impl Game {
 
         // Blade in hand for as long as a fight is fresh in everyone's memory.
         let busy = self.carry.is_some() || self.grab.is_some() || self.held.is_some();
-        let drawn = !busy && (self.menace > 0. || self.block || self.slash > 0.);
+        let drawn = !busy && (self.menace > 0. || self.block || self.slash > 0. || self.pounce.is_some_and(|p| p.1));
         ease(&mut p.armed, drawn as u8 as f32, if drawn { 16. } else { 7. }, dt);
         ease(&mut p.guard, self.block as u8 as f32, 20., dt);
         ease(&mut p.aim, (self.aim && !busy) as u8 as f32, 14., dt);

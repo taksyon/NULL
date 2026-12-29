@@ -12,6 +12,9 @@ struct Vertex {
     /// shelter, and the place on the lightmap.
     uv: [f32; 4],
     color: [f32; 4],
+    /// For faces of boxes: how far it is to each of the four edges, as 50 minus the
+    /// distance in metres. 0 means there is no edge anywhere near (see hall.frag).
+    rim: [f32; 4],
 }
 
 pub(super) struct Batch {
@@ -27,6 +30,7 @@ impl Default for Batch {
                 normal: [0., 0., 1.],
                 uv: [0., 0., 0., 1.],
                 color: [1.; 4],
+                rim: [0.; 4],
             },
         }
     }
@@ -50,6 +54,13 @@ impl Batch {
     /// All four numbers at once, for shaders that use them their own way.
     pub(super) fn tag(&mut self, t: [f32; 4]) {
         self.template.uv = t;
+    }
+    /// Tell the last quad how far each of its corners is from the edges of the face.
+    pub(super) fn rims(&mut self, corners: [[f32; 4]; 4]) {
+        let from = self.vertices.len() - 4;
+        for (v, rim) in self.vertices[from..].iter_mut().zip(corners) {
+            v.rim = rim.map(|d| (50. - d).max(0.));
+        }
     }
     pub(super) fn count(&self) -> usize {
         self.vertices.len()
@@ -112,6 +123,7 @@ extern "C" {
     fn glBufferData(target: u32, size: isize, data: *const c_void, usage: u32);
     fn glDeleteBuffers(n: i32, ids: *const u32);
     fn glEnableClientState(array: u32);
+    fn glClientActiveTexture(unit: u32);
     fn glVertexPointer(size: i32, kind: u32, stride: i32, ptr: *const c_void);
     fn glNormalPointer(kind: u32, stride: i32, ptr: *const c_void);
     fn glTexCoordPointer(size: i32, kind: u32, stride: i32, ptr: *const c_void);
@@ -155,6 +167,11 @@ impl Buffers {
         glNormalPointer(FLOAT, stride, offset_of!(Vertex, normal) as *const c_void);
         glTexCoordPointer(4, FLOAT, stride, offset_of!(Vertex, uv) as *const c_void);
         glColorPointer(4, FLOAT, stride, offset_of!(Vertex, color) as *const c_void);
+        // The distances to the edges travel as a second set of texture coordinates.
+        glClientActiveTexture(0x84c1);
+        glEnableClientState(0x8078);
+        glTexCoordPointer(4, FLOAT, stride, offset_of!(Vertex, rim) as *const c_void);
+        glClientActiveTexture(0x84c0);
         glBindVertexArray(0);
         glBindBuffer(ARRAY, 0);
         assert_eq!(glGetError(), 0, "vertex array setup failed");
@@ -231,6 +248,7 @@ impl Mesh {
                 normal: [a, b, c],
                 uv: [u, v, 0., 1.],
                 color: [1.; 4],
+                rim: [0.; 4],
             })
             .collect();
         Self::upload(legacy, &vertices, Some(&data.indices))
@@ -245,6 +263,7 @@ impl Mesh {
                 normal: [a, b, c],
                 uv: [u, v, layer, 1.],
                 color: [1.; 4],
+                rim: [0.; 4],
             })
             .collect();
         Self::upload(legacy, &vertices, Some(&item.indices))

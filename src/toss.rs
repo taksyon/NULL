@@ -304,6 +304,7 @@ impl Game {
                 if (c.p - at).len() < 0.45 && !c.dead {
                     // It hangs its head for a while, then finds its way back.
                     c.off = c.off.max(9.);
+                    c.mine = 0.;
                     self.sounds.push(Cue::Spark(c.p));
                 }
             }

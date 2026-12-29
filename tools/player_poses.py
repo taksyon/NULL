@@ -30,9 +30,22 @@ EYE = np.array([0.0, 1.62, 0.09])
 # apply after the rig is scaled to this body.
 STRIDES = {"walk": 1.46, "run": 2.31, "jog": 3.10, "sprint": 4.20, "prowl": 1.50}
 
-# How far the grip leans in the fist. A sword is not held at a right angle to the
-# forearm: the handle crosses the palm diagonally.
-SLANT = 0.55
+# How the handle lies in the right hand. A sword is not held at a right angle to the
+# forearm: the handle crosses the palm diagonally, by SLANT. PALM is the way from the
+# wrist to the middle of the grip: along the hand, and out of the palm. It is the
+# thickness of the hand plus half a handle, so the handle rests on the skin.
+SLANT = 0.24
+PALM = (0.076, 0.034)
+# Half the thickness and half the depth of the handle, as in razor() in src/arsenal.rs.
+HANDLE = (0.0100, 0.0135)
+# Degrees of the first and second joint of a finger, away from the unposed hand. The
+# index finger lies higher, right under the guard. Found by trying which angles touch
+# the handle all around without going into it.
+INDEX_CURL = (48, 100)
+FINGER_CURL = (52, 80)
+# Where the two parts of the thumb point: along the hand, to the thumb's side, out of
+# the palm. It closes the ring from the other side and lies over the index finger.
+THUMB = ((0.62, 0.20, 0.76), (0.80, -0.30, 0.52))
 
 
 def blade_axes(blade, edge):
@@ -43,20 +56,48 @@ def blade_axes(blade, edge):
     return np.stack([np.cross(y, z), y, z], 1)
 
 
-def wield(p, grip, blade, edge, pole=(-0.7, -1, -0.35)):
+def wield(p, grip, blade, edge, pole=(-0.7, -1, -0.35), fitted=False):
     """Put the right fist around the handle at `grip`, tip along `blade`.
 
     The hand always sits the same way on the handle. The game can therefore attach
-    the blade to that hand with one fixed offset.
+    the blade to that hand with one fixed offset. `fitted` is for the arms of the first
+    person, whose unposed right hand is a fist already (player_fist.py).
     """
     w = blade_axes(blade, edge)
     along = w @ unit([0, SLANT, 1])
     thumb = w @ unit([0, 1, -SLANT])
     palm = np.cross(thumb, along)
-    p.arm("R", np.asarray(grip, float) - along * 0.074 - palm * 0.024, pole)
+    p.arm("R", np.asarray(grip, float) - along * PALM[0] - palm * PALM[1], pole)
     hand(p, "R", along, thumb)
     untwist(p, "R")
-    clench(p, "R", 30, 95, 40)
+    unposed(p)
+    if not fitted:
+        grasp(p, along, thumb, palm)
+
+
+def unposed(p):
+    """Undo everything the fingers of the right hand were doing."""
+    loose = p.s.rot
+    for b, parent in (("Finger0", "Hand"), ("Finger01", "Finger0"), ("Finger1", "Hand"),
+                      ("Finger11", "Finger1"), ("Finger2", "Hand"), ("Finger21", "Finger2")):
+        p.q[INDEX[f"R {b}"]] = quat(loose[INDEX[f"R {parent}"]].T @ loose[INDEX[f"R {b}"]])
+
+
+def grasp(p, along, thumb, palm):
+    """Close the unposed right hand around the handle.
+
+    It starts from the unposed hand every time. The fist is therefore the same in all
+    clips, whatever the fingers were doing in the pose before.
+    """
+    for finger, (first, second) in (("Finger1", INDEX_CURL), ("Finger2", FINGER_CURL)):
+        p.rotate(f"R {finger}", thumb, first)
+        p.rotate(f"R {finger}1", thumb, second)
+    # Both parts of the thumb point the same way in the unposed hand.
+    now = unit(p.at("R Finger01") - p.at("R Finger0"))
+    for name, to in zip(("Finger0", "Finger01"), THUMB):
+        goal = unit(along * to[0] + thumb * to[1] + palm * to[2])
+        p.orient(f"R {name}", between(now, goal) @ p.world()[0][INDEX[f"R {name}"]])
+        now = goal
 
 
 def untwist(p, s, share=0.7):
@@ -89,6 +130,42 @@ def left(p, at, along, thumb, curl, pole=(0.6, -1, -0.3), grip=20):
     hand(p, "L", along, thumb)
     untwist(p, "L")
     p.fist("L", curl, grip)
+
+
+def offer(p, at, roll, back=18, side=0, pole=(0.7, -1, 0.0)):
+    """Left arm with the inside of the wrist on show, where the launcher sits.
+
+    `roll` 0 turns the palm straight up, 90 to the right. `back` bends the hand away
+    from the palm, out of the line of fire, and `side` towards the thumb. All in
+    degrees. The forearm turns with the hand, so the launcher never slides around it.
+    """
+    p.arm("L", at, pole)
+    ahead = unit(p.at("L Hand") - p.at("L Forearm"))
+    up = unit(np.array([0, 1.0, 0]) - ahead * ahead[1])
+    inward = np.cross(ahead, up)  # To the character's right.
+    a, b, c = (math.radians(v) for v in (roll, back, side))
+    palm = up * math.cos(a) + inward * math.sin(a)
+    thumb = np.cross(palm, ahead)
+    along = ahead * math.cos(b) - palm * math.sin(b) + thumb * math.sin(c)
+    hand(p, "L", along, thumb)
+    untwist(p, "L", 1.0)
+
+
+def relax(p, index=(8, 12), others=(18, 22), thumb=(0, 0)):
+    """An open left hand: every finger bent a little more than its neighbour. Two
+    angles each, for the knuckle and the joints after it, on top of the rig's own
+    slight bend."""
+    along = unit(p.at("L Finger2") - p.at("L Hand"))
+    knuckles = unit(p.at("L Finger1") - p.at("L Finger2"))
+    curl = np.cross(along, np.cross(knuckles, along))
+    reach = p.at("L Finger21") - p.at("L Finger2")
+    curl = unit(curl) * np.sign(np.cross(along, reach) @ curl)
+    for name, angles in (("1", index), ("2", others)):
+        p.rotate(f"L Finger{name}", curl, angles[0])
+        p.rotate(f"L Finger{name}1", curl, angles[1])
+    palm = np.cross(curl, along)
+    p.rotate("L Finger0", palm, thumb[0])
+    p.rotate("L Finger01", curl, thumb[1])
 
 
 def right(p, at, along, thumb, curl, pole=(-0.6, -1, -0.3), grip=20):
@@ -408,11 +485,15 @@ def powers(stand):
         p = stand.copy()
         bend(p, pitch, yaw, head=-3)
         p.rotate("Head", (0, 1, 0), -yaw * 0.9)
-        left(p, at, (-0.05, up, 1), (-1, 0, 0), 64, (0.9, -0.75, 0), 34)
+        # Palm up, the hand bent down and away from the muzzle under its heel.
+        p.arm("L", at, (0.9, -0.75, 0))
+        hand(p, "L", (-0.05, up, 1), (1, 0.15, 0))
+        untwist(p, "L", 1.0)
+        relax(p, (4, 8), (26, 34))
         return p
 
-    level = launcher((0.13, 1.395, 0.50), 0.02, -26, 6)
-    kick = launcher((0.17, 1.455, 0.43), 0.34, -18, -2)
+    level = launcher((0.13, 1.395, 0.50), -0.38, -26, 6)
+    kick = launcher((0.17, 1.455, 0.43), -0.95, -18, -2)
     fire = tween([(0, level), (0.035, kick, "out"), (0.22, level), (0.60, level)], 0.60, 60)
     return hold(aim), cast, fire
 
@@ -442,7 +523,7 @@ def handling(stand, feet):
 
 def first_person(stand):
     """The arms as the player sees them. Positions are relative to the eye."""
-    def pose(blade=None, fore=None, palm=None):
+    def pose(blade=None, fore=None, palm=None, fist=None):
         p = stand.copy()
         # Shoulders forward: nobody notices, and the elbows stay out of the picture.
         p.rotate("L Clavicle", (0, 1, 0), -10)
@@ -450,9 +531,13 @@ def first_person(stand):
         at = lambda v: EYE + np.asarray(v, float)
         if blade:
             grip, tip, edge = blade
-            wield(p, at(grip), tip, edge, (-0.55, -1, -0.15))
-        if fore:
-            wrist, along, roll = fore
+            wield(p, at(grip), tip, edge, (-0.55, -1, -0.15), fitted=True)
+        if fore:  # The usual left arm, see offer() and relax().
+            place, fingers = fore
+            offer(p, at(place[0]), *place[1:])
+            relax(p, *fingers)
+        if fist:
+            wrist, along, roll = fist
             thumb = (-math.cos(roll), math.sin(roll), 0)
             left(p, at(wrist), along, thumb, 0, (0.7, -1, 0.0), 0)
             clench(p, "L", 42, 108, 0)
@@ -463,44 +548,70 @@ def first_person(stand):
             splay(p, "L", 14)
         return p
 
-    blade = ((-0.225, -0.140, 0.450), (0.16, 0.68, 0.71), (0.42, -0.60, 0.70))
-    fore = ((0.195, -0.135, 0.400), (-0.14, 0.10, 1), 0.30)
+    # Low at the right edge, seen from the side of the thumb. The blade rises out of the
+    # fist, leaning forward and to the left, with the edge down and forward.
+    blade = ((-0.250, -0.172, 0.415), (0.27, 0.55, 0.79), (0.42, -0.68, 0.56))
+    # Palm up and inwards, the hand open and bent back a little: ready to fire.
+    def resting(breath=0.0):
+        """The left hand at rest. It never holds quite still: -1..1 is one breath."""
+        return ((0.155, -0.118 + 0.0015 * breath, 0.405), 36 + 1.5 * breath, 15 + 2.0 * breath, 0), (
+            (8 + 2 * breath, 17 + 2 * breath), (17 + 3 * breath, 24 + 4 * breath), (0, 6 + 2 * breath))
+
+    fore = resting()
     rest = pose(blade, fore)
+    breaths = [math.sin(i / 48 * math.tau) for i in range(48)]
+    easy = [pose(blade, resting(b)) for b in breaths]
+    # Sneaking: lower, closer to the body, and the blade almost lies down.
+    sneak = pose(((-0.250, -0.180, 0.375), (0.33, 0.27, 0.90), (0.42, -0.80, 0.30)), fore)
+    # In a fight it comes up, with the point towards the enemy.
+    ready = pose(((-0.215, -0.135, 0.445), (0.20, 0.38, 0.90), (0.36, -0.78, 0.36)), fore)
     low = pose(((-0.30, -0.36, 0.30), (0.25, 0.55, 0.80), (0.42, -0.45, 0.80)),
-               ((0.27, -0.36, 0.30), (-0.2, 0.25, 1), 0.5))
-    run = pose(((-0.27, -0.245, 0.385), (0.52, 0.62, 0.58), (0.42, -0.45, 0.80)),
-               ((0.225, -0.225, 0.345), (-0.34, 0.22, 1), 0.55))
-    cuts_a = [((-0.31, -0.02, 0.33), (-0.42, 0.86, -0.28), (0.4, 0.3, 0.85)),
-              ((-0.04, -0.10, 0.50), (0.42, 0.42, 0.80), (0.75, -0.65, 0.1)),
-              ((0.20, -0.27, 0.40), (0.93, -0.16, 0.32), (0.0, -0.9, -0.4))]
-    cuts_b = [((0.10, -0.13, 0.37), (0.90, 0.40, 0.05), (0.1, 0.2, 0.95)),
-              ((-0.07, -0.12, 0.50), (0.12, 0.30, 0.95), (-0.95, 0.2, 0.1)),
-              ((-0.38, -0.14, 0.38), (-0.72, 0.52, 0.45), (-0.5, -0.1, -0.85))]
-    dipped = ((0.235, -0.235, 0.34), (-0.13, 0.05, 1), 0.36)
+               (((0.27, -0.36, 0.30), 60, 5, 0), ((20, 24), (28, 32))))
+    run = pose(((-0.265, -0.205, 0.400), (0.42, 0.62, 0.62), (0.42, -0.45, 0.80)),
+               (((0.215, -0.225, 0.345), 72, 4, 0), ((22, 28), (32, 38))))
+    # Each cut: winding up, two moments of the arc, where it runs out, and the way back,
+    # which passes below the picture's middle and not along the cut.
+    cuts_a = [((-0.275, -0.035, 0.360), (-0.20, 0.93, -0.05), (0.30, 0.10, 0.90)),
+              ((-0.150, -0.045, 0.470), (0.10, 0.72, 0.68), (0.62, -0.60, 0.50)),
+              ((-0.020, -0.120, 0.500), (0.58, 0.26, 0.77), (0.60, -0.75, -0.10)),
+              ((0.085, -0.158, 0.440), (0.88, 0.06, 0.47), (0.25, -0.93, -0.25)),
+              ((-0.110, -0.205, 0.390), (0.62, 0.34, 0.71), (0.36, -0.82, 0.38))]
+    cuts_b = [((0.070, -0.150, 0.390), (0.93, 0.34, -0.02), (0.10, 0.20, 0.95)),
+              ((-0.010, -0.115, 0.470), (0.62, 0.34, 0.70), (-0.50, 0.10, 0.85)),
+              ((-0.110, -0.110, 0.500), (0.05, 0.30, 0.95), (-0.95, 0.25, 0.10)),
+              ((-0.310, -0.120, 0.420), (-0.62, 0.55, 0.55), (-0.60, -0.10, -0.75)),
+              ((-0.300, -0.195, 0.390), (0.02, 0.66, 0.75), (0.58, -0.55, 0.50))]
+    dipped = ((0.235, -0.235, 0.34), 50, 10, 0), ((14, 18), (24, 28))
 
     def cut(k):
-        a, b, c = (pose(x, dipped) for x in k)
-        return tween([(0, rest), (0.05, a, "out"), (0.135, b, "in"), (0.21, c, "out"), (0.25, c),
-                      (0.46, rest)], 0.46, 60)
+        a, b, c, d, back = (pose(x, dipped) for x in k)
+        return tween([(0, rest), (0.05, a, "out"), (0.092, b, "in"), (0.132, c, "even"), (0.20, d, "out"),
+                      (0.25, d), (0.35, back), (0.46, rest)], 0.46, 60)
 
-    guard = pose(((-0.21, -0.145, 0.400), (0.90, 0.42, 0.12), (-0.35, 0.70, 0.62)),
-                 ((0.20, -0.23, 0.33), (-0.35, 0.35, 1), 0.7))
-    kick = pose(((-0.23, -0.15, 0.44), (0.16, 0.70, 0.69), (0.42, -0.60, 0.70)),
-                ((0.205, -0.090, 0.330), (-0.10, 0.40, 1), 0.24))
-    # The next round slides in while the arm turns to show the chamber.
-    load = pose(blade, ((0.165, -0.130, 0.375), (-0.26, 0.14, 1), -0.32))
-    fire = tween([(0, rest), (0.03, kick, "out"), (0.20, rest), (0.32, load), (0.42, load), (0.58, rest)],
-                 0.60, 60)
+    guard = pose(((-0.225, -0.135, 0.410), (0.82, 0.50, 0.28), (-0.30, 0.62, 0.72)),
+                 (((0.20, -0.22, 0.33), 78, 0, 0), ((26, 34), (38, 46))))
+    # A shot: the hand snaps back out of the way while the middle fingers press, the
+    # arm takes the recoil, sinks a little too far and comes to rest.
+    shaken = (np.add(blade[0], (-0.003, -0.006, -0.005)), *blade[1:])
+    press = pose(shaken,
+                 (((0.163, -0.096, 0.350), 30, 54, 0), ((-4, 2), (44, 40))))
+    sink = pose(blade, (((0.157, -0.127, 0.398), 38, 19, 0), ((11, 16), (26, 30))))
+    # The next round turns into place while the wrist shows the lights.
+    load = pose(blade, (((0.128, -0.108, 0.380), 50, 22, 0), ((10, 16), (22, 28))))
+    fire = tween([(0, rest), (0.03, press, "out"), (0.07, press), (0.20, sink), (0.32, load),
+                  (0.42, load), (0.58, rest)], 0.60, 60)
     aim = pose(blade, palm=((0.170, -0.150, 0.370), (0.06, 0.93, 0.34)))
     back = pose(blade, palm=((0.22, -0.18, 0.26), (0.06, 0.98, 0.10)))
     thrust = pose(blade, palm=((0.090, -0.105, 0.475), (0.0, 0.86, 0.50)))
     cast = tween([(0, aim), (0.05, back, "out"), (0.13, thrust, "in"), (0.27, thrust), (0.55, rest)],
                  0.55, 60)
-    choke = pose(None, ((0.15, -0.13, 0.34), (-0.85, 0.35, 0.2), 1.1))
-    right(choke, EYE + [0.03, -0.23, 0.44], (0.95, 0.2, 0.1), (0.05, 1, 0.1), 80, (-1, -0.5, 0.3), 40)
-    return {"fp_rest": hold(rest), "fp_low": hold(low), "fp_run": hold(run), "fp_cut_a": cut(cuts_a),
+    choke = pose(None, fist=((0.15, -0.13, 0.34), (-0.85, 0.35, 0.2), 1.1))
+    right(choke, EYE + [0.03, -0.23, 0.44], (0.95, 0.2, 0.1), (0.05, 1, 0.1), 0, (-1, -0.5, 0.3), 0)
+    unposed(choke)  # Already a fist, see wield().
+    easy = Clip([p.q for p in easy], [p.root for p in easy], 11, True)
+    return {"fp_rest": easy, "fp_low": hold(low), "fp_run": hold(run), "fp_cut_a": cut(cuts_a),
             "fp_cut_b": cut(cuts_b), "fp_guard": hold(guard), "fp_fire": fire, "fp_aim": hold(aim),
-            "fp_cast": cast, "fp_choke": hold(choke)}
+            "fp_cast": cast, "fp_choke": hold(choke), "fp_sneak": hold(sneak), "fp_ready": hold(ready)}
 
 
 def library(source, scale):

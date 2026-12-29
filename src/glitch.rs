@@ -230,6 +230,12 @@ impl Game {
             return Some(r);
         }
 
+        // A pipe or ladder to hold on to (pipes.rs).
+        let hold = self.reach_route(eye, d, first.map_or(range, |h| h.0));
+        if let Some(p) = hold.filter(|_| self.carry.is_none()) {
+            return Some(Reach { p, ground: false, low: false, ledge: None }).filter(far);
+        }
+
         // 2. and 3. The point of aim, or the end of the range.
         let t = first.map_or(range, |h| h.0);
         // Only a shot at a floor may step up onto something next to it.
@@ -300,15 +306,17 @@ impl Game {
         self.mantle = None;
         self.slide = 0.;
         self.b = self.arrival(reach);
+        self.catch_route();
         self.jump_grace = 0.;
         if reach.low {
             self.crouch = true;
             self.low = 1.;
         }
-        // The body is there at once. Only the picture travels, for a tenth of a
-        // second, so that the player keeps track of where they went.
+        // The body is there at once. Only the picture travels, for less than a
+        // fifth of a second, so that the player keeps track of where they went.
         self.warp = (eye - self.eye(), WARP);
         self.flash = 0.2;
+        self.rift.open(self.beat.wrapping_mul(7).wrapping_add(1), reach.p);
         if !self.has(Upgrade::Silent) {
             self.noise.push((reach.p, 6.));
         }
@@ -327,10 +335,20 @@ impl Game {
     pub fn warping(&self) -> f32 {
         (self.warp.1 / WARP).clamp(0., 1.)
     }
+    /// How much of the way the camera still has to go, 1 to 0. It hesitates while
+    /// the picture tears, shoots through the data and is caught softly.
+    pub fn lag(&self) -> f32 {
+        let t = (1. - self.warping()).powf(1.2);
+        1. - t * t * t * (t * (t * 6. - 15.) + 10.)
+    }
+    /// The view widens on the way and is back to normal on arrival, 0 to 1.
+    pub fn gulp(&self) -> f32 {
+        (self.warping() * std::f32::consts::PI).sin().max(0.)
+    }
 }
 
 /// Seconds the camera takes to follow a Glitch.
-const WARP: f32 = 0.13;
+const WARP: f32 = 0.18;
 
 #[cfg(test)]
 mod tests {

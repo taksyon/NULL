@@ -16,6 +16,19 @@
 //! nothing and render.rs draws the older simple body.
 use super::*;
 use crate::poise;
+#[path = "shove.rs"]
+mod shove;
+
+/// The body that arrives before the player does.
+#[path = "afterimage.rs"]
+pub(in super::super) mod afterimage;
+/// The same body, seen by its owner looking down.
+#[path = "ownbody.rs"]
+mod ownbody;
+
+/// Hands on a victim: the drop assassinations.
+#[path = "clinch.rs"]
+mod clinch;
 
 /// Order of the clips in null_clips.nac.
 #[derive(Clone, Copy)]
@@ -53,12 +66,15 @@ enum Play {
     EyeAim,
     EyeCast,
     EyeChoke,
+    // Only the blade arm of these two counts.
+    EyeSneak,
+    EyeReady,
 }
-const NAMES: [&str; 32] = [
+const NAMES: [&str; 34] = [
     "idle", "walk", "run", "jog", "sprint", "prowl", "lurk", "rise", "drop", "land", "slide",
     "climb", "armed", "cut_a", "cut_b", "guard", "aim", "cast", "fire", "choke", "carry", "flinch",
     "fp_rest", "fp_low", "fp_run", "fp_cut_a", "fp_cut_b", "fp_guard", "fp_fire", "fp_aim",
-    "fp_cast", "fp_choke",
+    "fp_cast", "fp_choke", "fp_sneak", "fp_ready",
 ];
 /// Cloth colour. The maps are stored brighter than they should look, because texture
 /// compression has only a handful of steps close to black.
@@ -67,6 +83,8 @@ const DYE: V = V(0.46, 0.48, 0.50);
 const CUT: f32 = 0.46;
 const FIRE: f32 = 0.60;
 const CAST: f32 = 0.55;
+/// The moment in the firing clip that shows the inside of the wrist.
+const SHOW: f32 = 0.37;
 /// How long the launcher stays level after a shot, so quick shots flow together.
 const LEVEL: f32 = 1.1;
 /// Ledge height of the first frame of the climbing clip. LEDGE in player_poses.py.
@@ -243,29 +261,99 @@ impl Coat {
     }
 }
 
+// ---------------------------------------------------------------------- sway
+
+/// The weight of the blade: a point on a spring that follows the view, always late and
+/// always a little too far. Also remembers how far the blade has slid out.
+struct Sway {
+    at: V,
+    speed: V,
+    clock: f32,
+    out: f32,
+}
+impl Default for Sway {
+    fn default() -> Self {
+        Self { at: O, speed: O, clock: -1., out: 1. }
+    }
+}
+impl Sway {
+    /// Move on to the game's present moment. Returns how far the arm hangs behind:
+    /// to the side and up, in radians.
+    fn follow(&mut self, g: &Game, share: f32) -> V {
+        let p = &g.poise;
+        let dt = p.clock - self.clock;
+        self.clock = p.clock;
+        let free = g.held.is_none() && g.carry.is_none() && g.grab.is_none() && p.tossed > 0.4 && g.blade_out();
+        if !(0.0..0.3).contains(&dt) {
+            *self = Self { clock: p.clock, out: free as u8 as f32, ..Self::default() };
+            return O;
+        }
+        self.out = if free { (self.out + dt / 0.24).min(1.) } else { 0. };
+        let push = Quat::yaw(g.dir().0.atan2(g.dir().2)).inverse().rotate(p.lean);
+        let goal = V(
+            (p.turn * 0.030 - push.0 * 0.0016).clamp(-0.16, 0.16),
+            (p.rise * -0.012 - push.2 * 0.0014).clamp(-0.10, 0.10),
+            0.,
+        );
+        let steps = (dt * 240.).ceil().max(1.);
+        let h = dt / steps;
+        for _ in 0..steps as usize {
+            self.speed = self.speed + ((goal - self.at) * 130. - self.speed * 13.) * h;
+            self.at = self.at + self.speed * h;
+        }
+        self.at * share
+    }
+}
+
 // --------------------------------------------------------------------- figure
 
 /// The player as posed for the current frame.
 pub(in super::super) struct Figure {
+    /// What throws the player's shadow in lamp light.
+    rods: Vec<shades::Rod>,
     palette: [[f32; 4]; HERO_SLOTS * 3],
     coat: Coat,
     clock: f32,
+    sway: Sway,
     /// Where the blade and the launcher arm are, for the first person.
     pub(in super::super) blade: [f32; 16],
     pub(in super::super) launcher: [f32; 16],
     /// The grip of the right hand, for the third person.
     pub(in super::super) hand: [f32; 16],
+    /// Whoever the player lands on right now (clinch.rs).
+    marks: Option<clinch::Marks>,
+}
+impl Figure {
+    /// The body as a few rods, for its shadow (shades.rs).
+    pub(in super::super) fn rods(&self) -> Vec<shades::Rod> {
+        self.rods.clone()
+    }
 }
 impl Default for Figure {
     fn default() -> Self {
         Self {
+            rods: Vec::new(),
             palette: [[0.; 4]; HERO_SLOTS * 3],
             coat: Coat::default(),
             clock: -1.,
+            sway: Sway::default(),
             blade: [0.; 16],
             launcher: [0.; 16],
             hand: [0.; 16],
+            marks: None,
         }
+    }
+}
+
+impl Figure {
+    /// How far each of the blade's three parts still has to slide out, in metres. They
+    /// snap out one after the other when the hand is free again.
+    pub(in super::super) fn folded(&self) -> [f32; 3] {
+        let part = |i: usize| {
+            let t = ((self.sway.out * 1.6 - 0.3 * i as f32).clamp(0., 1.) - 1.).powi(3) + 1.;
+            arsenal::FOLDED[i] * (1. - t)
+        };
+        [0., part(1), part(2)]
     }
 }
 
@@ -285,15 +373,15 @@ fn matrix(f: Frame) -> [f32; 16] {
     [x.0, x.1, x.2, 0., y.0, y.1, y.2, 0., z.0, z.1, z.2, 0., p.0, p.1, p.2, 1.]
 }
 
-/// Where the launcher sits on the unposed left forearm: origin at the elbow, +Z
-/// towards the fist and +Y on the back of the hand.
+/// Which way the launcher faces on the unposed left forearm: +Z towards the hand and
+/// +Y out of the inside of the wrist, where the palm is. Its origin is the wrist.
 pub(in super::super) fn mount(joint: &[V]) -> [V; 3] {
     let arm = Bone::L_ARM;
     let (elbow, wrist) = (joint[arm + 2], joint[arm + 3]);
     let (index, middle) = (joint[arm + 6], joint[arm + 8]);
     let z = (wrist - elbow).unit();
-    let back = armor::cross(index - middle, middle - wrist);
-    let y = (back - z * z.dot(back)).unit();
+    let palm = armor::cross(middle - wrist, index - middle);
+    let y = (palm - z * z.dot(palm)).unit();
     [armor::cross(y, z), y, z]
 }
 
@@ -311,6 +399,7 @@ impl Hero {
             if !chains.is_empty() {
                 let joints: Vec<V> = avatar.bind.iter().map(|f| f.at).collect();
                 avatar.attach(armor::kit_of_null(&joints));
+                ownbody::scarf(&mut avatar);
             }
             let maps = upload_maps(&avatar, map);
             Some((
@@ -365,9 +454,18 @@ impl Hero {
                 let paddle = (p.clock * 5.).sin() * 0.07 * smooth(p.air * 2.);
                 fall.turn[Bone::L_LEG] = Quat::about(X, paddle).then(fall.turn[Bone::L_LEG]);
                 fall.turn[Bone::R_LEG] = Quat::about(X, -paddle).then(fall.turn[Bone::R_LEG]);
+                // AIR STEP: knees up at once, then down again for the landing.
+                let tuck = smooth(p.tuck / 0.1) * (1. - smooth((p.tuck - 0.16) / 0.4));
+                if tuck > 0.001 {
+                    for (leg, k) in [(Bone::L_LEG, 1.), (Bone::R_LEG, 0.7)] {
+                        fall.turn[leg] = Quat::about(X, -0.9 * k * tuck).then(fall.turn[leg]);
+                        fall.turn[leg + 1] = fall.turn[leg + 1].then(Quat::about(X, 1.1 * k * tuck));
+                    }
+                }
                 fall
             }
             Act::Slide => self.clip(Play::Slide).at(0.),
+            Act::Climb if g.holding() => self.scale(g, Play::Armed),
             Act::Climb => {
                 // The frame whose hands are at the height of the ledge.
                 let clip = self.clip(Play::Climb);
@@ -383,6 +481,53 @@ impl Hero {
                 stand
             }
         }
+    }
+
+    /// Hand over hand up a pipe or a ladder (pipes.rs). Hands and feet take turns: each
+    /// stays where it is on the pipe while the body rises past it, then reaches for the
+    /// next hold. The metres climbed drive all of it, so it runs backwards on the way
+    /// down and stops with the player.
+    fn scale(&self, g: &Game, closed: Play) -> Pose {
+        /// Metres one hand gains with every reach, and the share of that spent holding.
+        const REACH: f32 = 0.84;
+        const HOLD: f32 = 0.62;
+        let clip = self.clip(Play::Climb);
+        let last = (clip.frames.len() - 1) as f32;
+        let up = g.climber.climbed / REACH;
+        // Height of a hand above the feet, from its highest hold to its lowest.
+        let hand = |offset: f32| {
+            let t = (up + offset).rem_euclid(1.);
+            let share = if t < HOLD { t / HOLD } else { 1. - smooth((t - HOLD) / (1. - HOLD)) };
+            LEDGE - 0.02 - share * REACH * HOLD
+        };
+        let frame = |h: f32| clip.at((1. - h / LEDGE).clamp(0., 1.) * last);
+        // On a rope both hands stay up and the legs dangle.
+        let rides = g.climber.line.is_some();
+        let (left, right) = if rides { (LEDGE, LEDGE - 0.05) } else { (hand(0.), hand(0.5)) };
+        let mut pose = frame(1.62);
+        pose.layer(&frame(left), 0., [1., 0.]);
+        pose.layer(&frame(right), 0., [0., 1.]);
+        // The knee on the side of the lower hand comes up.
+        let bones = &self.clips.parents;
+        // Closer together than on a ledge, and with closed fingers.
+        // `closed` tells whose hands: the unposed right hand of the first-person arms is
+        // a fist already, that of the whole body is open.
+        let fist = self.clip(closed).at(0.);
+        for (arm, inwards) in [(Bone::L_ARM, -0.15), (Bone::R_ARM, 0.15)] {
+            pose.bend(bones, arm + 1, Quat::yaw(inwards));
+            for k in arm + 4..arm + 10 {
+                pose.turn[k] = pose.turn[k].mix(fist.turn[k], 0.8);
+            }
+        }
+        for (leg, h) in [(Bone::L_LEG, right), (Bone::R_LEG, left)] {
+            let lift = if rides { h - LEDGE + 0.45 } else { 1. - (LEDGE - h) / (REACH * HOLD) };
+            pose.bend(bones, leg, Quat::about(X, 0.10 - 0.62 * lift));
+            pose.bend(bones, leg + 1, Quat::about(X, 0.15 + 0.85 * lift));
+        }
+        let sway = (up * std::f32::consts::TAU).cos();
+        pose.root = pose.root + X * (0.03 * sway);
+        pose.bend(bones, Bone::SPINE1, Quat::about(Z, 0.05 * sway));
+        pose
     }
 
     /// Everything the player is doing, as one pose. +Z is the view direction.
@@ -402,7 +547,7 @@ impl Hero {
             pose = pose.mix(&self.clip(Play::Land).at(0.), deep);
         }
         // Hips lag behind the view when turning on the spot.
-        let behind = poise::wrap(g.yaw - p.hips);
+        let behind = poise::wrap(g.yaw - p.hips) * (1. - g.climber.grip);
         if behind.abs() > 0.001 {
             // Yaw grows to the right, and the rig turns to the left.
             pose.twist(behind);
@@ -419,7 +564,9 @@ impl Hero {
         let level = pulse(p.shot, 0.07, LEVEL, 0.3);
         pose.layer(&self.clip(Play::Fire).seconds(p.shot.min(FIRE)), level * 0.75, [level, 0.]);
         pose.layer(&self.clip(Play::Aim).at(0.), p.aim * 0.7, [p.aim, 0.]);
-        let cast = pulse(p.cast, 0.05, CAST, 0.2);
+        // Impulse has a gesture of its own, further down.
+        let shoves = p.power == 3;
+        let cast = pulse(p.cast, 0.05, CAST, 0.2) * !shoves as u8 as f32;
         pose.layer(&self.clip(Play::Cast).seconds(p.cast.min(CAST)), cast * 0.8, [cast, 0.]);
         let cut = pulse(p.swing, 0.035, CUT, 0.16);
         let swing = if p.left { Play::CutB } else { Play::CutA };
@@ -435,6 +582,11 @@ impl Hero {
         let chest = up * (0.20 + 0.45 * aiming);
         for (bone, share) in [(Bone::SPINE1, 0.5), (Bone::CHEST, 0.5)] {
             pose.bend(bones, bone, Quat::about(X, chest * share));
+        }
+        if shoves && p.cast < shove::SHOVE {
+            let open = self.clip(Play::Cast).seconds(0.2);
+            let eye = self.body.body.bones(bones, &pose)[Bone::HEAD].at + V(0., 0.06, 0.10);
+            pose = shove::shove(&self.body.body, bones, &pose, &open, eye, -up, p.cast, p.inward);
         }
         let nod = (up - chest).clamp(-0.75, 0.62) * if m.act == Act::Slide { 0.4 } else { 0.8 };
         pose.bend(bones, Bone::HEAD, Quat::about(X, nod));
@@ -453,13 +605,15 @@ impl Hero {
             pose.bend(bones, Bone::HEAD, Quat::about(Z, g.lean * -0.20));
             pose.root = pose.root + X * (g.lean * -0.06);
         }
+        clinch::stoop(g, bones, &mut pose);
         pose
     }
 
     /// Rotation of the actor about the vertical axis: +Z becomes the view direction.
     fn heading(&self, g: &Game) -> f32 {
         let f = g.dir();
-        f.0.atan2(f.2)
+        // On a pipe the body faces the wall, wherever the eyes look.
+        f.0.atan2(f.2) - g.climber.turn
     }
 
     /// Pose the body in the world, and the coat with it.
@@ -474,13 +628,21 @@ impl Hero {
         if g.b.ground {
             body.plant(&mut bones, &level().nav, &g.motion, world.at, turn, 1., g.b.p.1);
         }
+        let gripped = out.marks.map(|m| clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones));
         for (slot, bone) in bones.iter().enumerate() {
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
         }
-        let (blade, size) = self.razor(g, &bones);
+        let (mut blade, size) = self.razor(g, &bones);
+        if let (Some(b), true) = (gripped, g.poise.armed > 0.5) {
+            blade = b;
+        }
         put(&mut out.palette, WEAPON, world.then(blade), size);
         out.hand = matrix(world.then(bones[Bone::R_HAND].then(self.clips.grip)));
         self.drape(g, &bones, out);
+        out.rods = super::rods(&out.palette, &body.bind.map(|f| f.at));
+        // The coat: a bell from the hips to the calves, between the knees.
+        let mid = |n: usize| world.at + world.turn.rotate(bones[Bone::L_LEG + n].at + bones[Bone::R_LEG + n].at) * 0.5;
+        out.rods.push([(mid(0), 0.15), (mid(1) * 0.7 + mid(2) * 0.3, 0.17)]);
     }
 
     /// Where the blade is: in the fist, or in its sheath.
@@ -537,12 +699,22 @@ impl Hero {
     fn raise(&self, g: &Game, eye: V, out: &mut Figure) {
         let (m, p) = (&g.motion, &g.poise);
         let body = &self.arms.body;
-        let mut pose = self.clip(Play::Rest).at(0.);
+        let mut pose = self.clip(Play::Rest).seconds(p.clock);
         let dash = smooth((m.speed - 5.6) / 1.6) * g.b.ground as u8 as f32;
+        // The blade arm: low when sneaking, the point up front while there is a fight.
+        let prowl = |a: Act| (a == Act::Prowl) as u8 as f32;
+        let sneak = prowl(m.last) + (prowl(m.act) - prowl(m.last)) * smooth(m.blend);
+        pose.layer(&self.clip(Play::EyeReady).at(0.), 0., [0., smooth(p.armed)]);
+        pose.layer(&self.clip(Play::EyeSneak).at(0.), 0., [0., sneak * (1. - 0.6 * p.armed)]);
         pose = pose.mix(&self.clip(Play::Dash).at(0.), dash);
         pose.layer(&self.clip(Play::EyeAim).at(0.), 0., [p.aim, 0.]);
-        let cast = pulse(p.cast, 0.04, CAST, 0.12);
+        let shoves = p.power == 3;
+        let cast = pulse(p.cast, 0.04, CAST, 0.12) * !shoves as u8 as f32;
         pose.layer(&self.clip(Play::EyeCast).seconds(p.cast.min(CAST)), 0., [cast, 0.]);
+        // Choosing a round turns the wrist, to look at the lights of the launcher. The
+        // same pose ends the recoil.
+        let look = p.look * (1. - p.aim) * (1. - dash);
+        pose.layer(&self.clip(Play::EyeFire).seconds(SHOW), 0., [look, 0.]);
         let shot = pulse(p.shot, 0.01, FIRE, 0.1);
         pose.layer(&self.clip(Play::EyeFire).seconds(p.shot.min(FIRE)), 0., [shot, 0.]);
         pose = pose.mix(&self.clip(Play::EyeGuard).at(0.), p.guard);
@@ -551,10 +723,22 @@ impl Hero {
         let arms = [cut * (1. - cast.max(shot)), cut];
         pose.layer(&self.clip(swing).seconds(p.swing.min(CUT)), 0., arms);
         let away = p.carry.max(matches!(m.act, Act::Climb) as u8 as f32 * smooth(m.blend));
-        pose = pose.mix(&self.clip(Play::Low).at(0.), away);
+        // On a pipe both hands show in front of the wall, unless one of them has
+        // something better to do or the eyes look elsewhere.
+        let act = p.aim.max(cast).max(shot).max(cut).max(p.guard);
+        let climb = smooth(g.climber.grip) * (1. - smooth(act)) * smooth((1.5 - g.climber.turn.abs()) / 0.6);
+        pose = pose.mix(&self.clip(Play::Low).at(0.), away * (1. - smooth(act * g.climber.grip)));
+        pose = pose.mix(&self.scale(g, Play::Rest), climb);
         pose = pose.mix(&self.clip(Play::EyeChoke).at(0.), p.grab);
 
-        let bones = body.bones(&self.clips.parents, &pose);
+        // Fingers half closed, ready to hold on to somebody.
+        pose.layer(&self.clip(Play::EyeChoke).at(0.), 0., [g.clasp(), 0.]);
+        let head = EYE * body.hip + Y * body.lift;
+        if shoves && p.cast < shove::SHOVE {
+            let open = self.clip(Play::EyeCast).seconds(0.2);
+            pose = shove::shove(body, &self.clips.parents, &pose, &open, head, 0., p.cast, p.inward);
+        }
+        let mut bones = body.bones(&self.clips.parents, &pose);
         // The arms trail the view, bob with the steps and dip on landing.
         let calm = 1. - 0.75 * p.aim.max(p.guard);
         let step = m.cycle * std::f32::consts::TAU;
@@ -569,16 +753,52 @@ impl Hero {
         let lag = Quat::yaw((p.turn * 0.022).clamp(-0.10, 0.10))
             .then(Quat::about(X, dip * 0.10))
             .then(Quat::about(Z, g.lean * 0.10 + step.sin() * 0.018 * pace));
-        let view = Quat::yaw(self.heading(g)).then(Quat::about(X, -g.pitch)).then(lag);
-        let head = EYE * body.hip + Y * body.lift;
-        let world = Frame { turn: view, at: eye + view.rotate(bob - head) };
+        let ahead = g.dir();
+        let view = Quat::yaw(ahead.0.atan2(ahead.2)).then(Quat::about(X, -g.pitch)).then(lag);
+        let view = view.mix(Quat::yaw(self.heading(g)), climb);
+        // A blade has weight. Its arm swings from the elbow half a beat after the step,
+        // and drags behind when the view turns or the body speeds up.
+        let late = step - 0.9;
+        let drag = out.sway.follow(g, calm * (1. - cut));
+        let heavy = Quat::about(X, (late * 2.).cos() * 0.030 * pace + breath * 2.2 - drag.1)
+            .then(Quat::yaw(late.sin() * 0.035 * pace + drag.0))
+            .then(Quat::about(Z, late.sin() * 0.030 * pace + drag.0 * 0.6));
+        // A hand on a rung stays where it is.
+        let heavy = Quat::NONE.mix(heavy, 1. - climb);
+        let elbow = bones[Bone::R_ARM + 2].at;
+        for b in &mut bones[Bone::R_ARM + 2..Bone::R_ARM + 10] {
+            *b = Frame { turn: heavy.then(b.turn), at: elbow + heavy.rotate(b.at - elbow) };
+        }
+        if g.held.is_some() {
+            // A bottle is thicker than a handle: open the fist a little.
+            let hand = bones[Bone::R_HAND];
+            let axis = hand.then(self.clips.grip).turn.rotate(Y);
+            for (first, last, angle) in [(4, 5, 0.30), (6, 7, -0.50), (8, 9, -0.50)] {
+                let knuckle = bones[Bone::R_ARM + first].at;
+                let open = Quat::about(axis, angle);
+                for b in &mut bones[Bone::R_ARM + first..=Bone::R_ARM + last] {
+                    *b = Frame { turn: open.then(b.turn), at: knuckle + open.rotate(b.at - knuckle) };
+                }
+            }
+        }
+        // The rope is above the eyes. Hands a bit further along it are in the picture.
+        let ahead = if g.climber.line.is_some() { V(0., -0.06, 0.30) * climb } else { O };
+        let world = Frame { turn: view, at: eye + view.rotate(bob + ahead - head) };
+        let blade = match out.marks {
+            Some(m) => clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones),
+            None => bones[Bone::R_HAND].then(self.clips.grip),
+        };
         for (slot, bone) in bones.iter().enumerate() {
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
         }
-        out.blade = matrix(world.then(bones[Bone::R_HAND].then(self.clips.grip)));
+        out.blade = matrix(world.then(blade));
+        // The blade folds away while the fingers are around a rung.
+        for v in &mut out.blade[..12] {
+            *v *= 1. - 0.999 * climb;
+        }
         let elbow = body.bind[Bone::L_ARM + 2];
         let joints: Vec<V> = body.bind.iter().map(|f| f.at).collect();
-        let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: elbow.at };
+        let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[Bone::L_ARM + 3] };
         out.launcher = matrix(world.then(bones[Bone::L_ARM + 2].then(elbow.inverse()).then(seat)));
     }
 }
@@ -588,6 +808,7 @@ impl Cast {
     /// person.
     pub(in super::super) fn pose_player(&self, g: &Game, figure: &mut Figure) {
         if let Some(hero) = &self.hero {
+            figure.marks = self.marks(g);
             hero.stand(&self.library, g, figure);
         }
     }
@@ -598,7 +819,7 @@ impl Cast {
     /// Draw the body posed by [`Cast::pose_player`].
     pub(in super::super) unsafe fn draw_player(&self, figure: &Figure, eye: V, shadow: bool) {
         if let Some(hero) = &self.hero {
-            self.submit(&hero.body, &figure.palette, DYE, eye, shadow, [0.; 2]);
+            self.submit(&hero.body, &figure.palette, DYE, eye, shadow, [0.; 3], [0.; 4]);
         }
     }
     /// Pose and draw the first-person arms. This reuses the matrices in `figure`,
@@ -606,7 +827,7 @@ impl Cast {
     pub(in super::super) unsafe fn draw_arms(&self, g: &Game, figure: &mut Figure, eye: V) {
         if let Some(hero) = &self.hero {
             hero.raise(g, eye, figure);
-            self.submit(&hero.arms, &figure.palette[..SLOTS * 3], DYE, eye, false, [0.; 2]);
+            self.submit(&hero.arms, &figure.palette[..SLOTS * 3], DYE, eye, false, [0.; 3], [0.; 4]);
         }
     }
 }
@@ -622,7 +843,7 @@ mod tests {
     const CTRL: usize = 224;
 
     /// The player's files without a graphics card, and the vertices of the body.
-    fn hero() -> (Hero, Vec<Vertex>) {
+    pub(super) fn hero() -> (Hero, Vec<Vertex>) {
         let clips = Library::parse(&assets::read("null_clips.nac"), &NAMES).unwrap();
         let model = |bytes: &[u8]| {
             let a = Avatar::read(bytes).unwrap();
@@ -634,22 +855,46 @@ mod tests {
         assert!(none.is_empty());
         (Hero { body, arms, clips, chains: chains.try_into().ok().unwrap() }, skin)
     }
-    fn library() -> Library {
+    pub(super) fn library() -> Library {
         Library::read(&assets::read("clips.nac")).unwrap()
     }
-    fn street() -> Game {
+    pub(super) fn street() -> Game {
         let mut g = Game::new();
         g.menu = false;
         g.guards.truncate(1);
         g.pitch = 0.;
         g
     }
-    fn hold(g: &mut Game, keys: &[usize], seconds: f32, mut each: impl FnMut(&Game)) {
+    pub(super) fn hold(g: &mut Game, keys: &[usize], seconds: f32, mut each: impl FnMut(&Game)) {
         let mut down = [0; 512];
         keys.iter().for_each(|&k| down[k] = 1);
         for _ in 0..(seconds / DT) as usize {
             g.tick(DT, &down);
             each(g);
+        }
+    }
+
+    #[test]
+    fn impulse_moves_the_palm_and_nothing_jumps() {
+        let hero = hero().0;
+        let (body, parents) = (&hero.arms.body, &hero.clips.parents);
+        let (rest, open) = (hero.clip(Play::Rest).at(0.), hero.clip(Play::EyeCast).seconds(0.2));
+        let eye = EYE * body.hip + Y * body.lift;
+        let palm = |t: f32, pull: bool| {
+            let p = shove::shove(body, parents, &rest, &open, eye, 0., t, pull);
+            body.bones(parents, &p)[Bone::L_ARM + 3].at - eye
+        };
+        // Back, out, and back again; the pull the other way round.
+        assert!(palm(0.115, false).2 > palm(0.06, false).2 + 0.12);
+        assert!(palm(0.115, false).2 > palm(0.16, false).2 + 0.03, "recoil: {:?} {:?}", palm(0.115, false), palm(0.16, false));
+        assert!(palm(0.09, true).2 > palm(0.38, true).2 + 0.10);
+        for pull in [false, true] {
+            for i in 0..90 {
+                let (a, b) = (palm(i as f32 / 120., pull), palm((i + 1) as f32 / 120., pull));
+                assert!((a - b).len() < 0.09, "{pull} {i} {}", (a - b).len());
+            }
+            let home = body.bones(parents, &rest)[Bone::L_ARM + 3].at - eye;
+            assert!((palm(shove::SHOVE, pull) - home).len() < 0.001);
         }
     }
 
@@ -809,6 +1054,64 @@ mod tests {
                 assert!((0.02..0.8).contains(&ahead) && at.len() < 0.9, "{at:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_launcher_shows_its_lights_and_shots_leave_from_it() {
+        let (hero, _) = hero();
+        let mut g = street();
+        let mut figure = Figure::default();
+        hold(&mut g, &[], 0.3, |_| {});
+        for (yaw, pitch) in [(0., 0.), (2.1, 0.6)] {
+            (g.yaw, g.pitch) = (yaw, pitch);
+            hero.raise(&g, g.eye(), &mut figure);
+            let m = figure.launcher;
+            let (out, ahead) = (V(m[4], m[5], m[6]), V(m[8], m[9], m[10]));
+            let wrist = V(m[12], m[13], m[14]);
+            // The palm side is turned to the eye, the barrel away from it.
+            assert!(out.dot((g.eye() - wrist).unit()) > 0.4, "{out:?}");
+            assert!(ahead.dot(g.dir()) > 0.7, "{ahead:?}");
+            let barrel = arsenal::MUZZLE;
+            let end = wrist + out * barrel.1 + ahead * barrel.2;
+            assert!((g.muzzle() - end).len() < 0.13, "{:?} {end:?}", g.muzzle() - end);
+        }
+    }
+
+    #[test]
+    fn choosing_a_round_turns_the_magazine_and_the_wrist() {
+        let mut g = street();
+        g.cycle(1);
+        assert_eq!(g.poise.drum, 1.);
+        hold(&mut g, &[], 0.5, |_| {});
+        assert!(g.poise.drum < 0.01 && g.poise.look > 0.9);
+        hold(&mut g, &[], 1.5, |_| {});
+        assert!(g.poise.look < 0.01);
+    }
+
+    #[test]
+    fn the_blade_drags_behind_and_snaps_out() {
+        let (hero, _) = hero();
+        let mut g = street();
+        let mut figure = Figure::default();
+        hold(&mut g, &[], 0.3, |g| hero.raise(g, g.eye(), &mut figure));
+        assert!(figure.sway.at.len() < 0.01 && figure.folded() == [0.; 3]);
+        // Turning right leaves the blade behind on the left. It calms down again.
+        let mut most: f32 = 0.;
+        for _ in 0..24 {
+            g.yaw += 0.03;
+            hold(&mut g, &[], DT * 1.5, |g| hero.raise(g, g.eye(), &mut figure));
+            most = most.max(figure.sway.at.0);
+        }
+        assert!((0.02..0.3).contains(&most), "{most}");
+        hold(&mut g, &[], 1.5, |g| hero.raise(g, g.eye(), &mut figure));
+        assert!(figure.sway.at.len() < 0.01);
+        // Hands full: folded. Hands free: out within a quarter of a second.
+        g.held = g.bits.first().copied();
+        hold(&mut g, &[], 0.1, |g| hero.raise(g, g.eye(), &mut figure));
+        assert!(figure.folded()[2] > 0.3);
+        g.held = None;
+        hold(&mut g, &[], 0.3, |g| hero.raise(g, g.eye(), &mut figure));
+        assert_eq!(figure.folded(), [0.; 3]);
     }
 
     /// `cargo test --release -- --ignored --nocapture posing_time`

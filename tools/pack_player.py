@@ -5,7 +5,8 @@ Needs Blender 4.2 or newer and ImageMagick 7. Run from the project root:
     blender -b --factory-startup --disable-autoexec -P tools/pack_player.py -- [SOURCE] [body] [arms] [clips]
 
 SOURCE is the directory filled by tools/fetch_actors.py. Without names all three
-files are built. The avatars share one skeleton, so parts of them can be combined freely:
+files are built. "hands" is "arms" without the maps, which stay as they are in the
+packed file: a few seconds instead of minutes. The avatars share one skeleton, so parts of them can be combined freely:
 
     Male_Adult_18    hood, torso and sleeves
     Police_Male_02   trousers, boots and gloves
@@ -29,6 +30,7 @@ Both use the layout described in pack_actors.py with these differences:
 """
 
 import json
+import math
 from pathlib import Path
 import struct
 import sys
@@ -42,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actor_rig import BONES, G, HIP, INDEX, bones_world, load, orthonormal  # noqa: E402
 from actor_rig import Skeleton  # noqa: E402
 import pack_actors as pack  # noqa: E402
+import player_fist  # noqa: E402
 import player_poses  # noqa: E402
 from player_shapes import (  # noqa: E402
     GLOW, Coat, Shape, Wrap, box, finish, grid_faces, inlay, plate, rgb, rigid, ring, seam,
@@ -71,6 +74,11 @@ class Donor:
         arm = load(next((self.folder / "Export").glob("*.fbx")))
         rot, pos = bones_world(arm, False)
         self.skeleton = Skeleton(rot, pos * SCALE)
+        # Ring and little finger have joints of their own here. The game's rig folds
+        # them into the middle finger, see curl_fingers().
+        at = np.array(arm.matrix_world)
+        self.fingers = {f"{s} Finger{n}": G @ (at @ [*arm.data.bones[f"Bip01 {s} Finger{n}"].head_local, 1])[:3] * SCALE
+                        for s in "LR" for n in ("1", "11", "12", "2", "21", "22", "3", "31", "32", "4", "41", "42")}
         source = max((o for o in bpy.data.objects if o.type == "MESH"),
                      key=lambda o: len(o.data.vertices))
         self.source = source
@@ -139,7 +147,7 @@ class Builder:
         for v in self.rows:
             data += struct.pack("<8f4B4B4B", *v[:8], *v[8], *v[9], *v[10])
         data += np.array(self.tris, "<u4").tobytes()
-        data += pack.compress(images[0]) + pack.compress(images[1])
+        data += images if isinstance(images, bytes) else pack.compress(images[0]) + pack.compress(images[1])
         path.write_bytes(data)
         print(f"{path.name}: {len(self.rows)} vertices, {len(self.tris)} triangles, "
               f"{size[0]}x{size[1]} maps, {len(data) / 1e6:.1f} MB, lift {lift:.3f}")
@@ -540,8 +548,11 @@ GLOVES = [((0, 1664, 512, 2048), (1280, 0)), ((1536, 1664, 2048, 2048), (1280, 3
 ARMS_SIZE = (2048, 1024)
 
 
-def refine(donor, tris):
-    """Smooth a piece of a mesh by subdividing it once. Returns arrays per corner."""
+def refine(donor, tris, rest):
+    """Smooth a piece of a mesh by subdividing it once. Returns arrays per corner.
+
+    `rest` holds other places for the same vertices. They come along, as `rest`.
+    """
     used = sorted({v for t in tris for v in t[0]})
     place, welded = {}, {}
     for v in used:  # Join the doubled vertices along texture seams.
@@ -554,11 +565,16 @@ def refine(donor, tris):
     o = bpy.data.objects.new("arms", mesh)
     bpy.context.collection.objects.link(o)
     groups = [o.vertex_groups.new(name=n) for n in BONES]
+    # Blender blends weights while it subdivides, so three of them carry `rest`.
+    low, span = rest[used].min(0), np.ptp(rest[used], 0)
+    extra = [o.vertex_groups.new(name=n) for n in ("rest x", "rest y", "rest z")]
     done = set()
     for v in used:
         if welded[v] in done:
             continue
         done.add(welded[v])
+        for k in range(3):
+            extra[k].add([welded[v]], float((rest[v][k] - low[k]) / span[k]), "REPLACE")
         for b, w in zip(donor.bones[v], donor.weights[v]):
             if w:
                 groups[b].add([welded[v]], w / 255, "ADD")
@@ -577,10 +593,12 @@ def refine(donor, tris):
     fine = Donor.__new__(Donor)
     fine.source = o
     fine.points = np.array([v.co for v in mesh.vertices])
-    weights = np.zeros((len(mesh.vertices), len(BONES)))
+    weights = np.zeros((len(mesh.vertices), len(BONES) + 3))
     for v in mesh.vertices:
         for g in v.groups:
             weights[v.index, g.group] += g.weight
+    fine.rest = low + weights[:, -3:] * span
+    weights = weights[:, :-3]
     fine.bones = np.argsort(-weights, axis=1)[:, :4]
     w = np.take_along_axis(weights, fine.bones, 1)
     byte = np.floor(w / np.maximum(1e-9, w.sum(1, keepdims=True)) * 255 + 0.5).astype(int)
@@ -593,14 +611,230 @@ def refine(donor, tris):
     return fine
 
 
-def build_arms(hoodie, trooper):
+def curl_fingers(donor, s, bends):
+    """Bend single fingers of an open hand for good, before the rig takes over.
+
+    In the game one chain of bones moves the middle, ring and little finger. An open
+    hand would hold them side by side like a board. Here the outer two are bent a
+    little more, so that the three always fan out as in a hand at rest.
+    """
+    p = donor.fingers
+    hand_at = donor.skeleton.pos[INDEX[f"{s} Hand"]]
+    along = unit(p[f"{s} Finger2"] - hand_at)
+    axis = unit(p[f"{s} Finger1"] - p[f"{s} Finger4"])
+    reach = p[f"{s} Finger21"] - p[f"{s} Finger2"]
+    axis = axis * np.sign(np.cross(along, reach) @ axis)
+    names = {g.index: g.name.removeprefix("Bip01 ") for g in donor.source.vertex_groups}
+    points = donor.points.copy()
+    for finger, angles in bends.items():
+        chain = [f"{s} Finger{finger}{k}" for k in ("", "1", "2")]
+        rows, share = [], []
+        for v in donor.source.data.vertices:
+            w = [0.0, 0.0, 0.0]
+            for g in v.groups:
+                if names[g.group] in chain:
+                    w[chain.index(names[g.group])] += g.weight
+            if sum(w) > 0:
+                rows.append(v.index)
+                share.append([w[0] + w[1] + w[2], w[1] + w[2], w[2]])
+        share = np.array(share)
+        # From the tip to the knuckle, so that every joint is still where it was.
+        for k in (2, 1, 0):
+            for v, w in zip(rows, share[:, k]):
+                q = points[v] - p[chain[k]]
+                a = np.radians(angles[k] * w)
+                points[v] = p[chain[k]] + (q * np.cos(a) + np.cross(axis, q) * np.sin(a)
+                                           + axis * (axis @ q) * (1 - np.cos(a)))
+    donor.points = points
+
+
+def spread_out(fine, points, normals, size):
+    """Where on the hand every pixel of the map lies: position, normal and a mask."""
+    w, h = size
+    where, facing = np.zeros((h, w, 3)), np.zeros((h, w, 3))
+    known = np.zeros((h, w), bool)
+    for verts, loops, _ in fine.tris:
+        a, b, c = uv = fine.uv[list(loops)] * size - 0.5
+        area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        if abs(area) < 1e-9:
+            continue
+        x0, y0 = np.maximum(np.floor(uv.min(0)).astype(int) - 1, 0)
+        x1, y1 = np.minimum(np.ceil(uv.max(0)).astype(int) + 2, size)
+        x, y = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
+        k1 = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area
+        k2 = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area
+        k = np.stack([1 - k1 - k2, k1, k2], -1)
+        hit = k.min(-1) > -0.12  # A little over the edge, so that seams stay closed.
+        rows, cols = y[hit], x[hit]
+        where[rows, cols] = k[hit] @ points[list(verts)]
+        facing[rows, cols] = k[hit] @ normals[list(verts)]
+        known[rows, cols] = True
+    return where, facing, known
+
+
+def tailor(donor, fine, images, x0):
+    """Work leather, seams and wrinkles into the gloves' part of the arms' maps.
+
+    The scan shows bare finger tips and a smooth palm, which was fine while the hand
+    was a fist. Everything is laid out in millimetres on the hand itself, so nothing
+    is stretched, and on the glove as it was before its fingers were bent.
+    """
+    size = np.array(ARMS_SIZE)
+    corners = np.array([t[0] for t in fine.tris])
+    a, b, c = (fine.rest[corners[:, k]] for k in range(3))
+    normals = np.zeros_like(fine.rest)
+    for k in range(3):
+        np.add.at(normals, corners[:, k], np.cross(b - a, c - a))
+    where, facing, known = spread_out(fine, fine.rest, unit(normals), size)
+    rng = np.random.default_rng(11)
+    paint, surface = images
+    height = np.zeros(known.shape)
+    tone = np.ones(known.shape)
+    rough = np.full(known.shape, 0.60)
+    thread = np.zeros(known.shape)
+    middle = donor.skeleton.pos[INDEX["Pelvis"]][0]
+    for s, sign in (("L", 1), ("R", -1)):
+        side = known & ((where[..., 0] - middle) * sign > 0)
+        side[:, :x0] = False
+        wrist = donor.skeleton.pos[INDEX[f"{s} Hand"]]
+        index, mid = donor.fingers[f"{s} Finger1"], donor.fingers[f"{s} Finger2"]
+        ahead = unit(mid - wrist)
+        across = unit((index - mid) - ahead * ((index - mid) @ ahead))
+        palm = np.cross(ahead, across) * sign
+        q = (where[side] - wrist) * 1000  # Millimetres from here on.
+        x, z = q @ across, q @ ahead
+        inner = np.clip((facing[side] @ palm - 0.05) * 3, 0, 1)
+        up, dark, stitch = np.zeros(len(q)), np.ones(len(q)), np.zeros(len(q))
+        # Padding on the palm: ball of the thumb, outer edge, and below the fingers.
+        for cx, cz, hx, hz, lean, corner in ((21, 43, 11, 21, -0.30, 9), (-20, 45, 12, 23, 0.10, 9),
+                                             (-5, 86, 29, 6.5, 0.06, 5)):
+            u, v = x - cx - lean * (z - cz), z - cz
+            dx, dz = np.abs(u) - hx + corner, np.abs(v) - hz + corner
+            edge = np.hypot(np.maximum(dx, 0), np.maximum(dz, 0)) + np.minimum(np.maximum(dx, dz), 0) - corner
+            up += inner * 1.5 / (1 + np.exp(edge * 1.8))
+            up -= inner * 0.7 * np.exp(-(edge / 0.8) ** 2)
+            dark *= 1 - inner * 0.45 * np.exp(-(edge / 0.9) ** 2)
+            dark *= 1 + inner * 0.30 * np.exp(-((edge + 1.6) / 1.4) ** 2)
+            dash = np.sin((np.arctan2(v, u) * (hx + hz) * 0.5) * 2.1) > -0.2
+            stitch = np.maximum(stitch, inner * (z > 26) * dash * np.exp(-((edge + 2.6) / 0.42) ** 2))
+        # Wrinkles where fingers bend, on both sides of every joint.
+        for f in "1234":
+            chain = [donor.fingers[f"{s} Finger{f}{k}"] for k in ("", "1", "2")]
+            bone = unit(chain[2] - chain[1])
+            for k in (1, 2):
+                off = (where[side] - chain[k]) * 1000
+                along = off @ bone
+                near = np.exp(-((np.linalg.norm(off - along[:, None] * bone, axis=1) / 11) ** 6))
+                for d, deep in ((-2.6, 0.5), (0, 1.0), (2.4, 0.6)):
+                    cut = near * deep * np.exp(-((along - d) / 0.55) ** 2)
+                    up -= cut * 0.45
+                    dark *= 1 - 0.4 * cut
+        # The three lines every palm has, pressed into the leather by use.
+        for off in (np.hypot(x - 32, z - 36) - 27, z - 63 - 0.28 * x, z - 77 + 0.22 * x):
+            line = inner * (np.abs(x) < 34) * (z > 14) * (z < 90) * np.exp(-(off / 0.8) ** 2)
+            up -= line * 0.55
+            dark *= 1 - 0.35 * line
+        # Folds at the wrist, between the glove and the sleeve.
+        fold = np.exp(-((z + 1) / 9) ** 2)
+        up += fold * 0.25 * np.sin(z * 1.15 + 0.12 * x)
+        dark *= 1 - fold * 0.2
+        height[side], tone[side], thread[side] = up, dark, stitch
+    # Leather: soft unevenness, then the grain, then pores.
+    def noise(step):
+        small = rng.random((known.shape[0] // step + 3, known.shape[1] // step + 3))
+        r, c = np.mgrid[0:known.shape[0], 0:known.shape[1]] / step
+        i, j = r.astype(int), c.astype(int)
+        a, b = (t * t * (3 - 2 * t) for t in (r - i, c - j))
+        return ((small[i, j] * (1 - a) + small[i + 1, j] * a) * (1 - b)
+                + (small[i, j + 1] * (1 - a) + small[i + 1, j + 1] * a) * b)
+
+    crease = noise(9) * 0.5 + noise(21) * 0.5
+    grain = 1 - np.abs(noise(3) + noise(5) - 1)
+    wear = np.clip(noise(37) * 0.6 + noise(13) * 0.4 - 0.45, 0, 1) * 2
+    height -= crease * 0.35 + grain * 0.09 + noise(2) * 0.04
+    tone *= 1.06 - 0.24 * crease - 0.12 * grain
+    tone *= 0.82 + 0.5 * wear
+    area = known.copy()
+    area[:, :x0] = False
+    # Keep what the scan has to say about padding on the back of the hand. Skin and
+    # the pale gaps between the pieces become dark leather like the rest.
+    old = paint[..., :3].mean(-1)
+    old = np.clip(old / 0.15, 0.55, 1.35)
+    value = 0.150 * tone * (0.35 + 0.65 * old)
+    leather = value[..., None] * np.array([1.0, 0.97, 0.95])
+    leather += thread[..., None] * np.array([0.13, 0.125, 0.115])
+    paint[..., :3][area] = leather[area]
+    # One pixel is about 0.4 mm on the hand.
+    dy, dx = np.gradient(height / 0.42)
+    keep = 0.75
+    slope_x, slope_y = np.clip(-dx * 0.75, -0.5, 0.5), np.clip(dy * 0.75, -0.5, 0.5)
+    surface[..., 3][area] = np.clip(0.5 + (surface[..., 3] - 0.5) * keep + slope_x * 0.5, 0.1, 0.9)[area]
+    surface[..., 1][area] = np.clip(0.5 + (surface[..., 1] - 0.5) * keep + slope_y * 0.5, 0.1, 0.9)[area]
+    surface[..., 0][area] = np.clip(rough + 0.14 * crease - 0.16 * wear + 0.2 * thread, 0.38, 0.9)[area]
+
+
+def cuff(body, elbow, wrist, bones, count=48):
+    """A padded leather cuff around the wrist. Glove and sleeve lie at almost the
+    same height there, and without it one would poke through the other."""
+    ahead = unit(wrist - elbow)
+    u = unit(np.cross(ahead, [0, 1.0, 0]))
+    v = np.cross(ahead, u)
+    turns = np.arange(count) * 2 * math.pi / count
+    out = np.cos(turns)[:, None] * u + np.sin(turns)[:, None] * v
+    r = np.nanmax([[body.ray(wrist + ahead * z, d, 0.09) for d in out]
+                   for z in (-0.022, -0.016, -0.010, -0.004)], 0)
+    r = np.where(np.isfinite(r), r, np.nanmedian(r))
+    for _ in range(4):
+        r = np.maximum(r, (np.roll(r, 1) + r * 2 + np.roll(r, -1)) / 4)
+    for _ in range(3):
+        r = (np.roll(r, 1) + r * 2 + np.roll(r, -1)) / 4
+    # Along the arm, and how far it stands off: a rolled edge, a groove, a rolled edge.
+    profile = [(-0.026, -0.004), (-0.0255, 0.0012), (-0.0235, 0.0026), (-0.0205, 0.0028), (-0.0185, 0.0017),
+               (-0.0165, 0.0024), (-0.0110, 0.0032), (-0.0055, 0.0026), (-0.0035, 0.0016),
+               (0.0030, 0.0032), (0.0065, 0.0026), (0.0080, 0.0002), (0.0080, -0.0070)]
+    points = np.concatenate([wrist + ahead * z + out * (r + d)[:, None] for z, d in profile])
+    faces = []
+    for k in range(len(profile) - 1):
+        for i in range(count):
+            j = (i + 1) % count
+            faces.append([k * count + i, k * count + j, (k + 1) * count + j, (k + 1) * count + i])
+
+    def weigh(p):
+        # The far end goes along with the hand, the near end stays on the forearm.
+        t = np.clip(((np.asarray(p) - wrist) @ ahead + 0.026) / 0.029, 0, 1)
+        w = np.zeros((len(p), 4), int)
+        w[:, 1] = np.round((0.10 + 0.40 * t) * 255)
+        w[:, 0] = 255 - w[:, 1]
+        return np.tile([*bones, 0, 0], (len(p), 1)), w
+
+    tints = [shade(STRAP, 0.55 if k in (3, 4, 7, 8) else 0.85) for k in range(len(profile) - 1) for _ in range(count)]
+    a, b, c = points[faces[count * 6][0]], points[faces[count * 6][1]], points[faces[count * 6][2]]
+    if np.cross(b - a, c - a) @ (a - wrist) < 0:
+        faces = [f[::-1] for f in faces]
+    return Shape(points, faces, tints, weigh, 60)
+
+
+def packed_maps(path):
+    """The compressed images of a file packed earlier. They are at its end."""
+    data = path.read_bytes()
+    points, corners, bones = struct.unpack_from("<3I", data, 4)
+    chains, links = struct.unpack_from("<2I", data, 36 + bones * 60)
+    return data[44 + bones * 60 + chains * (links + 1) * 12 + points * 44 + corners * 4:]
+
+
+def build_arms(hoodie, trooper, old=None):
+    """`old` is an earlier file whose maps to keep, because packing them takes minutes."""
     b = Builder()
+    straight = trooper.points
+    curl_fingers(trooper, "L", {"2": (0, 3, 4), "3": (9, 12, 9), "4": (17, 18, 12)})
     pieces = []
+    open_hand, trooper.points = trooper.points, player_fist.close(trooper, hoodie.skeleton)
     for donor, tris, crops, bones in (
             (hoodie, upper_part(hoodie), SLEEVES, ("UpperArm", "Forearm", "Hand")),
             (trooper, lower_part(trooper), GLOVES, ("Forearm", "Hand", "Finger"))):
         keep = [t for t in tris if any(k in donor.main_bone(t[0]) for k in bones)]
-        fine = refine(donor, keep)
+        # The glove remembers where it was with straight fingers, for tailor().
+        fine = refine(donor, keep, straight if donor is trooper else donor.points)
         # Move each side's texture coordinates to its place on the atlas.
         for i, (u, v) in enumerate(fine.uv):
             (x0, y0, x1, y1), (x, y) = crops[0 if u < 0.5 else 1]
@@ -609,12 +843,22 @@ def build_arms(hoodie, trooper):
             fine.uv[i] = px / ARMS_SIZE[0], py / ARMS_SIZE[1]
         b.cloth(fine, fine.tris, 0, 1)
         pieces.append(fine)
+    trooper.points = open_hand
     n = len(pieces[0].points)
     body = Body(np.concatenate([p.points for p in pieces]),
                 [t[0] for t in pieces[0].tris] + [tuple(v + n for v in t[0]) for t in pieces[1].tris],
                 np.concatenate([p.bones for p in pieces]), np.concatenate([p.weights for p in pieces]))
-    for s in limb_armor(body, hoodie.skeleton.pos, 2):
+    joint = hoodie.skeleton.pos
+    for s in limb_armor(body, joint, 2):
         b.shape(s)
+    for s in "LR":
+        fore, hand = INDEX[f"{s} Forearm"], INDEX[f"{s} Hand"]
+        b.shape(cuff(body, joint[fore], joint[hand], (fore, hand)))
+    if old:
+        maps = packed_maps(old)
+        (pack.OUT / "null_arms.nac").unlink(missing_ok=True)  # It may be a link.
+        b.write(pack.OUT / "null_arms.nac", hoodie, 0.0, ARMS_SIZE, maps)
+        return
     images = [np.zeros((ARMS_SIZE[1], ARMS_SIZE[0], 4), np.float32) for _ in range(2)]
     images[0][..., 3] = 1
     for donor, crops, level, contrast, seed in ((hoodie, SLEEVES, 0.155, 1.5, 3),
@@ -623,6 +867,7 @@ def build_arms(hoodie, trooper):
         for (x0, y0, x1, y1), (x, y) in crops:
             for image, m in zip(images, maps):
                 image[y:y + y1 - y0, x:x + x1 - x0] = m[y0:y1, x0:x1]
+    tailor(trooper, pieces[1], images, GLOVES[0][1][0])
     b.write(pack.OUT / "null_arms.nac", hoodie, 0.0, ARMS_SIZE, images)
 
 
@@ -632,6 +877,8 @@ def main():
         build_body(hoodie, trooper)
     if not pack.ONLY or "arms" in pack.ONLY:
         build_arms(hoodie, trooper)
+    if "hands" in pack.ONLY:
+        build_arms(hoodie, trooper, pack.OUT / "null_arms.nac")
     if not pack.ONLY or "clips" in pack.ONLY:
         clips, grip = player_poses.library(pack.SOURCE, SCALE)
         pack.write_clips(clips, grip, "null_clips.nac")

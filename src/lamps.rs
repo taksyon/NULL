@@ -88,43 +88,6 @@ pub(super) struct Light {
     pub wide: f32,
 }
 
-/// Most people and crates that throw shadows on one thing. Must match CROWD in
-/// lighting.glsl.
-const CROWD: usize = 5;
-/// The shadows that can fall on a place: feet and height of whoever is nearest.
-fn crowd(g: &Game, light: &Light) -> [[f32; 4]; CROWD] {
-    let mut out = [[0f32; 4]; CROWD];
-    if light.wide <= 0. {
-        return out;
-    }
-    let mut near: Vec<(f32, V, f32)> = Vec::new();
-    let mut add = |feet: V, tall: f32| {
-        let d = feet + Y * (tall.abs() * 0.5) - light.mid;
-        // Nobody stands in their own shadow. Things that small are people.
-        let own = light.wide < 1.1 && d.flat().len() < 0.45 && d.1.abs() < 1.6;
-        if d.len() < light.wide + 5. && d.1.abs() < light.wide + 3. && !own {
-            near.push((d.len(), feet, tall));
-        }
-    };
-    let close = |p: V| (p.0 - light.mid.0).abs().max((p.2 - light.mid.2).abs()) < light.wide + 5.;
-    for who in g.guards.iter().filter(|who| close(who.b.p) && who.up() && stage::is_person(who)) {
-        add(who.b.p, who.size().1 * 2.);
-    }
-    // Blackout bends light around the player, and with it the shadow.
-    if g.cloak <= 0. {
-        add(g.b.p, g.stance().1 * 2.);
-    }
-    for crate_ in &g.boxes {
-        // The minus sign tells the shader that this one is square.
-        add(crate_.p, -BOX.1 * 2.);
-    }
-    near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (slot, (_, p, tall)) in out.iter_mut().zip(near) {
-        *slot = [p.0, p.1, p.2, tall];
-    }
-    out
-}
-
 /// Brightness of one lamp in linear light, black when it is off.
 fn shine(g: &Game, i: usize) -> V {
     if !g.lit(i) {
@@ -257,11 +220,14 @@ pub(super) fn scatter(g: &Game, light: &Light, p: V) -> V {
 }
 
 thread_local!(static GLARE: std::cell::Cell<shock::Glare> = const { std::cell::Cell::new(shock::Glare::NONE) });
+// Where the camera is.
+thread_local!(static EYE: std::cell::Cell<V> = const { std::cell::Cell::new(O) });
 thread_local!(static MARKED: std::cell::RefCell<(flames::Marks, usize)> = const { std::cell::RefCell::new(([[[0.; 4]; flames::MARKS]; 3], 0)) });
 /// Find out what flashes at this moment, and what is burnt or wet around here. Once per
 /// picture, before anything is drawn.
 pub(super) fn flash(g: &Game, eye: V) {
     MARKED.set(flames::marks(g, eye));
+    EYE.set(eye);
     GLARE.set(g.glare(eye).unwrap_or(shock::Glare::NONE));
 }
 
@@ -280,6 +246,8 @@ pub(super) struct Slots {
 }
 impl Slots {
     pub(super) unsafe fn find(program: u32) -> Self {
+        glUseProgram(program);
+        shades::plug(program);
         let find = |name: &[u8]| glGetUniformLocation(program, name.as_ptr());
         Self {
             program,
@@ -323,7 +291,7 @@ impl Slots {
         glUniform4fv(self.color, count, color.as_ptr());
         glUniform3fv(self.low, count, low.as_ptr());
         glUniform3fv(self.high, count, high.as_ptr());
-        glUniform4fv(self.crowd, CROWD as i32, crowd(g, light).as_ptr());
+        glUniform4fv(self.crowd, shades::CROWD as i32, shades::near(EYE.get(), light).as_ptr());
         let f = GLARE.get();
         let row = |v: V| [v.0, v.1, v.2];
         glUniform4f(self.glare[0], f.p.0, f.p.1, f.p.2, f.reach);

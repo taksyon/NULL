@@ -58,11 +58,20 @@ impl Shot {
     }
 }
 
+/// Player steps quieter than this are taken with bent knees.
+const CREEP: f32 = 0.2;
+
+/// Thin sheet metal giving a little. The mixer adds it to some steps in a duct.
+pub fn groan(loud: f32) -> Shot {
+    shot("groan", 0.1 + 0.12 * loud.clamp(0., 1.), 1.).vary(0.12).send(0.7)
+}
+
 /// Footstep recordings for a surface.
 fn step(floor: Floor) -> &'static str {
     match floor {
         Floor::Stone => "step_stone",
         Floor::Metal => "step_metal",
+        Floor::Duct => "step_duct",
         Floor::Carpet => "step_carpet",
         Floor::Water => "step_water",
         Floor::Glass => "step_glass",
@@ -93,7 +102,21 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
     let two = |a: Shot, b: Shot| [Some(a), Some(b)];
     match cue {
         // In the hand: nearly dry, so they read as close.
-        Cue::Glitch => one(shot("glitch", 0.42, 1.).send(0.35).vary(0.02)),
+        // Leaving tears the sound apart without any echo, arriving brings the
+        // room back. The mixer keeps the moment in between silent.
+        Cue::Glitch => one(shot("glitch", 0.45, 1.).send(0.05).vary(0.03)),
+        Cue::Rift => one(shot("rift", 0.42, 1.).send(0.6).vary(0.03)),
+        Cue::Well(pull) => one(
+            shot(if pull { "well_pull" } else { "well_push" }, 0.62, 1.)
+                .send(0.45)
+                .vary(0.02),
+        ),
+        Cue::Tackle => one(shot("tackle", 0.6, 1.).send(0.25)),
+        Cue::Lens => one(shot("lens", 0.3, 1.).send(0.05).vary(0.03)),
+        Cue::Plunge => one(shot("plunge", 0.8, 1.).send(0.25).vary(0.03)),
+        Cue::Draw => one(shot("draw", 0.6, 1.).send(0.25).vary(0.03)),
+        Cue::Boost => one(shot("boost", 0.42, 1.).send(0.25).vary(0.05)),
+        Cue::Rung => one(shot("rung", 0.3, 1.).send(0.35).vary(0.06)),
         Cue::Power => one(shot("power", 0.26, 1.).send(0.3).vary(0.02)),
         Cue::Switch => one(shot("switch", 0.22, 1.).send(0.1).vary(0.02)),
         Cue::Vector => one(shot("vector", 0.53, 1.)),
@@ -120,7 +143,12 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         // how much noise they make, even when creeping.
         Cue::Step(floor, loud) => {
             let loud = loud.clamp(0., 1.);
-            one(shot(step(floor), 0.05 + 0.4 * loud * loud.sqrt(), 1.).vary(0.07))
+            // Creeping through a duct spreads the weight: a dull boom, no clang.
+            // It is all bass, which the ear hears badly, so it gets a little more.
+            let soft = floor == Floor::Duct && loud < CREEP;
+            let family = if soft { "step_duct_soft" } else { step(floor) };
+            let gain = 0.05 + 0.4 * loud * loud.sqrt();
+            one(shot(family, if soft { gain * 1.5 } else { gain }, 1.).vary(0.07))
         }
         Cue::Land(floor, loud) => {
             let loud = loud.clamp(0., 1.);
@@ -186,9 +214,9 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Howl(_) => one(shot("howl", 1.1, 30.).send(1.3).vary(0.03)),
         Cue::Snarl(_) => one(shot("snarl", 0.8, 10.).send(0.6).vary(0.05)),
         Cue::Sniff(_) => one(shot("sniff", 0.55, 8.).send(0.5).vary(0.06)),
-        // The player's own sounds, turned down in pitch and out in the room.
+        // Lower relatives of the player's own sounds, out in the room.
         Cue::Charge(_) => one(shot("power", 0.6, 11.).pitch(0.62).send(0.7).vary(0.02)),
-        Cue::Blink(_) => one(shot("glitch", 0.95, 14.).pitch(0.78).send(0.9).vary(0.03)),
+        Cue::Blink(_) => one(shot("blink", 0.95, 14.).pitch(0.78).send(0.9).vary(0.03)),
         Cue::Ward(_) => one(shot("parry", 0.8, 9.).pitch(0.72).send(0.6).vary(0.03)),
         Cue::Splash(_) => one(shot("splash", 0.6, 7.)),
         Cue::Body(_) => one(shot("body", 0.75, 6.)),

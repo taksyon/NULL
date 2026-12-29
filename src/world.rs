@@ -117,11 +117,12 @@ impl Game {
         match self.w.iter().find(|b| b.holds(q)).map(|b| b.kind) {
             Some(Kind::Carpet | Kind::Wood | Kind::Planter) => Floor::Carpet,
             Some(
-                Kind::Steel | Kind::Grid | Kind::Lift | Kind::Stack | Kind::Machine | Kind::Duct
+                Kind::Steel | Kind::Grid | Kind::Lift | Kind::Stack | Kind::Machine
                 | Kind::Beam | Kind::Tray | Kind::Fitting,
             ) => {
                 Floor::Metal
             }
+            Some(Kind::Duct) => Floor::Duct,
             Some(Kind::Glass) => Floor::Glass,
             _ => Floor::Stone,
         }
@@ -448,6 +449,10 @@ impl Game {
     /// The best thing to use right now. Closer to the crosshair wins; distance
     /// breaks ties. Items within reach work even without aiming at them.
     pub fn target_use(&self) -> Option<Use> {
+        // Both hands are full (finisher.rs).
+        if self.staged() || self.pounce.is_some() {
+            return None;
+        }
         if self.fate != Fate::Active && (self.b.p - EXIT).len() < 2.6 {
             return Some(Use::Extract);
         }

@@ -7,10 +7,6 @@ uniform vec4 lampAt[LAMPS];                   // position, reach
 uniform vec4 lampColor[LAMPS];                // linear, includes brightness; w: its form
 #define TUBE .7                               // half the length of a tube, see lamps.rs
 uniform vec3 lampLow[LAMPS],lampHigh[LAMPS];  // the room the lamp may light
-// People and crates close enough to throw a shadow here: the point they stand on,
-// and their height, negative for crates. Unused entries are 0 and come last (lamps.rs, `crowd`).
-#define CROWD 5
-uniform vec4 crowd[CROWD];
 // One light that is there for a moment: an explosion, a power, a shot (shock.rs).
 // Position and reach, colour, and the box it can fill. Reach 0: nothing.
 uniform vec4 glareAt;
@@ -87,6 +83,10 @@ vec3 fresnel(vec3 f0,float cosTheta){
     float f=1.-clamp(cosTheta,0.,1.);
     return f0+(1.-f0)*f*f*f*f*f;
 }
+#ifdef PERSON
+// Skin, hair and cloth answer a light in their own way: see actor.frag.
+vec3 illuminate(vec3 N,vec3 V,vec3 L,vec3 diffuse,vec3 f0,float rough);
+#else
 vec3 illuminate(vec3 N,vec3 V,vec3 L,vec3 diffuse,vec3 f0,float rough){
     float nl=max(dot(N,L),0.);
     if(nl<=0. || dot(N,V)<=0.) return vec3(0.);
@@ -101,6 +101,7 @@ vec3 illuminate(vec3 N,vec3 V,vec3 L,vec3 diffuse,vec3 f0,float rough){
     vec3 F=fresnel(f0,dot(H,V));
     return nl*((1.-F)*diffuse/3.14159265 + distribution*vis*F);
 }
+#endif
 // The same for a long tube. Dull surfaces cannot tell the difference, but a
 // polished floor shows a streak instead of a round spot. For the reflection the
 // lamp counts as the point on the tube that the mirrored view comes closest to.
@@ -118,37 +119,7 @@ vec3 illuminateTube(vec3 N,vec3 V,vec3 lamp,vec3 half_,vec3 diffuse,vec3 f0,floa
     vec3 plain=illuminate(N,V,normalize(lamp),diffuse,vec3(0.),1.);
     return plain+illuminate(N,V,S/far,vec3(0.),f0,rough)*weaker;
 }
-// How much of a lamp is left behind the people in between. Each counts as an
-// upright figure with legs, shoulders and a head, and no arms to speak of. Lamps
-// are wide, so a shadow gets softer the farther it falls.
-float pastCrowd(vec3 world,vec3 lamp){
-    float light=1.;
-    vec3 way=lamp-world;
-    float along2=max(.0001,dot(way,way));
-    float flat2=max(.0001,dot(way.xz,way.xz));
-    for(int i=0;i<CROWD;i++){
-        vec4 who=crowd[i];
-        if(who.w==0.)break;
-        float tall=abs(who.w);
-        vec3 to=who.xyz-world;
-        // Too far away, or on the other side: most of them, so ask this first.
-        if(dot(to.xz,way.xz)<-.6*sqrt(flat2)||dot(to.xz,to.xz)>42.)continue;
-        // Where does the ray pass closest to the axis of the figure?
-        float s=clamp(dot(to.xz,way.xz)/flat2,0.,1.);
-        float y=clamp(world.y+way.y*s,who.y+.04,who.y+tall-.07);
-        vec3 axis=vec3(who.x,y,who.z);
-        s=clamp(dot(axis-world,way)/along2,0.,1.);
-        float off=length(world+way*s-axis);
-        // How wide is it at that height?
-        float h=(y-who.y)/tall;
-        float wide=who.w<0.?.55:.13+.12*smoothstep(.30,.72,h)-.145*smoothstep(.80,.88,h);
-        float soft=.035+.17*s;
-        float cover=min(1.,wide*1.25/soft)*(1.-smoothstep(wide-soft*.55,wide+soft,off));
-        // Nobody shades the spot of floor right under a lamp above them twice.
-        light*=1.-cover*smoothstep(0.,.05,s);
-    }
-    return light;
-}
+// SHARED_SHADES
 // Direct light from the nearby lamps. Scenery knows from the lightmap which of
 // them it can see. For everything else a lamp is confined to the box of its room,
 // which keeps light from leaking through walls and floors.
@@ -177,7 +148,8 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
         }
         if(strength<.0002)continue;
         float bright=strength*max(lampColor[i].r,max(lampColor[i].g,lampColor[i].b));
-        float past=crowd[0].w!=0.&&strength>.0015?pastCrowd(world,lampAt[i].xyz):1.;
+        // A surface that faces away gets nothing from this lamp anyway.
+        float past=crowd[0].w!=0.&&strength>.003&&dot(N,delta)>0.?pastCrowd(world,lampAt[i].xyz,lampColor[i].w):1.;
         open+=bright;
         kept+=bright*past;
         strength*=past;
@@ -191,7 +163,8 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
     nearby=baked?around.rgb*(all>.001?on/all:1.)+DIM:room.rgb;
     // A body in front of the lamp also keeps out some of the light that bounces
     // in from around it.
-    if(baked)nearby*=mix(.42,1.,kept/open);
+    if(baked)nearby*=mix(.55,1.,kept/open);
+    if(crowd[0].w!=0.)corner*=besideCrowd(world,N);
     return sum;
 }
 // Light from the flashlights in guards' hands.

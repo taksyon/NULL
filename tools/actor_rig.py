@@ -317,7 +317,8 @@ def tween(keys, duration, fps=30, loop=False):
     """Clip from hand-made keys: (seconds, Pose) or (seconds, Pose, easing).
 
     The easing describes the move into that key. "in" accelerates, like a falling
-    body. "out" decelerates, like a recoil. The default does both.
+    body. "out" decelerates, like a recoil. "even" passes through at one speed. The
+    default does both.
     """
     times = [k[0] for k in keys]
     q, root = [], []
@@ -328,7 +329,7 @@ def tween(keys, duration, fps=30, loop=False):
         a, b = keys[k], keys[k + 1]
         u = min(1, max(0, (t - a[0]) / (b[0] - a[0])))
         ease = b[2] if len(b) > 2 else "smooth"
-        u = {"smooth": u * u * (3 - 2 * u), "in": u * u, "out": 1 - (1 - u) ** 2}[ease]
+        u = {"smooth": u * u * (3 - 2 * u), "in": u * u, "out": 1 - (1 - u) ** 2, "even": u}[ease]
         q.append(nlerp(a[1].q, b[1].q, u))
         root.append(a[1].root * (1 - u) + b[1].root * u)
     return Clip(q, root, fps, loop)

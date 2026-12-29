@@ -1,3 +1,18 @@
+# Third playtest build, 2026-12-29
+
+2560×1600, no visible window, one short run per row. Both builds were measured right after each other, so compare the rows with each other and not with the tables below. FULL and LOW follow the original camera path, ROOMS visits the interiors at FULL quality.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Laptop | third | 100.3 | 169.0 | 112.2 |
+| RTX 5070 Laptop | second | 167.2 | 253.8 | 167.0 |
+| Radeon 890M | third | 37.6 | 100.9 | 54.0 |
+| Radeon 890M | second | 55.5 | 88.8 | 65.8 |
+
+The third build adds shadows of people, reflections on floors, worn edges and a different exposure. On the 890M at FULL the largest part of the extra time is drawing the tower, about 4 ms per picture. Switching off single effects gave back 2.5 ms at most.
+
+**Which card runs the game.** Started without further settings on this laptop, the game runs on the 890M. In a hidden window on the real desktop that gave 32 FPS at FULL, and 89 when asking for the RTX. `play.sh` therefore asks for the RTX. These two numbers were measured with timers built into the program, so they are a little low.
+
 # Second playtest build, 2026-12-29
 
 2560×1600, hidden window on native Wayland, one run with 240 frames per mode. FULL and LOW follow the original camera path, ROOMS visits the interiors at FULL quality.

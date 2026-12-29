@@ -2,9 +2,13 @@
 //! dark, a glow around bright things, colours for the display (lens.frag), smooth
 //! edges, and the stretch to the size of the window.
 //!
-//! The glow is made by shrinking the picture five times, each time to half its
-//! size, and then growing it back while adding the steps together. Small copies
-//! are blurry by nature, so this gives a wide, soft halo for little work.
+//! The glow is made by shrinking the picture seven times, each time to half its
+//! size, and then growing it back while mixing the steps together. Small copies
+//! are blurry by nature, so this gives a wide, soft halo for little work. Nothing
+//! is added: lens.frag takes from the sharp picture what it gives to the glow.
+//!
+//! The gloom in corners is worked out here as well, at half size (nooks.frag),
+//! and calmed (soothe.frag) before lens.frag lays it over the picture.
 use super::*;
 extern "C" {
     fn glGenFramebuffers(n: i32, ids: *mut u32);
@@ -15,11 +19,12 @@ extern "C" {
         k: u32, l: i32, f: i32, w: i32, h: i32, b: i32, format: u32, ty: u32, data: *const u8,
     );
     fn glActiveTexture(unit: u32);
+    fn glUniform1f(at: i32, value: f32);
     fn glGetTexImage(t: u32, level: i32, format: u32, kind: u32, data: *mut f32);
 }
 const FBO: u32 = 0x8d40;
 const COLOR: u32 = 0x8ce0;
-const STEPS: usize = 5;
+const STEPS: usize = 7;
 /// Texture unit of the finished glow.
 const UNIT: u32 = 19;
 /// Fixed texture names, like the other textures of the renderer: the glow steps
@@ -30,12 +35,22 @@ pub(super) const PICTURE: u32 = FIRST + STEPS as u32;
 const EYE: u32 = PICTURE + 1;
 /// Texture unit where lens.frag finds it.
 const EYE_UNIT: u32 = 20;
+/// Gloom in corners, and the same picture halfway through calming it.
+const NOOKS: u32 = EYE + 1;
+const NOOKS_UNIT: u32 = 40;
+/// The widest part of the glow alone: how much strong light falls into the lens.
+const VEIL_UNIT: u32 = 41;
+const VEIL: usize = 4;
+/// How much of each larger step comes from the smaller, softer ones.
+const SPREAD: f32 = 0.80;
 
 pub(super) struct Post {
     shrink: u32,
     grow: u32,
     smooth: u32,
     measure: u32,
+    nooks: u32,
+    soothe: u32,
     fb: u32,
     size: (i32, i32),
     /// When the brightness was last measured.
@@ -60,6 +75,8 @@ impl Post {
             grow: compile(vertex, include_str!("grow.frag")),
             smooth: compile(vertex, include_str!("smooth.frag")),
             measure: compile(vertex, include_str!("measure.frag")),
+            nooks: compile(vertex, include_str!("nooks.frag")),
+            soothe: compile(vertex, include_str!("soothe.frag")),
             fb,
             size: (0, 0),
             clock: None,
@@ -74,20 +91,22 @@ impl Post {
         }
         self.size = (w, h);
         glBindFramebuffer(FBO, self.fb);
-        for i in 0..=STEPS {
-            let (w, h) = if i == STEPS { (w, h) } else { self.step(i) };
-            glBindTexture(3553, FIRST + i as u32);
+        // Half floats for light, ten bits for the finished picture (eight would show
+        // as bands in dark walls), and two half floats for the corners.
+        let mut list = (0..STEPS).map(|i| (FIRST + i as u32, self.step(i), 0x881a)).collect::<Vec<_>>();
+        let half = self.step(0);
+        list.extend([(PICTURE, (w, h), 0x8059), (NOOKS, half, 0x822f), (NOOKS + 1, half, 0x822f)]);
+        for (texture, (w, h), format) in list {
+            glBindTexture(3553, texture);
             for key in [10240, 10241] {
                 glTexParameteri(3553, key, 9729);
             }
             for key in [10242, 10243] {
                 glTexParameteri(3553, key, 33071);
             }
-            // Half floats for light, bytes for the finished picture.
-            let format = if i == STEPS { 0x8058 } else { 0x881a };
             glTexImage2D(3553, 0, format, w, h, 0, 6408, 5126, std::ptr::null());
-            glFramebufferTexture2D(FBO, COLOR, 3553, FIRST + i as u32, 0);
-            assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "glow target {i}");
+            glFramebufferTexture2D(FBO, COLOR, 3553, texture, 0);
+            assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "target {texture}");
         }
     }
     /// Measure how bright `frame` is, and let the remembered brightness follow in
@@ -126,7 +145,19 @@ impl Post {
         glGetTexImage(3553, 0, 6408, 5126, value.as_mut_ptr());
         value[0]
     }
-    /// Blur the bright parts of `frame`. Leaves the glow on its own unit for
+    /// Find the dark corners from the `depth` of the picture. `slope` is the tangent of
+    /// half the vertical field of view.
+    pub unsafe fn corners(&mut self, depth: u32, w: i32, h: i32, slope: f32) {
+        self.resize(w, h);
+        glDisable(3042);
+        glDisable(2929);
+        glBindFramebuffer(FBO, self.fb);
+        let (tw, th) = self.step(0);
+        self.pass(self.nooks, (depth, w, h), (NOOKS, tw, th), slope);
+        self.pass(self.soothe, (NOOKS, tw, th), (NOOKS + 1, tw, th), 0.);
+        self.pass(self.soothe, (NOOKS + 1, tw, th), (NOOKS, tw, th), 1.);
+    }
+    /// Blur `frame`. Leaves the glow on its own unit for
     /// lens.frag, and the picture target bound to draw into.
     pub unsafe fn glow(&mut self, frame: u32, w: i32, h: i32) {
         self.resize(w, h);
@@ -141,17 +172,17 @@ impl Post {
             from = (texture, tw, th);
         }
         glEnable(3042);
-        glBlendFunc(1, 1); // add to what is there
+        glBlendFunc(770, 771);
         for i in (0..STEPS - 1).rev() {
             let (tw, th) = self.step(i);
-            self.pass(self.grow, from, (FIRST + i as u32, tw, th), 0.9);
+            self.pass(self.grow, from, (FIRST + i as u32, tw, th), SPREAD);
             from = (FIRST + i as u32, tw, th);
         }
-        // Back to ordinary transparency, which the HUD relies on.
-        glBlendFunc(770, 771);
         glDisable(3042);
-        glActiveTexture(33984 + UNIT);
-        glBindTexture(3553, FIRST);
+        for (unit, texture) in [(UNIT, FIRST), (VEIL_UNIT, FIRST + VEIL as u32), (NOOKS_UNIT, NOOKS)] {
+            glActiveTexture(33984 + unit);
+            glBindTexture(3553, texture);
+        }
         glActiveTexture(33984);
         glFramebufferTexture2D(FBO, COLOR, 3553, PICTURE, 0);
         glViewport(0, 0, w, h);
@@ -172,9 +203,11 @@ impl Post {
     pub unsafe fn sampler(program: u32) {
         surface::sampler(program, "glow", UNIT as i32);
         surface::sampler(program, "eye", EYE_UNIT as i32);
+        surface::sampler(program, "nooks", NOOKS_UNIT as i32);
+        surface::sampler(program, "veil", VEIL_UNIT as i32);
     }
     /// Copy a finished picture to the window, softening jagged edges.
-    pub unsafe fn present(&self, picture: u32, size: (i32, i32), window: (i32, i32)) {
+    pub unsafe fn present(&self, picture: u32, size: (i32, i32), window: (i32, i32), clock: f32) {
         glBindFramebuffer(FBO, 0);
         glDisable(2929);
         glViewport(0, 0, window.0, window.1);
@@ -187,6 +220,9 @@ impl Post {
         for (name, (w, h)) in [(b"source\0", size), (b"target\0", window)] {
             glUniform3f(glGetUniformLocation(self.smooth, name.as_ptr()), w as f32, h as f32, 0.);
         }
+        // The grain of the film changes with every picture.
+        let moment = (clock * 47.).floor().rem_euclid(97.);
+        glUniform1f(glGetUniformLocation(self.smooth, b"moment\0".as_ptr()), moment);
         cover();
         glUseProgram(0);
     }

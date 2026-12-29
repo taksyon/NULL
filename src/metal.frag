@@ -28,6 +28,59 @@ void leather(inout vec3 base, inout vec3 N, inout float rough){
     // Dye the hide while preserving the scan's luminance and cavity mask.
     base=vec3(.14,.17,.215)*dot(tint.rgb,vec3(1.,2.,1.))*1.55*tint.a;
 }
+// Outdoors the rain leaves drops on the steel, and some of them run down. Returns the
+// slope of the water's surface in xy, and in z how much of this spot is covered.
+vec3 drops(vec2 at){
+    vec3 sum=vec3(0.);
+    for(int i=0;i<2;i++){
+        vec2 q=at*(i==0?95.:210.);
+        vec2 cell=floor(q);
+        vec3 dice=fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),
+                                 dot(cell,vec2(419.2,371.9))))*43758.5453);
+        vec2 off=fract(q)-.5-(dice.xy-.5)*.5;
+        off.y*=.75;                        // stretched a little by their weight
+        float r=.10+.20*dice.z*dice.z;
+        float d=length(off)/r;
+        if(dice.x>.66 && d<1.) sum=vec3(off/r*d,smoothstep(1.,.8,d));
+    }
+    return sum;
+}
+// The player's blade. razor() in arsenal.rs: +y is the tip, +z the cutting edge.
+// Dark along the back, ground bright towards the edge, and used a lot.
+void steel(inout vec3 base,inout vec3 N,inout float rough,inout float metal,float wet){
+    float t=max((p.y-.066)/.544,0.);
+    float z=p.z+.022*t*t;                  // straightens the curve
+    vec2 at=vec2(p.y,z);
+    vec4 fine=texture2D(wear,at*vec2(1.3,9.));
+    vec4 wide=texture2D(wear,at*vec2(2.1,3.4)+.37);
+    // Where the grinding begins. It wanders like the line on a hardened blade.
+    float line=.0052+.0016*(wide.r-.5)+.0009*sin(p.y*74.+3.*wide.g);
+    float ground=smoothstep(line-.0007,line+.0009,z);
+    // The last millimetre, honed again and again.
+    float edge=smoothstep(.0118,.0130,z+.0022*t);
+    base=mix(vec3(.150,.162,.180),vec3(.46,.49,.52),ground);
+    base=mix(base,vec3(.70,.73,.75),edge);
+    // Scratches: long ones from the sheath, short ones across from other blades.
+    float along=smoothstep(.60,.78,fine.b);
+    float slant=(p.y*.55+z)*900.;
+    float nick=smoothstep(.93,1.,sin(slant+6.*wide.b))*smoothstep(.62,.80,wide.g);
+    base+=vec3(.13,.14,.15)*(along*.7+nick)*(1.-.5*ground);
+    rough=mix(.44,.27,ground)-.09*edge+.18*(fine.g-.5);
+    // Grease from gloves, and something dark that dried near the edge.
+    float smear=smoothstep(.50,.72,wide.a);
+    rough+=.17*smear;
+    float dried=smoothstep(.60,.74,wide.r+.10*(fine.r-.5))*smoothstep(-.004,.010,z);
+    base=mix(base,vec3(.060,.026,.020),dried*.62);
+    rough=mix(rough,.72,dried*.8);
+    metal=mix(.96,.25,dried*.7);
+    // Grinding marks run across the blade and break the reflection into streaks.
+    vec3 across=normalize(gl_NormalMatrix*vec3(0.,1.,0.));
+    N=normalize(N+across*((fine.b-.5)*.10+(texture2D(wear,at*vec2(23.,1.1)).g-.5)*.13*ground));
+    vec3 drop=drops(at)*wet;
+    N=normalize(N+(across*drop.x+normalize(gl_NormalMatrix*vec3(0.,0.,1.))*drop.y)*.75*drop.z);
+    rough=mix(rough,.06,drop.z);
+    rough=clamp(rough,.07,.85);
+}
 void main(){
     vec3 N=normalize(vn), V=normalize(-vp);
     vec3 base=col.rgb;
@@ -54,6 +107,8 @@ void main(){
     if(bottle){base=col.rgb;rough=.13;}
     else if(!glass) N=normalize(N+vec3(brush,grain.a-.5,grain.g-.5)*.11);
     if(imported && cloth>.99) leather(base,N,rough);
+    bool blade=length(col.rgb-vec3(143.,155.,163.)/255.)<.003;
+    if(blade) steel(base,N,rough,metal,1.-room.a);
     vec3 right=vec3(cos(cameraAngles.x),0.,sin(cameraAngles.x));
     vec3 forward=vec3(right.z*cos(cameraAngles.y),sin(cameraAngles.y),-right.x*cos(cameraAngles.y));
     mat3 toWorld=mat3(right,cross(right,forward),-forward);
@@ -68,7 +123,18 @@ void main(){
     env+=vec3(.82,.9,1.05)*(1.-smoothstep(.014,.02+rough*.31,band));
     // The city glow only reaches things that are outside.
     env*=1.-.75*room.a;
-    rgb+=linearColor(env)*(.016+.06*metal+.18*fres)*(1.-rough);
+    rgb+=linearColor(env)*(.016+.06*metal+.18*fres)*(1.-rough)
+         *(blade?2.:1.);
+    if(blade){
+        // Polished steel mirrors the brightest side of the sky as a soft streak. It is
+        // only as strong as the light of the place.
+        float streak=pow(max(dot(R,normalize(vec3(-.62,.42,-.66))),0.),mix(6.,2.5,rough));
+        float here=mix(.55,.16,room.a)+.45*clamp(6.*dot(rgb,vec3(.3,.5,.2)),0.,1.);
+        // Steel takes on less of the neon than paint would.
+        rgb=mix(rgb,vec3(dot(rgb,vec3(.33,.5,.17))),.38);
+        vec3 lit=vec3(2.6,2.95,3.2)*base*streak*here*(1.15-rough);
+        rgb+=lit/(1.+2.4*lit);             // bright, but never a lamp
+    }
     float phase=R.y*6.+R.x*.65;
     float aa=clamp(fwidth(phase),.015,.3);
     if(bottle){
@@ -85,5 +151,7 @@ void main(){
     }
 
     if(max(max(col.r,col.b),col.g)>.94)rgb=linearColor(col.rgb)*1.8;
+    // The engraved line of the blade glows, but it is no lamp.
+    if(length(col.rgb-vec3(63.,180.,171.)/255.)<.003)rgb+=linearColor(col.rgb)*.62;
     gl_FragColor=vec4(outputLight(throughAir(rgb,toWorld*V,length(vp),room.a)),1.);
 }

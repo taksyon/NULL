@@ -157,13 +157,14 @@ pub(super) fn circuit(p: V, shelter: f32) -> Circuit {
 
 impl Hall {
     pub unsafe fn load(legacy: bool, imported: bool) -> Self {
-        let program = compile(include_str!("hall.vert"), &lit(include_str!("hall.frag")));
+        let program = compile(include_str!("hall.vert"), &lit(include_str!("hall.frag")).replace("// SHARED_ECHO", include_str!("echo.glsl")));
         glUseProgram(program);
         surface::sampler(program, "wear", 1);
         surface::sampler(program, "paints", PAINTS as i32);
         surface::sampler(program, "finishes", FINISHES as i32);
         surface::sampler(program, "lightmap", LIGHTMAP as i32);
         surface::sampler(program, "heights", HEIGHTS as i32);
+        echo::Echo::sampler(program);
         let looks = materials(imported);
         let find = |name: &[u8]| glGetUniformLocation(program, name.as_ptr());
         glUniform4fv(find(b"looks\0"), 12, looks.as_ptr());

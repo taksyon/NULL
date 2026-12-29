@@ -326,8 +326,8 @@ fn livery(k: &Kit, joint: &[V]) -> Vec<Part> {
             milled(b, V(0.088, 1.335, 0.137), V(0.022, 0.010, 0.006), 0.002, k.trim);
         }),
     ];
-    let mut cuff = Part::fixed(Bone::L_ARM + 2, |b| arsenal::vector(b, k.trim));
-    cuff.origin = joint[Bone::L_ARM + 2];
+    let mut cuff = Part::fixed(Bone::L_ARM + 2, |b| launcher(b, k.trim));
+    cuff.origin = joint[Bone::L_ARM + 3];
     cuff.axes = super::actor::hero::mount(joint);
     parts.push(cuff);
     let (elbow, wrist) = (joint[Bone::R_ARM + 2], joint[Bone::R_ARM + 3]);
@@ -829,10 +829,16 @@ pub(super) const SHEATH: (V, [V; 3]) = {
     (V(-0.150, 1.500, -0.160), [V(0., 0., 1.), V(S, -C, 0.), V(C, S, 0.)])
 };
 
+/// The launcher in one piece, as it is worn on a body.
+fn launcher(b: &mut Batch, c: u32) {
+    arsenal::vector(b, c);
+    arsenal::drum(b, arsenal::DRUM, c);
+}
+
 /// Weapons on the player's own body. The clothes and plates come with the mesh.
 pub(super) fn kit_of_null(joint: &[V]) -> Vec<Part> {
-    let mut launcher = Part::fixed(Bone::L_ARM + 2, |b| arsenal::vector(b, ICE));
-    launcher.origin = joint[Bone::L_ARM + 2];
+    let mut launcher = Part::fixed(Bone::L_ARM + 2, |b| launcher(b, ICE));
+    launcher.origin = joint[Bone::L_ARM + 3];
     launcher.axes = super::actor::hero::mount(joint);
     let mut sheath = Part::fixed(Bone::CHEST, arsenal::sheath);
     (sheath.origin, sheath.axes) = SHEATH;

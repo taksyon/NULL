@@ -46,14 +46,14 @@ import struct
 import subprocess
 import sys
 
-from fetch_assets import ROOT, fetch
+from fetch_assets import ROOT, fetch, source_path
 
 # Working rate for one-shot effects, and the rate they are stored at.
 RATE = 44100
 
 
 def L(source, level, speed=1.0, delay=0, low=None, high=None, start=None, length=None, fade=23,
-      rise=0, end=None, reverse=False):
+      rise=0, end=None, reverse=False, stutter=None, ring=None, crush=None):
     """Describe one layer.
 
     level   loudness relative to the other layers in the same sound
@@ -67,17 +67,28 @@ def L(source, level, speed=1.0, delay=0, low=None, high=None, start=None, length
     rise    milliseconds of fade-in, to slide a sound in under another one
     end     playback rate reached by the end. Lower than speed winds a machine down
     reverse play the trimmed piece backwards, so its tail becomes a swell
+    stutter (milliseconds, times): stick like a scratched disc. Every piece of
+            that length is played so many times before the next one follows
+    ring    multiply with a hum of this many Hz, which makes voices metallic
+    crush   (steps, hold): rough digital sound. Only so many levels of loudness
+            are left on either side of zero, and each sample is held so long
     """
     return dict(source=source, level=level, speed=speed, delay=delay, low=low, high=high,
-                start=start, length=length, fade=fade, rise=rise, end=end, reverse=reverse)
+                start=start, length=length, fade=fade, rise=rise, end=end, reverse=reverse,
+                stutter=stutter, ring=ring, crush=crush)
+
+
+def CUT(at, length):
+    """Tear a hole of silence into the layers listed before it (milliseconds)."""
+    return dict(source=None, delay=at, length=length)
 
 
 # --- Effects ---------------------------------------------------------------
 
 CUES = {
-    # Teleport. Air is sucked in, then slaps shut where the player was: a dull
+    # The Protector's jump. Air is sucked in, then slaps shut where he was: a dull
     # snap, a push of wind, and last a few sparks and specks of glass.
-    "glitch_0": [
+    "blink_0": [
         L("freesound/bamboo_swing_3", .5, 1.3, start=88, length=110, low=5000, rise=20, fade=4, reverse=True),
         L("freesound/balloon_4", 1, .62, 62, start=38, length=45, low=2600, fade=30),
         L("freesound/deep_thumps", .5, 1.5, 58, start=262, length=420, low=420, fade=300),
@@ -87,7 +98,7 @@ CUES = {
         L("freesound/welding_sparks", .2, 1, 110, start=120, length=360, high=3500, fade=260),
         L("break75/bfh1_glass_falling_03", .07, 1.1, 210, high=4000, length=330, fade=240),
     ],
-    "glitch_1": [
+    "blink_1": [
         L("freesound/bamboo_swing_1", .5, 1.25, start=88, length=110, low=5000, rise=20, fade=4, reverse=True),
         L("freesound/balloon_1", 1, .6, 62, length=45, low=2600, fade=30),
         L("freesound/deep_thumps", .5, 1.4, 58, start=3127, length=420, low=420, fade=300),
@@ -97,7 +108,7 @@ CUES = {
         L("freesound/welding_sparks", .2, 1, 100, start=945, length=360, high=3500, fade=260),
         L("break75/bfh1_glass_falling_04", .07, 1.1, 200, high=4000, length=330, fade=240),
     ],
-    "glitch_2": [
+    "blink_2": [
         L("freesound/bamboo_swing_2", .5, 1.3, start=95, length=110, low=5000, rise=20, fade=4, reverse=True),
         L("freesound/balloon_4", 1, .55, 62, start=38, length=45, low=2600, fade=30),
         L("freesound/deep_thumps", .5, 1.5, 58, start=6037, length=420, low=420, fade=300),
@@ -215,11 +226,13 @@ CUES = {
 # LUFS (see perceived()). New recordings are brought to the same level, so the
 # gains in src/audio/cues.rs stay right. Clips not listed keep the older rule.
 BALANCE = {
-    "glitch": -13.3, "vector": -13.3, "razor": -13., "contact": -18.6, "guard": -14.8, "lure": -19.7,
+    "glitch": -18.5, "rift": -16., "blink": -13.3, "well_push": -16.5, "well_pull": -16.5, "tackle": -18.5, "plunge": -19.5, "draw": -21., "lens": -25.,
+    "boost": -17., "rung": -21., "step_duct": -17.5, "step_duct_soft": -19.5, "groan": -22.,
+    "vector": -13.3, "razor": -13., "contact": -18.6, "guard": -14.8, "lure": -19.7,
     "switch": -24.5, "power": -15.5, "thud": -22.7, "slide": -19.4, "mantle": -20.2, "parry": -15.6,
     "hurt": -21.1, "pickup": -18.4, "objective": -15., "denied": -22.5, "overclock_on": -15.9,
     "overclock_off": -16.2, "blackout_on": -18.6, "blackout_off": -19.4, "body": -21.2,
-    "honk": -14., "chirp": -17., "douse": -20., "kindle": -23., "ignite": -17., "powder": -15.5, "puff": -21., "loop_fire": -27., "loop_bell": -18., "loop_shower": -24., "loop_tape": -24., "door_open": -15.8, "door_shut": -17.6, "lift_go": -17.4, "lift_stop": -17.2, "breaker_on": -16.2,
+    "honk": -14., "chirp": -17., "douse": -20., "kindle": -23., "ignite": -17., "powder": -15.5, "puff": -21., "loop_mains": -13., "loop_tubes": -15., "loop_sizzle": -16., "loop_fire": -27., "loop_bell": -18., "loop_shower": -24., "loop_tape": -24., "door_open": -15.8, "door_shut": -17.6, "lift_go": -17.4, "lift_stop": -17.2, "breaker_on": -16.2,
     "breaker_off": -17.9, "alarm": -14.3, "glass": -16.5, "blast": -20.6, "spark": -15.7,
 }
 
@@ -660,6 +673,193 @@ CUES |= {
 for i, take in enumerate((3, 9, 11, 15, 18, 20, 23, 25)):
     CUES[f"boot_{i}"] = [L(f"boots/metal_steps_{take:02d}", 1, .86, low=5200), L("synth/thump", .45, 1.2)]
 
+# --- The third round of moves ----------------------------------------------
+
+# Glitch, leaving. The picture falls apart, and so does the sound: scraps of a
+# modem, a voice and a gasp played backwards, one after the other, stuck, and
+# stored with far too few bits, over a sub that drops away. After 148 ms
+# everything stops dead. The mixer keeps the room silent as well until the Rift
+# opens. The scraps are short, and no two of them share a register: a wall of noise
+# would tear as well, but nobody wants to hear that a hundred times.
+def tear(data, piece, voice, words, breath, drop, slots):
+    """One Glitch. Each argument is (start in ms, speed), slots says when the voice
+    and the breath begin (ms)."""
+    second, third = slots
+    return [
+        L("freesound/balloon_1", .4, .7, length=30, low=1800, fade=22),
+        L("freesound/modem", .3, data[1], start=data[0], length=piece, stutter=(piece, 40 // piece + 1), crush=(6, 4),
+          high=500, low=4200, fade=10),
+        L(voice, .7, words[1], second, start=words[0], length=40, high=250, low=4500, reverse=True, stutter=(20, 2),
+          crush=(9, 5), rise=4, fade=8),
+        L("freesound/breathing", .55, breath[1], third, start=breath[0], length=90, high=700, low=5000, reverse=True,
+          ring=90, crush=(12, 5), rise=36, fade=3),
+        L("freesound/deep_thumps", 1, 2.4, start=drop, length=230, low=220, fade=60, end=.5),
+        CUT(second - 9, 7),
+        CUT(148, 200),
+    ]
+
+
+WHISPER, RADIO_MAN, GASP = "freesound/whispers", "freesound/radio_man", "freesound/gasp"
+CUES |= {
+    "glitch_0": tear((5150, 1.2), 11, WHISPER, (3480, .9), (3315, 1.1), 262, (52, 88)),
+    "glitch_1": tear((4300, .8), 17, RADIO_MAN, (60, .8), (1125, 1.2), 3127, (40, 92)),
+    "glitch_2": tear((7080, 1), 8, GASP, (560, .7), (4210, 1), 6037, (60, 96)),
+    "glitch_3": tear((5700, .7), 13, WHISPER, (6810, .7), (1720, .9), 262, (46, 84)),
+    "glitch_4": tear((7600, 1.5), 10, RADIO_MAN, (400, 1.1), (1520, 1.3), 3127, (56, 100)),
+    "glitch_5": tear((4600, 1.1), 19, GASP, (600, 1.2), (3315, .8), 6037, (44, 90)),
+}
+
+
+# Glitch, arriving. The world is back at once: air slaps shut around the player,
+# ice cracks through it, a last scrap of data runs dry, and the floor answers.
+def snap_back(crack, thump, data, speed):
+    return [
+        L("freesound/balloon_4", 1, .5 * speed, start=38, length=45, low=2400, fade=30),
+        L(crack[0], .55, crack[1] * speed, start=crack[2], length=140, high=500, low=9000, fade=110),
+        L("freesound/deep_thumps", .8, 1.35 * speed, 2, start=thump, length=420, low=260, fade=330),
+        L("freesound/decompression", .5, .8 * speed, 6, start=98, length=260, low=3500, fade=220),
+        L("freesound/modem", .16, 1.1 * speed, 30, start=data, length=30, stutter=(6, 4), crush=(5, 7), high=900, fade=60),
+        L("freesound/breathing", .16, .8, 70, start=4210, length=170, high=400, low=5000, rise=30, fade=130, crush=(24, 5)),
+    ]
+
+
+CUES |= {
+    "rift_0": snap_back(("freesound/ice_crack_1", .8, 138), 262, 5150, 1),
+    "rift_1": snap_back(("freesound/ice_crack_2", .7, 1443), 3127, 7080, .93),
+    "rift_2": snap_back(("freesound/ice_crack_3", .75, 1558), 6037, 4300, 1.08),
+    "rift_3": snap_back(("freesound/ice_crack_1", .7, 533), 3127, 7600, 1.02),
+    "rift_4": snap_back(("freesound/ice_crack_3", .85, 1733), 262, 5700, .97),
+}
+
+
+# Impulse. Space bends: everything is drawn in for 0.08 s, as long as the picture gathers
+# in front of the palm (GATHER in gravity.rs), then a very
+# deep push with soft edges. A steel frame and a ship's hull take the strain, ice
+# cracks, a rubbed glass slides down, and dust and grit settle. Pulling is the same
+# film backwards: the strain and the glass come first and rise into the push.
+def push(steel, bend, hull, thump, ice, grit):
+    return [
+        # The key press has to be heard at once: a dull knock of air, then the suck.
+        L("freesound/balloon_1", .3, .55, length=40, low=900, fade=26),
+        L("freesound/bamboo_swing_1", .9, .95, start=60, length=86, low=3500, rise=2, fade=3, reverse=True),
+        L("freesound/decompression", .5, .55, start=98, length=44, low=1800, rise=2, fade=4, reverse=True),
+        L("freesound/deep_thumps", 1, .8, 76, start=thump, length=800, low=170, rise=4, fade=620),
+        L("freesound/balloon_4", .5, .4, 78, start=38, length=50, low=500, fade=36),
+        L("freesound/blast_ied", .42, .5, 78, start=2033, length=330, low=240, rise=10, fade=290),
+        L("freesound/metal_creak", .27, bend, 95, start=steel, length=480, high=130, low=2200, rise=40, fade=420, end=bend * .55),
+        L("freesound/ship_groan", .22, .7, 100, start=hull, length=450, high=140, low=900, rise=40, fade=380, end=.45),
+        L(ice[0], .3, .5, 88, start=ice[1], length=130, high=300, low=5000, fade=100),
+        L("freesound/bowed_glass", .11, 1.25, 86, start=420, length=800, high=900, rise=20, fade=700, end=.45),
+        L("break75/bfh1_rock_falling_01", .1, .9, 400, start=grit, length=650, high=500, low=5500, rise=120, fade=500),
+    ]
+
+
+def pull(steel, bend, hull, thump, ice, grit):
+    return [
+        L("freesound/balloon_1", .3, .5, length=40, low=900, fade=26),
+        L("freesound/bamboo_swing_1", .35, .8, start=40, length=110, low=3000, rise=2, fade=60),
+        L("freesound/bowed_glass", .11, .5, start=420, length=300, high=900, rise=60, fade=20, end=1.5),
+        L("freesound/metal_creak", .27, bend * .55, start=steel, length=240, high=130, low=2200, rise=120, fade=14, end=bend * 1.3),
+        L("freesound/ship_groan", .2, .5, start=hull, length=210, high=140, low=900, rise=120, fade=14, end=.9),
+        L("freesound/deep_thumps", .5, 1.1, start=thump, length=320, low=110, rise=120, fade=8, reverse=True),
+        L("freesound/deep_thumps", 1, .85, 300, start=thump, length=700, low=180, rise=6, fade=560),
+        L("freesound/decompression", .45, .6, 300, start=98, length=200, low=1600, fade=170),
+        L(ice[0], .3, .5, 302, start=ice[1], length=130, high=300, low=5000, fade=100),
+        L("break75/bfh1_rock_falling_01", .1, 1, 400, start=grit, length=520, high=500, low=5500, rise=90, fade=400),
+    ]
+
+
+BENDS = [
+    (1000, .95, 3850, 262, ("freesound/ice_crack_1", 533), 100),
+    (2300, .82, 5450, 3127, ("freesound/ice_crack_2", 1443), 400),
+    (3600, 1.08, 10300, 6037, ("freesound/ice_crack_3", 1558), 250),
+]
+for i, bend in enumerate(BENDS):
+    CUES[f"well_push_{i}"] = push(*bend)
+    CUES[f"well_pull_{i}"] = pull(*bend)
+
+# From above. First the impact: a coat, both boots and the whole weight on somebody's
+# shoulders. The game plays Contact at the same time, which starts 52 ms later and
+# lies in the middle, so this stays below it.
+for i, (boots, first) in enumerate([(1, 366), (2, 366), (1, 380)]):
+    CUES[f"tackle_{i}"] = [
+        L("freesound/body_thump", 1, .82 - .05 * i, 2, start=first, length=380, low=800, fade=260),
+        L(f"freesound/fist_kick_{boots}", .7, .66, start=76 if boots == 1 else 28, length=240, low=600, fade=170),
+        L(f"freesound/fist_kick_{3 - boots}", .4, .72, 58, start=28 if boots == 1 else 76, length=220, low=500, fade=160),
+        L("kenney/cloth2", .6, .85 + .05 * i, low=4500),
+        L("freesound/bag_movement", .35, .75, 70, start=150, length=320, low=3500, rise=30, fade=180),
+    ]
+# A sixth of a second after that the blade goes in, short and dry. The breath leaves
+# with it and cloth settles. Drawing it out again is a sound of its own, because the
+# game decides when (finisher.rs has the times): steel along cloth, and a glove.
+for i, (stab, breath, out) in enumerate([(278, .84, 6330), (478, .92, 6380), (703, .78, 6300)]):
+    CUES[f"plunge_{i}"] = [
+        L("freesound/knife_stab", 1, .74, start=stab - 3, length=130, high=110, low=3200, fade=100),
+        L("freesound/knife_drawn", .2, 1.25, start=out, length=120, high=900, low=6500, rise=6, fade=70),
+        L("freesound/glove_punch", .4, .62, 4, length=150, low=700, fade=90),
+        L("freesound/gasp_male", .5, breath, 45, start=125, length=360, high=200, low=3000, rise=20, fade=260),
+        L("freesound/bag_movement", .28, .7, 230, start=150, length=330, low=2600, rise=60, fade=200),
+    ]
+    CUES[f"draw_{i}"] = [
+        L("freesound/knife_drawn", 1, .95 - .05 * i, start=out, length=230, high=700, low=7000, rise=4, fade=150),
+        L("freesound/bag_movement", .5, .8, start=150 + 60 * i, length=260, low=2200, rise=3, fade=180),
+        L("freesound/glove_punch", .3, .7, 20, length=120, low=600, fade=90),
+    ]
+
+# The second jump: a valve opens for a moment and a coil in the boots lets go.
+for i, (air, coil) in enumerate([(1, .8), (.92, .72), (1.08, .86)]):
+    CUES[f"boost_{i}"] = [
+        L("freesound/air_burst", 1, air, start=52, length=260, high=250, low=6500, fade=200),
+        L("freesound/coil_release", .55, coil, 4, start=708, length=200, high=200, low=6500, fade=150),
+        L("freesound/air_hiss", .3, 1.3 * air, 20, start=0, length=280, high=900, low=8000, rise=15, fade=220),
+        L("freesound/deep_thumps", .55, 2.2, start=262, length=240, low=240, fade=190),
+        L("kenney/cloth2", .3, 1.1, 25, low=3500),
+    ]
+
+# A glove or a boot on a rung: a real hand on a real pipe, with some leather.
+RUNGS = [("pipe_slap_1", 53, .9), ("pipe_knock", 13, .8), ("pipe_slap_2", 73, .85), ("pipe_fist_1", 63, .9),
+         ("pipe_fist_2", 73, 1), ("pipe_slap_1", 53, .76), ("pipe_fist_1", 63, .76), ("pipe_slap_2", 73, 1.02)]
+for i, (pipe, start, speed) in enumerate(RUNGS):
+    CUES[f"rung_{i}"] = [
+        L(f"freesound/{pipe}", 1, speed, start=start, length=430, high=150, low=2600, fade=400),
+        L("freesound/hand_slides", .16, .9, 6, start=705 if i % 2 else 2290, length=120, low=4500, fade=80),
+        L("kenney/cloth2", .12, .95 + .03 * (i % 3), 40, low=3000, length=200, fade=120),
+    ]
+
+# Inside or on top of a ventilation duct: the same shoes on a walkway of thin metal,
+# with a large empty box booming underneath. Creeping leaves little but the boom.
+SHEETS = [("steel_sheet_1", 163, .62), ("steel_sheet_2", 113, .58), ("steel_sheet_1", 793, .56),
+          ("steel_sheet_2", 828, .64), ("steel_sheet_1", 1453, .6), ("steel_sheet_2", 1173, .54)]
+STRIDES = [93, 1103, 2203, 3293, 4373, 5503]
+for i, (sheet, start, speed) in enumerate(SHEETS):
+    CUES[f"step_duct_{i}"] = [
+        L("freesound/metal_walkway", 1, .74 + .02 * (i % 3), start=STRIDES[i], length=230, low=2600, fade=180),
+        L("freesound/hollow_boom", .6, 1.35 - .06 * (i % 4), 3, start=18, length=420, low=500, fade=330),
+        L(f"freesound/{sheet}", .5, speed, 2, start=start, length=220, low=2200, fade=190),
+        L(STONE[i], .22, .85, low=3000),
+    ]
+    CUES[f"step_duct_soft_{i}"] = [
+        L("freesound/hollow_boom", 1, 1.3 - .05 * (i % 4), start=18, length=420, low=380, fade=330),
+        L("freesound/metal_walkway", .55, .66, start=STRIDES[i], length=200, low=900, fade=160),
+        L(STONE[i], .22, .75, low=1100),
+        L("freesound/hand_slides", .07, .7, 40, start=2290, length=180, low=2500, rise=20, fade=120),
+    ]
+# Now and then the sheet gives a little.
+for i, (start, speed) in enumerate([(1100, 1.1), (2300, .95), (3500, 1.2)]):
+    CUES[f"groan_{i}"] = [
+        L("freesound/metal_creak", 1, speed, start=start, length=520, high=150, low=2400, rise=60, fade=330, end=speed * .8),
+        L("freesound/ship_groan", .5, .9, 30, start=(3850, 8700, 10300)[i], length=400, high=120, low=1200, rise=60, fade=280),
+    ]
+
+# Looking through a stolen camera: its lens hunts for focus.
+CUES |= {
+    f"lens_{i}": [
+        L("freesound/flash_switches", .5, .9, length=120, low=5000, fade=70),
+        L("freesound/lens_focus", 1, .8, 30, start=start, length=360, low=6000, rise=30, fade=120),
+    ]
+    for i, start in enumerate((320, 1390, 2290))
+}
+
 # --- Voices ----------------------------------------------------------------
 
 # Helmet radio speech. Small speakers have no lows or highs, so the band is
@@ -696,6 +896,12 @@ BEDS = {
     # Two phrases on an electric piano, one after the other. The low rate and the
     # narrow filter make a small boombox out of a good recording.
     "loop_tape": ("freesound/rhodes_1+freesound/rhodes_2", 11025, 3600, 0, None, "beat"),
+    # Electricity. The coils in the ceiling of a gym with the lights on, once whole for
+    # transformers and once without its lows for the buzz of thin tubes, and an old
+    # transformer sizzling in an alley. Crickets sang along there, see CLEAN.
+    "loop_mains": ("freesound/gym_lights", 11025, 3000, .9, 2.5, True),
+    "loop_tubes": ("freesound/gym_lights", 22050, 7000, .9, 1.7, True),
+    "loop_sizzle": ("freesound/sizzling_transformer", 22050, 9000, 1.4, 4.2, True),
     "loop_servers": ("loops30/machine_11", 22050, 9000, 0, None, True),
     # A real evacuation siren down a corridor. One rising whoop, repeated by the
     # mixer while the alarm lasts. The low-pass keeps it from being shrill.
@@ -706,6 +912,14 @@ BEDS = {
     "pa_1": ("voices/pa_1", 22050, 7000, 0, None, False),
     "pa_2": ("voices/pa_2", 22050, 7000, 0, None, False),
     "pa_3": ("voices/pa_3", 22050, 7000, 0, None, False),
+}
+
+# What has to be taken out of a long recording before it is used: rumble of the
+# room below the hum, and a cricket at 5.2 kHz with its overtone.
+CLEAN = {
+    "loop_mains": "highpass=f=75,highpass=f=75",
+    "loop_tubes": "highpass=f=330,highpass=f=330,highpass=f=330",
+    "loop_sizzle": "highpass=f=90,highpass=f=90," + ",".join(["bandreject=f=5200:t=h:w=900"] * 4 + ["lowpass=f=5500"] * 2),
 }
 
 # --- Calculated sounds -----------------------------------------------------
@@ -735,10 +949,11 @@ SYNTHS = {"thump": thump}
 def find(source):
     """Locate the recording behind a source name, whatever its file type."""
     pack, name = source.split("/")
-    folder = ROOT / "source" / (pack if pack in ("kenney", "voices") else f"sounds/{pack}")
+    folder = pack if pack in ("kenney", "voices") else f"sounds/{pack}"
     for suffix in (".ogg", ".flac", ".wav"):
-        if (folder / (name + suffix)).is_file():
-            return folder / (name + suffix)
+        path = source_path(ROOT / "source" / folder / (name + suffix))
+        if path.is_file():
+            return path
     raise FileNotFoundError(source)
 
 
@@ -775,16 +990,44 @@ def onset(data, rate):
     return max(0, first - rate // 500)
 
 
+def damage(data, layer):
+    """Break a piece the way a failing machine would: stutter, hum, coarse steps."""
+    if layer["stutter"]:
+        size, times = round(layer["stutter"][0] * RATE / 1000), layer["stutter"][1]
+        # Each repeat fades over 1 ms at both ends. A bare cut would click.
+        soft = RATE // 1000
+        pieces = [data[i:i + size] for i in range(0, len(data) - size + 1, size)]
+        data = array("f", (x * min(1., i / soft, (size - 1 - i) / soft)
+                           for piece in pieces for _ in range(times) for i, x in enumerate(piece)))
+    if layer["ring"]:
+        turn = math.tau * layer["ring"] / RATE
+        data = array("f", (x * math.sin(turn * i) for i, x in enumerate(data)))
+    if layer["crush"]:
+        steps, hold = layer["crush"]
+        top = max(map(abs, data)) or 1.
+        rough = [round(data[i - i % hold] / top * steps) / steps * top for i in range(len(data))]
+        # The steps keep their character without their hiss.
+        data = ffmpeg(["-f", "f32le", "-ar", str(RATE), "-i", "-", "-af", "lowpass=f=5000", "-ar", str(RATE)], rough)
+    return data
+
+
 def combine(layers):
     """Trim, retune, delay and add the layers of one sound."""
     out = []
     for layer in layers:
+        if layer["source"] is None:
+            first, count = (round(layer[k] * RATE / 1000) for k in ("delay", "length"))
+            edge = RATE // 700
+            for i in range(max(0, first - edge), min(len(out), first + count + edge)):
+                out[i] *= min(1., max(first - i, i - first - count, 0) / edge)
+            continue
         data = decode(layer["source"], RATE, layer["low"], layer["high"])
         start = onset(data, RATE) if layer["start"] is None else round(layer["start"] * RATE / 1000)
         stop = len(data) if layer["length"] is None else start + round(layer["length"] * RATE / 1000)
         data = data[start:stop]
         if layer["reverse"]:
             data = data[::-1]
+        data = damage(data, layer)
         offset = round(RATE * layer["delay"] / 1000)
         speed = layer["speed"]
         last = speed if layer["end"] is None else layer["end"]
@@ -878,9 +1121,11 @@ def radio(source):
                    "-ar", str(RADIO_RATE)], out)
 
 
-def bed(source, rate, low, start, length, loops):
+def bed(source, rate, low, start, length, loops, clean=None):
     """Prepare a long recording, hiding the seam if it repeats."""
     data = [x for part in source.split("+") for x in decode(part, rate, low)]
+    if clean:
+        data = ffmpeg(["-f", "f32le", "-ar", str(rate), "-i", "-", "-af", clean, "-ar", str(rate)], data)
     data = data[int(start * rate):int((start + length) * rate) if length else None]
     if not loops:
         fade = rate // 4
@@ -921,7 +1166,7 @@ if __name__ == "__main__":
     for name, source in RADIO.items():
         clips[name] = RADIO_RATE, quantize(radio(source), RADIO_RATE)
     for name, (source, rate, low, start, length, loops) in BEDS.items():
-        clips[name] = rate, quantize(bed(source, rate, low, start, length, loops), rate, BALANCE.get(name))
+        clips[name] = rate, quantize(bed(source, rate, low, start, length, loops, CLEAN.get(name)), rate, BALANCE.get(name))
     destination = ROOT / "sfx"
     destination.mkdir(exist_ok=True)
     write_bank(clips, destination / "bank.bin")

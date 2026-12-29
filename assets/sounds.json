@@ -1660,5 +1660,239 @@
     "license": "CC0-1.0",
     "size": 39410,
     "sha256": "7be5a14b435cc54838b9472d49ddf1ebdcc16f769b7b1085b879ea24609c5fad"
+  },
+  "freesound/modem.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/188828.wav",
+    "page": "https://freesound.org/people/0ktober/sounds/188828/",
+    "title": "modem_dial.wav",
+    "author": "0ktober",
+    "license": "CC0-1.0",
+    "size": 1642574,
+    "sha256": "cd84f1b8ec85a0d7e4609be1e86e45e4bb329d7966f4e13b8ce48e57583d91a3"
+  },
+  "freesound/whispers.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/193812.wav",
+    "page": "https://freesound.org/people/geoneo0/sounds/193812/",
+    "title": "Four_Voices_Whispering_6.wav",
+    "author": "geoneo0",
+    "license": "CC0-1.0",
+    "size": 895648,
+    "sha256": "294e14bb44e1dd8262610f7ffadd707a72a33971814f09b212134449466f3bfc"
+  },
+  "freesound/radio_man.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/67669.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/67669/",
+    "title": "voice_male_radio_who_to_engage_2.flac",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 57630,
+    "sha256": "a78ba17e1323dcdc5fff466fb681fb4615de81dd93cb7f22c5fdb25a26a91d22"
+  },
+  "freesound/gasp.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/414213.wav",
+    "page": "https://freesound.org/people/iokera/sounds/414213/",
+    "title": "gasp.wav",
+    "author": "iokera",
+    "license": "CC0-1.0",
+    "size": 89370,
+    "sha256": "7dfe7a38c3bb5a68f705864f67e86ba5dcf728105d9e94088f7b66fc3c21901b"
+  },
+  "freesound/gasp_male.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/344415.wav",
+    "page": "https://freesound.org/people/jawbutch/sounds/344415/",
+    "title": "Male Gasp 4.wav",
+    "author": "jawbutch",
+    "license": "CC0-1.0",
+    "size": 73578,
+    "sha256": "fa8f0a57deb88b201b3c29f13b2fc953b63335e83a25f6b64ac341c50b1ad6a0"
+  },
+  "freesound/breathing.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/434548.wav",
+    "page": "https://freesound.org/people/TheCurlyOne/sounds/434548/",
+    "title": "Scared Breathing 2.flac",
+    "author": "TheCurlyOne",
+    "license": "CC0-1.0",
+    "size": 844638,
+    "sha256": "949222e39e96b27811468c607cc130579cd522115faacba1b140ebd4c75b0699"
+  },
+  "freesound/ice_crack_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/262635.wav",
+    "page": "https://freesound.org/people/j_p_higgins/sounds/262635/",
+    "title": "Ice Crack 1",
+    "author": "j_p_higgins",
+    "license": "CC0-1.0",
+    "size": 96920,
+    "sha256": "e6ebcae8b4b309de6e2694c08131e550da3018902ad4296a5558b43ffd6a4c27"
+  },
+  "freesound/ice_crack_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/262634.wav",
+    "page": "https://freesound.org/people/j_p_higgins/sounds/262634/",
+    "title": "Ice Crack 2",
+    "author": "j_p_higgins",
+    "license": "CC0-1.0",
+    "size": 150546,
+    "sha256": "5a0866f456cce134edaf30a9a74c32a75d7b6188349bc62aad777e43ca8a9ace"
+  },
+  "freesound/ice_crack_3.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/177214.wav",
+    "page": "https://freesound.org/people/ecfike/sounds/177214/",
+    "title": "Ice Crack 8.wav",
+    "author": "ecfike",
+    "license": "CC0-1.0",
+    "size": 214290,
+    "sha256": "5e925365fdb97a649fa2d36c8d94eaf034d530407d929d26e320716c6ebdce89"
+  },
+  "freesound/ship_groan.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/73257.wav",
+    "page": "https://freesound.org/people/jakobhandersen/sounds/73257/",
+    "title": "Ship groans in harbour.wav",
+    "author": "jakobhandersen",
+    "license": "CC0-1.0",
+    "size": 1769550,
+    "sha256": "3d42da9a0bcaf5fddea87f9ea3196e59f01ea43dd1e680e3f88fb7ecc488a42f"
+  },
+  "freesound/metal_creak.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/172407.wav",
+    "page": "https://freesound.org/people/EagleStealthTeam/sounds/172407/",
+    "title": "Creaking Metal - With Metallic Reverb",
+    "author": "EagleStealthTeam",
+    "license": "CC0-1.0",
+    "size": 505682,
+    "sha256": "f98ac9c25f737b1b7cd9afccf95d678d2760db56782954505d9829b0a97d7a88"
+  },
+  "freesound/bowed_glass.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/396536.wav",
+    "page": "https://freesound.org/people/SinewaveLab/sounds/396536/",
+    "title": "Glass Bowed 04.wav",
+    "author": "SinewaveLab",
+    "license": "CC0-1.0",
+    "size": 206450,
+    "sha256": "a8862b5983d68e5376824422d6dc116174de0ec6e43ee70a0429bd770e3e3b57"
+  },
+  "freesound/knife_stab.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/411743.wav",
+    "page": "https://freesound.org/people/neilsher/sounds/411743/",
+    "title": "Knife Stab.wav",
+    "author": "neilsher",
+    "license": "CC0-1.0",
+    "size": 197666,
+    "sha256": "513e091da2bb120a3e579cfc808a44f22404e9ce255a5bc3762a4b8012f25fe2"
+  },
+  "freesound/knife_drawn.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/387957.wav",
+    "page": "https://freesound.org/people/giddster/sounds/387957/",
+    "title": "Metal sound 9 (knife unsheathed)",
+    "author": "giddster",
+    "license": "CC0-1.0",
+    "size": 654308,
+    "sha256": "7241c3112ea94ab0142dcf2d0bb0ae96ae0adf85047eeeb9ef31580bbf0079c6"
+  },
+  "freesound/coil_release.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/418229.wav",
+    "page": "https://freesound.org/people/KieranKeegan/sounds/418229/",
+    "title": "Spring loaded release",
+    "author": "KieranKeegan",
+    "license": "CC0-1.0",
+    "size": 108646,
+    "sha256": "701c6752aff5cf006dee5514717366ced930166bf0b0b6a13ddcad29d7879cf3"
+  },
+  "freesound/pipe_slap_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369088.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369088/",
+    "title": "VSH-30-hand-slap-metal pipe-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 167290,
+    "sha256": "9c301091f811edac32901eea42d3758ba0df67b2817fc1c5eb178b215bad6826"
+  },
+  "freesound/pipe_slap_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369132.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369132/",
+    "title": "VSH-32-hand-slap-metal pipe-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 181990,
+    "sha256": "c59ab3462f736c0ccf8fd77917295e2f1196e57769a29cc0ccda6e6ac359c04a"
+  },
+  "freesound/pipe_knock.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369099.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369099/",
+    "title": "VSH-25-knuckle-thump-metal pipe-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 167474,
+    "sha256": "3f08b120783f21a0e9e12c6e69cc06ee2539ddfc3da80be947bcb86330aecb8d"
+  },
+  "freesound/pipe_fist_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369110.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369110/",
+    "title": "VSH-13-fist-thump-metal pipe-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 99300,
+    "sha256": "30180be87d4001c3485d129487af0fa49ca326b5f196186e5bfe9262aff6770b"
+  },
+  "freesound/pipe_fist_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/369112.wav",
+    "page": "https://freesound.org/people/newagesoup/sounds/369112/",
+    "title": "VSH-11-fist-thump-metal pipe-short.wav",
+    "author": "newagesoup",
+    "license": "CC0-1.0",
+    "size": 153464,
+    "sha256": "3c9513bcdc39a6f055fded39a1d2e1e0f3ade569903c950f337e0ac96154cee0"
+  },
+  "freesound/steel_sheet_1.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340495.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340495/",
+    "title": "Steel_Sheet_Banging.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 184684,
+    "sha256": "e16c0974a1500da5205b51b0c490a7051741502803e93fbf52bffe7dceaf0760"
+  },
+  "freesound/steel_sheet_2.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340494.wav",
+    "page": "https://freesound.org/people/mickyman5000/sounds/340494/",
+    "title": "Steel_Sheet_Hitting.wav",
+    "author": "mickyman5000",
+    "license": "CC0-1.0",
+    "size": 155106,
+    "sha256": "be613e169deb86bbd2b051ed7a235575491083258c0be89a6f4af43907354583"
+  },
+  "freesound/metal_walkway.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/39473.wav",
+    "page": "https://freesound.org/people/hello_flowers/sounds/39473/",
+    "title": "0129_Walking on Metal 1.wav",
+    "author": "hello_flowers",
+    "license": "CC0-1.0",
+    "size": 1279932,
+    "sha256": "fc4c4f858da8545519d2bef75d7aa9cf6dab3b28d46d47bda59d238e83c71bc6"
+  },
+  "freesound/hollow_boom.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/336487.wav",
+    "page": "https://freesound.org/people/Faulkin/sounds/336487/",
+    "title": "Boom_01.wav",
+    "author": "Faulkin",
+    "license": "CC0-1.0",
+    "size": 85586,
+    "sha256": "d94f701c0b91e1d198dce87d5dcf27bd4de9bbdd36d93aea45edcd79b65fec16"
+  },
+  "freesound/lens_focus.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/362818.wav",
+    "page": "https://freesound.org/people/Tony01726/sounds/362818/",
+    "title": "CameraFocusing.wav",
+    "author": "Tony01726",
+    "license": "CC0-1.0",
+    "size": 353346,
+    "sha256": "193da64c41763df7caf68685b2bcf53d0086b462f0d4a8032fbfd982c8114813"
+  },
+  "freesound/sizzling_transformer.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/362443.wav",
+    "page": "https://freesound.org/people/aerror/sounds/362443/",
+    "title": "electrified crickets",
+    "author": "aerror",
+    "license": "CC0-1.0",
+    "size": 879182,
+    "sha256": "986f70b62a782dd51da30c24be2e068e3a46f87b5a4fea5c31b21304fbe588c0"
   }
 }

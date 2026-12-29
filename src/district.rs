@@ -233,7 +233,9 @@ pub(super) unsafe fn shadows(g: &Game, actors: &[stage::Actor]) {
         }
         let q = p + Y * (0.062 - delta);
         glBegin(6);
-        color(0, 0.91 * (1. - delta / 1.3));
+        // Under a roof the lamps draw real shadows, see shades.rs.
+        let dark = if g.zone_at(p + Y).is_some_and(|z| z.open < 0.5) { 0.25 } else { 0.91 };
+        color(0, dark * (1. - delta / 1.3));
         vertex(q);
         color(0, 0.);
         for i in 0..=32 {

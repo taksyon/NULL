@@ -22,6 +22,9 @@ void main(){
         N=normalize(T*slope.x+B*slope.y+N*sqrt(max(.01,1.-dot(slope,slope))));
     }
     vec3 v=normalize(localEye-p);
+    // Bumps too small for a pixel widen the highlight instead of sparkling.
+    vec3 nx=dFdx(N),ny=dFdy(N);
+    orm.b=sqrt(sqrt(min(1.,orm.b*orm.b*orm.b*orm.b+min(.18,.30*(dot(nx,nx)+dot(ny,ny))))));
     vec3 rgb=surfaceLight(p+origin,N,v,base,orm.b,orm.a);
     rgb*=mix(.31,1.,smoothstep(0.,.15,p.y));
     gl_FragColor=vec4(outputLight(throughAir(rgb,v,length(localEye-p),room.a)),1.);

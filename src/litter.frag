@@ -58,6 +58,9 @@ void main(){
         N=normalize(T*slope.x+B*slope.y+N*sqrt(max(.01,1.-dot(slope,slope))));
     }
     vec3 v=normalize(eye-p);
+    // Bumps too small for a pixel widen the highlight instead of sparkling.
+    vec3 nx=dFdx(N),ny=dFdy(N);
+    skin.r=sqrt(sqrt(min(1.,skin.r*skin.r*skin.r*skin.r+min(.18,.30*(dot(nx,nx)+dot(ny,ny))))));
     base.a=1.;
     // Nothing here is new, and nobody dusts. Tops collect the most.
     float dust=.22*smoothstep(.55,.95,N.y);

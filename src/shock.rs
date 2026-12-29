@@ -58,16 +58,28 @@ impl Game {
             }
         });
     }
-    /// The ring that runs over the picture while a wave passes the eye: how far it
-    /// has come (0 the middle, 1 the corners) and how strong it is.
+    /// What Impulse does to the head of whoever casts it: radians upwards and metres
+    /// back. Only the picture moves, the aim stays where it is.
+    pub fn recoil(&self) -> (f32, f32) {
+        let t = self.poise.cast - 0.08;
+        if self.poise.power != 3 || self.remote.is_some() || !(0. ..1.).contains(&t) {
+            return (0., 0.);
+        }
+        // A blow, a swing back beyond the middle, and rest.
+        let blow = (t / 0.03).min(1.) * (-t * 8.).exp() * (t * 13.).cos() * (1. - t);
+        let way = if self.poise.inward { -0.6 } else { 1. };
+        (0.020 * blow * way, 0.05 * blow * way)
+    }
+    /// The ring that runs over the picture while the pressure of an explosion or a
+    /// heavy fall passes the eye: how far it has come (0 the middle, 1 the corners)
+    /// and how strong it is. Impulse is not pressure, it bends space: gravity.rs.
     pub fn ripple(&self) -> (f32, f32) {
         let eye = self.camera();
         let force = |w: &Wave| {
-            let near = 1. - ((w.p - eye).len() / if w.d == O { 14. } else { 5. }).min(1.);
+            let near = 1. - ((w.p - eye).len() / 14.).min(1.);
             let near = if w.kind == Blow::Thud { near * 0.5 } else { near };
             let t = w.age / RIPPLE;
-            let way = if w.kind == Blow::Pull { 1. - t } else { t };
-            (t < 1.).then_some((way * 1.15, near * (1. - t)))
+            (t < 1. && w.d == O).then_some((t * 1.15, near * (1. - t)))
         };
         self.waves.iter().filter_map(force).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0., 0.))
     }
@@ -141,7 +153,7 @@ impl Game {
             }
         }
         if self.poise.shot < 0.07 {
-            let from = self.eye() + self.shot() * 0.8;
+            let from = self.muzzle() + self.shot() * 0.3;
             all.push((from, 6., V(17., 9., 2.8) * (0.5 * (1. - self.poise.shot / 0.07))));
         }
         for b in self.bolts.iter().filter(|b| (b.p - eye).len() < 40.) {
@@ -184,7 +196,10 @@ mod tests {
         g.blast(from, true);
         g.blast(from + X * 9., false);
         assert_eq!(g.waves.len(), 2);
-        assert!(g.ripple().1 > 0.5);
+        assert!(g.ripple().1 > 0.2, "an explosion nine metres away");
+        g.waves.retain(|w| w.d != O);
+        assert_eq!(g.ripple().1, 0., "Impulse bends space instead");
+        g.blast(from + X * 9., false);
         g.spread(RIPPLE);
         assert_eq!(g.ripple().1, 0.);
         g.spread(PUSH);
@@ -195,6 +210,23 @@ mod tests {
             g.shock(O, X, Blow::Push);
         }
         assert!(g.waves.len() < 13);
+    }
+
+    #[test]
+    fn impulse_kicks_the_picture_but_not_the_aim() {
+        let mut g = Game::new();
+        g.menu = false;
+        g.energy = 100.;
+        let pitch = g.pitch;
+        g.power(3);
+        assert!(g.waves.len() == 1 && g.poise.power == 3 && !g.poise.inward);
+        let mut most = 0f32;
+        for _ in 0..150 {
+            g.tick(1. / 120., &[0; 512]);
+            most = most.max(g.recoil().0);
+        }
+        assert!(most > 0.012 && most < 0.03, "about a degree: {most}");
+        assert!(g.recoil() == (0., 0.) && g.pitch == pitch);
     }
 
     #[test]

@@ -32,7 +32,7 @@ The dedicated rig packer expects the Cesium Man GLB identified in [rig.json](rig
 
 ## Sound effects
 
-The same fetcher verifies 182 CC0 recordings listed in `sounds.json`. The [credits](licenses/README.md) name each author and page. Rebuild the sound bank with FFmpeg on PATH.
+The same fetcher verifies 208 CC0 recordings listed in `sounds.json`. The [credits](licenses/README.md) name each author and page. Rebuild the sound bank with FFmpeg on PATH.
 
     python3 -B tools/fetch_assets.py --check
     python3 -B tools/pack_sounds.py
@@ -41,7 +41,7 @@ The same fetcher verifies 182 CC0 recordings listed in `sounds.json`. The [credi
 
 New or changed effects are brought to a fixed loudness, listed under `BALANCE`. Those numbers were measured from the mix that was balanced by ear in play. Change them only on purpose. `src/audio/cues.rs` sets how loud each event is in the game.
 
-To add a recording, put it in `source/sounds/<pack>/` and give it an entry in `sounds.json` with its page, author, licence, size and SHA-256. Use CC0 only. The fetcher refuses download addresses it doesn't know.
+To add a recording, put it in `source/sounds/<pack>/` and give it an entry in `sounds.json` with its page, author, licence, size and SHA-256. Use CC0 only. Recordings that are not in `source/` yet can wait in another folder of the same layout: name it in `NULL_NEW_SOURCES`. The fetcher refuses download addresses it doesn't know.
 
 To exercise the mixer and SDL without a display, run the development executable with `--sound-check`.
 

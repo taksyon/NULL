@@ -49,6 +49,8 @@ pub use speaker::{Frame, Speaker};
 pub enum Floor {
     Stone,
     Metal,
+    /// Thin sheet steel with nothing but air under it: the big ventilation ducts.
+    Duct,
     Carpet,
     Water,
     Glass,
@@ -83,6 +85,22 @@ pub enum Cue {
     Razor,
     /// The blade connecting.
     Contact,
+    /// Between two places: the second half of a Glitch, when the picture comes back.
+    Rift,
+    /// Impulse. True when it pulls instead of pushing.
+    Well(bool),
+    /// Landing on somebody's shoulders with both boots.
+    Tackle,
+    /// The blade going in from above, slowly enough to hear it.
+    Plunge,
+    /// The blade being drawn out again.
+    Draw,
+    /// The lens of a stolen camera, finding its focus.
+    Lens,
+    /// The second jump in midair.
+    Boost,
+    /// A hand or a boot on a rung, a pipe or the inside of a duct.
+    Rung,
     /// Player footstep. Loudness runs from 0 (creeping) to 1 (sprinting).
     Step(Floor, f32),
     /// Player landing. Loudness 0..1 with fall speed.

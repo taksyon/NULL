@@ -169,6 +169,7 @@ impl Builder {
                 let end = a + du + dv;
                 let low = V(a.0.min(end.0), a.1.min(end.1), a.2.min(end.2));
                 let high = V(a.0.max(end.0), a.1.max(end.1), a.2.max(end.2));
+                let rims = self.rims(p, (u, v), n, a, (du, dv));
                 let Cell { batch, patches, .. } = self.cell(at, low, high);
                 if takes_light(skin) {
                     let step = bake::spacing(shade);
@@ -182,8 +183,36 @@ impl Builder {
                 batch.color(tint, gloss);
                 batch.normal(n.0, n.1, n.2);
                 batch.quad(a, du, dv);
+                batch.rims(rims);
             }
         }
+    }
+    /// How far the corners of a piece are from the edges of its face, for worn and
+    /// chipped edges: low u, high u, low v, high v. An edge that runs on into the
+    /// next wall, or ends in a corner of the room, is no edge at all.
+    fn rims(&self, p: V, (u, v): (V, V), n: V, a: V, (du, dv): (V, V)) -> [[f32; 4]; 4] {
+        let (wide, tall) = (u.len(), v.len());
+        let (right, up) = (u * (1. / wide.max(1e-6)), v * (1. / tall.max(1e-6)));
+        let (x, y) = ((a - p).dot(right), (a - p).dot(up));
+        let (w, h) = (du.len(), dv.len());
+        // Look just past the edge, a little below the surface and a little above it.
+        let open = |s: f32, t: f32, out: V| {
+            let q = p + right * s + up * t + out * 0.03;
+            !self.covered(q - n * 0.02) && !self.covered(q + n * 0.03)
+        };
+        let free = [
+            open(0., y + h * 0.5, right * -1.),
+            open(wide, y + h * 0.5, right),
+            open(x + w * 0.5, 0., up * -1.),
+            open(x + w * 0.5, tall, up),
+        ];
+        [(0., 0.), (w, 0.), (w, h), (0., h)].map(|(s, t)| {
+            let far = [x + s, wide - x - s, y + t, tall - y - t];
+            let d: [f32; 4] = std::array::from_fn(|i| if free[i] { far[i].max(0.) } else { 50. });
+            // hall.frag expects the axes in the order Builder::sides uses.
+            let first = V(n.2, n.0, n.1).abs();
+            if right.dot(first).abs() > 0.5 { d } else { [d[2], d[3], d[0], d[1]] }
+        })
     }
     /// All six faces of a box, painted by their direction and shelter.
     fn sides(&mut self, low: V, high: V, finish: &dyn Fn(V, f32, V) -> Paint) {
@@ -407,7 +436,9 @@ pub(super) fn scenery(l: &Level) -> Builder {
     stairwell(&mut b);
     kennel(&mut b);
     outfit::build(&mut b);
+    sheetmetal::build(&mut b);
     rigging::mounts(&mut b);
+    rungs::build(&mut b, l);
     plumes::openings(&mut b);
     plumes::camp(&mut b);
     looking_glass::dress(&mut b);
@@ -964,6 +995,7 @@ fn duct(b: &mut Builder, low: V, high: V) {
             b.brick(c + along * (k as f32 * 0.1) - Y * 0.018, along * 0.03 + across * 0.46 + Y * 0.02, METAL);
         }
     }
+    sheetmetal::edges(b, low, high, along, across);
     hangers(b, low, high, 2.9);
 }
 
@@ -1302,4 +1334,17 @@ fn signs(b: &mut Builder) {
     ] {
         b.letters(p, right, s, 0.04, c);
     }
+}
+
+#[test]
+fn walls_that_go_on_have_no_worn_edge() {
+    let wall = |x: f32| Block { p: V(x, 1.5, -500.), h: V(1., 1.5, 0.1), kind: Kind::Concrete };
+    let b = Builder::new(&[wall(0.), wall(2.)]);
+    // The front of the left wall, from its lower left corner: the right side runs on
+    // into the second wall, the left side and the top are free.
+    let front = b.rims(V(-1., 0., -499.9), (X * 2., Y * 3.), Z, V(-1., 0., -499.9), (X * 2., Y * 3.));
+    assert_eq!(front[0][0], 0.);
+    assert_eq!(front[1][0], 2.);
+    assert!(front.iter().all(|c| c[1] == 50.));
+    assert_eq!(front[2][3], 0.);
 }

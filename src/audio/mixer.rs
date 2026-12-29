@@ -1,18 +1,24 @@
 //! Brings every source together and shapes the final output.
 use super::bank::{bank, Clip};
 use super::beds::Beds;
-use super::cues::{shots, Shot};
+use super::cues::{groan, shots, Shot};
 use super::dsp::{cutoff, soften, Dice, Glide, OnePole, BLOCK, RATE};
 use super::reverb::Reverb;
 use super::score::Score;
 use super::voice::{Placement, Voice};
-use super::{Ambience, Cue, Listener};
+use super::{Ambience, Cue, Floor, Listener};
 use std::collections::BTreeMap;
 
 /// Voices allowed before the quietest is faded out to make room.
 const VOICES: usize = 32;
 /// Hard limit, counting voices that are already fading out.
 const CEILING: usize = 48;
+
+/// A Glitch: the tearing stops after so many seconds, and the world stays silent
+/// until the picture is back or, at the latest, until the second number.
+const TORN: (f32, f32) = (0.148, 0.21);
+/// How many steps in a duct make the sheet creak: one in this many.
+const CREAKS: usize = 9;
 
 /// Samples kept for the Blackout shimmer, about 23 ms.
 const WAVER: usize = 1024;
@@ -38,6 +44,10 @@ pub struct Mixer {
     effects: Glide,
     music: Glide,
     duck: Glide,
+    /// Seconds since a Glitch began, while the player is between two places.
+    torn: Option<f32>,
+    /// Volume of the whole world, music included: 1, or 0 in that short silence.
+    world: Glide,
     /// Playback speed of the world: 1 normally, lower during Overclock.
     pace: Glide,
     /// How far into Blackout's underwater sound, 0..1.
@@ -68,6 +78,8 @@ impl Default for Mixer {
             effects: Glide::default(),
             music: Glide::default(),
             duck: Glide::at(1.),
+            torn: None,
+            world: Glide::at(1.),
             pace: Glide::at(1.),
             veil: Glide::default(),
             veil_filter: Default::default(),
@@ -87,6 +99,20 @@ impl Mixer {
             for voice in self.voices.iter_mut().filter(|v| v.family == line) {
                 voice.dying = true;
             }
+        }
+        match cue {
+            Cue::Glitch => self.torn = Some(0.),
+            // The scraps of the way there end where the new place begins.
+            Cue::Rift => {
+                self.torn = None;
+                for voice in self.voices.iter_mut().filter(|v| v.family == "glitch") {
+                    voice.dying = true;
+                }
+            }
+            Cue::Step(Floor::Duct, loud) if self.dice.pick(CREAKS) == 0 => {
+                self.start(groan(loud), None, listener, 0.);
+            }
+            _ => {}
         }
         let spoken = matches!(cue, Cue::Say(..) | Cue::Bark(..));
         for mut shot in shots(cue).into_iter().flatten() {
@@ -180,6 +206,14 @@ impl Mixer {
         );
         self.duck
             .aim(if scene.paused { 0.3 } else { 1. }, 0.15, frames);
+        // Between two places there is nothing to hear. It ends abruptly and comes
+        // back even faster, both just slowly enough not to click.
+        self.torn = self
+            .torn
+            .map(|t| t + frames as f32 / RATE)
+            .filter(|t| *t < TORN.1);
+        let gone = self.torn.is_some_and(|t| t > TORN.0);
+        self.world.aim(if gone { 0. } else { 1. }, 0.003, frames);
         self.pace
             .aim(if scene.slow { 0.5 } else { 1. }, 0.12, frames);
         self.veil
@@ -208,8 +242,9 @@ impl Mixer {
         let sway = (std::f32::consts::TAU * self.waver_phase).sin();
         let veil_tone = cutoff(1100. + 250. * sway);
         for ((out, world), score) in stereo.chunks_exact_mut(2).zip(world).zip(score) {
-            let volume = self.effects.next() * self.duck.next();
-            let music = self.music.next();
+            let there = self.world.next();
+            let volume = self.effects.next() * self.duck.next() * there;
+            let music = self.music.next() * (0.25 + 0.75 * there);
             let veil = self.veil.next();
             let mut frame = [0; 2].map(|_: i32| 0f32);
             for i in 0..2 {

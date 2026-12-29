@@ -12,8 +12,10 @@ void main(){
         vec2 off=uv-.5;
         float weight=1.-1.4*dot(off,off);
         vec3 c=texture2D(frame,uv).rgb;
+        // One broken pixel would stay in the memory of the eye for ever.
+        if(!(c.r+c.g+c.b>=0.&&c.r+c.g+c.b<100000.))continue;
         sum+=weight*log(clamp(dot(c,vec3(.25,.6,.15)),.002,4.));
         weights+=weight;
     }
-    gl_FragColor=vec4(vec3(exp(sum/weights)),target.z);
+    gl_FragColor=vec4(vec3(exp(sum/max(weights,.001))),target.z);
 }

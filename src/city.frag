@@ -89,6 +89,25 @@ void main(){
         float h=hash(room+tag.zw),k=hash(room*1.7+tag.w);
         lit*=step(.30,h)*mix(.25,1.25,k*k);
         lit*=k>.93?vec3(.35,.8,1.):h>.93?vec3(1.,.35,.55):mix(vec3(1.,.72,.42),vec3(.72,.92,1.),fract(h*7.));
+        // Behind the pane is a room, not a sheet of light: a brighter ceiling, a wall
+        // with furniture that shifts as one passes, half-drawn blinds, somebody standing there.
+        vec2 f=fract(st*look.yz);
+        float fine=1.-smoothstep(.10,.45,fwidth(st.x*look.y));
+        if(fine>0.){
+            vec2 look2=vec2(dot(v,T),v.y)/max(.18,dot(v,N));
+            vec2 q=f-clamp(look2,-2.,2.)*vec2(.16,.12);     // the same point on the back wall
+            float inside=mix(.55,1.35,smoothstep(.25,.95,q.y));
+            inside*=.70+.45*hash(floor(vec2(q.x*4.+h*9.,q.y*3.))+room);
+            float blind=step(1.-.75*fract(h*31.),f.y)*step(.55,fract(k*17.));
+            inside=mix(inside,.42+.16*sin(f.y*70.)*(1.-smoothstep(.02,.05,fwidth(f.y))),blind);
+            // One window in nine: head and shoulders against the light, shifting its weight.
+            float who=step(.89,fract(h*113.+k*7.));
+            vec2 body=f-vec2(.35+.3*fract(k*29.)+.015*sin(weather.x*.4+h*40.),.0)-look2*vec2(.05,.03);
+            float shape=max(smoothstep(.090,.070,length((body-vec2(0.,.60))*vec2(1.,.8))),
+                smoothstep(.17,.145,abs(body.x)+.45*max(0.,body.y-.36))*step(body.y,.52));
+            inside*=1.-.9*who*shape;
+            lit*=mix(1.,inside,fine);
+        }
         // A few televisions.
         if(fract(h*53.)>.965)lit*=.55+.45*sin(weather.x*11.+h*90.)*sin(weather.x*4.7+k*40.);
         // Soot below every ledge, and streaks where the rain runs.
@@ -122,6 +141,15 @@ void main(){
         // A fault: the tube stutters.
         if(tag.x<2.5&&tag.z<0.)power*=clamp((sin(weather.x*2.1+tag.w)+sin(weather.x*41.)*.6+1.3)*1.4,.1,1.);
         rgb=linearColor(col.rgb)*2.2*power;
+        if(tag.x<2.5&&tag.w>500.){
+            // The door of a balcony: a curtain in folds, not quite closed, lit from
+            // the ceiling behind it, with the shadow of a table at the bottom.
+            float u=dot(p,T),y=p.y-tag.w+1000.,h=hash(floor(vec2(p.y*.29,(p.x+p.z)*.1)));
+            float folds=.74+.26*sin(u*31.+2.2*sin(u*6.3+h*9.));
+            float shut=smoothstep(.12,.18,abs(fract(u*.47+h)-.5));
+            float room=mix(.30,1.3,smoothstep(.1,2.,y))*(1.-.6*step(y,.72)*step(.4,fract(u*.9+h*3.)));
+            rgb*=mix(1.5*room,folds*mix(.45,1.05,smoothstep(0.,1.9,y)),shut);
+        }
     }else if(tag.x<3.5){            // billboard
         // Light points: colour is sampled once per point.
         vec2 grid=vec2(110.,165.);
