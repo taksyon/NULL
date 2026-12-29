@@ -207,6 +207,8 @@ impl Game {
             on_air: None,
             hints: Vec::new(),
             fx: Vec::new(),
+            stains: Vec::new(),
+            spurts: Vec::new(),
             sounds: Vec::new(),
             noise: Vec::new(),
             fate: Fate::Active,
@@ -355,6 +357,7 @@ impl Game {
             *t -= dt
         }
         self.fx.retain(|f| f.2 > 0.);
+        self.seep(delta);
         self.spread(dt);
         for s in &mut self.speech {
             s.2 -= dt;
@@ -513,7 +516,14 @@ impl Game {
         match self.mantle {
             // Pulling up into a low space folds the body on the way.
             Some((_, true)) => self.crouch = true,
-            _ if self.crouch => self.mantle = None,
+            // Pressing crouch lets go.
+            _ if low => self.mantle = None,
+            // Over a rail with a duct right above it: knees up and head down. The
+            // body straightens by itself as soon as there is room again.
+            Some((goal, false)) => {
+                let over = V(self.b.p.0, goal.1, self.b.p.2);
+                self.crouch |= [over, goal].iter().any(|p| w.iter().any(|b| b.overlaps(bounds(*p, HUMAN))));
+            }
             _ => {}
         }
         if self.b.v.flat().len() > 9. {

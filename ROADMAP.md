@@ -10,9 +10,9 @@ The mission can be played from the street to the roof and back. The second playt
 
 1. Whatever the playtest shows. Nothing new has been judged in motion or by ear yet.
 2. Win back speed. The new light costs about a third of the frame rate, most of it for drawing the tower.
-3. The two duct entrances that don't work, and more light in tunnels and pipes.
+3. More light in tunnels and pipes.
 4. Smoother thin lines while moving (temporal antialiasing).
-5. Blood that leaves stains, and hands that close around what they hold.
+5. Hands that close around what they hold.
 6. The market and Lethe House as part of the benchmark.
 
 The section below describes the renderer before this work.

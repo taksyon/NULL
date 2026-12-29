@@ -30,6 +30,8 @@ pub struct Settings {
     pub subtitles: bool,
     /// Hard lightning. Off: a slow, gentle glow instead.
     pub flashes: bool,
+    /// Blood on walls and floors.
+    pub blood: bool,
     /// Off: no shadows, reflections or glow, for slower machines.
     pub quality: bool,
     /// Size of the picture before it is stretched to the window, in percent. The
@@ -52,6 +54,7 @@ impl Default for Settings {
             marker: true,
             subtitles: true,
             flashes: true,
+            blood: true,
             quality: true,
             scale: 100,
             keys: Keys::default(),
@@ -59,7 +62,7 @@ impl Default for Settings {
     }
 }
 /// Number of lines in the options screen.
-pub const LINES: usize = 14;
+pub const LINES: usize = 15;
 
 /// The horizontal field of view, in degrees, that a vertical one gives on a screen
 /// of 16 to 9. Wider screens show more at the sides, narrower ones less.
@@ -90,7 +93,8 @@ impl Settings {
             9 => ("SUBTITLES", switch(self.subtitles)),
             10 => ("OBJECTIVE MARKER", switch(self.marker)),
             11 => ("LIGHTNING", if self.flashes { "FLASHES" } else { "SOFT" }.to_string()),
-            12 => ("HIGH QUALITY", switch(self.quality)),
+            12 => ("BLOOD", switch(self.blood)),
+            13 => ("HIGH QUALITY", switch(self.quality)),
             _ => ("RESOLUTION", format!("{} %", self.scale)),
         }
     }
@@ -125,13 +129,14 @@ impl Settings {
             9 => self.subtitles = !self.subtitles,
             10 => self.marker = !self.marker,
             11 => self.flashes = !self.flashes,
-            12 => self.quality = !self.quality,
+            12 => self.blood = !self.blood,
+            13 => self.quality = !self.quality,
             _ => self.scale = (self.scale + by * 10).clamp(50, 100),
         }
     }
     fn write(&self) -> String {
         format!(
-            "mouse {}\ninvert {}\nfov {}\nhands {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nquality {}\n{}",
+            "mouse {}\ninvert {}\nfov {}\nhands {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nblood {}\nquality {}\n{}",
             self.mouse,
             self.invert,
             self.fov,
@@ -145,6 +150,7 @@ impl Settings {
             self.marker,
             self.subtitles,
             self.flashes,
+            self.blood,
             self.quality,
             self.keys.write()
         )
@@ -173,6 +179,7 @@ impl Settings {
                 ("marker", _) => s.marker = on,
                 ("subtitles", _) => s.subtitles = on,
                 ("flashes", _) => s.flashes = on,
+                ("blood", _) => s.blood = on,
                 ("quality", _) => s.quality = on,
                 _ => {}
             }

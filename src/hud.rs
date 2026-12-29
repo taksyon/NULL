@@ -137,7 +137,7 @@ impl Ui {
         // Same places as in `menu` below.
         let (top, step, rows) = match self.page {
             Page::Main => (270., 46., MAIN.len()),
-            Page::Options => (250., 27., LINES),
+            Page::Options => (251., 24., LINES),
             Page::Controls => {
                 let column = ((x - GRID.0 + 12.) / GRID.1).floor();
                 let row = ((y - GRID.2 + 6.) / GRID.3).floor();
@@ -299,7 +299,7 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
         Page::Options => {
             for i in 0..LINES {
                 let (name, value) = set.line(i);
-                let y = 256. + i as f32 * 27.;
+                let y = 256. + i as f32 * 24.;
                 let on = i == ui.cursor;
                 text(57., y, name, 2., if on { ICE } else { WHITE });
                 text(400., y, &value, 2., if on { ICE } else { GOLD });

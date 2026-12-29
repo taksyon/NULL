@@ -97,6 +97,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     blasts::dust(g, camera, &mut puffs);
     flames::haze(g, camera, &mut puffs);
     takedown(g, &mut puffs);
+    splatter::mist(g, camera, &mut puffs);
     puffs.sort_by(|a, b| (b.p - camera.eye).len().total_cmp(&(a.p - camera.eye).len()));
     let up = armor::cross(camera.right, camera.forward);
     for q in &puffs {
@@ -109,6 +110,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
             b.vertex(q.p + camera.right * (x * q.size) + up * (y * q.size));
         }
     }
+    splatter::streaks(g, camera, b);
 }
 
 /// What a drop assassination throws into the air (finisher.rs): a short dark spray
@@ -119,7 +121,7 @@ fn takedown(g: &Game, puffs: &mut Vec<Puff>) {
     let Some(f) = g.finish.filter(|f| f.blow != Blow::Glance) else { return };
     let light = lamps::at(g, f.neck + Y * 0.3);
     let r = |i: i32, j: i32| rand(i * 37 + j * 1009 + f.victim as i32 * 7);
-    let bursts: &[(f32, i32, f32)] = if f.blow == Blow::Blade { &[(IN, 60, 1.), (OUT, 18, 0.6)] } else { &[] };
+    let bursts: &[(f32, i32, f32)] = if f.blow == Blow::Blade && splatter::shown() { &[(IN, 60, 1.), (OUT, 18, 0.6)] } else { &[] };
     for &(at, many, force) in bursts {
         for i in 0..many {
             // The drops leave one after the other, not as one ball.

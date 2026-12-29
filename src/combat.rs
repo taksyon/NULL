@@ -23,6 +23,12 @@ impl Game {
         if g.hp <= 0 {
             return;
         }
+        // Blades and bolts draw blood. Fire and long falls do not.
+        if damage > 0 && !g.machine() && (known || push != O) {
+            let dead = g.hp <= damage;
+            self.bleed(i, push, known, dead);
+        }
+        let g = &mut self.guards[i];
         // The dead are not re-killed, but sleepers can still be murdered.
         g.hp -= damage;
         if push != O {

@@ -23,7 +23,7 @@ pub struct Riser {
     /// Heights of the storeys it serves, lowest first.
     pub from: usize,
     pub to: usize,
-    /// It begins in the undercity, above something to step on.
+    /// It begins in the undercity, on top of the machine that blows into it.
     pub deep: bool,
     /// Which way the hatches at duct height look: -1 north, 1 south.
     pub hatch: f32,
@@ -71,6 +71,9 @@ pub const ROOM: f32 = 1.12;
 const SHEET: f32 = 0.04;
 /// Thick enough that nobody walks upright below the next ledge and falls off their own.
 const LEDGE: f32 = 0.14;
+/// A deep shaft stands on the ventilation machine in the undercity: height of its foot
+/// above the floor there. One jump leads in, whatever the run-up.
+const FOOT: f32 = 1.32;
 
 /// Something to step on below the ducts: storey, x, z.
 pub const CABINETS: &[(usize, f32, f32)] = &[(0, 17.1, -43.9), (1, 17.1, -43.9), (2, 17.1, -43.9), (3, 17.1, -43.9), (4, 17.1, -43.9)];
@@ -108,12 +111,13 @@ impl Riser {
     /// Heights of the ledges from the bottom up, and the side each is on (-1 west).
     pub fn ledges(&self) -> Vec<(f32, f32)> {
         let mut out = Vec::new();
-        let mut side = 1.;
+        let mut side = if self.deep { -1. } else { 1. };
         let mut add = |y: f32| {
             out.push((y, side));
             side = -side;
         };
         if self.deep {
+            add(UNDER + FOOT);
             add(UNDER + DECK);
             add(-1.34);
         }
@@ -131,7 +135,7 @@ impl Riser {
     }
     /// Lowest and highest point.
     pub fn span(&self) -> (f32, f32) {
-        let low = if self.deep { UNDER + DECK - 0.35 } else { FLOOR[self.from] };
+        let low = if self.deep { UNDER + FOOT - LEDGE } else { FLOOR[self.from] };
         (low, FLOOR[self.to] + if self.to == 0 { 4.3 } else { 4.6 })
     }
     /// The opening it needs in a floor.
@@ -141,8 +145,12 @@ impl Riser {
     /// Openings of the wall that looks north (-1) or south (1): height from and to.
     pub fn openings(&self, side: f32) -> Vec<(f32, f32)> {
         let mut out = Vec::new();
+        // The deep end: north to the catwalk, south to the floor of the generator hall.
         if self.deep && side == self.hatch {
             out.push((UNDER + DECK, UNDER + DECK + 1.3));
+        }
+        if self.deep && side == self.door {
+            out.push((UNDER + FOOT, UNDER + FOOT + 1.4));
         }
         for &y in &FLOOR[self.from..=self.to] {
             if side == self.door {
@@ -263,17 +271,22 @@ pub fn build(l: &mut Level) {
     }
     // A weak work light in every doorway. It shows the way in and leaves the ducts dark.
     for r in RISERS {
-        for i in r.from..=r.to {
-            let z = if r.door < 0. { r.z.0 } else { r.z.1 };
-            let p = V((r.x.0 + r.x.1) * 0.5, FLOOR[i] + 1.98, z + r.door * 0.05);
+        let z = if r.door < 0. { r.z.0 } else { r.z.1 };
+        let storeys = [Circuit::Lobby, Circuit::Offices, Circuit::Labs, Circuit::Archive, Circuit::Garden];
+        let mut doors: Vec<(f32, f32, Circuit)> = (r.from..=r.to).map(|i| (FLOOR[i], 1.98, storeys[i])).collect();
+        if r.deep {
+            doors.push((UNDER, FOOT + 1.33, Circuit::Station));
+        }
+        for (floor, up, circuit) in doors {
+            let p = V((r.x.0 + r.x.1) * 0.5, floor + up, z + r.door * 0.05);
             l.lamps.push(Lamp {
                 p,
                 color: 0xffa640,
                 reach: 3.4,
                 power: 0.5,
-                circuit: [Circuit::Lobby, Circuit::Offices, Circuit::Labs, Circuit::Archive, Circuit::Garden][i],
-                min: V(p.0 - 2.5, FLOOR[i] - 0.3, p.2 - 2.5),
-                max: V(p.0 + 2.5, FLOOR[i] + 2.6, p.2 + 2.5),
+                circuit,
+                min: V(p.0 - 2.5, floor - 0.3, p.2 - 2.5),
+                max: V(p.0 + 2.5, p.1 + 0.62, p.2 + 2.5),
                 form: Form::Glow,
                 flicker: 0.,
             });
@@ -399,7 +412,6 @@ mod tests {
     }
     /// From the gallery over its rail into the cage, on every storey above the lobby.
     #[test]
-    #[ignore = "FAILS: this way in does not work by jumping yet"]
     fn the_cage_is_entered_over_the_rail() {
         let r = &RISERS[1];
         for i in 1..=4 {
@@ -419,34 +431,26 @@ mod tests {
             assert!(g.b.p.2 > r.z.0 && (g.b.p.1 - y).abs() < 0.05, "storey {i}: ended at {:?}", g.b.p);
         }
     }
-    /// From the floor of the generator hall into the shaft, over the machine below it.
+    /// From the floor of the generator hall into the shaft with one jump, wherever one
+    /// jumps and from anywhere in front of the missing panel.
     #[test]
-    #[ignore = "FAILS: this way in does not work by jumping yet"]
-    fn the_deep_shaft_is_entered_from_the_machine() {
+    fn the_deep_shaft_is_entered_from_the_floor() {
         let r = &RISERS[0];
-        let mut g = lone();
-        g.energy = 0.;
-        g.b = body(V(-16.9, UNDER, -42.6));
-        g.b.ground = true;
-        let mut keys = [0; 512];
-        // Onto the machine, west to below the open half of the shaft, up to the east.
-        let quarter = std::f32::consts::FRAC_PI_2;
-        let mut part = 0;
-        for t in 0..960 {
-            g.energy = 0.;
-            let p = g.b.p;
-            part = match part {
-                0 if p.1 > UNDER + 1.29 && p.2 < -43.7 => 1,
-                1 if p.0 < -17.2 => 2,
-                2 if p.1 > UNDER + DECK - 0.03 => 3,
-                k => k,
-            };
-            g.yaw = [0., -quarter, quarter, quarter][part];
-            keys[26] = (part < 3) as u8;
-            keys[44] = (part % 2 == 0 && t % 40 > 5) as u8;
-            g.tick(1. / 120., &keys);
+        let mid = (r.x.0 + r.x.1) * 0.5;
+        for (x, press) in [(mid - 0.4, 0), (mid - 0.1, 25), (mid, 60), (mid + 0.2, 40), (mid + 0.42, 90)] {
+            let mut g = lone();
+            g.b = body(V(x, UNDER, r.z.1 + 1.6));
+            g.b.ground = true;
+            let mut keys = [0; 512];
+            for t in 0..360 {
+                g.energy = 0.;
+                let inside = g.b.p.2 < r.z.1 - 0.3 && g.b.p.1 > UNDER + FOOT - 0.1;
+                keys[26] = !inside as u8;
+                keys[44] = (!inside && t > press) as u8;
+                g.tick(1. / 120., &keys);
+            }
+            assert!((g.b.p.1 - UNDER - FOOT).abs() < 0.03 && g.b.p.2 < r.z.1, "from x {x}: ended at {:?}", g.b.p);
         }
-        assert!((g.b.p.1 - UNDER - DECK).abs() < 0.35 && g.b.p.2 < r.z.1, "ended at {:?}", g.b.p);
     }
     /// The whole system hangs above everybody's head, and no patrol walks on it.
     #[test]

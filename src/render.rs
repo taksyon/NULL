@@ -67,6 +67,8 @@ mod beams;
 // Furniture, tools and rubbish.
 #[path = "litter.rs"]
 mod litter;
+#[path = "splatter.rs"]
+mod splatter;
 #[path = "looking_glass.rs"]
 mod looking_glass;
 #[path = "marker.rs"]
@@ -500,6 +502,7 @@ struct Scene {
     heaven: u32,
     props: Option<props::Props>,
     litter: litter::Litter,
+    splatter: splatter::Splatter,
     marker: marker::Marker,
 }
 /// A patch of hardened foam: a heap of lumps that shrinks when it gets old.
@@ -777,6 +780,7 @@ unsafe fn draw(
     let (e, yaw, pitch, roll) = targets.lens.map_or_else(|| g.sight(), |(e, yaw, pitch)| (e, yaw, pitch, 0.));
     lamps::flash(g, e);
     blasts::bent(post != 0);
+    splatter::show(view.settings.blood);
     let camera = hall::Camera::new(e, yaw, pitch, aspect, slope).rolled(roll);
     // The player's own body: skinned if its files are there. One pose serves the
     // shadow and the main pass.
@@ -794,7 +798,7 @@ unsafe fn draw(
     }
     // Flashlights: draw their shadow maps, then tell everyone who shades surfaces.
     targets.beams.prepare(g, &camera, &mut targets.effects, scene.legacy);
-    for program in [Some(id), Some(model), Some(scene.hall.program()), Some(scene.litter.program)]
+    for program in [Some(id), Some(model), Some(scene.hall.program()), Some(scene.litter.program), Some(scene.splatter.program)]
         .into_iter()
         .chain([scene.props.as_ref().map(|p| p.program), scene.cast.as_ref().map(|c| c.program())])
         .flatten()
@@ -804,6 +808,7 @@ unsafe fn draw(
     light::configure(scene.outside.program(), false, skip, focus);
     light::configure(scene.neon.program, false, skip, focus);
     light::configure(scene.litter.program, false, skip, focus);
+    light::configure(scene.splatter.program, false, skip, focus);
     if let Some(props) = &scene.props {
         light::configure(props.program, false, skip, focus);
     }
@@ -855,6 +860,7 @@ unsafe fn draw(
     light::configure(scene.outside.program(), post != 0, skip, focus);
     light::configure(scene.neon.program, post != 0, skip, focus);
     light::configure(scene.litter.program, post != 0, skip, focus);
+    light::configure(scene.splatter.program, post != 0, skip, focus);
     if let Some(props) = &scene.props {
         light::configure(props.program, post != 0, skip, focus);
     }
@@ -904,6 +910,7 @@ unsafe fn draw(
     }
     props::draw(scene.props.as_ref(), g, e);
     scene.litter.draw(g, &camera);
+    scene.splatter.draw(g, &camera);
     scene.outside.draw(g, e);
     scene.heaven(g, &camera, post == 0);
     // After everything the signs hang on or stand in front of.
@@ -1482,6 +1489,7 @@ pub fn run() {
             neon: neon::Neon::load(legacy, &signs),
             hall,
             litter: litter::Litter::load(legacy, imported),
+            splatter: splatter::Splatter::load(legacy),
             road: lamps::Slots::find(id),
             metal: lamps::Slots::find(model),
             people: cast.as_ref().map(|c| lamps::Slots::find(c.program())),

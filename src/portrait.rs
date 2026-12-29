@@ -156,6 +156,20 @@ fn air_step(s: &mut Scenery, after: f32) {
     s.hold(&[W, SPACE], after);
 }
 
+/// A killing in front of a wall in the laboratories, this long ago. `pitch` is where the
+/// player looks afterwards.
+fn killing(s: &mut Scenery, ago: f32, pitch: f32) {
+    let g = &mut s.g;
+    (g.b, g.yaw, g.pitch) = (body(V(-14., 10., -61.2)), std::f32::consts::PI, 0.);
+    g.guards[1].b = body(V(-14., 10., -59.8));
+    (g.guards[1].face, g.guards[1].wait) = (Z, 99.);
+    s.hold(&[], 0.3);
+    s.g.attack(true);
+    s.hold(&[], ago.min(0.4));
+    s.g.pitch = pitch;
+    s.hold(&[], (ago - 0.4).max(0.));
+}
+
 /// Impulse, this long ago. Crouched with the upgrade it pulls.
 fn impulse(s: &mut Scenery, ago: f32, pull: bool) {
     let keys: &[usize] = if pull { &[CTRL] } else { &[] };
@@ -522,6 +536,10 @@ fn inside() -> Vec<Shot> {
             s.g.pitch = -1.1;
             s.hold(&[], 0.4)
         }),
+        // What a blade leaves behind.
+        shot("hands-blood-spray", |s| killing(s, 0.10, 0.)),
+        shot("hands-blood-wall", |s| killing(s, 5., 0.)),
+        shot("hands-blood-pool", |s| killing(s, 22., -0.62)),
         // The player's own body, looking down at it.
         shot("body-stand", |s| {
             s.g.pitch = -1.3;

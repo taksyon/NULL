@@ -241,7 +241,9 @@ float marked(vec3 world,inout vec3 N,inout vec4 base,inout float rough,inout flo
 #endif
 vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,float shelter){
     float ember=0.;
+#ifndef GLOSSY
     rough=max(rough,.26);
+#endif
 #ifndef CLEAN
     if(markAt[0].w>0.)ember=marked(world,N,base,rough,metal);
 #endif

@@ -106,6 +106,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Steam valves, car alarms, bottles, cans and vending machines. The third kick is free.
 - SHOCK rounds and water, also under a sprinkler. A bottle held into a flame.
 - Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises.
+- Blood. Killing leaves marks on walls and floors, putting people to sleep does not. Rain washes it off. BLOOD in the options hides it.
 
 **Places**
 
@@ -131,6 +132,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/hunter.rs`, `src/protector.rs` | The two special opponents |
 | `src/abilities.rs`, `src/glitch.rs`, `src/combat.rs` | Powers and fights |
 | `src/pounce.rs`, `src/finisher.rs`, `src/clinch.rs` | Drop assassinations: the rules, the scene, the hands |
+| `src/stains.rs`, `src/splatter.rs` | Blood: where it lands, how it looks |
 | `src/rift.rs`, `src/nightmare.rs`, `src/marker.rs` | What Glitch looks like on the way, and at the place you aim for |
 | `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
@@ -152,7 +154,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 
 | Command (inside `nix-shell`) | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 280 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos, and two duct entrances that don't work yet |
+| `cargo test --release --offline` | 288 tests, including walks from the street to the roof with real key presses. Eight more are switched off: demos and measurements |
 | `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
 | `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `cargo run --release --offline -- --sound-check` | Plays the main sounds |
@@ -162,7 +164,6 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 - One mission. Collision uses upright boxes, so crates do not tumble.
 - The coat passes through walls and furniture. In first person no arms are shown while carrying a body.
 - In third person the launcher always glows cyan, whatever is loaded, and the gloves are the old ones.
-- You can't get into the shaft of the atrium over the rail of the gallery, nor into the lowest shaft from the machine in the generator hall. The other openings work.
 - Hands don't close all the way around pipes and ropes.
 - Looking straight down with a wide field of view shows two pale strips of the hood.
 - LOW has a simpler Glitch and no bent space around Impulse.

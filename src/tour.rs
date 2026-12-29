@@ -299,6 +299,7 @@ fn stops() -> Vec<Stop> {
         stop("duct-riser-inside", V(-16.65, 1.92, -43.74), V(-17.6, 3.3, -43.74)),
         stop("duct-riser-garden", V(-14.0, 21.62, -40.4), V(-17.2, 22.2, -44.)),
         stop("duct-riser-deep", V(-14.4, -4.38, -41.), V(-17., -3., -44.)),
+        stop("duct-riser-foot", V(-16.2, -4.38, -40.6), V(-17.05, -4., -43.6)),
         stop("duct-atrium", V(4.8, 1.92, -47.), V(-3.7, 5., -57.)),
         stop("duct-atrium-gallery", V(-1., 6.62, -60.6), V(-3.7, 7.2, -57.9)),
         stop("duct-tunnel-inside", V(-8.6, 4.33, -41.9), V(-1., 3.9, -41.9)),

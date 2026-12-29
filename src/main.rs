@@ -106,6 +106,8 @@ mod steam;
 mod hearth;
 mod blaze;
 mod sprinkle;
+// Blood on floors and walls.
+mod stains;
 mod motor;
 mod guest;
 // Bottles and cans.
@@ -529,6 +531,9 @@ data! {
         /// Things that somebody gave away.
         hints: Vec<Hint>,
         fx: Vec<(V, V, f32, u32)>,
+        /// Blood on floors and walls, and in the air (stains.rs).
+        stains: Vec<stains::Stain>,
+        spurts: Vec<stains::Spurt>,
         /// Sounds for the mixer since the last frame.
         sounds: Vec<Cue>,
         /// Noises characters can hear on the next tick: place and radius.
