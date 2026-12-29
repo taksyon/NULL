@@ -19,7 +19,8 @@
 //!   way 0 5 -40      can a guard walk from here to there? If not, how far do they get?
 //!   alone            nobody but Voss, who is upstairs, and all cameras dead
 //!   guard 3          a guard three metres ahead, or in front of the wall there, who stands
-//!                    and looks away until something happens. guard 3 me: looks here
+//!                    and looks away until something happens. guard 3 me: looks here. The
+//!                    report always tells what he is doing, however far away
 //!   round ARC        choose a round of the launcher
 //!   rich             all upgrades, all rounds
 //!   god, unseen, endless, calm     test functions; calm is FLASHES OFF
@@ -139,6 +140,8 @@ struct Rehearsal<'a> {
     film: (f32, f32, usize),
     /// The guard of the step `guard`, and where he looks as long as nothing happens.
     sentry: Option<(usize, V)>,
+    /// The same one, for the report, whatever happens to him.
+    placed: Option<usize>,
     camera: Option<Camera<'a>>,
 }
 
@@ -147,7 +150,7 @@ impl Rehearsal<'_> {
         let mut g = Game::new();
         g.menu = false;
         g.hushed = true;
-        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, camera: None }
+        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, camera: None }
     }
     /// Press what is new and let go of what is no longer held, like the event loop of `run`.
     fn hands(&mut self, held: &[i32]) {
@@ -256,7 +259,7 @@ impl Rehearsal<'_> {
             Step::Alone => {
                 self.g.guards.truncate(1);
                 self.g.cams.iter_mut().for_each(|c| c.dead = true);
-                self.sentry = None;
+                (self.sentry, self.placed) = (None, None);
             }
             Step::Guard(ahead, here) => {
                 let (f, p) = (self.g.dir().flat().unit(), self.g.b.p);
@@ -269,6 +272,7 @@ impl Rehearsal<'_> {
                 b.home = b.b.p;
                 b.face = if *here { f * -1. } else { f };
                 self.sentry = Some((self.g.guards.len(), b.face));
+                self.placed = Some(self.g.guards.len());
                 self.g.guards.push(b);
             }
             Step::Round(i) => self.g.round = *i,
@@ -319,9 +323,12 @@ impl Rehearsal<'_> {
                 state.push(word.to_string());
             }
         }
-        // Whoever is close, dead or alive.
-        let near = g.guards.iter().map(|b| ((b.b.p - g.b.p).len(), b)).filter(|(far, _)| *far < 12.).min_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((far, b)) = near {
+        // Whoever is close, dead or alive, and the guard of the script wherever he is.
+        let far = |b: &Guard| (b.b.p - g.b.p).len();
+        let near = (0..g.guards.len()).filter(|&i| far(&g.guards[i]) < 12.).min_by(|&a, &b| far(&g.guards[a]).total_cmp(&far(&g.guards[b])));
+        let own = self.placed.filter(|&i| i < g.guards.len() && near != Some(i));
+        for b in near.into_iter().chain(own).map(|i| &g.guards[i]) {
+            let far = far(b);
             let how = if b.hp <= 0 { "dead".to_string() } else if b.sleep { "asleep".to_string() } else { format!("{:?}", b.mind).to_lowercase() };
             state.push(format!("{:?} {far:.1} m {how}", b.role));
         }

@@ -47,12 +47,13 @@ const NORTH: V = V(0., 0., -1.);
 const HIGH: f32 = UNDER + DECK;
 
 /// Every place, by where it leads.
-pub const ROUTES: [Route; 19] = [
-    // The approach: straight up the cooling stacks, for those who skip the decks.
-    way(Make::Pipe, V(-6.5, 0., 2.7), X, 12., 1., &[]),
+pub const ROUTES: [Route; 21] = [
+    // The approach: straight up the cooling stacks, for those who skip the decks. The
+    // first one passes the gallery of the pump works.
+    way(Make::Pipe, V(-6.5, 0., 2.7), X, 12., 1., &[5.1]),
     way(Make::Ladder, V(15., 0., -4.), Z, 16., 1., &[]),
-    way(Make::Pipe, V(-18.5, 0., 7.), WEST, 8., 1., &[]),
-    way(Make::Bundle, V(-13.5, 0., -14.), WEST, 20., 1., &[]),
+    way(Make::Pipe, V(-20.6, 0., 8.6), WEST, 8., 1., &[]),
+    way(Make::Bundle, V(-13.5, 8., -14.), WEST, 20., 1., &[]),
     way(Make::Chain, V(13.5, 0., 11.35), X, 4., 1., &[]),
     // The glass front: past the end of every ledge, up to the roof.
     way(Make::Pipe, V(-18., 0., -33.5), WEST, 25.9, 1.3, &[5., 10., 15., 20.]),
@@ -78,6 +79,10 @@ pub const ROUTES: [Route; 19] = [
     way(Make::Bundle, V(1.6, UNDER, -38.7), NORTH, HIGH, 0.9, &[]),
     // The store room of the lobby floor: up to the duct through the wall.
     way(Make::Pipe, V(11.9, 0.3, -65.6), WEST, 0.3 + DECK, 0.9, &[]),
+    // The pump works: from the street in the north onto the roof above the dock, and
+    // from the pipe bridge over the lane onto the settling tanks.
+    way(Make::Ladder, V(-17., 0., -17.), NORTH, 8., 1., &[]),
+    way(Make::Ladder, V(-12.2, 12., -4.), Z, 16., 1., &[]),
 ];
 
 /// Between the wall and the middle of the pipe.
@@ -456,7 +461,9 @@ mod tests {
         for id in [1, 5, 11] {
             let r = &ROUTES[id];
             let mut g = at(id);
-            g.b.p = r.hang(r.foot.1 + 0.02) + r.out * 5.;
+            // Number 1 is in a lane, so come along the lane.
+            let back = if id == 1 { r.out * 1. - X * 4. } else { r.out * 5. };
+            g.b.p = r.hang(r.foot.1 + 0.02) + back;
             let d = (r.foot + r.out * OFF + Y * 6. - g.eye()).unit();
             (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());
             assert!(g.glitch());
@@ -494,7 +501,7 @@ mod tests {
             let r = &ROUTES[1];
             let mut g = at(1);
             g.sneak = keys.is_empty();
-            g.b.p = r.hang(r.foot.1 + 0.02) + r.out * 5.;
+            g.b.p = r.hang(r.foot.1 + 0.02) + r.out * 1. - X * 4.;
             hold(&mut g, keys, 0.3);
             let d = (r.foot + r.out * OFF + Y * 6. - g.eye()).unit();
             (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());

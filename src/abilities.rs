@@ -248,7 +248,7 @@ impl Game {
                 self.say("PUPPET   /   FIGHTING FOR YOU");
             }
             Some(Catch::Door(i)) => {
-                self.doors[i].hold = if long { 9999. } else { 8. };
+                (self.doors[i].hold, self.doors[i].ours) = (if long { 9999. } else { 8. }, true);
                 self.say("LOCK OVERRIDDEN");
             }
             Some(Catch::Device(i)) => {

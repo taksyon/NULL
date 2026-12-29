@@ -105,6 +105,13 @@ impl Batch {
             v.rim = rim.map(|d| (50. - d).max(0.));
         }
     }
+    /// Take over everything from another batch, moved by `by`.
+    pub(super) fn append(&mut self, other: Batch, by: V) {
+        self.vertices.extend(other.vertices.into_iter().map(|mut v| {
+            v.position = [v.position[0] + by.0, v.position[1] + by.1, v.position[2] + by.2];
+            v
+        }));
+    }
     pub(super) fn count(&self) -> usize {
         self.vertices.len()
     }

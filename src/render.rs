@@ -91,6 +91,8 @@ mod mesh;
 use mesh::*;
 #[path = "district.rs"]
 mod district;
+#[path = "breeze.rs"]
+mod breeze;
 #[path = "stacks.rs"]
 mod stacks;
 #[path = "tenement.rs"]
@@ -99,6 +101,8 @@ mod tenement;
 mod westfront;
 #[path = "eastfront.rs"]
 mod eastfront;
+#[path = "midfront.rs"]
+mod midfront;
 #[path = "city.rs"]
 mod city;
 #[path = "beams.rs"]

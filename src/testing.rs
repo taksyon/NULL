@@ -27,7 +27,7 @@ pub(in super::super) const COUNT: usize = SWITCHES.len() + PLACES.len();
 /// Where the three columns begin, the first line, and the step from line to line.
 const LEFT: [f32; 3] = [57., 480., 724.];
 const TOP: f32 = 286.;
-const STEP: f32 = 25.;
+const STEP: f32 = 21.;
 /// How many places stand in one column.
 const TALL: usize = PLACES.len().div_ceil(2);
 /// Where the values of the switches stand.

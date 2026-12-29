@@ -84,6 +84,12 @@ fn sources() -> &'static [Source] {
         for p in steam::GRATES {
             out.push(Source { p: p + Y * 0.2, hum: Hum::Steam, gain: 0.22, circuit: None });
         }
+        // The quarter around the start: pumps, kitchens, strip lights, dripping taps.
+        let quarter = level::westside::hums().into_iter().chain(level::eastside::hums()).chain(level::midway::hums());
+        for (p, hum, gain) in quarter {
+            let power = !matches!(hum, Hum::Water | Hum::Steam);
+            out.push(Source { p, hum, gain, circuit: power.then_some(Circuit::Street) });
+        }
         // Somebody's boombox runs on batteries.
         for t in l.things.iter().filter(|t| t.item == clutter::Piece::Boombox) {
             out.push(Source { p: t.p + Y * 0.2, hum: Hum::Tape, gain: 0.5, circuit: None });
@@ -254,6 +260,32 @@ mod tests {
         };
         assert_eq!(servers(&g), 0);
         assert!(g.ambience(false).power < 1.);
+    }
+    /// Kitchen, arcade, hotel, the roof above them, underpass: every place around the start has
+    /// a sound of its own right beside whoever stands there. Without power only water and steam are left.
+    #[test]
+    fn no_place_around_the_start_is_silent() {
+        let mut g = Game::new();
+        for (p, hum) in [
+            (V(15.8, 0., 15.2), Hum::Fan),
+            (V(10., 0., 14.), Hum::Transformer),
+            (V(14.8, 0., 5.5), Hum::Neon),
+            (V(14.4, 4., 1.8), Hum::Fan),
+            (V(14.6, 12., 0.9), Hum::Fan),
+            (V(-0.7, 0., -15.), Hum::Neon),
+            (V(-14., 0., 13.), Hum::Fan),
+        ] {
+            g.b.p = p;
+            let near = |g: &Game, kind: Option<Hum>| {
+                let ear = g.eye();
+                let all = g.ambience(false).hums;
+                all.iter().filter(|h| (h.0 - ear).len() < 6.5 && h.3 < 0.3 && kind.map_or(!matches!(h.1, Hum::Water | Hum::Steam | Hum::Fire | Hum::Tape), |k| h.1 == k)).count()
+            };
+            assert!(near(&g, Some(hum)) > 0, "{p:?}: {:?}", g.ambience(false).hums);
+            let mut dark = g.clone();
+            dark.power[Circuit::Street as usize] = false;
+            assert_eq!(near(&dark, Some(hum)), 0, "{p:?}");
+        }
     }
     #[test]
     fn wind_is_for_falling_and_ropes_not_for_jumps() {

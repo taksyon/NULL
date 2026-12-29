@@ -18,9 +18,15 @@ pub const NOTE_VOSS_ROUTINE: usize = 7;
 pub const NOTE_NULL: usize = 5;
 /// The letter in the player's old flat.
 pub const NOTE_HOME: usize = 15;
+/// Two from Market Row (eastside.rs): the cook's flat, and the pawnbroker's ledger.
+pub const NOTE_COOK: usize = 20;
+pub const NOTE_PAWN: usize = 21;
+/// The two notes in the pump works, see westside.rs.
+pub const NOTE_LOG: usize = 22;
+pub const NOTE_ROOM: usize = 23;
 
 /// Documents: a title and the lines below it. The index is `Loot::id`.
-pub const NOTES: [(&str, &[&str]); 20] = [
+pub const NOTES: [(&str, &[&str]); 24] = [
     (
         "CARRIAGE 4 / SCRATCHED INTO A SEAT",
         &[
@@ -238,6 +244,55 @@ pub const NOTES: [(&str, &[&str]); 20] = [
             "",
             "Please do not hold them up to the light any more.",
             "Two of you have resigned over a birthday party.",
+        ],
+    ),
+    (
+        "LONG NIGHT / ABOVE THE COOK'S BED",
+        &[
+            "To whoever comes in by the window: the till",
+            "downstairs is empty, it is only there to be found.",
+            "If you must take something, take soup.",
+            "",
+            "And if you see a grey cat, she answers to nothing.",
+            "She used to come when I called. One of us sold",
+            "her name, and I am fairly sure it was me.",
+        ],
+    ),
+    (
+        "PAWNBROKER / LEDGER, THIS WEEK",
+        &[
+            "Clock, runs backwards ............ 30",
+            "First kiss, slightly worn ........ 45",
+            "Wedding, hers .................... 60",
+            "Wedding, his ................. no bid",
+            "",
+            "Man from the tower on Friday, as always. Buys",
+            "faces, any faces. He never asks whose they are.",
+        ],
+    ),
+    // The pump works in the west, see westside.rs.
+    (
+        "CONTROL ROOM / SHIFT LOG",
+        &[
+            "Load from the tower up nine percent. Something",
+            "new is running up there, and it runs hot.",
+            "02:10  Fan six stopped. Started it by hand.",
+            "02:40  Water came back warm and smelled of",
+            "flowers. Not going into the report.",
+            "03:05  Steps on the big pipe under the roof.",
+            "Nobody ever looks up there. I did not either.",
+        ],
+    ),
+    (
+        "ROOM 14 / BESIDE A PHOTOGRAPH",
+        &[
+            "We pay your rent now, all of us, in turns.",
+            "You would say we should not have.",
+            "",
+            "The tower says you sold them eleven years and",
+            "left by the front door. Nobody saw you leave.",
+            "",
+            "Your boots are where you put them.",
         ],
     ),
 ];

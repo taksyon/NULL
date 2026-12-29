@@ -33,6 +33,8 @@ pub mod homes;
 pub mod westside;
 #[path = "eastside.rs"]
 pub mod eastside;
+#[path = "midway.rs"]
+pub mod midway;
 
 /// Walking height of each HQ storey. Index 5 is the roof with the penthouse.
 pub const FLOOR: [f32; 6] = [0.3, 5., 10., 15., 20., 25.];
@@ -72,6 +74,8 @@ data! {
         open: f32,
         /// Seconds until it closes again.
         hold: f32,
+        /// Opened by the player last time. Nobody wonders about any other door.
+        ours: bool,
         lock: Lock,
         circuit: Circuit,
     }
@@ -295,6 +299,9 @@ pub fn level() -> &'static Level {
         l.w.extend(outskirts::solids());
         people(&mut l);
         homes::people(&mut l);
+        westside::people(&mut l);
+        eastside::people(&mut l);
+        midway::people(&mut l);
         hearth::kindle(&mut l);
         motor::park(&mut l);
         backrooms::build(&mut l);
@@ -411,6 +418,9 @@ fn crawl(at: f32, grille: bool) -> Hole {
 /// fit below, someone crouching fits above.
 pub const DECK: f32 = 3.02;
 
+/// Half the thickness of a banister, see `Level::banister`.
+pub const BANISTER: f32 = 0.02;
+
 impl Level {
     /// Something overhead that can be walked on, along X or Z between two
     /// points. `y` is the floor of the storey.
@@ -503,6 +513,7 @@ impl Level {
                         slide: axis * (hole.w - 0.05),
                         open: 0.,
                         hold: 0.,
+                        ours: false,
                         lock,
                         circuit,
                     });
@@ -609,6 +620,21 @@ impl Level {
             flicker,
         }));
     }
+    /// What keeps people from walking off a flight of stairs sideways, or onto it halfway up.
+    /// The same numbers as for `stairs`, and `out`, the side it stands on. Only its thickness
+    /// tells that it is one: the handrail that belongs to it is drawn with the building.
+    #[allow(clippy::too_many_arguments)]
+    fn banister(&mut self, from: V, dir: V, out: V, width: f32, n: usize, rise: f32, run: f32) {
+        const EACH: usize = 4;
+        for i in (0..n).step_by(EACH) {
+            let foot = from + out * (width * 0.5 - BANISTER);
+            let (a, z) = (foot + dir * (i as f32 * run), foot + dir * ((i + EACH).min(n) as f32 * run));
+            let (low, high) = (rise * (i + 1) as f32, rise * (i + EACH).min(n) as f32 + 0.95);
+            let thick = out.abs() * BANISTER;
+            let (p, q) = (V(a.0.min(z.0), a.1, a.2.min(z.2)), V(a.0.max(z.0), a.1, a.2.max(z.2)));
+            self.solid(Kind::Rail, p - thick + Y * low, q + thick + Y * high);
+        }
+    }
     /// A straight flight of stairs climbing towards `dir` (a unit axis).
     /// `from` is the middle of the front edge of the lowest tread.
     fn stairs(&mut self, kind: Kind, from: V, dir: V, width: f32, n: usize, rise: f32, run: f32) {
@@ -630,12 +656,15 @@ impl Level {
 // ---------------------------------------------------------------------------
 
 /// The middle: the street, the hanging decks and the terrace with the vault. What stands
-/// left and right of it is in westside.rs and eastside.rs.
+/// left and right of it is in westside.rs and eastside.rs, the foot of the terrace with
+/// the underpass and the footbridge in midway.rs.
 fn approach(l: &mut Level) {
     use Kind::*;
     l.stack(0., 0., 0., 42., 2., 48.);
     l.w[0].kind = Ground;
-    l.stack(0., 20., -16., 11., 28., 10.);
+    // The terrace: its foundation, and what rests on the walls of the underpass.
+    l.stack(0., 0., -16., 11., 8., 10.);
+    l.stack(0., 20., -16., 11., 20. - midway::HEAD, 10.);
     // The vault: a whole wall that sinks into the terrace when it opens.
     let vault = l.stack(0., 26., -20.8, 11., 6., 0.4);
     l.w[vault].kind = Vault;
@@ -652,13 +681,13 @@ fn approach(l: &mut Level) {
     l.stack(-2., 16., -6., 5., 0.5, 4.);
     l.stack(3., 18., -9., 4., 0.5, 3.);
     l.stack(10., 16., -9., 4., 0.5, 3.);
-    l.stack(0., 3., -6., 9., 3., 2.);
     l.doors.push(self::Door {
         block: vault,
         shut: l.w[vault],
         slide: Y * -5.9,
         open: 0.,
         hold: 0.,
+        ours: false,
         lock: Lock::Sealed,
         circuit: Circuit::Garden,
     });
@@ -667,7 +696,7 @@ fn approach(l: &mut Level) {
         ..bounds(foot, kind.half())
     }));
     l.boxes.extend([
-        V(2., 0., 16.),
+        V(3.7, 0., 12.),
         V(-1., 4., 10.),
         V(1., 12., 0.),
         V(-2., 16., -6.),
@@ -694,12 +723,12 @@ fn approach(l: &mut Level) {
     l.street_lamps(&[
         (0., 3.25, 10., 0xffa04a, 8.5, 0.75, 0.),
         (0., 7.3, 4., 0xffa04a, 7., 0.5, 0.),
-        (0., 3.3, -10.6, 0xffb45e, 8., 0.7, 0.),
         (0., 11.3, 0., 0xffa04a, 7., 0.45, 0.),
         (0., 22.6, -12.3, 0xff2a62, 9., 0.6, 0.),
     ]);
     westside::build(l);
     eastside::build(l);
+    midway::build(l);
 }
 
 // ---------------------------------------------------------------------------
@@ -753,9 +782,9 @@ fn grounds(l: &mut Level) {
     l.solid(Concrete, V(x1, 0., z0 - 0.3), V(x1 + 0.3, 1., z1));
     l.solid(Concrete, V(x0, 0., z0 - 0.3), V(x1, 1., z0));
     for (x, z, size) in [
-        (-22.4, 18., V(1.8, 1.3, 3.)),
+        (-22.4, 19., V(1.8, 1.3, 3.)),
         (-29., 20., V(1.4, 1.3, 2.6)),
-        (-22.2, -8., V(1.6, 1.3, 3.)),
+        (-21.42, -7.9, V(1.6, 1.3, 3.)),
         (-28.8, -18., V(1.8, 2.4, 4.)),
         (-20., -60., V(1.6, 1.3, 3.)),
         (-28.6, -60.5, V(2., 2.4, 5.)),
@@ -1689,12 +1718,12 @@ fn people(l: &mut Level) {
         post(1.4, gar, -39., 0., 1., 18., Idle),
     ]);
 
-    // Approach. These nine keep their original posts.
+    // Approach. These keep their original posts. Whoever walked the lowest roof in the
+    // west now has a longer round, see westside.rs.
     for (x, y, z, x2, z2) in [
         // Below the cargo on the crane arm (loads.rs), and back.
         (-3.4, 0., 2.5, -5., -3.),
         (5., 0., 0., 5., -4.),
-        (-10., 4., 13., -12., 13.),
         (15., 8., 7., 15., 5.),
         (-10., 12., 0., -8., 0.),
         (0., 12., 0., 3., 0.),

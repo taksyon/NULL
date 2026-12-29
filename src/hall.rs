@@ -181,6 +181,8 @@ pub(super) struct Hall {
     lean: i32,
     /// The loads on cables, in the order of `loads::RIGS`.
     gear: Vec<rigging::Gear>,
+    /// Washing, lanterns and door cloths that move in the wind.
+    hanging: Vec<(breeze::Hanging, Mesh)>,
     drone: Mesh,
     rotor: Mesh,
     turret: Mesh,
@@ -192,7 +194,8 @@ pub(super) fn circuit(p: V, shelter: f32) -> Circuit {
     if level::homes::inside(p) {
         return Circuit::Homes;
     }
-    if shelter < 0.5 && p.1 < 24. {
+    // So do the rooms of the buildings along the approach.
+    if (shelter < 0.5 && p.1 < 24.) || (p.2 > -20. && p.1 > -0.5) {
         return Circuit::Street;
     }
     match storey(p.1) {
@@ -281,6 +284,13 @@ impl Hall {
             roll: find(b"roll\0"),
             lean: find(b"lean\0"),
             gear: rigging::gear(legacy),
+            hanging: eastfront::hanging(l)
+                .into_iter()
+                .map(|mut h| {
+                    let batch = std::mem::take(&mut h.batch);
+                    (h, Mesh::build(legacy, |b| *b = batch))
+                })
+                .collect(),
             drone: Mesh::build(legacy, drone),
             rotor: Mesh::build(legacy, rotor),
             turret: Mesh::build(legacy, turret),
@@ -383,6 +393,7 @@ impl Hall {
         meter::mark("walls, moving");
         self.moving(g, camera, stream);
         self.loads(g, camera);
+        self.hanging(g, camera);
         self.fans(g, camera);
         self.machines(g, camera);
         glTexCoord3f(0., 0., 0.);
@@ -475,6 +486,23 @@ impl Hall {
                     }
                 }
             }
+        }
+        glUniform4f(self.place, 0., 0., 0., 0.);
+        glUniform3f(self.lean, 0., 0., 0.);
+    }
+
+    /// What the wind moves (breeze.rs).
+    unsafe fn hanging(&self, g: &Game, camera: &Camera) {
+        for (h, mesh) in &self.hanging {
+            let far = (h.mid - camera.eye).len();
+            if far > 60. || !camera.sees(h.mid, h.radius + 0.1) || far > 6. && level::eastside::hides(camera.eye, h.mid, h.radius) {
+                continue;
+            }
+            self.begin_at(g, h.mid);
+            let lean = h.lean(g.clock, g.b.p + Y * 1.2, g.b.v);
+            glUniform4f(self.place, h.hook.0, h.hook.1, h.hook.2, 0.);
+            glUniform3f(self.lean, lean.0, lean.1, lean.2);
+            mesh.draw();
         }
         glUniform4f(self.place, 0., 0., 0., 0.);
         glUniform3f(self.lean, 0., 0., 0.);

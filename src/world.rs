@@ -256,9 +256,17 @@ impl Game {
                 door.hold = 0.4;
             }
         }
+        if before == 0. && wanted {
+            door.ours = false;
+        }
+        // Colleagues walk through doors all day long, and nobody looks up. A door that the
+        // player has opened is another matter, and so is a lift that brings them.
+        let odd = door.ours || door.lock == Lock::Shaft && (self.b.p - shut.p).len() < 3.5;
         if before == 0. && open > 0. || before == 1. && open < 1. {
             self.sounds.push(Cue::Door(shut.p, opening));
-            self.noise.push((shut.p, 3.));
+            if odd {
+                self.noise.push((shut.p, 3.));
+            }
         }
         door.open = open;
         self.w[door.block].p = shut.p + door.slide * open;
@@ -283,7 +291,7 @@ impl Game {
         if door.open > 0.5 {
             self.doors[i].hold = 0.;
         } else if allowed || door.hold > 0. {
-            self.doors[i].hold = 4.;
+            (self.doors[i].hold, self.doors[i].ours) = (4., true);
             self.noise.push((self.doors[i].shut.p, 4.));
         } else {
             let reason = match door.lock {
@@ -804,7 +812,7 @@ impl Game {
             Gadget::Cells => {
                 for door in &mut self.doors {
                     if door.lock == Lock::Cell {
-                        door.hold = 60.;
+                        (door.hold, door.ours) = (60., true);
                     }
                 }
                 self.sounds.push(Cue::Switch);

@@ -9,7 +9,7 @@
 //! `path` finds a route with A* and then removes unnecessary corners.
 use super::*;
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, VecDeque};
 
 /// Side length of the map squares used to look up nearby solids quickly.
 const CELL: f32 = 3.;
@@ -313,26 +313,30 @@ impl Nav {
         out
     }
 
-    /// Reachable nodes between `near` and `far` metres from `p`, for searches.
-    pub fn ring(&self, p: V, near: f32, far: f32) -> Vec<V> {
+    /// Places between `near` and `far` metres from `p` with a way of at most `walk` metres, for
+    /// whoever searches or runs away. The storey above is close by in a straight line, and
+    /// still a long way up the stairs.
+    pub fn ring(&self, p: V, near: f32, far: f32, walk: f32) -> Vec<V> {
         let Some(home) = self.nearest(p) else {
             return Vec::new();
         };
-        let r = far.ceil() as i32;
-        let (x, z) = (p.0 as i32, p.2 as i32);
-        let mut out = Vec::new();
-        for i in (-r..=r).step_by(2) {
-            for j in (-r..=r).step_by(2) {
-                for &n in self.columns.get(&(x + i, z + j)).into_iter().flatten() {
-                    let q = self.nodes[n as usize];
-                    let d = (q - p).len();
-                    if d >= near && d <= far && self.island[n as usize] == self.island[home] {
-                        out.push(q);
-                    }
+        // Spread out from here, step by step, and take the shorter way where two meet.
+        let mut ways: HashMap<u32, f32> = HashMap::from([(home as u32, 0.)]);
+        let mut open = VecDeque::from([home as u32]);
+        while let Some(i) = open.pop_front() {
+            let so_far = ways[&i];
+            for &j in &self.links[i as usize] {
+                let way = so_far + (self.nodes[i as usize] - self.nodes[j as usize]).len();
+                if way <= walk && ways.get(&j).is_none_or(|w| way < w - 0.01) {
+                    ways.insert(j, way);
+                    open.push_back(j);
                 }
             }
         }
-        out
+        // Always in the same order, so that the same game goes the same way.
+        let mut found: Vec<u32> = ways.into_keys().collect();
+        found.sort_unstable();
+        found.into_iter().map(|n| self.nodes[n as usize]).filter(|q| (near..=far).contains(&(*q - p).len())).collect()
     }
 }
 
@@ -354,6 +358,22 @@ mod tests {
                 assert!((end - b.p).len() < 1.2, "{:?} stops at {:?}, not {:?}", s.role, end, b.p);
             }
         }
+    }
+    /// The terrace of the noodle shop is six metres from the street in front of it, and yet a
+    /// long way off, because its stairs are behind the house.
+    #[test]
+    fn places_to_search_are_near_on_foot() {
+        let n = &level().nav;
+        let here = V(4., 0., 13.);
+        let long = |q: &V| {
+            let mut at = here;
+            n.path(here, *q).unwrap().iter().map(|p| (*p - std::mem::replace(&mut at, *p)).len()).sum::<f32>()
+        };
+        let near = n.ring(here, 3., 12., 19.);
+        assert!(near.len() > 60, "{}", near.len());
+        assert!(near.iter().all(|q| (3. ..=12.).contains(&(*q - here).len()) && long(q) < 19.5));
+        let terrace = |all: &[V]| all.iter().any(|q| (*q - V(8., 4., 15.)).len() < 0.8);
+        assert!(!terrace(&near) && terrace(&n.ring(here, 3., 12., 40.)));
     }
     #[test]
     fn stairs_connect_the_undercity_to_the_roof() {

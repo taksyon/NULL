@@ -86,8 +86,14 @@ impl Cheats {
 pub struct Place(pub &'static str, pub V, pub V);
 /// The places on the page TESTING: first the districts from the bottom to the top,
 /// then the ways into and around the tower.
-pub const PLACES: [Place; 28] = [
+pub const PLACES: [Place; 34] = [
     Place("THE START", START, V(0., 4., 0.)),
+    Place("PUMP HALL", V(-9., 0., 5.4), V(-17., 2.6, 5.)),
+    Place("CANTEEN", V(-8.6, 0., 12.4), V(-14., 1.4, 15.)),
+    Place("KITCHEN, MARKET ROW", V(14.4, 0., 15.4), V(18., 1.2, 14.)),
+    Place("CAPSULE HOTEL", V(14.4, 4., 1.8), V(9., 5.2, 0.4)),
+    Place("FOOTBRIDGE", V(0., 4., -7.6), V(0., 3.4, 10.)),
+    Place("UNDERPASS", V(-0.7, 0., -11.6), V(-0.7, 1.6, -21.)),
     Place("FORECOURT", V(0., 0., -25.5), V(0., 4., -34.)),
     Place("WEST ALLEY", V(-24., 0., -36.), V(-24., 2., -70.)),
     Place("NIGHT MARKET", V(26., 0., 6.), V(26., 1.6, -10.)),
@@ -454,7 +460,8 @@ mod tests {
         play(&mut plain);
         play(&mut tried);
         assert!(store::encode(&plain) == store::encode(&tried));
-        assert!(plain.hp == 80. && plain.ammo[0] == 11 && plain.cheats.words().is_empty());
+        // Wounds count and rounds run out. Somebody on the street may have hit back.
+        assert!((1. ..=80.).contains(&plain.hp) && plain.ammo[0] == 11 && plain.cheats.words().is_empty());
         // And the abyss still kills.
         plain.b.p = V(0., -15., 200.);
         run(&mut plain, 0.1);

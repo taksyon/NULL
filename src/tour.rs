@@ -279,8 +279,8 @@ fn stops() -> Vec<Stop> {
         stop("pipe-scaffold-top", V(24.5, 24.6, -42.), V(20.6, 22.6, -40.)),
         stop("pipe-stack", V(-3.90, 1.62, 3.60), V(-6.50, 2.60, 2.70)),
         stop("pipe-express", V(14.10, 1.62, -1.40), V(15.00, 2.60, -4.00)),
-        stop("pipe-west", V(-21.10, 1.62, 6.10), V(-18.50, 2.60, 7.00)),
-        stop("pipe-tall", V(-16.10, 1.62, -14.90), V(-13.50, 2.60, -14.00)),
+        stop("pipe-west", V(-23.20, 1.62, 7.70), V(-20.60, 2.60, 8.60)),
+        stop("pipe-tall", V(-16.10, 9.62, -14.90), V(-13.50, 10.60, -14.00)),
         stop("pipe-cargo", V(16.10, 1.62, 12.25), V(13.50, 2.20, 11.35)),
         stop("pipe-glass", V(-20.60, 1.62, -34.40), V(-18.00, 2.60, -33.50)),
         stop("pipe-east", V(20.75, 1.62, -65.10), V(18.15, 2.60, -66.00)),
@@ -667,6 +667,81 @@ fn stops() -> Vec<Stop> {
         stop("desk", V(-10.6, 6.5, -44.4), V(-9., 5.7, -42.8)),
         stop("camera", V(0.9, 2.1, -42.9), V(-0.1, 2.85, -44.2)),
         stop("tags", V(-6., 1.6, 21.), V(-9., 1.8, 17.)),
+        // The pump works: every way through, every room, the gallery, and from above.
+        // The middle: underpass, footbridge and switch house, see midway.rs.
+        stop("mid-gate", V(1.6, 1.62, 2.4), V(-0.8, 2., -11.)),
+        stop("mid-near", V(1., 1.62, -5.6), V(-0.8, 1.9, -14.)),
+        stop("mid-under", V(0.2, 1.62, -11.8), V(-1., 1.6, -21.)),
+        stop("mid-under-back", V(-1.6, 1.62, -20.4), V(-0.4, 1.7, -10.)),
+        stop("mid-north", V(2.6, 1.62, -26.), V(-1.2, 2.2, -20.)),
+        stop("mid-bridge", V(-5.9, 5.62, -7.7), V(6., 5.1, -7.6)),
+        stop("mid-bridge-east", V(6.4, 5.62, -7.6), V(-6., 5., -7.7)),
+        stop("mid-bridge-south", V(3.4, 5.62, -7.4), V(-0.6, 3.6, 12.)),
+        stop("mid-switch", V(-5.6, 1.62, -2.2), V(-3., 2.2, -7.)),
+        stop("mid-booth", V(5., 1.62, -8.8), V(2.8, 1.8, -11.4)),
+        stop("mid-deck", V(0.6, 1.62, 13.4), V(-0.4, 3.7, 9.)),
+        stop("mid-right", V(1.5, 1.62, 20.6), V(14., 2.6, 16.6)),
+        stop("mid-far", V(0., 1.62, 11.6), V(-0.6, 2.6, -8.)),
+        stop("west-front", V(2.4, 1.62, 13.), V(-7.5, 3.6, 4.)),
+        stop("west-front-north", V(2., 1.62, -1.5), V(-8., 3.4, -8.)),
+        stop("west-start", V(0.5, 1.62, 21.), V(-9., 4.2, 11.)),
+        stop("west-canteen-door", V(-4.6, 1.62, 12.8), V(-12., 1.2, 12.6)),
+        stop("west-canteen", V(-14.9, 1.62, 12.), V(-8., 1., 16.)),
+        stop("west-canteen-back", V(-7.4, 1.62, 11.8), V(-15., 1.3, 15.6)),
+        stop("west-wash", V(-15.8, 1.62, 12.6), V(-20., 1.3, 15.6)),
+        stop("west-hall", V(-7.6, 1.62, 5.4), V(-17., 2.6, 5.)),
+        stop("west-hall-back", V(-20., 1.62, 5.), V(-10., 3., 3.6)),
+        stop("west-hall-gantry", V(-14.6, 5.62, 9.4), V(-15., 2., -1.)),
+        stop("west-hall-pipe", V(-14.6, 7.5, 7.9), V(-11., 1., 3.)),
+        stop("west-control", V(-13., 5.62, 0.6), V(-9.6, 4.9, 2.6)),
+        stop("west-control-out", V(-10.4, 5.62, 0.6), V(-12.6, 4.6, 6.)),
+        stop("west-lane", V(-5., 1.62, -2.2), V(-20., 1.8, -2.8)),
+        stop("west-lane-back", V(-21.6, 1.62, -2.6), V(-8., 2.6, -2.4)),
+        stop("west-lane-up", V(-14., 1.62, -1.8), V(-11.5, 8., -3.2)),
+        stop("west-dock", V(-14.3, 1.62, -9.4), V(-20., 1.2, -14.)),
+        stop("west-dock-gate", V(-24.6, 1.62, -15.4), V(-18., 1.6, -10.)),
+        stop("west-cut", V(-5., 1.62, -9.6), V(-16., 1.5, -10.)),
+        stop("west-alley", V(-23.6, 1.62, 15.4), V(-20.6, 3., 2.)),
+        stop("west-alley-north", V(-23.6, 1.62, 1.), V(-20.6, 3.4, -12.)),
+        stop("west-gallery", V(-7.2, 5.62, 9.6), V(-7.4, 5.2, 0.)),
+        stop("west-gallery-south", V(-7.2, 5.62, -9.), V(-7.4, 5.2, 4.)),
+        stop("west-gallery-dark", V(-7.3, 5.62, -9.6), V(-7.2, 5.2, -17.)),
+        stop("west-hallway", V(-7.4, 5.62, -10.8), V(-18., 5.2, -10.9)),
+        stop("west-gallery-alley", V(-19.8, 5.62, -10.8), V(-19.8, 5., 0.)),
+        stop("west-keeper", V(-8.8, 5.62, -4.8), V(-12.8, 4.6, -6.)),
+        stop("west-empty", V(-10.6, 5.62, -12.3), V(-12.8, 4.5, -13.6)),
+        stop("west-terrace", V(-7.6, 5.62, 16.), V(-16., 5., 10.4)),
+        stop("west-terrace-stairs", V(-13., 1.62, 20.4), V(-17., 3.6, 17.)),
+        stop("west-north-stairs", V(-17., 1.62, -20.6), V(-9., 3.4, -17.)),
+        stop("west-above", V(-4.6, 13.62, 1.2), V(-16., 6., 9.)),
+        stop("west-above-lane", V(-7.2, 13.62, -0.9), V(-13., 7., -7.)),
+        stop("west-top", V(-6.2, 21.62, -11.4), V(-14., 9., 4.)),
+        stop("west-roof-pumps", V(-9., 9.62, 9.5), V(-15., 8.6, 0.)),
+        stop("west-street-gate", V(-3.9, 1.62, 8.4), V(-8., 1.9, 4.6)),
+        stop("west-pump", V(-14.6, 1.62, 4.6), V(-18.2, 1., 2.2)),
+        stop("west-kitchen", V(-12.7, 1.62, 13.2), V(-14.2, 1.3, 16.4)),
+        stop("west-lockers", V(-16., 1.62, 13.4), V(-19.5, 1.2, 16.2)),
+        stop("west-mirrors", V(-17.2, 1.62, 12.9), V(-18.6, 1.5, 10.)),
+        stop("west-hall-gate", V(-23.4, 1.62, 8.4), V(-19., 1.8, 4.5)),
+        stop("west-dock-in", V(-21.4, 1.62, -12.), V(-14., 1.5, -10.5)),
+        stop("west-south", V(-9., 1.62, 22.), V(-13.5, 2.6, 17.)),
+        stop("west-hallway-back", V(-19.4, 5.62, -10.9), V(-9., 5.2, -10.7)),
+        stop("west-lane-washing", V(-17., 1.62, -2.2), V(-12., 5., -2.6)),
+        stop("west-towers", V(-3., 1.62, 8.), V(-9.5, 13., -4.)),
+        stop("west-tank", V(-7.2, 13.62, 2.4), V(-14.5, 12.6, -7.)),
+        // Where the title screen looks from, see title.rs.
+        stop("west-title", V(-11.2, 21.1, -11.5), V(-6.6, 21.8, -24.)),
+        stop("west-fans", V(-9.4, 9.62, -4.8), V(-9.8, 13., -11.)),
+        stop("west-stairwell", V(-13.6, 1.62, -20.4), V(-10., 3., -16.8)),
+        stop("west-hall-stairs", V(-9.4, 1.62, 6.), V(-13., 2.6, 9.6)),
+        stop("west-leak", V(-15.4, 1.62, 2.6), V(-18., 1.9, -0.6)),
+        stop("west-valves", V(-12.6, 1.62, -1.9), V(-10.2, 1.6, -3.8)),
+        // The same rooms after somebody has cut the power of the street.
+        Stop { setup: |g| g.power[Circuit::Street as usize] = false, ..stop("west-dark-canteen", V(-14.9, 1.62, 12.), V(-8., 1., 16.)) },
+        Stop { setup: |g| g.power[Circuit::Street as usize] = false, ..stop("west-dark-control", V(-13., 5.62, 0.6), V(-9.6, 4.9, 2.6)) },
+        // The valve beside the gate has just been opened.
+        Stop { setup: |g| g.steam[10] = steam::BLOW + steam::REFILL - 2.5, ..stop("west-burst", V(-14.6, 1.62, 5.), V(-8., 1.6, 7.6)) },
+        stop("west-hatch", V(-14.6, 9.62, 9.2), V(-14.6, 6., 6.4)),
         stop("posters-east", V(23.4, 1.6, -50.), V(18., 1.6, -58.)),
         stop("posters-west", V(-23., 1.6, -57.), V(-18., 1.7, -62.)),
         stop("beds", V(-15.6, 11.6, -47.6), V(-17., 10.4, -50.)),
@@ -690,7 +765,7 @@ fn stops() -> Vec<Stop> {
         stop("back-vending", V(-1.15, 1.75, -67.1), V(-3.4, 1.25, -67.95)),
         stop("vend-cafe", V(13.2, 1.75, -54.9), V(14.5, 1.2, -57.4)),
         stop("vend-office", V(-14.9, 6.6, -36.9), V(-17.4, 6.1, -36.)),
-        stop("vend-street", V(21.9, 1.62, 9.6), V(19.2, 1.2, 7.2)),
+        stop("vend-street", V(9.2, 1.62, 4.7), V(9.8, 1.2, 7.3)),
         stop("vend-station", V(-34.8, -4.4, -24.2), V(-37.3, -4.9, -26.4)),
         stop("back-vials", V(0.55, 16.5, -65.2), V(-0.9, 16.1, -66.2)),
         stop("back-locker", V(1.2, 1.8, -66.7), V(0.6, 1.2, -64.9)),
@@ -938,7 +1013,7 @@ fn stops() -> Vec<Stop> {
             setup: |g| g.aim = true,
         },
         // A pipe to hold on to: no falling, no line down.
-        Stop { setup: |g| g.aim = true, ..stop("marker-pipe-a", V(-21.10, 1.62, 6.10), V(-18.50, 2.60, 7.00)) },
+        Stop { setup: |g| g.aim = true, ..stop("marker-pipe-a", V(-23.20, 1.62, 7.70), V(-20.60, 2.60, 8.60)) },
         Stop { setup: |g| g.aim = true, ..stop("marker-pipe-b", V(-3.90, 1.62, 3.60), V(-6.50, 2.60, 2.70)) },
         // With something in the hands it has to come together as well.
         Stop { setup: |g| { g.aim = true; g.carry = Some(0); }, ..stop("marker-carry", V(0., 1.6, 19.), V(0.4, 0., 16.6)) },
@@ -1253,6 +1328,75 @@ pub(super) fn stand(g: &mut Game, eye: V, look_at: V) {
     g.b.v = O;
 }
 
+/// Market Row, the east half of the starting area (eastside.rs).
+fn east() -> Vec<Stop> {
+    let stop = |name, eye, look_at| Stop { name, eye, look_at, setup: |_| {} };
+    vec![
+        // The way everybody sees it first, and then coming closer.
+        stop("east-start", V(0., 1.62, 19.), V(6., 2.6, 4.)),
+        stop("east-street", V(1.6, 1.62, 11.), V(8., 3.4, 0.)),
+        stop("east-street-south", V(5.8, 1.62, -9.4), V(7.1, 3., 4.)),
+        stop("east-corner", V(3.4, 1.62, 18.6), V(9.5, 3.2, 13.)),
+        // Fish Lane and the yard behind it.
+        stop("east-lane", V(4.2, 1.62, 9.6), V(14., 2.2, 9.3)),
+        stop("east-lane-back", V(21.4, 1.62, 9.2), V(9., 2.4, 9.6)),
+        stop("east-yard", V(14.6, 1.62, 8.7), V(19., 3.2, 13.5)),
+        // Through the kitchen.
+        stop("east-diner", V(7.2, 1.62, 13.), V(13., 1.3, 14.6)),
+        stop("east-diner-back", V(12.8, 1.62, 15.8), V(7.4, 1.2, 12.6)),
+        stop("east-kitchen", V(13.9, 1.62, 15.6), V(19.5, 1.3, 14.4)),
+        // The arcade and the pawnbroker.
+        stop("east-arcade", V(6.6, 1.62, 4.6), V(17., 1.7, 4.8)),
+        stop("east-arcade-back", V(20.6, 1.62, 4.4), V(9., 1.8, 5.2)),
+        stop("east-pawn", V(12.9, 1.62, 2.2), V(8.6, 1.2, -0.2)),
+        stop("east-pawn-back", V(8.6, 1.62, 1.8), V(15., 1.2, -0.4)),
+        // Ladder Lane, the clinic and the back passage.
+        stop("east-ladder", V(5.6, 1.62, -2.6), V(16., 3., -2.8)),
+        stop("east-ladder-back", V(20.8, 1.62, -2.6), V(9., 2.6, -2.8)),
+        stop("east-clinic", V(7.9, 1.62, -9.2), V(13.4, 1.2, -6.4)),
+        stop("east-clinic-back", V(12.2, 1.62, -4.9), V(9.4, 1.1, -9.6)),
+        stop("east-arms", V(10.6, 1.62, -7.9), V(10.3, 1.1, -10.3)),
+        stop("east-passage", V(7.4, 1.62, -11.6), V(17., 1.6, -11.6)),
+        stop("east-terrace-side", V(6.4, 1.62, -11.), V(7.2, 1.7, -18.)),
+        stop("east-north", V(9., 1.62, -23.4), V(9., 3.6, -17.)),
+        stop("east-market", V(22.6, 1.62, 18.4), V(20., 3., 4.)),
+        stop("east-market-north", V(22.4, 1.62, -15.), V(19.6, 3.4, -2.)),
+        // One floor up.
+        stop("east-up", V(12.9, 5.62, 17.4), V(9., 5., 11.)),
+        stop("east-gallery", V(7.4, 5.62, 7.4), V(7.3, 5.2, -6.)),
+        stop("east-gallery-south", V(7.3, 5.62, -9.6), V(7.5, 5.2, 4.)),
+        stop("east-gallery-north", V(7.3, 5.62, -8.6), V(6.9, 5.2, -17.)),
+        stop("east-hall", V(8., 5.62, 4.), V(18., 5.2, 4.)),
+        stop("east-hotel", V(8.9, 5.62, 1.9), V(14., 5., 0.4)),
+        stop("east-hotel-back", V(14.9, 5.62, 1.6), V(10., 4.9, 0.3)),
+        stop("east-cook", V(14.2, 5.62, 14.4), V(19.6, 5., 15.6)),
+        stop("east-bed", V(15.3, 5.0, 14.6), V(16.5, 4.3, 15.2)),
+        stop("east-cook-back", V(19.2, 5.62, 14.2), V(14., 5.2, 15.8)),
+        stop("east-balcony", V(19.1, 5.62, 7.6), V(19.2, 5.2, -6.)),
+        stop("east-laundry", V(18.6, 5.62, -11.5), V(14.4, 4.9, -15.)),
+        // From the places above everybody's head.
+        stop("east-deck", V(12.3, 2.9, 11.9), V(8.6, 1., 15.4)),
+        stop("east-loft", V(14.6, 6.9, 16.), V(18.8, 5., 14.6)),
+        stop("east-stair", V(5.4, 1.62, 17.9), V(12., 4.2, 17.6)),
+        stop("east-washroom", V(14.3, 5.62, 1.9), V(14.7, 5., -1.2)),
+        stop("east-colonnade", V(6.2, 1.62, 9.4), V(7.2, 1.9, -6.)),
+        // The roofs.
+        stop("east-pad", V(17., 17.62, -9.6), V(10., 16.6, -8.)),
+        stop("east-walkway", V(19.2, 9.62, -10.2), V(19., 8.6, 6.)),
+        stop("east-tank-roof", V(17.4, 13.62, 2.4), V(9., 12., -1.)),
+        stop("east-garden", V(8.2, 9.62, 3.9), V(17., 8.8, 6.2)),
+        stop("east-garden-back", V(18.9, 9.62, 4.), V(9., 9., 6.6)),
+        stop("east-roof", V(14., 13.62, 2.6), V(9., 7., 13.)),
+        stop("east-top", V(8., 21.62, -11.2), V(14., 8., 8.)),
+        stop("east-far", V(1., 21.62, -11.6), V(13., 9., 3.)),
+        stop("east-above", V(13., 34., 13.), V(13.2, 4., 0.)),
+        // The same picture three times, 0.7 s apart: what the wind does (breeze.rs).
+        Stop { name: "east-wind-1", eye: V(17.6, 5.62, -11.6), look_at: V(14.2, 5.2, -14.), setup: |_| {} },
+        Stop { name: "east-wind-2", eye: V(17.6, 5.62, -11.6), look_at: V(14.2, 5.2, -14.), setup: |g| g.clock += 0.7 },
+        Stop { name: "east-wind-3", eye: V(17.6, 5.62, -11.6), look_at: V(14.2, 5.2, -14.), setup: |g| g.clock += 1.4 },
+    ]
+}
+
 pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene) {
     let wanted: Vec<String> = std::env::args().skip_while(|a| a != "--tour").skip(1).collect();
     let mut targets = Targets { photo: true, ..Targets::default() };
@@ -1264,7 +1408,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         calm.cloak = 9.;
         calm.tick(1. / 120., &[0; 512]);
     }
-    let mut list: Vec<Stop> = stops().into_iter().chain(impulses()).filter(|s| wanted.is_empty() || wanted.iter().any(|w| fits(s.name, w))).collect();
+    let mut list: Vec<Stop> = stops().into_iter().chain(impulses()).chain(east()).filter(|s| wanted.is_empty() || wanted.iter().any(|w| fits(s.name, w))).collect();
     if let Some(seed) = wanted.iter().find_map(|w| w.strip_prefix("roam=")?.parse().ok()) {
         list = roam(seed);
     }

@@ -203,7 +203,7 @@ pub const UNITS: &[Unit] = &[
     // More machines: the café, the open-plan office, the market, the dead station.
     unit(Vending, 14.5, 0, -57.47, 0),
     unit(Vending, -17.4, 1, -36.0, 1),
-    outside(Vending, 19.2, 0., 7.2, 1),
+    outside(Vending, 9.7, 0., 7.3, 2),
     outside(Vending, -37.38, level::UNDER, -26.3, 1),
     // The panic room.
     unit(Console, 7.6, 5, -63.4, 0),

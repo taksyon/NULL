@@ -265,7 +265,8 @@ fn express_route() {
 }
 #[test]
 fn flank_routes() {
-    for s in [-1., 1.] {
+    // The other side has its own steps, see eastside.rs.
+    for s in [-1.] {
         let mut g = Game::new();
         jump(&mut g, V(s * 7., 3.9, 17.), 4.);
         g.b.p = V(s * 10., 4., 12.);
@@ -403,10 +404,11 @@ fn spawn_is_safe() {
 #[test]
 fn walls_stop_glitch_and_shots() {
     let mut g = Game::new();
-    g.b.p = V(0., 0., -1.);
-    aim(&mut g, V(0., 1., -8.));
+    // The switch house at the foot of the terrace, see midway.rs.
+    g.b.p = V(-3.6, 0., -1.);
+    aim(&mut g, V(-3.6, 1., -8.));
     assert!(g.target().is_none_or(|p| p.2 > -5. || p.1 >= 3.));
-    g.guards[1].b.p = V(0., 0., -8.);
+    g.guards[1].b.p = V(-3.6, 0., -8.);
     g.attack(false);
     assert_eq!(g.guards[1].hp, 1);
 }
@@ -496,7 +498,8 @@ fn powers() {
     aim(&mut g, p);
     g.power(2);
     assert!(g.cams[0].off > 0.);
-    aim(&mut g, V(2., 0.5, 16.));
+    let p = g.boxes[0].p + Y * 0.5;
+    aim(&mut g, p);
     g.power(3);
     assert!(g.boxes[0].v.len() > 0.);
 }
@@ -779,6 +782,37 @@ fn guards_rarely_look_up() {
     g.b.p = V(1., 0., 5.);
     assert!(g.notice(1, &w) > 0.);
 }
+/// Seen, and then gone: the guard reports it, says that he has lost the player, looks into
+/// places around and is back at work after about half a minute.
+#[test]
+fn a_guard_who_loses_the_player_says_so_and_searches_for_half_a_minute() {
+    // On the real street, because the ways between the hiding places take most of the time.
+    let mut g = Game::new();
+    g.menu = false;
+    g.guards = arena().guards;
+    g.toggle_god();
+    let post = V(0., 0., 11.);
+    (g.guards[1].b, g.guards[1].home, g.guards[1].face) = (body(post), post, Z);
+    let until = |g: &mut Game, mind: Mind, most: f32| {
+        let mut t = 0.;
+        while g.guards[1].mind != mind {
+            run(g, 0.05);
+            t += 0.05;
+            assert!(t < most, "not {mind:?} after {t} s but {:?}", g.guards[1].mind);
+        }
+        t
+    };
+    until(&mut g, Mind::Combat, 4.);
+    run(&mut g, 2.);
+    g.cloak = 99.;
+    g.sounds.clear();
+    let gone = until(&mut g, Mind::Search, 9.5);
+    run(&mut g, 2.8);
+    let calls: Vec<Bark> = g.sounds.iter().filter_map(|c| if let Cue::Bark(_, b) = c { Some(*b) } else { None }).collect();
+    assert_eq!(calls, [Bark::Report, Bark::Lost]);
+    let all = gone + 2.8 + until(&mut g, Mind::Routine, 50.);
+    assert!((20. ..45.).contains(&all), "{all} s");
+}
 #[test]
 fn blueprints_build_weapons_that_open_new_ways() {
     // Four plans in the mission, one for each modification.
@@ -842,4 +876,43 @@ fn thinking_time() {
         g.tick(1. / 120., &[0; 512]);
     }
     println!("{:.3} ms per step, {} people", start.elapsed().as_secs_f64() / 1.2, g.guards.len());
+}
+/// Patrols walk through doors all day long and never wonder who opened them. A door that the
+/// player opens right beside a guard is another matter.
+#[test]
+fn guards_only_wonder_about_doors_that_the_player_opens() {
+    let mut g = Game::new();
+    g.menu = false;
+    g.toggle_unseen();
+    let mut moved = 0;
+    for _ in 0..120 * 40 {
+        g.tick(1. / 120., &[0; 512]);
+        for c in std::mem::take(&mut g.sounds) {
+            assert!(!matches!(c, Cue::Bark(_, Bark::Curious | Bark::Investigate)), "{c:?}");
+            moved += matches!(c, Cue::Door(..)) as u32;
+        }
+    }
+    assert!(moved > 20, "hardly anybody went through a door, so this proves nothing: {moved}");
+    let mut g = Game::new();
+    g.menu = false;
+    // The first unlocked door with room to stand beside it.
+    let beside = |d: &Door| {
+        let across = if d.shut.h.0 < d.shut.h.2 { X } else { Z };
+        [1., -1.].map(|side| d.shut.p - Y * d.shut.h.1 + across * (2.2 * side)).into_iter().find(|p| {
+            level().nav.nearest(*p).is_some_and(|n| (level().nav.nodes[n] - *p).len() < 0.5)
+        })
+    };
+    let (i, spot) = g.doors.iter().enumerate().filter(|(_, d)| d.lock == Lock::Free).find_map(|(i, d)| Some((i, beside(d)?))).unwrap();
+    let who = g.guards.iter().position(|q| q.role == Role::Guard).unwrap();
+    g.guards[who].b = body(spot);
+    g.guards[who].path.clear();
+    // The player is far away: this is about the ears. The leaf muffles its own opening, and
+    // four seconds later it falls shut.
+    g.push_door(i);
+    let mut heard = false;
+    for _ in 0..60 {
+        run(&mut g, 0.1);
+        heard |= g.guards[who].mind == Mind::Suspicious;
+    }
+    assert!(heard);
 }

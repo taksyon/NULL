@@ -4,6 +4,7 @@
 # that a change is invisible. Keep the old build first: cp target/release/null /tmp/old
 # The four that differ most are side by side in shots/pairs.jpg. PAIRS=8 for more.
 cd "$(dirname "$0")/.." || exit 1
+dev/fresh || exit 1
 old=$(realpath "$1"); new=$PWD/target/release/null; shift
 export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
 mkdir -p shots/old shots/new; rm -f shots/old/tour-* shots/new/tour-*

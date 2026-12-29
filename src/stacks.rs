@@ -30,19 +30,19 @@ fn chance(i: i32) -> f32 {
 
 /// One vertical side of a box, as a flat coordinate system.
 #[derive(Clone, Copy)]
-struct Side {
+pub(super) struct Side {
     /// Foot of the wall at its left end, seen from outside.
-    from: V,
-    right: V,
-    out: V,
-    wide: f32,
+    pub from: V,
+    pub right: V,
+    pub out: V,
+    pub wide: f32,
 }
 impl Side {
-    fn at(&self, u: f32, y: f32, d: f32) -> V {
+    pub fn at(&self, u: f32, y: f32, d: f32) -> V {
         V(self.from.0, y, self.from.2) + self.right * u + self.out * d
     }
     /// A box between two points given as (along the wall, height, distance).
-    fn slab(&self, b: &mut Builder, a: (f32, f32, f32), z: (f32, f32, f32), paint: Paint) {
+    pub fn slab(&self, b: &mut Builder, a: (f32, f32, f32), z: (f32, f32, f32), paint: Paint) {
         let (p, q) = (self.at(a.0, a.1, a.2), self.at(z.0, z.1, z.2));
         let low = V(p.0.min(q.0), p.1.min(q.1), p.2.min(q.2));
         let high = V(p.0.max(q.0), p.1.max(q.1), p.2.max(q.2));
@@ -65,7 +65,9 @@ pub(super) fn build(b: &mut Builder, l: &Level, s: &Block) {
     let low = V(s.p.0 - s.h.0, (s.p.1 - s.h.1).max(0.), s.p.2 - s.h.2);
     let high = s.p + s.h;
     let size = high - low;
-    if s.h.1 > 10. {
+    if high.1 <= 0. {
+        // A foundation. Only the undercity knows it, as a wall.
+    } else if s.h.1 > 8. {
         stack(b, l, low, high);
     } else if s.h.1 < 0.35 && s.h.0 > 0.8 {
         deck(b, l, low, high);
@@ -111,7 +113,8 @@ fn stack(b: &mut Builder, l: &Level, low: V, high: V) {
     let neon = if middle { 0xc98a3a } else if west { 0xd12c68 } else { 0x2bb3ae };
     let storeys = (high.1 / STOREY).round() as i32;
     for j in 0..storeys {
-        let (y0, y1) = (j as f32 * STOREY, (j + 1) as f32 * STOREY);
+        // The foot of the terrace is in midfront.rs.
+        let (y0, y1) = ((j as f32 * STOREY).max(low.1), (j + 1) as f32 * STOREY);
         // Concrete at street level, then brick or sheet metal in turns.
         let skin = if j == 0 {
             Paint(CONCRETE, 0x434850, 1.)
@@ -159,7 +162,9 @@ fn front(b: &mut Builder, l: &Level, w: &Side, top: f32, storeys: i32, seed: i32
     let bay = w.wide / bays as f32;
     for i in 0..=bays {
         let u = (i as f32 * bay).clamp(0.2, w.wide - 0.2);
-        w.slab(b, (u - 0.2, 0., 0.), (u + 0.2, top - 0.06, 0.12), STEEL_FRAME);
+        // Between the corners they end where the wall does.
+        let foot = if i == 0 || i == bays { 0. } else { w.from.1 };
+        w.slab(b, (u - 0.2, foot, 0.), (u + 0.2, top - 0.06, 0.12), STEEL_FRAME);
     }
     for j in 0..storeys {
         let y = j as f32 * STOREY;
@@ -171,7 +176,7 @@ fn front(b: &mut Builder, l: &Level, w: &Side, top: f32, storeys: i32, seed: i32
             let mid = (i as f32 + 0.5) * bay;
             let pick = r(0);
             if j == 0 {
-                if taken(l, w, mid, 1.2) {
+                if w.from.1 > 0. || taken(l, w, mid, 1.2) {
                     // Bare concrete, for whoever has something to say.
                 } else if pick < 0.45 {
                     shutter(b, w, mid, r(1));
@@ -220,7 +225,7 @@ fn front(b: &mut Builder, l: &Level, w: &Side, top: f32, storeys: i32, seed: i32
 }
 
 /// A window with frame, sill and mullion, and sometimes a machine below it.
-fn window(b: &mut Builder, w: &Side, u: f32, y: f32, lit: f32, extra: f32) {
+pub(super) fn window(b: &mut Builder, w: &Side, u: f32, y: f32, lit: f32, extra: f32) {
     let (hw, hh) = (0.95, 0.85);
     // The colour is that of the lamp inside. Dark rooms get none.
     let light = if lit < 0.42 { 0x000000 } else { [0xffb060, 0xffd9a0, 0x8fd0e8, 0xff6a80][(lit * 71.) as usize % 4] };
@@ -246,7 +251,7 @@ fn window(b: &mut Builder, w: &Side, u: f32, y: f32, lit: f32, extra: f32) {
 }
 
 /// Slanted slats in a frame.
-fn louvre(b: &mut Builder, w: &Side, u: f32, y: f32, wide: f32, tall: f32) {
+pub(super) fn louvre(b: &mut Builder, w: &Side, u: f32, y: f32, wide: f32, tall: f32) {
     let (a, z) = (u - wide * 0.5, u + wide * 0.5);
     let (low, high) = (y - tall * 0.5, y + tall * 0.5);
     w.slab(b, (a, low, 0.), (z, high, 0.012), BLACK);
@@ -271,7 +276,7 @@ fn louvre(b: &mut Builder, w: &Side, u: f32, y: f32, wide: f32, tall: f32) {
 }
 
 /// Roller door with a painted bottom edge and a lamp above.
-fn shutter(b: &mut Builder, w: &Side, u: f32, state: f32) {
+pub(super) fn shutter(b: &mut Builder, w: &Side, u: f32, state: f32) {
     let (hw, top) = (1.12, 2.7);
     let tint = [0x4d3a30, 0x30434a, 0x44443a, 0x3b3f46][(state * 3.99) as usize];
     w.slab(b, (u - hw, 0.02, 0.), (u + hw, top, 0.05), Paint(RIBBED, tint, 1.));
@@ -285,7 +290,7 @@ fn shutter(b: &mut Builder, w: &Side, u: f32, state: f32) {
 }
 
 /// Fuse boxes, meters and a bundle of pipes at street level.
-fn junction(b: &mut Builder, w: &Side, u: f32, seed: i32) {
+pub(super) fn junction(b: &mut Builder, w: &Side, u: f32, seed: i32) {
     for k in 0..5 {
         let q = u - 0.8 + k as f32 * 0.17;
         b.rod(w.at(q, 0.05, 0.08), w.at(q, 3.3, 0.08), 0.055, PLATE, [0x5a4030, 0x3a444c, 0x3c4a40][(k as usize + seed as usize) % 3]);
@@ -302,7 +307,7 @@ fn junction(b: &mut Builder, w: &Side, u: f32, seed: i32) {
 
 /// A square casing with a round duct, `deep` metres from front to back. `p` is
 /// the middle of its back. The blades turn halfway inside.
-fn housing(b: &mut Builder, p: V, right: V, out: V, r: f32, deep: f32, hot: bool) {
+pub(super) fn housing(b: &mut Builder, p: V, right: V, out: V, r: f32, deep: f32, hot: bool) {
     const N: i32 = 40;
     let half = r + 0.16;
     let size = (right.abs() + Y) * (half * 2.) + out.abs() * deep;
@@ -482,11 +487,7 @@ fn deck(b: &mut Builder, l: &Level, low: V, high: V) {
     for x in [low.0, high.0 - 0.12] {
         b.slab(V(x, low.1, low.2), V(x + 0.12, high.1 - 0.08, high.2), STEEL_FRAME);
     }
-    let n = (size.0 / 1.1).round().max(2.) as i32;
-    for i in 1..n {
-        let x = low.0 + size.0 * i as f32 / n as f32;
-        b.slab(V(x - 0.05, low.1 + 0.1, low.2 + 0.12), V(x + 0.05, high.1 - 0.08, high.2 - 0.12), DARK_STEEL);
-    }
+    underside(b, low, high);
     if size.0 > 3.5 {
         hazard(b, V(low.0 + 0.04, low.1 + 0.04, high.2 + 0.002), size.0 - 0.08, 0.22);
         // Work lamps below both ends.
@@ -503,7 +504,9 @@ fn deck(b: &mut Builder, l: &Level, low: V, high: V) {
         let hold = l
             .w
             .iter()
-            .filter(|w| w.kind == Kind::Stack && w.h.1 > 10. && w.top() > goal + 0.5)
+            // Walls of the works count as well, if there is wall at that height.
+            .filter(|w| matches!(w.kind, Kind::Stack | Kind::Brick | Kind::Panel | Kind::Concrete | Kind::Steel))
+            .filter(|w| w.h.0.min(w.h.2) > 0.1 && w.p.1 - w.h.1 < goal - 0.3 && w.top() > goal + 0.5 && w.p.2 > -24.)
             .map(|w| {
                 let (a, c) = (w.p - w.h, w.p + w.h);
                 V(x.clamp(a.0, c.0), goal, z.clamp(a.2, c.2))
@@ -517,6 +520,50 @@ fn deck(b: &mut Builder, l: &Level, low: V, high: V) {
         b.rod(from, knot, 0.05, PLATE, 0x5c4a30);
         b.brick(to, V(0.3, 0.3, 0.3), DARK_STEEL);
     }
+}
+
+/// What one sees of a deck from the street: iron sheets between girders, and all the
+/// pipes and cables that somebody led across because the deck was there anyway.
+fn underside(b: &mut Builder, low: V, high: V) {
+    let size = high - low;
+    let seed = (low.0 * 5. + low.1 * 3. + low.2) as i32;
+    // Girders across, with a flange below.
+    let n = (size.0 / 1.25).round().max(2.) as i32;
+    let bay = size.0 / n as f32;
+    for i in 0..n {
+        let x = low.0 + bay * i as f32;
+        if i > 0 {
+            b.slab(V(x - 0.02, low.1 + 0.05, low.2 + 0.12), V(x + 0.02, high.1 - 0.08, high.2 - 0.12), RUSTY);
+            b.slab(V(x - 0.09, low.1 + 0.02, low.2 + 0.12), V(x + 0.09, low.1 + 0.05, high.2 - 0.12), RUSTY);
+        }
+        // Sheets of different age. Here and there one is missing.
+        let r = chance(seed + i * 7);
+        if r > 0.12 {
+            let tint = [0x3b342e, 0x33383a, 0x47382c, 0x2f3230][(r * 37.) as usize % 4];
+            let deep = 0.14 + 0.05 * chance(seed + i * 11);
+            b.slab(V(x + 0.03, high.1 - deep - 0.02, low.2 + 0.12), V(x + bay - 0.03, high.1 - deep, high.2 - 0.12), Paint(RIBBED, tint, 1.1));
+        }
+    }
+    let was = std::mem::replace(&mut b.fine, true);
+    // Along the deck: a drain, a warm pipe and a bundle of cables, on hangers.
+    let z = low.2 + size.2 * (0.3 + 0.2 * chance(seed + 3));
+    for (d, r, tint) in [(0., 0.055, 0x4c382d), (0.17, 0.035, 0x39424b), (0.29, 0.02, 0x15181c), (0.335, 0.016, 0x3a1f1c), (0.375, 0.02, 0x1b2a30)] {
+        b.rod(V(low.0 + 0.12, low.1 - 0.02, z + d), V(high.0 - 0.12, low.1 - 0.02, z + d), r, PLATE, tint);
+    }
+    for i in 0..n {
+        let x = low.0 + bay * (i as f32 + 0.5);
+        b.slab(V(x - 0.015, low.1 - 0.09, z - 0.07), V(x + 0.015, low.1 - 0.075, z + 0.41), DARK_STEEL);
+        for d in [-0.07, 0.41] {
+            b.slab(V(x - 0.015, low.1 - 0.09, z + d - 0.01), V(x + 0.015, high.1 - 0.12, z + d + 0.01), DARK_STEEL);
+        }
+    }
+    // Cables that nobody has pulled tight, from one side to the other below the edge.
+    for k in 0..3 {
+        let a = V(low.0 + size.0 * chance(seed + 21 + k), low.1 + 0.06, high.2 - 0.16);
+        let c = V(low.0 + size.0 * chance(seed + 31 + k), low.1 + 0.06, high.2 - 0.2);
+        tenement::cable(b, a, c, 0.14 + 0.2 * chance(seed + 41 + k), 0.011);
+    }
+    b.fine = was;
 }
 
 // ---------------------------------------------------------------------------

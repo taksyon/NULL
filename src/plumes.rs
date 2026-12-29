@@ -72,6 +72,28 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
             puffs.push(Puff { p: at, size: 0.16 + 1.15 * a.powf(0.7), cover, seed: r(3) + 0.5, light: lamps::scatter(g, &light, at) });
         }
     }
+    // Joints that nobody has tightened, and a pot on the stove. Thin enough to see through.
+    for (k, (p, out, long)) in level::westside::LEAKS.iter().enumerate() {
+        let mid = *p + *out * (long * 0.5);
+        if (mid - camera.eye).len() > 24. || !camera.sees(mid, 1.2) {
+            continue;
+        }
+        let light = lamps::at(g, mid);
+        const N: i32 = 14;
+        for i in 0..N {
+            let t = g.clock / 1.7 + i as f32 / N as f32 + k as f32 * 0.29;
+            let r = |j: i32| rand(k as i32 * 733 + i * 19 + (t.floor() as i32 % 512) * 5 + j);
+            let a = t.fract();
+            // Quick at the crack, then it loses its way and rises.
+            let way = long * (1. - (1. - a).powf(2.2));
+            let sway = V(r(0) - 0.5, r(1) - 0.5, r(3) - 0.5) * (0.5 * a * long);
+            let at = *p + *out * way + sway + Y * (0.35 * a * a * long);
+            // The pressure comes and goes.
+            let surge = 0.7 + 0.3 * (g.clock * 0.9 + k as f32 * 2.1).sin();
+            let cover = 0.34 * surge * (a * 10.).min(1.) * (1. - a).powf(1.2);
+            puffs.push(Puff { p: at, size: (0.05 + 0.42 * a) * long.min(1.), cover, seed: r(2), light: lamps::scatter(g, &light, at) });
+        }
+    }
     for (k, p) in hearth::HEARTHS.iter().enumerate() {
         let from = *p + Y * (hearth::RIM + 0.35);
         if (from - camera.eye).len() > FAR || !camera.sees(from + Y, 2.2) {

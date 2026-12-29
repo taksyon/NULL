@@ -247,7 +247,7 @@ impl Game {
         let goal = if boss {
             Some(ai::SAFE_ROOM)
         } else {
-            nav.ring(here, 6., 15.).into_iter().max_by(|a, b| away(a).total_cmp(&away(b)))
+            nav.ring(here, 6., 15., 24.).into_iter().max_by(|a, b| away(a).total_cmp(&away(b)))
         };
         let Some(goal) = goal else { return };
         let Some(mut path) = nav.path(here, goal) else { return };

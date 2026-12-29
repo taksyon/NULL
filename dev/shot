@@ -12,6 +12,7 @@ if [ "$1" = -l ]; then
     awk 'NR <= 60 {printf "%s ", $0} END {print (NR > 60 ? "... " NR " views, choose a longer word" : "")}'
   exit
 fi
+dev/fresh || exit 1
 mkdir -p shots; rm -f shots/tour-*.rgba
 export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
 dev/slot gpu 3 dev/inside "cd shots && timeout 240 ../target/release/null ${MODE:-} --tour $* 2>&1 | grep -E 'BLACK|panicked|rror|numbers' | head -15"

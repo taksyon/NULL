@@ -36,15 +36,15 @@ AREAS = [
     ("What the player can do", "abilities glitch combat cuts rounds arc plunge pounce finisher heave ragdoll droop cramp reel toss guest cheats veil shock"),
     ("Moving", "physics pipes lines holds airways boom headwork moves"),
     ("Characters", "ai nav crowd seats hunter protector vermin chatter scan torch"),
-    ("The place", "level district homes westside westfront eastside eastfront backrooms clutter outskirts mission"),
+    ("The place", "level district homes westside westfront eastside eastfront midway midfront backrooms clutter outskirts mission"),
     ("Things that react", "world blaze sprinkle steam hearth loads vending motor storm incidents stains glimmer"),
     ("Turning boxes into architecture", "geometry mesh surface fittings outfit stacks tenement rigging wiring scraps rungs sheetmetal props pickups litter neon assets"),
     ("Drawing a picture", "render light hall city post steady lamps bake shades contact beams echo looking_glass hidden meter hud letters testing"),
-    ("Effects", "arclight blasts flames plumes splatter streak gravity rift nightmare marker afterimage sights feed glow hologram"),
+    ("Effects", "arclight blasts flames plumes breeze splatter streak gravity rift nightmare marker afterimage sights feed glow hologram"),
     ("People on screen", "actor motion gait skin armor hero poise ownbody"),
-    ("The player's arms", "arms arm_left arm_right arm_climb lefthand shove heft grasp clinch raised launcher sleeve arsenal"),
+    ("The player's arms", "arms arm_left arm_right arm_climb lefthand shove heft grasp clinch raised headlock launcher sleeve arsenal"),
     ("Sound", "audio listen audio/bank audio/cues audio/voice audio/mixer audio/dsp audio/reverb audio/beds audio/far audio/arcing audio/rush audio/score audio/speaker audio/tests"),
-    ("Pictures and scripts for checks", "tour portrait arcshots rehearsal stage title briefing"),
+    ("Pictures and scripts for checks", "tour portrait arcshots duet together rehearsal stage title briefing"),
 ]
 
 

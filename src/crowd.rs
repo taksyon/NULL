@@ -154,7 +154,7 @@ impl Game {
         let g = &self.guards[i];
         let own = matches!(g.look, Look::Civilian(_) | Look::Executive(_)) && chance(g.spawn as u32 * 31) < 0.8;
         let calm = matches!(g.motion.act, Idle | Walk | Talk | Act::Alert) && g.up();
-        let wet = own && calm && self.zone_at(g.b.p + Y).map_or(1., |z| z.open) > 0.6;
+        let wet = own && calm && self.zone_at(g.b.p + Y).map_or(1., |z| z.open) > 0.6 && !level::eastside::dry(g.b.p);
         let m = &mut self.guards[i].motion;
         // Dropped faster than opened.
         let pace = if wet { 1.8 } else { -4. };
@@ -189,7 +189,8 @@ mod tests {
         let l = level();
         let people = l.cast.iter().filter(|s| matches!(s.role, Role::Civilian | Role::Scientist | Role::Subject)).count();
         let staff = l.cast.len() - people - 1;
-        assert!((50..=100).contains(&people), "{people} civilians");
+        // The buildings along the approach have people of their own.
+        assert!((50..=130).contains(&people), "{people} civilians");
         assert!((35..=60).contains(&staff), "{staff} opponents");
         // Nobody drifts off or sinks through the floor, and routes can be walked.
         let mut g = Game::new();
@@ -216,7 +217,7 @@ mod tests {
         wait(&mut g, 2.);
         let open = |g: &Game| g.guards.iter().filter(|b| b.motion.umbrella > 0.9).count();
         assert!(open(&g) > 15, "{}", open(&g));
-        assert!(g.guards.iter().all(|b| b.motion.umbrella == 0. || b.b.p.1 < 1. && b.b.p.1 > -1.));
+        assert!(g.guards.iter().all(|b| b.motion.umbrella == 0. || b.b.p.1 < 4.5 && b.b.p.1 > -1.));
         for i in 0..g.guards.len() {
             if g.guards[i].civilian() {
                 g.panic(i, g.guards[i].b.p + X);

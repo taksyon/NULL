@@ -3,5 +3,6 @@
 # meanwhile. Compare with the table at the top of PERFORMANCE.md.
 #   dev/bench --profile-passes     also how long every part of a picture takes
 cd "$(dirname "$0")/.." || exit 1
+dev/fresh || exit 1
 export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
 exec dev/slot gpu 1 dev/inside "timeout 200 target/release/null --benchmark --quick $* 2>&1 | tail -${LINES_MAX:-40}"

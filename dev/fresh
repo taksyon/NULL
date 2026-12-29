@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# fresh: is there a program, and is it as new as the source? Used by the scripts that run it.
+cd "$(dirname "$0")/.." || exit 1
+[ -e target/release/null ] || { echo "There is no program yet. Build it first: dev/build"; exit 1; }
+newer=$(find src assets/sfx assets/script.txt build.rs -type f -newer target/release/null 2>/dev/null | head -1)
+[ -z "$newer" ] || echo "NOTE: $newer is newer than the program, so you see an old build. Run dev/build"

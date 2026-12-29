@@ -625,9 +625,10 @@ impl Prop {
 }
 // Static equipment shares placement between rendering, collision and sight rays.
 const PROPS: [(Prop, V); 11] = [
-    (Prop::Generator, V(-2.62, 0., 13.7)),
-    (Prop::Barrel, V(-3.49, 0., 13.28)),
-    (Prop::Barrel, V(-4.19, 0., 13.82)),
+    // Beside the canteen, not in front of its door.
+    (Prop::Generator, V(-5.2, 0., 16.3)),
+    (Prop::Barrel, V(-6., 0., 15.4)),
+    (Prop::Barrel, V(-5.28, 0., 15.3)),
     (Prop::Barrel, V(4.85, 0., 10.4)),
     (Prop::Generator, V(8., 4., 12.)),
     // Fuel stored where someone will regret it.

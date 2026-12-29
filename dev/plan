@@ -56,9 +56,8 @@ def main():
     names = [w for w in words if number(w) is None]
     if not numbers:
         return print(__doc__.strip())
-    program = ROOT / "target/release/null"
-    if not program.exists():
-        return print("Build first: dev/build")
+    if subprocess.run([str(ROOT / "dev/fresh")]).returncode:
+        return
     text = subprocess.run([str(ROOT / "dev/inside"), "target/release/null --blueprint"], capture_output=True, text=True).stdout
     rows = [line.split() for line in text.splitlines()]
     y = numbers[0]

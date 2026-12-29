@@ -615,7 +615,7 @@ impl Game {
         let Some(door) = self.doors.iter_mut().find(|d| d.block == block) else { return };
         match door.lock {
             Lock::Staff | Lock::Cell => {
-                door.lock = Lock::Free;
+                (door.lock, door.ours) = (Lock::Free, true);
                 door.hold = 4.;
                 self.sounds.push(Cue::Spark(at));
                 self.noise.push((at, 14.));

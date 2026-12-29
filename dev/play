@@ -5,6 +5,7 @@
 #   dev/play "alone, at 0 0 10, look 0 0, guard 1.6, film .05 12, V, wait .6"
 # With film or photo in it there is also a page of pictures, shots/play.jpg (COLS, SIZE).
 cd "$(dirname "$0")/.." || exit 1
+dev/fresh || exit 1
 export NULL_PLAY="$*" SDL_AUDIODRIVER=dummy
 case ",$NULL_PLAY" in
   *film*|*photo*) ;;

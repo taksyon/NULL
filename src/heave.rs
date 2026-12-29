@@ -25,6 +25,8 @@ data! {
         age: f32,
         rest: f32,
         still: bool,
+        /// Seconds it hangs in the air without falling, by a hand or a foot.
+        hang: f32,
         /// Thrown by the player and not at rest yet: from where?
         from: Option<V>,
         /// Whom it has hit already.
@@ -190,6 +192,7 @@ impl Game {
             age: 0.,
             rest: 0.,
             still: false,
+            hang: 0.,
             from,
             met: Vec::new(),
             hush,
@@ -348,6 +351,14 @@ impl Game {
         }
         let done = l.rest > 0.35 && l.joints.calm() || l.rest > 2.6;
         let core = l.joints.core();
+        // Nobody limp can hold on to anything. A body that dangles from a ledge or a railing,
+        // by a hand or a foot on the far side of it, comes free and falls.
+        let hangs = touches > 0 && l.joints.speed().1.abs() < 0.8 && below(scene, core, 1.2) > 1.2;
+        l.hang = if hangs { l.hang + dt } else { 0. };
+        if l.hang > 0.3 {
+            l.hang = 0.;
+            l.joints.squeeze(core, &near.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+        }
         self.follow(n);
         if let Some(b) = blow {
             self.thud(n, b, speed, scene.len());
@@ -1071,6 +1082,26 @@ mod tests {
             assert!(below(&g.w, p, 2.) < 0.7, "{p:?} hangs in the air");
         }
         assert!(g.guards[HOUSE].hp > 0);
+    }
+
+    /// Beside a high deck, with one hand still on the inner side of its railing.
+    #[test]
+    fn nobody_dangles_by_one_hand() {
+        let mut g = stage();
+        g.w.fill(Block::GONE);
+        g.w.push(Block::new(V(0., 199.8, 0.), V(5., 0.2, 3.)));
+        g.w.push(Block::new(V(0., 200.55, 2.97), V(5., 0.55, 0.03)));
+        g.w.push(Block::new(V(0., 193., 0.), V(20., 1., 20.)));
+        g.throw(0.);
+        let l = &mut g.limps[0];
+        l.joints = Joints::standing(V(0., 198.4, 3.35), Z);
+        l.joints.p[ragdoll::HAND] = V(0.2, 200.1, 2.8);
+        l.at = l.joints.place();
+        g.guards[HOUSE].b.p = g.limps[0].at;
+        g.run(0.6, &[]);
+        assert!(g.thrown().1 > 198.8, "the hand was never caught, so this proves nothing: {:?}", g.thrown());
+        g.lie_still();
+        assert!(g.thrown().1 < 194.5 && g.thrown().0.abs() < 1.5, "{:?}", g.thrown());
     }
 
     /// Everywhere in the real building, wherever somebody has their post: it comes to

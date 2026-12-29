@@ -247,13 +247,13 @@ fn well(b: &mut Builder) {
 }
 
 /// A cable that hangs in a curve, `sag` metres lower in the middle.
-fn cable(b: &mut Builder, a: V, z: V, sag: f32, r: f32) {
+pub(super) fn cable(b: &mut Builder, a: V, z: V, sag: f32, r: f32) {
     let at = |t: f32| a + (z - a) * t - Y * (sag * 4. * t * (1. - t));
     for i in 0..8 {
         b.rod(at(i as f32 / 8.), at((i + 1) as f32 / 8.), r, PLATE, 0x15181c);
     }
 }
-fn bulbs(b: &mut Builder, a: V, z: V, sag: f32, n: i32) {
+pub(super) fn bulbs(b: &mut Builder, a: V, z: V, sag: f32, n: i32) {
     cable(b, a, z, sag, 0.008);
     for i in 1..n {
         let t = i as f32 / n as f32;
@@ -265,7 +265,7 @@ fn bulbs(b: &mut Builder, a: V, z: V, sag: f32, n: i32) {
 
 /// Sheets and shirts on their lines. They hang in folds that widen downwards.
 fn washing(b: &mut Builder, l: &Level) {
-    for (i, s) in l.sheets.iter().enumerate() {
+    for (i, s) in l.sheets.iter().enumerate().filter(|(_, s)| s.p.0 > LETHE[0]) {
         let i = i as i32;
         let tint = [0x9a968c, 0x6e3a38, 0x3c536a, 0x8c7848, 0x8a8f92, 0x4f5f4a, 0x7a6a78][(chance(i * 5) * 6.99) as usize];
         let (top, tall, wide) = (s.top(), s.h.1 * 2., s.h.0 * 2.);

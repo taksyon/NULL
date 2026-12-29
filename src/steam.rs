@@ -11,8 +11,9 @@
 use super::*;
 
 /// Grates in the ground, always steaming.
-pub const GRATES: [V; 8] = [
-    V(1.9, 0., 8.6),
+pub const GRATES: [V; 9] = [
+    // Between the blowers and the underpass, where the light from there falls through it.
+    V(2., 0., 4.1),
     V(26.2, 0., 1.0),
     V(25.6, 0., -17.6),
     V(-23.4, 0., -29.2),
@@ -20,9 +21,11 @@ pub const GRATES: [V; 8] = [
     V(8.6, 0., -26.8),
     V(54.4, 0., -19.4),
     V(-24.0, 0., 6.4),
+    // Below the kitchen of Market Row.
+    V(16.9, 0., 11.6),
 ];
 /// Valves: where they are, and which way they blow.
-pub const VALVES: [(V, V); 10] = [
+pub const VALVES: [(V, V); 11] = [
     (V(-27.75, -4.8, -32.2), X),
     (V(-17.65, -4.8, -47.6), X),
     (V(-7.6, -4.8, -36.35), V(0., 0., -1.)),
@@ -33,6 +36,8 @@ pub const VALVES: [(V, V); 10] = [
     (V(58.98, 1.2, -29.3), V(-1., 0., 0.)),
     (V(-11.7, 16.2, -63.6), X),
     (V(58.98, 11.2, -31.4), V(-1., 0., 0.)),
+    // In the pump hall, beside the gate to the street.
+    (V(-7.05, 1.2, 8.2), V(-1., 0., 0.)),
 ];
 /// Seconds a valve blows, and seconds until it is ready again.
 pub const BLOW: f32 = 13.;

@@ -62,7 +62,7 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | F3 | Refill health, Flux, rounds and car batteries. Also brings you back after death |
 | F4 | Guards, cameras and machines ignore you |
 
-TESTING in the pause menu has these and more: endless Flux and rounds, the speed of time, all upgrades, credits, killing or waking the guards around you, and 28 places to jump to. A small label in the upper right corner names what is on. A quicksave keeps the switches, and a load never turns one off. A new game ends them, unless KEEP FOR A NEW GAME is on. The code is in `src/cheats.rs`. F1 to F4 cannot be moved to other keys.
+TESTING in the pause menu has these and more: endless Flux and rounds, the speed of time, all upgrades, credits, killing or waking the guards around you, and 34 places to jump to. A small label in the upper right corner names what is on. A quicksave keeps the switches, and a load never turns one off. A new game ends them, unless KEEP FOR A NEW GAME is on. The code is in `src/cheats.rs`. F1 to F4 cannot be moved to other keys.
 
 **Powers**
 
@@ -83,10 +83,11 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 **Ways in**
 
 - The front doors, past the guards or as a customer (see below).
+- From the start to the forecourt: through the lit underpass at the end of the street, or around it on either side.
 - The station stairs in the west alley, then under the tower through the generator hall.
 - The ledges of the glass front, one storey at a time.
 - The scaffolding on the east side, or the roof of Lethe House and its crane.
-- Up the approach, through the vault and over the bridge into the gardens.
+- Over the roofs around the start, a storey at a time, through the vault on the terrace and over the bridge into the gardens.
 
 **Two endings.** Kill Voss. Or find three pieces of evidence, broadcast them from the archive core, put him to sleep and sever his link.
 
@@ -125,7 +126,8 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 **Places**
 
-- Lethe House across the street, where you once lived.
+- The quarter around the start. In the west the pump works of Meridian: a canteen, a hall with running pumps, and Valve Lane under its pipes. In the east Market Row: a noodle kitchen, a pawnbroker, a covered arcade and a capsule hotel. Every house can be walked through, and galleries one floor up join them all, with a footbridge across the street.
+- Lethe House, where you once lived.
 - The rooms behind the north corridor on every floor.
 - Notes. They give away routines, routes and one room that is not on the plans.
 
@@ -142,6 +144,8 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/main.rs` | All state of a mission, in one struct |
 | `src/game.rs` | One step of the simulation, 120 per second |
 | `src/level.rs`, `src/homes.rs` | The tower and Lethe House as boxes, lamps and people |
+| `src/westside.rs`, `src/eastside.rs`, `src/midway.rs` | The quarter around the start: pump works, Market Row, underpass and footbridge |
+| `src/westfront.rs`, `src/eastfront.rs`, `src/midfront.rs` | The same places in detail |
 | `src/backrooms.rs`, `src/clutter.rs` | Furniture, and what lies around |
 | `src/ai.rs`, `src/nav.rs`, `src/crowd.rs` | What characters notice, decide and how they walk |
 | `src/hunter.rs`, `src/protector.rs` | The two special opponents |

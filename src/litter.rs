@@ -28,6 +28,9 @@ struct Placed {
     radius: f32,
     /// How far away it can still be made out.
     far: f32,
+    /// Whether the houses at the start hide it, and from where that was last asked.
+    /// None for everything that stands somewhere else.
+    behind: Option<std::cell::Cell<(V, bool)>>,
     spot: Option<lamps::Spot>,
 }
 pub(super) struct Litter {
@@ -126,12 +129,14 @@ impl Litter {
                 let lit = holder.bounds();
                 let b = t.bounds();
                 let radius = b.h.len();
+                let indoors = level::eastside::room_at(b.p).is_some();
                 Placed {
                     thing: *t,
                     shape: Piece::ALL.iter().position(|p| *p == t.item).unwrap(),
                     mid: b.p,
                     radius,
-                    far: (radius * 75.).clamp(16., 75.),
+                    far: (radius * 75.).clamp(16., if indoors { 24. } else { 75. }),
+                    behind: level::eastside::inside(b.p).then(|| std::cell::Cell::new((V(1e9, 0., 0.), false))),
                     spot: lamps::Spot::measure(lit.p, lit.h, &around(&holder)),
                 }
             })
@@ -206,6 +211,20 @@ impl Litter {
             .filter(|t| (t.mid.1 < 0.) == below || (t.mid - camera.eye).len() < 22.)
             .map(|t| ((t.mid - camera.eye).len(), t))
             .filter(|(d, t)| *d < t.far && camera.sees(t.mid, t.radius))
+            .filter(|(d, t)| {
+                let Some(known) = &t.behind else { return true };
+                if *d < 6. {
+                    return true;
+                }
+                // Asked again after a short step. Not all of them after the same one.
+                let (from, hidden) = known.get();
+                if (camera.eye - from).len() < 0.2 + 0.15 * (t.mid.0 * 7. + t.mid.2 * 3.).fract().abs() {
+                    return !hidden;
+                }
+                let hidden = level::eastside::hides(camera.eye, t.mid, t.radius);
+                known.set((camera.eye, hidden));
+                !hidden
+            })
             .collect();
         // Nearest first, so that hidden pixels are rejected before shading.
         seen.sort_by(|a, b| a.0.total_cmp(&b.0));

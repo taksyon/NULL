@@ -441,7 +441,10 @@ void main(){
             base*=1.-.5*max(line(g.x,.002),line(g.y,.002));
             rough*=.8+.6*grunge.g;
         }
+        vec3 clean=base;
         age(base,rough,metal,soil,flatFace,grunge,step(shelter,.5));
+        // Cloth on a line is washed now and then. Walls are not.
+        if(!wall&&i==3)base=mix(base,clean,.7);
         vec3 bend=vec3(0.);
         if(wall&&spot.x>0.){
             float up_;

@@ -511,6 +511,8 @@ pub fn furnish(l: &mut Level) {
     garden(l);
     penthouse(l);
     level::homes::furnish(l);
+    level::westside::furnish(l);
+    level::eastside::furnish(l);
     walls(l);
     upholster(l);
     garden_beds(l);
@@ -531,19 +533,15 @@ fn streets(l: &mut Level) {
         (Handtruck, -26.7, -59.4, -60.), (Jerrycan, -27.2, -20.6, 20.), (Toolbox, -27.4, -15.5, -70.),
         (Barrier, -20.4, -33.6, 90.), (Can, -29.2, 3., E), (Bag, -29.2, 3.9, 30.), (Bag, -28.9, 5.2, 200.),
         (Crate, -29.3, 14.5, 80.), (Crate, -29.3, 14.5, 97.), (Tub, -29.2, 15.4, 8.),
-        (Propane, -21.2, -9.9, 10.), (Propane, -21.6, -10.1, 100.), (Tyre, -20.9, 17.2, 88.),
+        (Tyre, -22.9, 17.2, 88.),
     ]);
-    put(l, 0., &[(Hydrant, -21.0, -26.4, 200.), (Hydrant, -20.6, 12.4, 90.), (Monobloc, -28.6, 16.6, 60.)]);
+    put(l, 0., &[(Hydrant, -21.0, -26.4, 200.), (Hydrant, -21.1, 14.6, 90.), (Monobloc, -28.6, 16.6, 60.)]);
     for (y, z) in [(3.4, -47.2), (3.4, -57.2), (3.2, -64.6), (7.8, -60.4), (8.6, -45.2)] {
         place(l, Aircon, V(-18.8, y, z), W, 1.6);
     }
     // Between the stacks, where the night begins.
     put(l, 0., &[
-        (Bag, -5.3, 12.4, 15.), (Bag, -5.6, 13.1, 100.), (Tyre, 5.6, 11.3, 60.), (Can, 5.8, 13.1, -80.),
-        (Bag, 5.8, 12.3, 45.), (Carton, 5.7, 15.4, 8.), (Carton, 5.7, 15.4, 34.), (Barrier, -8.4, 19.6, 24.),
-        (Barrier, 9.6, 20.2, -16.), (Can, -13.0, 18.2, 40.), (Bag, -13.8, 18.0, 5.), (Tyre, 13.6, 18.0, 5.),
-        (Propane, -5.9, -0.8, 0.), (Crate, 5.8, -9.4, 80.), (Crate, 5.8, -9.4, 100.), (Tub, -5.9, -9.6, 4.),
-        (Bag, 12., 3.6, 70.), (Bag, -12.2, 3.5, 20.), (Handtruck, 5.8, 4.9, -110.),
+        (Barrier, -8.4, 19.6, 24.), (Barrier, 9.6, 20.2, -16.), (Tyre, 13.6, 18.0, 5.),
     ]);
     // The night market: stock behind the stalls.
     put(l, 0., &[
@@ -579,16 +577,7 @@ fn streets(l: &mut Level) {
         (Manhole, 27.4, -35.6, 30.), (Manhole, -4.2, -29.4, 0.), (Payphone, 19.0, -34.9, E),
         (Wetfloor, 3.4, -32.2, 20.),
     ]);
-    // Rooftops of the stacks.
-    for (y, list) in [
-        (4., &[(Crate, -12.6, 15.8, 10.), (Tyre, 12.8, 12.1, 40.), (Tub, 7.4, 16.2, 86.), (Jerrycan, -7.3, 12.2, 30.)][..]),
-        (8., &[(Propane, -17.7, 9.1, 0.), (Propane, -17.6, 8.6, 60.), (Can, 17.6, 9.2, W), (Bag, 17.5, 4.7, 20.)][..]),
-        (12., &[(Toolbox, -12.8, 2.2, 35.), (Cement, 12.7, 2.0, 12.), (Cement, 12.7, 2.0, 4.), (Carton, 7.2, -2.3, 15.)][..]),
-        (16., &[(Bag, -17.6, -9.2, 60.), (Jerrycan, 17.6, -5., W), (Crate, 12.4, -9.3, 5.)][..]),
-        (20., &[(Tub, 12.7, -16.1, 20.), (Propane, -12.9, -16.3, 0.), (Propane, -12.5, -16.4, 30.)][..]),
-    ] {
-        put(l, y, list);
-    }
+    // What stands on the roofs of the stacks is in westside.rs and eastside.rs.
 }
 
 fn undercity(l: &mut Level) {
@@ -655,9 +644,7 @@ fn walls(l: &mut Level) {
         (SellMemory, 18.9, -36.2, E), (Curfew, 18.9, -37.85, E), (TagUp, 18.9, -46.9, E), (LiveTwice, 18.9, -55.85, E),
         (LiveTwice, 18.9, -56.6, E), (TagWho, 18.9, -58.8, E), (Remembers, 18.9, -60.8, E), (LostCat, 18.9, -68.5, E),
         // The cooling stacks: one to a bay.
-        (TagNull, -8.35, 17.6, S), (TagUp, 8.35, 17.6, S), (Missing, 19.2, 8.4, E), (SellMemory, 19.2, 5.4, E),
-        (ForgetMore, 19.2, -5.2, E), (Remembers, 19.2, -8.8, E), (Missing, -19.2, 8.6, W), (TagKept, -19.2, -8.5, W),
-        (Curfew, 5.9, 12.2, W), (LostCat, -5.9, 15.6, E),
+        (TagNull, -8.35, 17.6, S), (LostCat, -5.9, 15.6, E),
     ]);
     // The station.
     put(l, -6., &[

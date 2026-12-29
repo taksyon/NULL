@@ -45,7 +45,9 @@ pub fn assign(l: &Level) -> Vec<Seat> {
             let far = |t: &&clutter::Thing| (t.p - post).len();
             let chair = l.things.iter().filter(|t| high(t.item).is_some()).min_by(|a, b| far(a).total_cmp(&far(b)))?;
             let face = V(chair.turn.sin(), 0., chair.turn.cos());
-            let p = chair.p + Y * (high(chair.item)? - LAP) - face * 0.05;
+            // An armchair is deep: whoever leans back in it would have the cushion in the shins.
+            let ahead = if chair.item == Piece::Armchair { 0.17 } else { -0.05 };
+            let p = chair.p + Y * (high(chair.item)? - LAP) + face * ahead;
             (far(&chair) < REACH).then_some(Seat { post, p, face })
         })
         .collect()

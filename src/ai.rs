@@ -6,12 +6,26 @@
 //!    there a body on the floor? Seeing the player fills the `alert` meter. How
 //!    fast depends on distance, light, posture, movement and viewing angle.
 //! 2. `decide` turns evidence into a state of mind (`Mind`), e.g. a noise leads
-//!    to `Suspicious`, then to `Investigate`, then back to `Routine`.
+//!    to `Suspicious`, then to `Investigate`, then back to `Routine`. After an alarm
+//!    it leads to `Search` instead: from then on nobody believes in rats.
 //! 3. `behave` acts on it: walk a patrol, search a room, shoot, run away.
 //!
 //! Characters only know what they perceived or were told. `known` is the last
 //! position they believe the player had, and it goes stale like real knowledge.
 use super::*;
+
+/// Losing the player. Guards fight on for the first of these times, in seconds, and until they
+/// have reached the last place where they saw them, but no longer than the second.
+const CHASE: (f32, f32) = (2.5, 9.);
+/// Then they look into so many places, one more for every degree of `Game::heat`, look around for
+/// LOOK seconds at each, and go back to work: about half a minute after the last glimpse.
+const SPOTS: usize = 5;
+const LOOK: f32 = 1.6;
+/// The end of a search in any case, in seconds. Six places take less, so this only counts for
+/// long ways. For a longer hunt raise it together with SPOTS.
+const GIVE_UP: f32 = 45.;
+/// How much faster than on patrol they walk from place to place.
+const HURRY: f32 = 1.8;
 
 /// Fixed properties of a role.
 pub struct Stats {
@@ -128,8 +142,8 @@ impl Game {
 
     // --- 1. perception ------------------------------------------------------
 
-    /// How quickly this character recognises the player, in meter per second.
-    /// 0 means not visible at all.
+    /// How quickly this character recognises the player: the share of `Guard::alert`, from 0 to
+    /// 1, that is filled per second. 0 means not visible at all.
     pub fn notice(&self, i: usize, scene: &[Block]) -> f32 {
         if self.cheats.unseen {
             return 0.;
@@ -411,7 +425,7 @@ impl Game {
                     }
                 }
                 let g = &self.guards[i];
-                if g.lost > 2.5 && (g.path.is_empty() || g.lost > 9.) {
+                if g.lost > CHASE.0 && (g.path.is_empty() || g.lost > CHASE.1) {
                     self.speak(i, Bark::Lost);
                     self.think(i, Mind::Search);
                     self.guards[i].alert = 0.6;
@@ -517,7 +531,7 @@ impl Game {
         let refuge = if boss {
             Some(SAFE_ROOM)
         } else {
-            nav.ring(here, 6., 16.)
+            nav.ring(here, 6., 16., 26.)
                 .into_iter()
                 .max_by(|a, b| (*a - danger).len().total_cmp(&(*b - danger).len()))
         };
@@ -668,9 +682,12 @@ impl Game {
         if (g.path.is_empty() || moved) && g.repath <= 0. {
             g.repath = 0.7;
             g.goal = goal;
-            // Around a fire if there is a way, or else up to it.
+            // Around a fire if there is a way, or else up to it. The same for crates that
+            // lie in the street: the map only knows what never moves.
             let nav = &level().nav;
-            let around = if flames.is_empty() { None } else { nav.path_around(g.b.p, goal, &flames) };
+            let mut shun = flames.clone();
+            shun.extend(self.boxes.iter().filter(|c| c.v.len() < 0.2 && (c.p - goal).flat().len() > 1.).map(|c| (c.p, 0.95)));
+            let around = if shun.is_empty() { None } else { nav.path_around(g.b.p, goal, &shun) };
             let mut path = around.or_else(|| nav.path(g.b.p, goal)).unwrap_or_default();
             path.reverse();
             g.path = path;
@@ -794,8 +811,13 @@ impl Game {
     fn search(&mut self, i: usize, dt: f32) {
         let g = &self.guards[i];
         let (known, blinked, checked) = (g.known, g.blinked, g.checked);
-        let spots = 5 + self.heat as usize;
-        if checked >= spots || g.since > 45. {
+        if g.since < 2.9 && g.hush <= 0. && g.lost < g.since + CHASE.1 {
+            // The call over the radio was still going on when the player got away. A line that
+            // could be said at once lasts longer than this, so nobody says it twice.
+            self.speak(i, Bark::Lost);
+        }
+        let g = &self.guards[i];
+        if checked >= SPOTS + self.heat as usize || g.since > GIVE_UP {
             let g = &mut self.guards[i];
             g.blinked = false;
             g.alert = 0.;
@@ -809,8 +831,14 @@ impl Game {
             known
         } else if self.guards[i].role == Role::Drone {
             known + V((checked as f32 * 2.4).sin() * 7., 3., (checked as f32 * 2.4).cos() * 7.)
-        } else if self.guards[i].wait > 0. || self.guards[i].path.is_empty() {
-            let ring = level().nav.ring(known, 3., 6. + checked as f32 * 2.5);
+        } else if self.guards[i].wait <= 0. && self.guards[i].path.is_empty() {
+            let far = 6. + checked as f32 * 2.5;
+            // Up in the air or behind a railing there is no floor to start from. Then they look
+            // around where they are standing.
+            let from = if level().nav.nearest(known).is_some() { known } else { self.guards[i].b.p };
+            let mut ring = level().nav.ring(from, 3., far, far * if blinked { 3. } else { 1.6 });
+            // Nobody hides where a crate stands.
+            ring.retain(|q| self.boxes.iter().all(|c| (c.p - *q).flat().len() > 1. || (c.p.1 - q.1).abs() > 1.5));
             let pick = |q: &V| {
                 let luck = chance((q.0 * 31. + q.2 * 17.) as i32 as u32 ^ (i * 97 + checked) as u32);
                 luck + if blinked { (q.1 - known.1).clamp(0., 6.) * 0.3 } else { 0. }
@@ -822,12 +850,12 @@ impl Game {
         } else {
             self.guards[i].goal
         };
-        let speed = self.guards[i].role.stats().walk * 1.8;
+        let speed = self.guards[i].role.stats().walk * HURRY;
         if self.go(i, goal, speed, dt) {
             self.glance(i, dt);
             let g = &mut self.guards[i];
             g.wait += dt;
-            if g.wait > 1.6 {
+            if g.wait > LOOK {
                 g.wait = 0.;
                 g.checked += 1;
                 g.path.clear();

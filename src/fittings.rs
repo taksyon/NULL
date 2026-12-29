@@ -110,8 +110,10 @@ impl Builder {
         let mut b = Self::default();
         for s in blocks {
             // Furniture, glass and moving parts never hide what is behind them.
-            // Neither do the hollow blowers in the street.
-            if !s.kind.floor() || s.kind == Kind::Glass || (s.kind == Kind::Stack && s.h == V(1., 1.25, 1.)) {
+            // Neither do the hollow blowers in the street, nor the hanging decks, which are
+            // open below. Otherwise one would see the sky through them.
+            let hollow = s.kind == Kind::Stack && (s.h == V(1., 1.25, 1.) || s.h.1 < 0.35);
+            if !s.kind.floor() || s.kind == Kind::Glass || hollow {
                 continue;
             }
             for i in square(s.p.0 - s.h.0)..=square(s.p.0 + s.h.0) {
@@ -308,6 +310,15 @@ fn structure(kind: Kind, n: V, p: V, shade: f32) -> Paint {
     if level::homes::inside(p) {
         return tenant(kind, n, p, level);
     }
+    if level::westside::inside(p) {
+        return westfront::finish(kind, n, p, shade);
+    }
+    if level::midway::inside(p) {
+        return midfront::finish(kind, n, p, shade);
+    }
+    if level::eastside::inside(p) && kind != Kind::Steel {
+        return eastfront::finish(kind, n, p);
+    }
     // Undersides of floors are ceilings, whatever is on top.
     if n.1 < -0.5 && !outside && level >= 0 {
         return Paint(PLASTER, [0x5d6267, 0x666b70, 0x868d91, 0x32383f, 0x655c50, 0x6e665d][level as usize], 1.1);
@@ -380,7 +391,8 @@ pub(super) fn scenery(l: &Level) -> Builder {
                 Kind::Desk => monitors(&mut b, l, s),
                 Kind::Bed => {
                     let c = V(s.p.0, low.1 + 0.46, s.p.2);
-                    b.brick(c, V(0.82, 0.12, 1.84), Paint(CARPET, if low.1 < 0. { 0x5c5647 } else { 0x77797c }, 1.));
+                    // Plus 3 on the gloss: cloth, not a wall.
+                    b.brick(c - Y * 0.03, V(0.88, 0.18, 1.86), Paint(PLASTER, if low.1 < 0. { 0x5c5647 } else { 0x77797c }, 4.));
                 }
                 _ => {}
             }
@@ -407,6 +419,9 @@ pub(super) fn scenery(l: &Level) -> Builder {
                 }
             }
             Kind::Machine if level::homes::inside(s.p) => tenement::appliance(&mut b, low, high),
+            // A banister. Its handrail follows the stairs, see westfront.rs and eastfront.rs.
+            Kind::Rail if s.h.0.min(s.h.2) < level::BANISTER + 0.002 => {}
+            Kind::Rail if level::westside::inside(s.p) || level::midway::inside(s.p) => westfront::rail(&mut b, low, high),
             Kind::Rail => rail(&mut b, low, high),
             Kind::Rack => rack(&mut b, low, high),
             Kind::Desk => desk(&mut b, l, s),
@@ -433,7 +448,8 @@ pub(super) fn scenery(l: &Level) -> Builder {
     stacks::flanks(&mut b, l);
     tenement::build(&mut b, l);
     westfront::build(&mut b, l);
-    eastfront::build(&mut b, l);
+    eastfront::build(&mut b);
+    midfront::build(&mut b);
     fixtures(&mut b, l);
     stairwell(&mut b);
     kennel(&mut b);
@@ -507,7 +523,7 @@ fn rail(b: &mut Builder, low: V, high: V) {
     let start = mid - along * (long * 0.5);
     let base = V(start.0, low.1, start.2);
     let h = high.1 - low.1;
-    let home = level::homes::inside(mid);
+    let home = level::homes::inside(mid) || level::eastside::inside(mid);
     let (hand, wire) = if home { (0x5d4a3c, 0x43382f) } else { (0x8f98a2, 0x6b747e) };
     b.rod(base + Y * h, base + Y * h + along * long, 0.032, PLATE, hand);
     for k in 1..5 {
@@ -546,7 +562,7 @@ fn rail(b: &mut Builder, low: V, high: V) {
 /// Server racks downstairs and in the archive, shelves everywhere else.
 fn rack(b: &mut Builder, low: V, high: V) {
     let level = storey(low.1 + 0.1);
-    let home = level::homes::inside(low);
+    let home = level::homes::inside(low) || level::eastside::inside(low);
     let front = if matches!(level, 0 | 2 | 3) && !home { LEDS } else { SHELF };
     let tint = match level {
         3 if !home => 0x57e4ff,
@@ -685,6 +701,9 @@ fn seat(b: &mut Builder, l: &Level, s: &Block) {
 }
 
 fn planter(b: &mut Builder, low: V, high: V) {
+    if level::eastside::inside(low) {
+        return eastfront::trough(b, low, high);
+    }
     let garden = storey(low.1 + 0.1) == 4;
     let shell = if garden { Paint(MARBLE, 0x2f343a, 0.4) } else { Paint(CONCRETE, 0x60666d, 0.9) };
     let rim = 0.09;
@@ -939,6 +958,9 @@ fn pipe(b: &mut Builder, low: V, high: V) {
 
 /// Height of the ceiling above a point inside the building.
 fn ceiling(p: V) -> f32 {
+    if level::eastside::inside(p) {
+        return level::eastside::ceiling(p);
+    }
     let level = storey(p.1);
     match level {
         -1 if p.2 > -44. && p.0 < -17. => -1.,
@@ -1056,6 +1078,18 @@ fn tray(b: &mut Builder, low: V, high: V) {
     hangers(b, low, high, 2.6);
 }
 
+/// Where the cable of a lamp ends. The buildings along the approach have storeys of
+/// their own, so there it is the first thing above the lamp that really is a ceiling.
+/// Otherwise the cable would stick out of the roof.
+fn hung_from(l: &Level, p: V) -> f32 {
+    if p.2 < -20. || p.1 < 0. {
+        return ceiling(p);
+    }
+    let above = l.w.iter().filter(|b| b.kind.floor() && b.kind != Kind::Glass);
+    let above = above.filter(|b| (b.p.0 - p.0).abs() < b.h.0 && (b.p.2 - p.2).abs() < b.h.2);
+    above.map(|b| b.p.1 - b.h.1).filter(|low| *low > p.1).fold(ceiling(p), f32::min)
+}
+
 /// Visible lamps, one per light source, so light never comes from nowhere.
 /// Broken ones hang there too, dark and crooked.
 fn fixtures(b: &mut Builder, l: &Level) {
@@ -1067,7 +1101,7 @@ fn fixtures(b: &mut Builder, l: &Level) {
         // Values above 1 tell the shader to flicker, see hall.frag.
         let beat = if lamp.flicker > 0. { 2. + lamp.flicker } else { 1. };
         let paint = if works { Paint(GLOW, lamp.color, beat) } else { Paint(PLASTER, 0x3a3f42, 0.6) };
-        let top = ceiling(p);
+        let top = hung_from(l, p);
         let sag = if works { 0. } else { 0.22 };
         match lamp.form {
             Form::Tube => {
@@ -1115,7 +1149,7 @@ fn fixtures(b: &mut Builder, l: &Level) {
                     batch.gloss(first, paint.2);
                 });
             }
-            Form::Bulb if p.1 > 0. => {
+            Form::Bulb if p.1 > 0. && !level::eastside::unseen(p) => {
                 b.round(p, V(0.4, 0.3, 0.4), GLOW, |batch| {
                     tube(batch, p - Y * 0.05, p + Y * 0.03, 0.16, 0.13, lamp.color, 16);
                 });
@@ -1298,7 +1332,6 @@ fn signs(b: &mut Builder) {
     for y in [22.2, 23.9, 25.5] {
         b.slab(V(-4.4, y - 0.05, -13.02), V(4.5, y + 0.05, -12.94), DARK);
     }
-    b.letters(V(-1.7, 3.86, 12.03), X, "01", 0.04, 0xa8b4bc);
     if neon::find("VOSS NEURAL").is_some() {
         b.neon("VOSS NEURAL", V(0., 5.62, -33.33), X, 1.15, (0x4fc9c0, WHITE));
     } else {
