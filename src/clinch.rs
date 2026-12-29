@@ -7,9 +7,9 @@
 //! the whole body seen from outside.
 //!
 //! The blade is held the other way round for this, like an ice pick. It spins into
-//! that grip during the leap and back again at the end.
+//! that grip when it is raised (raised.rs) and back again at the end.
 use super::*;
-use crate::finisher::{Blow, IN, OUT, SPIKE};
+use crate::finisher::{Blow, Finish, IN, OUT, SPIKE};
 
 /// Where the victim is, in the world.
 #[derive(Clone, Copy)]
@@ -44,8 +44,21 @@ fn spin(part: f32) -> Quat {
 }
 
 impl Cast {
-    /// Measure the person the player lands on.
+    /// Measure the person the player lands on. While nobody is found yet, the hands
+    /// point at a place in the air ahead, and glide over from there.
     pub(super) fn marks(&self, g: &Game) -> Option<Marks> {
+        let real = self.measure(g);
+        let found = if g.haul.is_some() { 1. } else { smooth((g.leap + g.finish.map_or(0., |f| f.t)) / 0.15) };
+        if real.is_some() && found >= 1. || g.poise.dive <= 0. && g.slicing() <= 0. && real.is_none() {
+            return real;
+        }
+        let neck = raised::target(view(g));
+        let air = Marks { neck, head: neck + Y * 0.06, spine: Y, ankle: neck, second: None };
+        let Some(real) = real else { return Some(air) };
+        let mix = |a: V, b: V| lerp(a, b, found);
+        Some(Marks { neck: mix(air.neck, real.neck), head: mix(air.head, real.head), spine: mix(air.spine, real.spine).unit(), ..real })
+    }
+    fn measure(&self, g: &Game) -> Option<Marks> {
         let joints = |i: usize| {
             let b = g.guards.get(i)?;
             if !super::super::super::stage::is_person(b) {
@@ -72,13 +85,14 @@ impl Cast {
 }
 
 /// Where hands and blade belong right now. `eye` is the frame of the view: +Z ahead,
-/// +X to the left. The blade is a frame with +Y towards its tip.
-fn plan(g: &Game, m: &Marks, eye: Frame) -> (Grab, Frame) {
-    let (t, blow, front) = g.finish.map_or((-1., Blow::Blade, false), |f| (f.t, f.blow, f.front));
-    let lethal = blow != Blow::Choke && g.pounce.is_none_or(|p| p.1);
+/// +X to the left. The blade is a frame with +Y towards its tip. `scene` is what happens
+/// on their shoulders, nothing during the fall. `whole` is the body seen from outside.
+fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> (Grab, Frame) {
+    let (t, blow, front) = scene.map_or((-1., Blow::Blade, false), |f| (f.t, f.blow, f.front));
+    let lethal = scene.map_or(g.blade_out(), |f| f.blow != Blow::Choke);
     let from = |v: V| eye.at + eye.turn.rotate(v);
     let along = |v: V| eye.turn.rotate(v);
-    let ahead = g.finish.map_or(g.dir().flat().unit(), |f| f.ahead);
+    let ahead = scene.map_or(g.dir().flat().unit(), |f| f.ahead);
     let right = V(-ahead.2, 0., ahead.0);
     let lying = 1. - smooth((m.spine.1 - 0.1) / 0.8);
 
@@ -90,11 +104,12 @@ fn plan(g: &Game, m: &Marks, eye: Frame) -> (Grab, Frame) {
         back: (Y * 0.85 + ahead * 0.35 - right * 0.3).unit(),
     };
     let reach = Grab {
-        at: from(V(0.13, -0.10, 0.50)),
+        // The other hand rides the same wind, the other way round.
+        at: from(raised::reach(whole) + if scene.is_none() { raised::sway(g) * -0.8 } else { O }),
         fingers: along(V(-0.12, 0.10, 1.)).unit(),
         back: along(V(0.25, 0.95, -0.1)).unit(),
     };
-    let arrive = smooth((t + 0.04) / 0.12);
+    let arrive = smooth(t / 0.12);
     left = Grab {
         at: lerp(reach.at, left.at, arrive),
         fingers: lerp(reach.fingers, left.fingers, arrive).unit(),
@@ -143,8 +158,22 @@ fn plan(g: &Game, m: &Marks, eye: Frame) -> (Grab, Frame) {
         Frame { turn: Quat::from_axes([armor::cross(y, z * -1.), y, z * -1.]), at: fist }
     };
     // Drawn back over the right shoulder, the tip already looking at the neck.
-    let high = from(V(-0.30, 0.17, 0.27));
+    let sway = if scene.is_none() { raised::sway(g) } else { O };
+    let high = from(raised::fist(whole) + sway);
     let drawn = hold(high, entry - high);
+    if scene.is_none() {
+        // The fall is over and there was nobody: down, and across the ground.
+        let w = g.slicing() * smooth(g.plunge.cut / 0.05);
+        let (fist, tip) = raised::stroke(g.plunge.cut);
+        // The whole body kneels lower than the eyes admit, and reaches farther.
+        let low = hold(from(if whole { fist + V(0., -0.24, 0.05) * smooth(g.plunge.cut / 0.10) } else { fist }), along(tip));
+        let brace = Grab { at: from(V(0.24, -0.27, 0.36)), fingers: along(V(-0.15, -0.35, 1.)).unit(), back: along(V(0.2, 1., 0.2)).unit() };
+        let w2 = g.slicing() * smooth(g.plunge.cut / 0.12);
+        left.at = lerp(left.at, brace.at, w2);
+        left.fingers = lerp(left.fingers, brace.fingers, w2).unit();
+        left.back = lerp(left.back, brace.back, w2).unit();
+        return (left, drawn.mix(low, w));
+    }
     let deep = hold(entry - into * DEEP, into);
     // Hanging in the air before, down in a twentieth of a second.
     let stab = ((t - 0.07) / (IN - 0.07)).clamp(0., 1.);
@@ -224,13 +253,26 @@ pub(super) fn arms(
     grip: Frame,
     bind: &[Frame; BONES],
     bones: &mut [Frame; BONES],
+    whole: bool,
 ) -> Frame {
     // In front of the camera nobody sees the shoulders.
     let give = if g.third { 0.07 } else { 0.2 };
     let w = g.clasp();
     let home = world.inverse();
-    let (left, blade) = plan(g, marks, eye);
-    let lethal = g.finish.map_or(g.pounce.is_none_or(|p| p.1), |f| f.blow != Blow::Choke);
+    let (mut left, mut blade) = plan(g, marks, eye, g.finish, whole);
+    if g.finish.is_some_and(|f| f.over) && g.poise.dive > 0. {
+        // On to the next one while the last scene still fades out.
+        let (l, b) = plan(g, marks, eye, None, whole);
+        let k = smooth(g.poise.dive);
+        left = Grab { at: lerp(left.at, l.at, k), fingers: lerp(left.fingers, l.fingers, k).unit(), back: lerp(left.back, l.back, k).unit() };
+        blade = blade.mix(b, k);
+    }
+    if let Some(f) = g.finish.filter(|f| !f.over && f.t < 0.12 && g.slicing() > 0.) {
+        // The cut had begun already when somebody turned out to be right there.
+        let (_, b) = plan(g, marks, eye, None, whole);
+        blade = b.mix(blade, smooth(f.t / 0.12));
+    }
+    let lethal = g.blade_out();
     let local = |v: V| home.turn.rotate(v);
 
     let hauling = g.finish.is_none() && g.haul.is_some();
@@ -240,13 +282,20 @@ pub(super) fn arms(
     } else {
         left
     };
+    // While nobody is found yet, the left hand is still free to shoot and to cast.
+    let p = &g.poise;
+    let busy = p.aim.max(g.arc.on).max(pulse(p.shot, 0.04, FIRE + 0.1, 0.2)).max(pulse(p.cast, 0.04, shove::SHOVE, 0.16));
+    let free = if g.finish.is_none() && g.pounce.is_none() && !hauling { 1. - busy } else { 1. };
     let x = left.fingers;
     let y = (left.back - x * x.dot(left.back)).unit() * -1.;
     let hand = Frame { turn: Quat::from_axes([x, y, armor::cross(x, y)]), at: left.at };
     let hand = home.then(hand);
-    let hand = Frame { at: lerp(bones[Bone::L_ARM + 3].at, hand.at, w), ..hand };
+    let l = w * free;
+    let hand = Frame { at: lerp(bones[Bone::L_ARM + 3].at, hand.at, l), ..hand };
     let out = local(eye.turn.rotate(V(0.9, -0.7, -0.2)));
-    put_hand(bones, bind, Bone::L_ARM, hand, Y, out, w, give);
+    if l > 0. {
+        put_hand(bones, bind, Bone::L_ARM, hand, Y, out, l, give);
+    }
 
     if hauling {
         return bones[Bone::R_HAND].then(grip);
@@ -332,7 +381,7 @@ mod tests {
             let eye = view(&g);
             let world = Frame { turn: eye.turn, at: eye.at - eye.turn.rotate(EYE * body.hip + Y * body.lift) };
             let mut bones = body.bones(&clips.parents, &clips.clips[Play::Rest as usize].at(0.));
-            let blade = world.then(arms(&g, &marks, world, eye, clips.grip, &body.bind, &mut bones));
+            let blade = world.then(arms(&g, &marks, world, eye, clips.grip, &body.bind, &mut bones, false));
             let left = world.then(bones[Bone::L_ARM + 3]).at;
             assert!((left - f.neck).len() < 0.24, "left hand {} m away at {}", (left - f.neck).len(), f.t);
             // The point on the blade that should be at the skin.

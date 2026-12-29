@@ -50,7 +50,7 @@ impl Fire {
         V((d.0.abs() - self.h.0).max(0.), (d.1 - up).max(-d.1).max(0.), (d.2.abs() - self.h.2).max(0.)).len()
     }
     /// The same for somebody who stands there.
-    fn touches(&self, feet: V, near: f32) -> bool {
+    pub fn touches(&self, feet: V, near: f32) -> bool {
         self.gap(feet + Y * 0.1).min(self.gap(feet + Y * 0.9)) < near
     }
 }

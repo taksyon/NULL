@@ -67,15 +67,27 @@ void main(){
                 grit=mix(grit,albedo.a,.18);
             }
             base*=1.-.14*rut-.20*water;
-            // One expanding impact per cell, fading before it reaches a boundary.
-            vec2 cell=uv*1.8;
-            float seed=hash(floor(cell));
-            float age=fract(weather.x*1.7+seed);
-            vec2 offset=fract(cell)-.5+vec2(seed-.5,fract(seed*17.)-.5)*.24;
-            float radius=length(offset);
-            float wave=(radius-age*.36)*68.;
-            float pulse=sin(wave)*max(0.,1.-abs(wave)*.18);
-            ripple=offset/max(.01,radius)*pulse*age*(1.-age)*water;
+            // Drops that hit the puddles: rings of a few centimetres, gone within a
+            // quarter of a second. Every drop falls somewhere else, two layers of them
+            // overlap, and most of the time a spot has none, so no pattern shows.
+            float fine=water*(1.-smoothstep(3.,9.,dist));
+            if(fine>.01)for(int i=0;i<2;i++){
+                vec2 q=mat2(.8,.6,-.6,.8)*uv*(i==0?5.3:7.9)+float(i)*3.7;
+                vec2 cell=floor(q);
+                float seed=hash(cell+float(i)*31.);
+                float t=weather.x*(1.1+.9*seed)+seed*7.;
+                float age=fract(t)*3.4;
+                if(age>1.)continue;
+                vec2 luck=vec2(hash(cell+floor(t)*7.),hash(cell+floor(t)*3.+50.));
+                if(luck.x+luck.y>1.25)continue;
+                // In metres. The ring stays inside its cell.
+                vec2 offset=(fract(q)-.32-.36*luck)/(i==0?5.3:7.9);
+                float radius=length(offset);
+                float size=(.016+.022*seed)*(1.-(1.-age)*(1.-age));
+                float wave=(radius-size)/.0042;
+                float pulse=sin(wave*2.2)*exp(-wave*wave*.55);
+                ripple+=offset/max(.002,radius)*pulse*(1.-age)*(1.-age)*fine;
+            }
             rough=mix(.46+.44*aggregate.a,.18,water);
             float divider=line(road-3.27,.052)+line(road-3.46,.018);
             float stripe=line(road-3.9,.26)*step(.58,fract(uv.y*1.25+uv.x*1.25));

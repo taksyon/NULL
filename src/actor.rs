@@ -22,6 +22,14 @@ use std::mem::size_of;
 /// The player builds on the same skeletons, clips and shaders.
 #[path = "hero.rs"]
 pub(super) mod hero;
+/// The shape of the arm that carries the launcher.
+#[path = "sleeve.rs"]
+pub(super) mod sleeve;
+/// Limp bodies: from the points of ragdoll.rs to the bones of a person.
+#[path = "droop.rs"]
+mod droop;
+#[path = "cramp.rs"]
+mod cramp;
 
 /// Bones per avatar. The order is BONES in tools/actor_rig.py.
 const BONES: usize = 34;
@@ -824,7 +832,11 @@ impl Body {
     fn weapon(&self, lib: &Library, m: &Motion, back: bool, bones: &[Frame; BONES]) -> Frame {
         let held = |b: &[Frame; BONES]| b[Bone::R_HAND].then(lib.grip);
         let act = if m.blend < 0.5 { m.last } else { m.act };
-        if m.act == Act::Fall {
+        let limp = m.limp.is_some();
+        if m.limp.is_some_and(|d| d.grip) {
+            return held(bones);
+        }
+        if m.act == Act::Fall && !limp {
             // Let go at the moment of death. The weapon falls from wherever it
             // was held and settles on its side next to the body.
             let before = Motion {
@@ -842,7 +854,7 @@ impl Body {
             let t = (m.time / 0.46).min(1.);
             return start.mix(floor, t * t);
         }
-        if in_hands(act) {
+        if in_hands(act) && !limp {
             return held(bones);
         }
         // Slung diagonally across the back, moving with the chest.
@@ -863,6 +875,23 @@ impl Body {
     fn place(&self, lib: &Library, m: &Motion, cast: &Role, p: V, facing: V, nav: Option<&nav::Nav>) -> Palette {
         let armed = cast.armed;
         let mut pose = lib.pose(m, armed, cast.female, cast.back);
+        if let Some(d) = &m.limp {
+            // Somebody without strength: the joints decide, not the clips (droop.rs).
+            let hang = self.hang(lib, d, Quat::yaw(facing.0.atan2(facing.2)), cast.scale);
+            pose = pose.mix(&hang, d.share);
+            if d.knee > 0. {
+                // Getting up. The hands do not go over the head, they are needed.
+                let still = Motion { limp: None, ..*m };
+                let stand = lib.act(Act::Alert, 0., &still, armed, cast.female, cast.back);
+                let mut knee = lib.act(Act::Cower, 0., &still, armed, cast.female, cast.back);
+                let arms = Bone::L_ARM..Bone::L_LEG;
+                knee.turn[arms.clone()].copy_from_slice(&stand.turn[arms]);
+                for b in [Bone::SPINE, Bone::NECK, Bone::HEAD] {
+                    knee.turn[b] = knee.turn[b].mix(stand.turn[b], 0.5);
+                }
+                pose = pose.mix(&knee, d.knee).mix(&stand, d.stand);
+            }
+        }
         let open = if armed { 0. } else { smooth(m.umbrella) };
         if open > 0. {
             // Fingers closed, as around the handle of a weapon.
@@ -871,7 +900,14 @@ impl Body {
                 pose.turn[i] = pose.turn[i].mix(fist.turn[i], open);
             }
         }
+        if m.cramp > 0. && !armed {
+            let fist = &lib.clips[CARRY].frames[0];
+            for i in (Bone::L_ARM + 4..Bone::R_ARM).chain(Bone::R_HAND + 1..Bone::L_LEG) {
+                pose.turn[i] = pose.turn[i].mix(fist.turn[i], cramp::fists(m));
+            }
+        }
         let mut bones = self.bones(&lib.parents, &pose);
+        cramp::seize(&mut bones, &lib.parents, m, armed);
         let umbrella = (open > 0.).then(|| self.hold_up(lib, &mut bones, open));
         let world = Quat::yaw(facing.0.atan2(facing.2));
         let floor = p.1;
@@ -909,7 +945,8 @@ impl Body {
 fn alive(m: &Motion, who: usize) -> [f32; 4] {
     if matches!(m.act, Act::Fall | Act::Slung) {
         // Dead or asleep. The eyes close during the fall.
-        return [0., (m.time * 2.5).min(1.), 0., 0.];
+        // Whoever was only knocked over keeps them half open.
+        return [0., m.limp.map_or((m.time * 2.5).min(1.), |d| if d.awake { 0.4 * (1. - d.stand) } else { 1. }), 0., 0.];
     }
     let t = m.time + who as f32 * 1.37;
     // Out of breath when running: fade from a slow breath to a fast one. Changing the
@@ -1012,6 +1049,10 @@ fn stands(act: Act) -> bool {
 /// How dark the lights on somebody's armour are, 0..1. After a fall they stutter
 /// twice and go out.
 fn dying(m: &Motion) -> f32 {
+    // Whoever was thrown had been lying there for a while. Knocked over is not dead.
+    if let Some(d) = m.limp {
+        return if d.awake { 0. } else { 0.96 };
+    }
     if m.act != Act::Fall {
         return 0.;
     }
@@ -1414,7 +1455,7 @@ impl Cast {
         let role = role(look);
         let model = &self.models[role.model];
         let palette = model.body.place(&self.library, motion, &role, p, facing, Some(&level().nav));
-        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time, dying(motion)], alive(motion, role.model));
+        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time, dying(motion).max(cramp::dark(motion))], cramp::eyes(motion, alive(motion, role.model)));
     }
 
     /// The body as a few rods, for its shadow (shades.rs).
@@ -1529,12 +1570,12 @@ mod tests {
         Look::Technician,
     ];
 
-    fn library() -> Library {
+    pub(super) fn library() -> Library {
         Library::read(&assets::read("clips.nac")).unwrap()
     }
 
     /// Run a test with each avatar's file loaded.
-    fn each(mut test: impl FnMut(Look, &Role, &Avatar, &Body)) {
+    pub(super) fn each(mut test: impl FnMut(Look, &Role, &Avatar, &Body)) {
         for look in LOOKS {
             let role = role(look);
             let bytes = assets::read(&format!("{}.nac", MODELS[role.model].0));

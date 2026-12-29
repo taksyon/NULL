@@ -151,8 +151,11 @@ impl Passes {
             human(scene, g.b.p, g.dir().flat(), ICE, false, g.gait);
         }
         if let Some(cast) = &scene.cast {
-            cast.draw_player(figure, O, true);
-            for a in actors {
+            // A hologram stops no light. The change happens while the body comes apart.
+            if g.veil.gone() < 0.5 {
+                cast.draw_player(figure, O, true);
+            }
+            for a in actors.iter().filter(|a| !a.slung() || g.veil.gone() < 0.5) {
                 // Nobody casts a shadow of the night sky under a roof.
                 if g.zone_at(a.p + Y).is_some_and(|z| z.open < 0.3) {
                     continue;
@@ -206,6 +209,11 @@ impl Passes {
         let post = self.post.get_or_insert_with(|| post::Post::load());
         post.corners(self.tex[2], self.size.0, self.size.1, camera.tall);
         steady.settle(self.tex[1], self.tex[2], self.size, camera, beams, shelter);
+        // Where the shaders of the world expect the grain of concrete and the shadows.
+        glActiveTexture(33985);
+        glBindTexture(3553, 2);
+        glActiveTexture(33984);
+        glBindTexture(3553, self.tex[0]);
         glBindFramebuffer(FBO, self.fb[1]);
         glDepthRange(0.12, 1.);
         glColorMask(1, 1, 1, 0);

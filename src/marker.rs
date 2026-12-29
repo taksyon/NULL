@@ -109,6 +109,37 @@ impl Marker {
         glUseProgram(0);
         glDepthMask(1);
     }
+
+    /// The echo of the player's body at the place a Glitch left: it stands there for a
+    /// second, comes apart sideways and is gone. The same body as the marker's.
+    pub(super) unsafe fn echo(&self, cast: &actor::Cast, g: &Game, camera: &hall::Camera, calm: bool, low: bool) {
+        let r = &g.rift;
+        // A real hologram (AFTERIMAGE) takes its place.
+        if !(rift::LANDING..rift::ECHO).contains(&r.age) || g.decoy.is_some() || !camera.sees(r.from + Y, 1.6) {
+            return;
+        }
+        let t = (r.age - rift::LANDING) / (rift::ECHO - rift::LANDING);
+        // Whole for a moment, then pulled apart faster and faster.
+        let pull = ((t - 0.25) / 0.75).max(0.).powi(2);
+        let far = (r.from + Y - camera.eye).len();
+        // After a very short jump the player would stand in the middle of it.
+        let near = ((far - 1.6) / 1.4).clamp(0., 1.);
+        if near == 0. {
+            return;
+        }
+        glEnable(3042);
+        glBlendFunc(1, 771);
+        glDepthMask(0);
+        self.shade.bind();
+        glUniform3f(self.shade.beat, g.clock % 600., calm as u8 as f32, 0.);
+        glUniform3f(self.shade.light, (1.5 + 0.04 * far.min(20.)) * (1. - t).powf(0.7) * near, low as u8 as f32, pull * 2.4);
+        let how = if r.squat { Arrival::Crouched } else { Arrival::Landing };
+        let way = V(r.yaw.sin(), 0., -r.yaw.cos());
+        cast.afterimage(&self.shade, how, r.from, way, g, camera.eye, coarse(far), 0.02 + 0.002 * far + 0.10 * pull);
+        glUseProgram(0);
+        glDepthMask(1);
+        glBlendFunc(770, 771);
+    }
 }
 
 /// What all pieces need to know.

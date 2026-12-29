@@ -64,6 +64,7 @@ impl Game {
                     coil: 0.,
                     phase: 0.,
                     bare: 0.,
+                    volts: 0.,
                     torch: 0.,
                     seated: 0.,
                     tilt: 0.,
@@ -152,7 +153,7 @@ impl Game {
             clues: 0,
             evidence: [false; 3],
             owned: vec![false; Upgrade::ALL.len()],
-            ammo: [12, 6, 4, 3, 4, 4, 3, 3, 4],
+            ammo: [12, 6, 4, 3, 4, 4, 3, 3, 4, 100],
             picked: 0.,
             hushed: false,
             blinks: 0,
@@ -166,6 +167,9 @@ impl Game {
             warp: (O, 0.),
             rift: Rift::default(),
             arc: Arc::default(),
+            glints: Vec::new(),
+            burns: Vec::new(),
+            veil: Veil::default(),
             waves: Vec::new(),
             decoy: None,
             sights: Vec::new(),
@@ -179,9 +183,12 @@ impl Game {
             grab: None,
             pounce: None,
             leap: 0.,
+            plunge: plunge::Plunge::default(),
             haul: None,
             finish: None,
             carry: None,
+            windup: None,
+            limps: Vec::new(),
             light: 0.5,
             mingled: false,
             menace: 0.,
@@ -303,6 +310,7 @@ impl Game {
         ] {
             *t = (*t - dt).max(0.)
         }
+        self.veil.follow(self.cloak, self.poise.swing <= self.poise.shot, dt);
         self.tally.time += dt;
         if self.rift.step(dt) {
             self.sounds.push(Cue::Rift);
@@ -314,6 +322,8 @@ impl Game {
             self.energy -= dt * 14.;
         }
         let dt = if hang { dt * 0.25 } else { dt };
+        // Right before landing on somebody a moment takes a little longer (plunge.rs).
+        let dt = dt * self.stretch();
         let delta = dt * self.world_rate() * self.breath();
         self.clock += delta;
         self.energy = (self.energy + dt * 9.).min(100.);
@@ -340,8 +350,10 @@ impl Game {
             self.walk(dt, keys, &w);
         }
         self.swing(dt);
+        self.arcing(dt, keys, &w);
         self.lure_pulses(delta);
         self.hold(dt);
+        self.winding(dt, keys);
         self.hauling(dt);
         self.watch(delta, &w);
         self.overwatch(delta, &w);
@@ -354,6 +366,7 @@ impl Game {
         self.torches(delta);
         self.projectiles(delta, &w);
         self.clatter(delta, &w);
+        self.droop(delta, &w);
         self.hazards(delta);
         self.blaze(delta);
         self.sprinkle(delta);
@@ -416,7 +429,7 @@ impl Game {
         // Stand up only where there is headroom.
         let was = self.crouch;
         self.crouch = low || (self.crouch || self.slide > 0.) && !room;
-        self.low += ((self.crouch || self.slide > 0.) as u8 as f32 - self.low)
+        self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(self.kneel()) - self.low)
             * (dt * 14.).min(1.);
 
         let f = self.dir().flat().unit();
@@ -443,6 +456,8 @@ impl Game {
         if self.foam.iter().any(|(p, _)| (*p - self.b.p).flat().len() < rounds::PATCH && (p.1 - self.b.p.1).abs() < 0.4) {
             pace *= 0.4;
         }
+        // The falling cut ends on one knee, not in a run.
+        pace *= 1. - 0.7 * self.kneel();
         let wish = (f * ((forward as i32 - back as i32) as f32)
             + side * ((right as i32 - left as i32) as f32))
             .unit()
@@ -468,8 +483,9 @@ impl Game {
             }
         } else {
             // Approach the wanted velocity quickly on the ground, gently in air.
+            // A leap at somebody steers itself (pounce.rs).
             self.b.v = self.b.v
-                + (wish - self.b.v.flat()) * (dt * if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
+                + (wish - self.b.v.flat()) * (dt * if self.pounce.is_some() { 0. } else if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
         }
 
         // Forgive a jump pressed slightly before landing (buffer) or slightly
@@ -551,6 +567,7 @@ impl Game {
             self.air_step(f, wish, (jump, fresh && !self.b.ground), w);
         }
         self.reeling(dt, f, jump, w);
+        self.lurk(dt, wish);
         self.dive(dt);
         self.ride(dt);
         let before = if scaling { start } else { self.b };
@@ -582,6 +599,7 @@ impl Game {
         self.gait.advance(moved, f, self.b.ground, self.crouch, dt);
         self.perform(moved, dt);
         self.landing(before);
+        self.touchdown(dt);
         self.weigh(before);
         self.footsteps(moved, sprint, wet);
         // Anything below the undercity is the open drop between towers.
@@ -802,6 +820,7 @@ impl Game {
         self.round = (self.round as i32 + by).rem_euclid(n) as usize;
         self.picked = 1.8;
         self.poise.drum = (self.poise.drum + by as f32).clamp(-3., 3.);
-        self.sounds.push(Cue::Switch);
+        self.poise.dial = (self.poise.dial + by as f32).clamp(-3., 3.);
+        self.sounds.push(Cue::Flick);
     }
 }

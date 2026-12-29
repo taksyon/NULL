@@ -191,6 +191,29 @@ pub(super) fn arc(b: &mut Batch, g: &Game, camera: &hall::Camera) {
     }
 }
 
+/// The same for a body, while FIRE is held: faint dots, and the outline of the place
+/// where it comes down (heave.rs).
+pub(super) fn landing(b: &mut Batch, g: &Game, camera: &hall::Camera) {
+    if g.windup.is_none_or(|t| t < 0.16) || g.frozen() || g.remote.is_some() {
+        return;
+    }
+    let (way, end) = g.arch();
+    let up = armor::cross(camera.right, camera.forward);
+    let n = camera.forward * -1.;
+    const TINT: u32 = 0xffd9a0;
+    for p in way.iter().skip(5) {
+        let size = 0.0024 * (*p - camera.eye).len();
+        b.color(TINT, 1.);
+        b.normal(n.0, n.1, n.2);
+        for q in [camera.right * -1., up * -1., camera.right, up] {
+            b.vertex(*p + q * size);
+        }
+    }
+    let (Some(at), Some(face)) = (way.last(), end) else { return };
+    let u = armor::cross(face, if face.1.abs() < 0.9 { Y } else { g.dir().flat().unit() }).unit();
+    ring(b, *at + face * 0.025, u, armor::cross(face, u), 0.42, 0.014, TINT, 40);
+}
+
 /// Which way a thing at this place lies, in degrees. Nobody put them down neatly.
 fn turn(p: V) -> f32 {
     chance((p.0 * 131. + p.2 * 71. + p.1 * 17.) as i32 as u32) * 360.

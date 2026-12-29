@@ -1,9 +1,11 @@
 #version 120
 #define CLEAN    // neither do weapons
 // SHARED_LIGHT
+// SHARED_VEIL
 uniform vec3 cameraAngles,cameraPos;
 varying vec3 vn,vp,p,n;
 varying vec4 col;
+varying vec2 meshUV;
 uniform sampler2D wear,hideColor,hideSurface;
 uniform bool imported;
 // Project in model space. Blend at curved seams, flipping the image V
@@ -81,8 +83,40 @@ void steel(inout vec3 base,inout vec3 N,inout float rough,inout float metal,floa
     rough=mix(rough,.06,drop.z);
     rough=clamp(rough,.07,.85);
 }
+// The launcher on the wrist (launcher.rs). It says itself what a part is made of:
+// 2 steel, 3 an edge that is rubbed bright, 4 a lamp, 5 paint, 6 rubber, ceramic or
+// dirt, 7 the tip of a round, 8 fire.
+void machine(float made,vec2 uv,inout vec3 base,inout float rough,inout float metal){
+    vec4 fine=texture2D(wear,uv*13.);
+    vec4 wide=texture2D(wear,uv*4.1+.21);
+    float dirt=.5*wide.r+.5*fine.g;
+    if(made==2.){
+        // Dark, dull steel with oil and scratches on it.
+        base*=.72+.56*dirt;
+        base+=vec3(.10,.105,.11)*smoothstep(.62,.80,fine.b);
+        rough=.42+.34*(fine.r-.3);
+        metal=.86;
+    }else if(made==3.){
+        float rub=smoothstep(.34,.60,.6*wide.g+.4*fine.r);
+        base*=mix(.58,1.,rub);
+        rough=mix(.42,.32,rub);
+        metal=.95;
+    }else if(made==5.){
+        // Paint that is nearly gone: steel shows where it has flaked off.
+        float gone=smoothstep(.50,.56,.55*wide.b+.45*fine.r);
+        base=mix(base*(.7+.4*dirt),vec3(.20,.22,.24),gone);
+        rough=mix(.62,.42,gone);
+        metal=.8*gone;
+    }else{
+        base*=.75+.5*dirt;
+        rough=.8;
+        metal=0.;
+    }
+}
 void main(){
     vec3 N=normalize(vn), V=normalize(-vp);
+    // The player's things during Blackout.
+    if(veil.x>0.&&ghost(N,V,veilWay(vp),vec2(p.x+p.y,p.z+p.y*.6),p.y+p.z,dot(col.rgb,vec3(.33))))return;
     vec3 base=col.rgb;
     vec3 axis=abs(normalize(n));
     vec2 uv=axis.y>max(axis.x,axis.z)?p.xz:(axis.x>axis.z?p.zy:p.xy);
@@ -109,6 +143,8 @@ void main(){
     if(imported && cloth>.99) leather(base,N,rough);
     bool blade=length(col.rgb-vec3(143.,155.,163.)/255.)<.003;
     if(blade) steel(base,N,rough,metal,1.-room.a);
+    float made=meshUV.y<-1.5 ? floor(.5-meshUV.y) : 0.;
+    if(made>1.) machine(made,uv,base,rough,metal);
     vec3 right=vec3(cos(cameraAngles.x),0.,sin(cameraAngles.x));
     vec3 forward=vec3(right.z*cos(cameraAngles.y),sin(cameraAngles.y),-right.x*cos(cameraAngles.y));
     // The head can be tilted, see headwork.rs.
@@ -152,7 +188,13 @@ void main(){
         rgb=linearColor(col.rgb*.38+(env+light*vec3(.36,.69,.86))*(.38+.62*fres));
     }
 
-    if(max(max(col.r,col.b),col.g)>.94)rgb=linearColor(col.rgb)*1.8;
+    // How much light gets into the gaps of the launcher. Its lamps shine by themselves.
+    if(made>1.)rgb*=made==4. ? .07 : meshUV.x;
+    if(made==4.)rgb+=linearColor(col.rgb)*1.8*meshUV.x;
+    else if(made==7.)rgb+=linearColor(col.rgb)*.22*meshUV.x;
+    // Fire is added to the picture. It has no outline.
+    else if(made==8.)rgb=linearColor(col.rgb)*2.2*meshUV.x*pow(abs(dot(N,V)),1.7);
+    else if(max(max(col.r,col.b),col.g)>.94)rgb=linearColor(col.rgb)*1.8;
     // The engraved line of the blade glows, but it is no lamp.
     if(length(col.rgb-vec3(63.,180.,171.)/255.)<.003)rgb+=linearColor(col.rgb)*.62;
     gl_FragColor=vec4(outputLight(throughAir(rgb,toWorld*V,length(vp),room.a)),1.);

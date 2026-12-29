@@ -589,8 +589,14 @@ void main(){
         float fres=.03+.97*pow(1.-clamp(dot(N,v),0.,1.),5.);
         rgb=surfaceLight(p,N,v,vec4(.012,.022,.024,1.),.12,0.,shelter)+room.rgb*fres*1.2;
         // An electrified pool crackles.
-        float arc=line(fract(w1.x*6.+w2.y*5.+t*2.)-.5,.02)*col.r;
-        rgb+=vec3(.5,.8,1.)*arc*5.;
+        if(col.r>.5){
+            // The arcs on it are drawn by arclight.rs. The water itself only glows a
+            // little around the place where the current goes in, and shimmers elsewhere.
+            float strike=col.g>.5?0.:floor(t*20.);
+            float some=texture2D(wear,p.xz*.11+fract(strike*vec2(.3173,.7131)),3.).r;
+            float near_=glareAt.w>0.?exp(-1.3*length(p.xz-glareAt.xz)):0.;
+            rgb+=vec3(.20,.22,1.)*col.b*(.010*some+.16*near_);
+        }
         alpha=.80;
         rgb*=alpha;
     }else if(kind>28.5){            // BEAM
@@ -609,8 +615,11 @@ void main(){
         // it different from all others.
         float seed=n.z*6.283;
         vec2 q=mat2(cos(seed),sin(seed),-sin(seed),cos(seed))*n.xy;
-        float a=texture2D(wear,q*.13+n.z*7.3+vec2(0.,-.02*weather.x),2.).g;
-        float b=texture2D(wear,q*.37-n.z*3.7+vec2(.03*weather.x,0.),1.).r;
+        // Up close the grain of the picture would show as dark crumbs, so that it is
+        // taken from a smaller copy the nearer the puff is.
+        float near=-log2(max(length(fwidth(q))*1024.,1.e-3));
+        float a=texture2D(wear,q*.13+n.z*7.3+vec2(0.,-.02*weather.x),clamp(near+6.9,2.,9.)).g;
+        float b=texture2D(wear,q*.37-n.z*3.7+vec2(.03*weather.x,0.),clamp(near+5.6,1.,8.)).r;
         float body=clamp(1.-length(n.xy),0.,1.);
         alpha=col.a*smoothstep(0.,.55,body)*smoothstep(.34,.98,.62*a+.42*b+.42*body);
         // Thin right in front of the eye.
@@ -629,6 +638,8 @@ void main(){
             float r=length(n.xy*vec2(1.,.8)-vec2(0.,-.15));
             r+=.5*(texture2D(wear,p.xy*.9+vec2(p.z*.7,-weather.x*1.1)).r-.5);
             alpha*=smoothstep(1.,.15,r);
+            // Nor does it end in a straight line where nothing hides its root.
+            alpha*=smoothstep(-1.,-.5,n.y);
         }
         rgb*=alpha;
     }

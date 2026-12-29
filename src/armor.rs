@@ -829,15 +829,9 @@ pub(super) const SHEATH: (V, [V; 3]) = {
     (V(-0.150, 1.500, -0.160), [V(0., 0., 1.), V(S, -C, 0.), V(C, S, 0.)])
 };
 
-/// The launcher in one piece, as it is worn on a body.
-fn launcher(b: &mut Batch, c: u32) {
-    arsenal::vector(b, c);
-    arsenal::drum(b, arsenal::DRUM, c);
-}
-
 /// Weapons on the player's own body. The clothes and plates come with the mesh.
 pub(super) fn kit_of_null(joint: &[V]) -> Vec<Part> {
-    let mut launcher = Part::fixed(Bone::L_ARM + 2, |b| launcher(b, ICE));
+    let mut launcher = Part::fixed(Bone::L_ARM + 2, super::launcher::worn);
     launcher.origin = joint[Bone::L_ARM + 3];
     launcher.axes = super::actor::hero::mount(joint);
     let mut sheath = Part::fixed(Bone::CHEST, arsenal::sheath);

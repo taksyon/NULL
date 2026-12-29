@@ -986,7 +986,8 @@ fn stops() -> Vec<Stop> {
             eye: V(3., 1.92, -37.),
             look_at: V(-4., 1.6, -50.),
             setup: |g| {
-                g.rift.open(3, g.b.p);
+                g.rift.open(3, g.b.p, rift::Deed::default());
+                (g.rift.tear, g.rift.join, g.rift.world) = (0, 0, 0);
                 g.rift.age = 0.075;
             },
         },
@@ -1267,7 +1268,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
             g.tick(1. / 120., &[0; 512]);
         }
         stand(&mut g, stop.eye, stop.look_at);
-        g.cloak = 0.;
+        (g.cloak, g.veil) = (0., Veil::default());
         if stop.name.starts_with("gravity") {
             let (p, d) = (g.eye(), g.dir());
             g.waves.iter_mut().for_each(|w| (w.p, w.d) = (p, d));

@@ -22,6 +22,7 @@ uniform vec4 dye;          // RGB clothing tint. A is where the body map ends in
 #define PERSON   // and light falls on them the way illuminate() below says
 // SHARED_LIGHT
 // SHARED_SCAN
+// SHARED_VEIL
 
 // Tangent-space normal without stored tangents. Screen derivatives of position
 // and uv give the directions in which U and V grow, as in prop.frag.
@@ -116,6 +117,18 @@ void main(){
         // Somebody seen through a wall: see scan.glsl.
         gl_FragColor=vec4(outputLight(scanned(N,v,-dye.rgb))*(quality.x>0.?1.:.7),0.);
         return;
+    }
+    if(veil.x>0.){
+        // The player during Blackout. Folds and plates come from the map of the coat.
+        vec3 M=N;
+        float light=dot(col.rgb,vec3(.33));
+        if(col.a<.5){
+            M=bumped(N,(texture2D(finish,meshUV).ag*2.-1.)*1.2);
+            light=dot(texture2D(paint,meshUV).rgb,vec3(.5));
+        }
+        float way=length(local-vec3(.63,.97,.13))/1.35;
+        vec2 at=vec2(local.x+local.z,local.y+local.z*.4);
+        if(ghost((gl_ModelViewMatrix*vec4(M,0.)).xyz,(gl_ModelViewMatrix*vec4(v,0.)).xyz,way,at,veilClock.z>.5?(abs(local.x)-local.y)*.7:p.y,light))return;
     }
     float gone=0.;
     if(torn.x>0.){

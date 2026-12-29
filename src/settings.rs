@@ -229,7 +229,10 @@ impl Game {
         match bytes.and_then(|b| store::decode::<Self>(&b)).filter(Self::sound) {
             Some(mut g) => {
                 g.cheats.after_load(&self.cheats);
-                *self = g;
+                // An arc burning at this moment, here or in the save, goes out.
+                let lit = std::mem::replace(self, g).arc.lit;
+                self.arc.lit |= lit;
+                self.arc_out();
                 self.menu = false;
                 self.say("LOADED");
             }
@@ -254,8 +257,10 @@ impl Game {
             && self.motors.len() == motor::CARS.len()
             && self.automats.len() == vending::machines().count()
             && self.slings.len() == loads::RIGS.len()
+            && self.limps.iter().all(|l| l.who < self.guards.len())
             && self.climber.line.is_none_or(|(i, _)| i < lines::LINES.len())
             && self.climber.on.is_none_or(|i| i < pipes::ROUTES.len())
+            && self.arc.who.max(self.arc.side).is_none_or(|i| i < self.guards.len())
             && self.finish.is_none_or(|f| f.victim.max(f.second.unwrap_or(0)) < self.guards.len())
     }
 }

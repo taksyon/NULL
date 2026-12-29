@@ -185,9 +185,13 @@ pub struct Motion {
     pub flicker: f32,
     /// How far an umbrella is open and the arm up that holds it, 0..1. Not saved.
     pub umbrella: f32,
+    /// How hard a current shakes this body, 0..1 (cramp.rs). Not saved.
+    pub cramp: f32,
     /// Which way a collapse goes: 0 as this person usually would, 1 onto the back,
     /// -1 onto the face. Somebody pushed down has no choice.
     pub supine: i8,
+    /// The joints of somebody limp, see heave.rs. Only for the picture, and not saved.
+    pub limp: Option<heave::Droop>,
 }
 
 impl Motion {

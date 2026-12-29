@@ -44,6 +44,10 @@ impl Batch {
             a,
         ];
     }
+    /// The four colour values as they are, for shaders that use them their own way.
+    pub(super) fn tint(&mut self, c: [f32; 4]) {
+        self.template.color = c;
+    }
     pub(super) fn normal(&mut self, x: f32, y: f32, z: f32) {
         self.template.normal = [x, y, z];
     }

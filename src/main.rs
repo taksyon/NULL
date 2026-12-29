@@ -24,6 +24,7 @@
 //! | `settings.rs`  | options and files in the user's config folder              |
 //! | `gait.rs`, `motion.rs` | animation state derived from movement              |
 //! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
+//! | `veil.rs`      | how much of the player is a hologram during Blackout       |
 //! | `audio.rs`     | mixer. Turns `Cue` events into sound                       |
 //! | `render.rs`    | window, input events, drawing. Reads `Game`, never edits rules |
 //!
@@ -44,9 +45,13 @@ mod pipes;
 // Ropes to ride down.
 mod lines;
 // Attacks from above.
+mod plunge;
 mod pounce;
 // What a drop assassination looks like.
 mod finisher;
+// Bodies without strength, and throwing them.
+mod ragdoll;
+mod heave;
 // How the head moves by itself during a swing, a shot, a climb.
 mod headwork;
 // Where the picture is taken from.
@@ -104,6 +109,9 @@ mod rounds;
 // The electric arc of the launcher.
 mod arc;
 use arc::Arc;
+// What Blackout looks like.
+mod veil;
+use veil::Veil;
 // What hijacked cameras see for the player.
 mod scan;
 mod settings;
@@ -233,6 +241,8 @@ data! {
         coil: f32,
         phase: f32,
         bare: f32,
+        /// Seconds of electric current in this body. It takes only so much (arc.rs).
+        volts: f32,
         /// Flashlight: how brightly it shines, how far it points up (radians),
         /// and whether the owner finds this place too dark without it.
         torch: f32,
@@ -469,6 +479,11 @@ data! {
         rift: Rift,
         /// The electric arc from the launcher (arc.rs).
         arc: Arc,
+        /// Its sparks in the air and the places it has burnt. Only for the eye.
+        glints: Vec<arc::Glint>,
+        burns: Vec<arc::Burn>,
+        /// How much of the player is a hologram (veil.rs). Only for the eye.
+        veil: Veil,
         /// Shock waves on their way (shock.rs). Also only for the eye.
         waves: Vec<shock::Wave>,
         /// Hologram left behind by Glitch: position and seconds left.
@@ -493,12 +508,18 @@ data! {
         /// Leap from above in progress: target, and whether to kill. Then its age.
         pounce: Option<(usize, bool)>,
         leap: f32,
+        /// Falling with the blade raised (plunge.rs).
+        plunge: plunge::Plunge,
         /// Pulling somebody off an edge above: victim, whether to kill, seconds so far.
         haul: Option<(usize, bool, f32)>,
         /// The scene after landing on somebody (finisher.rs).
         finish: Option<finisher::Finish>,
         /// Body over the shoulder.
         carry: Option<usize>,
+        /// Seconds FIRE has been held to throw that body, and everybody whose body goes
+        /// wherever it was thrown (heave.rs).
+        windup: Option<f32>,
+        limps: Vec<heave::Limp>,
         /// How well lit the player is, 0..1. Refreshed a few times a second.
         light: f32,
         /// Lost among calm people. Refreshed along with the light. See crowd.rs.
@@ -611,7 +632,9 @@ const SHOCK: usize = 5;
 const TAG: usize = 6;
 const GLUE: usize = 7;
 const HOOK: usize = 8;
-const AMMO: [&str; 9] = ["SPIKE", "SEDATIVE", "EMP", "BLAST", "LURE", "SHOCK", "TRACKER", "ADHESIVE", "GRAPPLE"];
+/// Not a round but a current. It has a battery, and is held instead of fired (arc.rs).
+const ARC: usize = 9;
+const AMMO: [&str; 10] = ["SPIKE", "SEDATIVE", "EMP", "BLAST", "LURE", "SHOCK", "TRACKER", "ADHESIVE", "GRAPPLE", "ARC"];
 /// Colour of the foam that adhesive rounds leave behind.
 const GLUE_COLOR: u32 = 0xe9dc9a;
 

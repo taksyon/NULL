@@ -19,16 +19,20 @@ impl Game {
     /// Take `damage` hit points from a character and throw it by `push`.
     /// `known` tells whether the victim learns where the attack came from.
     pub fn strike(&mut self, i: usize, damage: i32, push: V, known: bool) {
+        // Blades and bolts draw blood. Fire and long falls do not.
+        let g = &self.guards[i];
+        if g.hp > 0 && damage > 0 && !g.machine() && (known || push != O) {
+            let dead = g.hp <= damage;
+            self.bleed(i, push, known, dead);
+        }
+        self.batter(i, damage, push, known);
+    }
+    /// The same without blood: Impulse, or a body that flies into somebody.
+    pub fn batter(&mut self, i: usize, damage: i32, push: V, known: bool) {
         let g = &mut self.guards[i];
         if g.hp <= 0 {
             return;
         }
-        // Blades and bolts draw blood. Fire and long falls do not.
-        if damage > 0 && !g.machine() && (known || push != O) {
-            let dead = g.hp <= damage;
-            self.bleed(i, push, known, dead);
-        }
-        let g = &mut self.guards[i];
         // The dead are not re-killed, but sleepers can still be murdered.
         g.hp -= damage;
         if push != O {
@@ -130,6 +134,7 @@ impl Game {
         self.grab = None;
         if damage > 2. {
             self.sounds.push(Cue::Hurt);
+            self.arc_out();
         }
     }
 
@@ -227,7 +232,7 @@ impl Game {
                 // A reflected bolt may hit its own shooter; a puppet's may not.
                 (i != b.owner || g.turned <= 0.)
                     && g.up()
-                    && bounds(g.b.p, g.size()).ray(b.p, d) < reach
+                    && self.figure(i).ray(b.p, d) < reach
             });
             if let Some(i) = hit {
                 self.strike(i, 2, d * 3. + Y, false);
@@ -286,11 +291,16 @@ impl Game {
         let up = V(d.1 * -r.2, r.2 * d.0 - r.0 * d.2, r.0 * d.1);
         match self.third {
             true => self.eye() + d * 0.56 - r * 0.20 - Y * 0.24,
-            false => self.eye() + d * 0.46 - r * 0.19 - up * 0.13,
+            // The arms have their own lens. This is where the port is on the screen.
+            false => self.eye() + d * 0.40 - r * 0.235 - up * 0.085,
         }
     }
     /// Swing the blade (`blade`) or fire the launcher.
     pub fn attack(&mut self, blade: bool) {
+        // In the air the blade goes up and waits for somebody to land on (plunge.rs).
+        if blade && self.pressed(true) {
+            return;
+        }
         if self.cool > 0. || self.grab.is_some() || self.hurry() {
             return;
         }
@@ -298,10 +308,18 @@ impl Game {
             return self.toss();
         }
         if self.carry.is_some() {
-            self.say("HANDS FULL   /   [USE] TO PUT DOWN");
+            if blade {
+                self.say("HANDS FULL   /   [FIRE] TO THROW   [USE] TO PUT DOWN");
+            } else {
+                self.wind_up();
+            }
             return;
         }
         if self.pounce.is_some() || self.haul.is_some() || blade && (self.pounce(true) || self.haul_down(true)) {
+            return;
+        }
+        if !blade && self.round == ARC {
+            // Held, not fired: see arc.rs.
             return;
         }
         let e = self.eye();
@@ -350,7 +368,7 @@ impl Game {
                 continue;
             }
             let v = g.b.p + Y * g.size().1 - e;
-            let mut s = bounds(g.b.p, g.size()).ray(e, d);
+            let mut s = self.figure(i).ray(e, d);
             // The blade is generous: anyone in front and in reach counts.
             if blade && v.unit().dot(d) > 0.63 && visible(&w, e, g.b.p + Y) {
                 s = s.min(v.len() - if diving { 0.9 } else { 0. })
@@ -535,7 +553,7 @@ impl Game {
             || g.stun > 0.
             || g.face.dot((self.eye() - g.b.p).flat()) < 0.
     }
-    fn blade_hit(&mut self, i: usize, d: V) {
+    pub fn blade_hit(&mut self, i: usize, d: V) {
         let silent = self.unaware(i);
         if self.warded(i) {
             return;
@@ -568,7 +586,7 @@ impl Game {
         self.harvest(i);
     }
     /// A blade that hits no one still cuts glass, grilles and barrels.
-    fn cut_scenery(&mut self, w: &[Block], e: V, d: V, t: f32) {
+    pub fn cut_scenery(&mut self, w: &[Block], e: V, d: V, t: f32) {
         let hit = w.iter().position(|b| (b.ray(e, d) - t).abs() < 0.001);
         self.jolt(e + d * t, 0.6);
         if let Some(i) = hit.filter(|&i| i < self.w.len()) {
@@ -656,15 +674,35 @@ impl Game {
     }
     /// Start a sleeper hold on someone close who is looking the other way.
     pub fn choke(&mut self) {
+        if self.pressed(false) {
+            return;
+        }
         if self.grab.is_some() || self.carry.is_some() || self.pounce.is_some() || self.haul.is_some() || self.hurry() {
             return;
         }
         if self.pounce(false) || self.haul_down(false) {
             return;
         }
+        match self.holdable() {
+            // Knocked over and still on the floor: there is nobody to hold, one blow does it.
+            Some(i) if self.limp(i).is_some() => {
+                self.sounds.push(Cue::Contact);
+                self.subdue(i);
+            }
+            Some(i) => {
+                let heavy = matches!(self.guards[i].role, Role::Enforcer | Role::Warden | Role::Protector);
+                self.grab = Some((i, if heavy { 2.4 } else { 1.5 }));
+                self.guards[i].path.clear();
+                self.sounds.push(Cue::Seize);
+            }
+            None => self.say("GET BEHIND SOMEONE TO SUBDUE THEM"),
+        }
+    }
+    /// Whoever could be taken from behind right now.
+    pub fn holdable(&self) -> Option<usize> {
         let e = self.eye();
         let d = self.dir();
-        let victim = (0..self.guards.len())
+        (0..self.guards.len())
             .filter(|&i| {
                 let g = &self.guards[i];
                 let to = g.b.p + Y * 1.2 - e;
@@ -678,15 +716,6 @@ impl Game {
             .min_by(|a, b| {
                 let far = |i: usize| (self.guards[i].b.p - self.b.p).len();
                 far(*a).total_cmp(&far(*b))
-            });
-        match victim {
-            Some(i) => {
-                let heavy = matches!(self.guards[i].role, Role::Enforcer | Role::Warden | Role::Protector);
-                self.grab = Some((i, if heavy { 2.4 } else { 1.5 }));
-                self.guards[i].path.clear();
-                self.sounds.push(Cue::Seize);
-            }
-            None => self.say("GET BEHIND SOMEONE TO SUBDUE THEM"),
-        }
+            })
     }
 }

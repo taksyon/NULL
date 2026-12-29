@@ -50,6 +50,16 @@ data! {
         eye0: V,
         yaw0: f32,
         pitch0: f32,
+        /// How fast eyes and view were moving, so that the scene goes on from there: m/s,
+        /// and radians per second (yaw, pitch).
+        rush: V,
+        turning: V,
+        /// Seconds until the eyes have arrived.
+        arrive: f32,
+        /// How high above the victim's feet the boots met them, and how far hands and
+        /// blade were raised already.
+        perch: f32,
+        ready: f32,
         /// Where the eyes are now, and how much that counts (1 all, 0 not at all).
         eye: V,
         weight: f32,
@@ -69,6 +79,10 @@ const CANCEL: f32 = 0.92;
 const FADE: f32 = 0.34;
 /// When the spike for a second victim is fired.
 pub const SPIKE: f32 = 0.42;
+/// Seconds in which the eyes come to rest above the shoulder, at least and at most.
+const ARRIVE: (f32, f32) = (0.16, 0.25);
+/// Height of the shoulders the player crouches on.
+pub const PERCH: f32 = 1.33;
 /// How far apart two victims may stand.
 const PAIR: f32 = 1.4;
 /// Height and forward distance of the neck during the two falls, every tenth of a
@@ -88,6 +102,7 @@ fn soft(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
+
 
 impl Finish {
     /// Seconds after the impact when both reach the floor.
@@ -118,6 +133,17 @@ impl Finish {
         let (a, b, k) = (path[i], path[i + 1], at - i as f32);
         self.spot + Y * (a.0 + (b.0 - a.0) * k) + self.ahead * (a.1 + (b.1 - a.1) * k)
     }
+    /// The same without the small jerks of a collapsing body. The eyes follow this one.
+    fn neck_calm(&self) -> V {
+        let now = self.collapse();
+        (-3..=3).fold(O, |sum, k| sum + self.neck_at(now + k as f32 * 0.045) * (1. / 7.))
+    }
+    /// The path of something that still has its old speed at first and rests at the end:
+    /// how many seconds of that speed to add.
+    fn glide(&self) -> f32 {
+        let s = (self.t / self.arrive).clamp(0., 1.);
+        self.arrive * s * (1. - s) * (1. - s)
+    }
     /// Right of the direction the victim falls.
     pub fn right(&self) -> V {
         V(-self.ahead.2, 0., self.ahead.0)
@@ -133,21 +159,23 @@ impl Game {
     pub fn staged_eye(&self, usual: V) -> V {
         self.finish.map_or(usual, |f| usual + (f.eye - usual) * f.weight)
     }
-    /// How much the arms belong to the scene, 0..1. They reach out during the leap.
+    /// How much the arms belong to the scene, 0..1. They are raised during the fall.
     pub fn clasp(&self) -> f32 {
-        match (self.finish, self.pounce) {
-            (Some(f), _) => {
-                let start = if f.hard > 0. { 1. } else { soft(f.t / 0.12) };
-                start * soft(f.weight)
-            }
-            (None, Some(_)) => soft(self.leap / 0.24),
+        let raised = soft(self.poise.dive).max(self.slicing());
+        match self.finish {
+            Some(f) => ((f.ready + (1. - f.ready) * soft(f.t / 0.12)) * soft(f.weight)).max(if f.over { raised } else { 0. }),
             // Around an ankle on the edge above, until they are past.
-            _ => self.haul.map_or(0., |h| soft(h.2 / 0.08) * (1. - soft((h.2 - 0.22) / 0.2))),
+            _ => self.haul.map_or(raised, |h| soft(h.2 / 0.08) * (1. - soft((h.2 - 0.22) / 0.2))),
         }
     }
     /// Bare hands during the quiet version.
     pub fn blade_out(&self) -> bool {
-        self.finish.map_or(self.pounce.is_none_or(|p| p.1), |f| f.blow != Blow::Choke)
+        match (self.finish, self.pounce) {
+            (Some(f), _) if !f.over => f.blow != Blow::Choke,
+            (_, Some(p)) => p.1,
+            (Some(f), _) if self.plunge.armed.is_none() => f.blow != Blow::Choke,
+            _ => self.plunge.armed != Some(false),
+        }
     }
     /// Who the hands reach for.
     pub fn clasped(&self) -> Option<usize> {
@@ -159,7 +187,8 @@ impl Game {
             Some(f) if f.t < SLOW && !f.over => 0.25,
             // Back to normal over a moment, not with a jerk.
             Some(f) if !f.over => 0.25 + 0.75 * soft((f.t - SLOW) / 0.15),
-            _ => 1.,
+            // It is drawn in right before the impact.
+            _ => 1. - 0.6 * self.hush(),
         }
     }
 
@@ -167,16 +196,24 @@ impl Game {
     pub fn lock_on(&mut self, i: usize, dt: f32) {
         let to = self.guards[i].b.p + Y * 1.42 - self.eye();
         // Somebody falling past at arm's length is quick to lose sight of.
-        let since = self.haul.map_or(self.leap, |h| 0.2 + h.2 * 1.6);
-        let k = (dt * (3. + 14. * since)).min(1.);
+        let Some(h) = self.haul else {
+            // From a leap the view arrives where the scene begins: the neck ahead and
+            // below, not straight under the chin.
+            let k = (dt * (self.leap * 46.).min(13.)).min(1.);
+            let to = to + self.dir().flat().unit() * 0.26;
+            return self.turn_to(to, k, k);
+        };
+        let k = (dt * (3. + 14. * (0.2 + h.2 * 1.6))).min(1.);
         self.turn_to(to, k, k);
     }
     /// Turn the view part of the way towards a direction.
     fn turn_to(&mut self, to: V, yaw: f32, pitch: f32) {
+        // From behind one wants to see both people, not the tops of their heads.
+        let lowest = if self.third { -0.74 } else { -1.35 };
         if to.flat().len() > 0.12 {
             self.yaw += poise::wrap(to.0.atan2(-to.2) - self.yaw) * yaw;
         }
-        self.pitch += (to.unit().1.asin().clamp(-1.35, 1.2) - self.pitch) * pitch;
+        self.pitch += (to.unit().1.asin().clamp(lowest, 1.2) - self.pitch) * pitch;
     }
 
     /// Somebody else close enough to die in the same moment.
@@ -208,6 +245,9 @@ impl Game {
         let wish = (view + toward * 0.6).unit();
         let ahead = self.free_way(spot, wish);
         let fall = (-self.b.v.1).max(0.);
+        let ready = self.clasp();
+        // After a leap the view was turning already.
+        let turning = if self.b.ground || self.haul.is_some() { O } else { self.plunge.turning };
         self.finish = Some(Finish {
             victim: i,
             second,
@@ -221,6 +261,12 @@ impl Game {
             eye0: eye,
             yaw0: self.yaw,
             pitch0: self.pitch,
+            rush: if self.b.ground { O } else { self.b.v * (18. / self.b.v.len().max(18.)) },
+            turning,
+            // A slow fall takes longer to come to rest. Nobody speeds up in an impact.
+            arrive: (1.9 * (eye.1 - spot.1 - 2.1).max(0.) / fall.max(1.)).clamp(ARRIVE.0, ARRIVE.1),
+            perch: (self.b.p.1 - spot.1).clamp(0., PERCH),
+            ready,
             eye,
             weight: 1.,
             over: false,
@@ -251,7 +297,7 @@ impl Game {
         // On the shoulders first, then astride the body on the floor.
         let sink = soft((f.t - 0.2) / (f.down() - 0.2));
         let stand = f.spot + f.ahead * (-0.16 + 0.24 * sink);
-        let shoulder = f.neck.1 - f.spot.1 - 0.12;
+        let shoulder = (f.neck.1 - f.spot.1 - 0.12).min(f.perch);
         let height = if f.blow == Blow::Glance { shoulder } else { shoulder * (1. - sink) };
         let goal = stand + Y * height;
         let to = goal - self.b.p;
@@ -302,7 +348,9 @@ impl Game {
         let sink = soft((f.t - 0.25) / (f.down() - 0.25));
         // Farther from heavy armour, to see the blade slip.
         let room = if f.blow == Blow::Glance { 0.14 } else { 0. };
-        let (back, up) = (0.33 + 0.05 * sink + room, 0.68 - 0.06 * sink + room);
+        // Brought down from the ground, one does not look over their head at first.
+        let short = (1. - f.perch / PERCH) * (1. - sink);
+        let (back, up) = (0.33 + 0.05 * sink + room + 0.16 * short, 0.68 - 0.06 * sink + room - 0.42 * short);
         let jolt = |at: f32, size: f32| {
             let t = f.t - at;
             if t < 0. { 0. } else { size * (-t * 9.).exp() * (t * 34.).sin() }
@@ -310,9 +358,10 @@ impl Game {
         let shake = jolt(0., 0.10 * f.hard) + jolt(f.down(), 0.06 + 0.05 * f.hard);
         // Leaning in for a look at the face, then up.
         let look = soft((f.t - f.down()) / 0.2) * (1. - soft((f.t - OUT) / 0.3));
-        let goal = f.neck - f.ahead * back + Y * (up - 0.05 * look - shake) + f.right() * (0.02 * look);
-        let reach = soft(f.t / 0.16);
-        let mut eye = f.eye0 + (goal - f.eye0) * reach;
+        let neck = if f.blow == Blow::Glance { f.neck } else { f.neck_calm() };
+        let goal = neck - f.ahead * back + Y * (up - 0.05 * look - shake) + f.right() * (0.02 * look);
+        let reach = soft(f.t / f.arrive);
+        let mut eye = f.eye0 + (goal - f.eye0) * reach + f.rush * f.glide();
         // Never through a wall, whatever the scene would like.
         let chest = self.b.p + Y * 0.8;
         let way = eye - chest;
@@ -323,11 +372,13 @@ impl Game {
         f.eye = eye;
         if !f.over {
             let rise = soft((f.t - (f.end() - 0.22)) / 0.36);
-            let to = f.neck + f.ahead * 0.10 - Y * 0.06 - eye;
+            // On the way there the view turns to what it will look at from there.
+            let to = neck + f.ahead * 0.10 - Y * 0.06 - goal.mix(eye, reach);
             let ahead = f.ahead * 1. - Y * 0.15;
             let to = to.unit() * (1. - rise) + ahead.unit() * rise;
-            let k = reach.max(0.02);
-            (self.yaw, self.pitch) = (f.yaw0, f.pitch0);
+            let k = reach;
+            let on = f.glide();
+            (self.yaw, self.pitch) = (f.yaw0 + f.turning.0 * on, f.pitch0 + f.turning.1 * on);
             // Sideways the view follows the fall, not the neck: right after the impact
             // the neck is straight below, where its direction means nothing.
             self.turn_to(f.ahead, k, 0.);

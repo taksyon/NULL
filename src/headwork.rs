@@ -69,11 +69,33 @@ impl Game {
     }
     /// Falling with the blade raised, and landing on somebody.
     fn nod_drop(&self) -> Nod {
-        Nod::NONE
+        let soft = |t: f32| {
+            let t = t.clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
+        // The eyes go down to where the boots will land, the raised arm pulls the head
+        // a little to its side.
+        let dive = soft(self.poise.dive);
+        // An empty landing: the head goes down with the blade and follows it to the left.
+        let t = self.plunge.landed;
+        let blow = soft(t / 0.07) * (1. - soft((t - 0.08) / 0.34));
+        let after = soft((t - 0.02) / 0.14) * (1. - soft((t - 0.18) / 0.36));
+        Nod {
+            up: -0.075 * dive - 0.055 * blow,
+            turn: 0.012 * dive - 0.035 * after,
+            roll: 0.018 * dive - 0.030 * after,
+            shift: Y * (-0.05 * blow),
+        }
     }
     /// Heaving a body off the shoulder.
     fn nod_throw(&self) -> Nod {
-        Nod::NONE
+        let (back, ahead) = self.poise.throw();
+        Nod {
+            up: 0.018 * back - 0.062 * ahead,
+            turn: -0.030 * back + 0.026 * ahead,
+            roll: -0.034 * back + 0.026 * ahead,
+            shift: V(-0.020, -0.022, -0.045) * back + V(0.012, -0.032, 0.075) * ahead,
+        }
     }
 }
 

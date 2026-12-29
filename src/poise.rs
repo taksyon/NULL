@@ -27,6 +27,8 @@ data! {
         /// Seconds since a bottle or a can left the hand, and since a body was thrown.
         tossed: f32,
         hurled: f32,
+        /// Drawing back to throw a body: 0..1.
+        heft: f32,
         /// Falling with the blade raised, ready to land on somebody: 0..1.
         dive: f32,
         /// The latest cut went from left to right. They alternate.
@@ -44,6 +46,12 @@ data! {
         /// and how many places the launcher's magazine still has to turn.
         look: f32,
         drum: f32,
+        /// The same for the pointer of its selector, which a shot does not move.
+        dial: f32,
+        /// How far the two prongs of the ARC are folded out, 0..1.
+        prongs: f32,
+        /// How far the carriage of the launcher stands open, because the magazine is empty.
+        open: f32,
         /// Who is or was just in that hold.
         victim: Option<usize>,
         /// Seconds since the feet left the ground, and smoothed vertical speed.
@@ -82,6 +90,7 @@ impl Default for Poise {
             landed: PAST,
             tossed: PAST,
             hurled: PAST,
+            heft: 0.,
             dive: 0.,
             left: false,
             impact: 0.,
@@ -92,6 +101,9 @@ impl Default for Poise {
             grab: 0.,
             look: 0.,
             drum: 0.,
+            dial: 0.,
+            prongs: 0.,
+            open: 0.,
             victim: None,
             air: 0.,
             tuck: PAST,
@@ -135,6 +147,7 @@ impl Game {
     pub fn perform(&mut self, moved: V, dt: f32) {
         let facing = self.dir().flat().unit();
         let hanging = self.mantle.is_some() || self.holding();
+        let (pronged, empty) = (self.pronged(), self.ammo[self.round] <= 0);
         let p = &mut self.poise;
         p.air = if self.b.ground { 0. } else { p.air + dt };
         // On somebody's shoulders one crouches, although there is no floor.
@@ -167,6 +180,9 @@ impl Game {
         // `picked` counts down from 1.8 s when a round is chosen.
         ease(&mut p.look, (self.picked > 0.75) as u8 as f32, 11., dt);
         ease(&mut p.drum, 0., 12., dt);
+        ease(&mut p.dial, 0., 15., dt);
+        ease(&mut p.prongs, pronged as u8 as f32, 13., dt);
+        ease(&mut p.open, empty as u8 as f32, if empty { 32. } else { 20. }, dt);
         let velocity = moved * (1. / dt);
         ease(&mut p.rise, velocity.1, 30., dt);
         // A Glitch or a wall changes the speed at once. Do not topple over for it.
@@ -179,11 +195,16 @@ impl Game {
 
         // Blade in hand for as long as a fight is fresh in everyone's memory.
         let busy = self.carry.is_some() || self.grab.is_some() || self.held.is_some();
-        let drawn = !busy && (self.menace > 0. || self.block || self.slash > 0. || self.pounce.is_some_and(|p| p.1));
+        let drawn = !busy && (self.menace > 0. || self.block || self.slash > 0. || self.plunge.armed == Some(true) || self.pounce.is_some_and(|p| p.1));
         ease(&mut p.armed, drawn as u8 as f32, if drawn { 16. } else { 7. }, dt);
+        // Up at once when the fall begins, and down again a little slower.
+        let diving = self.plunge.armed.is_some() || self.pounce.is_some();
+        p.dive = (p.dive + dt * if diving { 1. / 0.16 } else { -1. / 0.24 }).clamp(0., 1.);
         ease(&mut p.guard, self.block as u8 as f32, 20., dt);
         ease(&mut p.aim, (self.aim && !busy) as u8 as f32, 14., dt);
         ease(&mut p.carry, self.carry.is_some() as u8 as f32, 8., dt);
+        let drawn = self.windup.is_some();
+        ease(&mut p.heft, drawn as u8 as f32, if drawn { 24. } else { 11. }, dt);
         ease(&mut p.grab, self.grab.is_some() as u8 as f32, 13., dt);
         if let Some((i, _)) = self.grab {
             p.victim = Some(i);

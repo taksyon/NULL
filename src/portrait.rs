@@ -5,6 +5,8 @@
 //! tour-hero-<name>.rgba (seen from outside) and tour-hands-<name>.rgba (through
 //! the player's eyes). `python3 tools/tour.py OUTPUT hero hands` takes them all.
 use super::*;
+#[path = "arcshots.rs"]
+mod arcshots;
 
 /// Scancodes of the keys used below.
 const W: usize = 26;
@@ -55,6 +57,8 @@ struct Scenery<'a> {
     before: Option<Game>,
     /// The keys held last.
     down: Vec<usize>,
+    /// Leave the veil to the rules, for the shots that are about it.
+    honest: bool,
 }
 
 impl Scenery<'_> {
@@ -67,7 +71,9 @@ impl Scenery<'_> {
         }
         for i in 0..(seconds * 120.).round() as usize {
             // Nobody sees the player, so nobody interferes.
-            self.g.cloak = 9.;
+            if !self.honest {
+                self.g.cloak = 9.;
+            }
             self.g.tick(1. / 120., &down);
             if let (0, Some(cast)) = (i % 2, &self.scene.cast) {
                 cast.pose_player(&self.g, &mut self.targets.figure);
@@ -129,6 +135,29 @@ impl Scenery<'_> {
             self.hold(&[], 1. / 120.);
         }
     }
+    /// Take a sleeper on the shoulder and hold FIRE for `held` seconds, then let go and
+    /// watch for `after` seconds more. A second guard stands `ahead` metres in the way.
+    fn heave(&mut self, look: Look, held: f32, after: f32, ahead: f32) {
+        let g = &mut self.g;
+        let f = g.dir().flat().unit();
+        if ahead > 0. {
+            let mut other = g.guards[1].clone();
+            (other.b.p, other.face, other.wait) = (g.b.p + f * ahead, f, 99.);
+            (other.look, other.role) = (Look::Guard, Role::Guard);
+            g.guards.push(other);
+        }
+        g.guards[1].look = look;
+        g.guards[1].sleep = true;
+        g.carry = Some(1);
+        self.hold(&[], 0.5);
+        self.g.attack(false);
+        if held > 0. {
+            self.hold(&[keys::FIRE as usize], held);
+        }
+        if after > 0. {
+            self.hold(&[], after);
+        }
+    }
     /// Swing the blade, from the right or from the left, and stop in the middle.
     fn cut(&mut self, right: bool, seconds: f32) {
         self.hold(&[], 0.3);
@@ -154,6 +183,40 @@ fn air_step(s: &mut Scenery, after: f32) {
         s.hold(&[W, SPACE], 1. / 120.);
     }
     s.hold(&[W, SPACE], after);
+}
+
+/// Off a deck `up` metres high with some keys held, and BLADE pressed in the air, `after`
+/// seconds past the edge. The picture is taken at that moment, so a film shows all that
+/// follows. A guard stands `gap` metres from the edge, or nobody at all.
+fn plunge(s: &mut Scenery, up: f32, keys: &[usize], after: f32, gap: Option<f32>, toward: bool) {
+    let g = &mut s.g;
+    /// Nothing overhead here, neither bridges nor pipes.
+    const OPEN: V = V(0., 0., 21.4);
+    let f = g.dir().flat().unit();
+    // The deck is as invisible as the one of `haul`. Its edge is at the usual spot.
+    g.w.push(Block::new(OPEN - f * 5. + Y * (up - 0.25), V(5., 0.25, 5.)));
+    g.b.p = OPEN - f * 1.3 + Y * up;
+    g.b.ground = true;
+    g.pitch = -0.55;
+    if let Some(gap) = gap {
+        g.guards[1].b.p = OPEN + f * gap;
+        g.guards[1].face = f * if toward { -1. } else { 1. };
+        g.guards[1].wait = 99.;
+        (g.guards[1].look, g.guards[1].role) = (Look::Guard, Role::Guard);
+    }
+    let jumps = keys.contains(&SPACE);
+    let run: Vec<usize> = keys.iter().copied().filter(|&k| k != SPACE).collect();
+    for _ in 0..400 {
+        // Jump right at the edge.
+        let near = (OPEN - s.g.b.p).dot(f) < 0.12;
+        s.hold(if jumps && near { keys } else { &run }, 1. / 120.);
+        if !s.g.b.ground {
+            break;
+        }
+    }
+    s.hold(&run, after);
+    s.g.attack(true);
+    s.hold(&run, 0.);
 }
 
 /// A killing in front of a wall in the laboratories, this long ago. `pitch` is where the
@@ -304,6 +367,22 @@ fn outside() -> Vec<Shot> {
             s.g.attack(false);
             s.hold(&[], 0.35)
         }),
+        // The same arm from the front and from above, held out.
+        shot("hero-launcher-front", from(20., 1.1, 1.35, 1.2), |s| {
+            s.g.attack(false);
+            s.hold(&[], 0.09)
+        }),
+        shot("hero-launcher-top", from(75., 1.0, 1.9, 1.25), |s| {
+            s.g.attack(false);
+            s.hold(&[], 0.12)
+        }),
+        shot("hero-launcher-prongs", from(75., 1.0, 1.9, 1.25), |s| {
+            loaded(s, SHOCK, 4);
+            s.g.attack(false);
+            s.hold(&[], 0.12);
+            s.g.poise.prongs = 1.;
+            s.g.arc.on = 1.
+        }),
         shot("hero-cast", from(30., 2.8, 1.4, 1.0), |s| {
             s.g.power(3);
             s.hold(&[], 0.13)
@@ -359,10 +438,63 @@ fn outside() -> Vec<Shot> {
             s.g.carry = Some(1);
             s.hold(&[W], 0.6)
         }),
+        shot("throw-hero", from(80., 5.2, 1.6, 1.0), |s| s.heave(Look::Guard, 0.3, 0., 0.)),
+        shot("throw-far", from(110., 7., 2.0, 0.6), |s| {
+            s.g.b.p = RUN_UP;
+            s.g.owned[Upgrade::Strength as usize] = true;
+            s.heave(Look::Civilian(0), 0.6, 0.02, 0.)
+        }),
+        shot("throw-fly", from(-80., 3.4, 1.5, 0.8), |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Civilian(1), 0.4, 0.01, 0.)
+        }),
+        shot("throw-fly-guard", from(-70., 3.0, 1.5, 0.8), |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Guard, 0.6, 0.01, 0.)
+        }),
+        // On the floor, and up again.
+        shot("throw-rise", from(-70., 3.4, 1.5, 0.7), |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Civilian(1), 0.6, 1.2, 2.6);
+            s.hold(&[], 2.4)
+        }),
+        shot("throw-lay", from(60., 3.6, 1.6, 0.7), |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Civilian(1), 0., 0., 0.);
+            s.g.windup = None;
+            s.g.interact()
+        }),
+        // Off a balcony of the atrium, over its railing.
+        shot("throw-rail", from(120., 4.5, 1.7, 0.7), |s| {
+            (s.g.b.p, s.g.yaw) = (V(0., 5., -44.3), 0.);
+            s.heave(Look::Worker(0), 0.6, 0.02, 0.)
+        }),
+        // Down the stairs of the station.
+        shot("throw-fly-stairs", from(170., 3.0, 2.0, 0.4), |s| {
+            (s.g.b.p, s.g.yaw) = (V(-26.5, 0., 13.4), 0.);
+            s.g.pitch = -0.2;
+            s.heave(Look::Guard, 0.6, 0.02, 0.)
+        }),
+        // Through a pane.
+        shot("throw-glass", from(70., 4.6, 1.6, 0.9), |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            let at = s.g.b.p + s.g.dir().flat() * 2. + Y * 1.2;
+            s.g.w.push(Block { kind: Kind::Glass, ..Block::new(at, V(1.5, 1.2, 0.02)) });
+            s.heave(Look::Scientist(0), 0.6, 0.02, 0.)
+        }),
+        shot("throw-hit", from(70., 4.6, 1.6, 0.8), |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Executive(0), 0.6, 0.02, 2.6)
+        }),
         shot("hero-bottle", from(-40., 1.7, 1.2, 0.9), |s| {
             s.g.held = s.g.bits.iter().find(|b| b.kind == toss::Junk::Bottle).copied();
             s.hold(&[], 0.5)
         }),
+        shot("hero-plunge-step", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 3., &[W], 0.12, Some(1.7), false)),
+        shot("hero-plunge-run", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 3.5, &[W, SHIFT], 0.05, Some(3.2), false)),
+        shot("hero-plunge-high", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 8., &[W], 0.1, Some(2.5), true)),
+        shot("hero-plunge-jump", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 1.5, &[W, SPACE], 0.15, Some(2.2), false)),
+        shot("hero-plunge-empty", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 3., &[W], 0.1, None, false)),
         shot("hero-quiet-drop-1", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.7)),
         shot("hero-quiet-drop-2", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 1.15)),
         shot("hero-turn", from(150., 2.9, 1.4, 0.95), |s| {
@@ -450,6 +582,27 @@ fn inside() -> Vec<Shot> {
             s.g.cycle(1);
             s.hold(&[], 0.5)
         }),
+        // The other rounds, one shot each, and a launcher that is empty.
+        shot("hands-round-emp", |s| loaded(s, EMP, 4)),
+        shot("hands-round-blast", |s| loaded(s, BLAST, 2)),
+        shot("hands-round-lure", |s| loaded(s, LURE, 1)),
+        shot("hands-round-empty", |s| loaded(s, SHOCK, 0)),
+        // The last round: the carriage stays open.
+        shot("hands-shot-last", |s| {
+            s.g.ammo[s.g.round] = 1;
+            s.g.attack(false);
+            s.hold(&[], 0.03)
+        }),
+        // The prongs of the ARC, out. In a film they fold in again.
+        shot("hands-prongs", |s| {
+            loaded(s, SHOCK, 4);
+            s.g.poise.prongs = 1.
+        }),
+        shot("hands-prongs-lit", |s| {
+            loaded(s, SHOCK, 4);
+            s.g.poise.prongs = 1.;
+            s.g.arc.on = 1.
+        }),
         // Raising the hand for a Glitch.
         shot("hands-raise-1", |s| {
             s.g.aim = true;
@@ -520,6 +673,44 @@ fn inside() -> Vec<Shot> {
             s.g.carry = Some(1);
             s.hold(&[W], 0.7)
         }),
+        shot("throw-hands", |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Guard, 0.3, 0.01, 0.)
+        }),
+        shot("throw-wind-up", |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.g.carry = Some(1);
+            s.g.guards[1].sleep = true;
+            s.hold(&[], 0.4);
+            s.g.attack(false);
+            s.hold(&[keys::FIRE as usize], 0.01)
+        }),
+        // Walking around with somebody, looking up, down, and crouching.
+        shot("throw-walk", |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            (s.g.guards[1].sleep, s.g.carry) = (true, Some(1));
+            s.hold(&[W], 0.5)
+        }),
+        shot("throw-walk-down", |s| {
+            (s.g.b.p, s.g.yaw, s.g.pitch) = (V(4., 0.3, -40.), -0.2, -0.9);
+            (s.g.guards[1].sleep, s.g.carry) = (true, Some(1));
+            s.hold(&[], 0.5)
+        }),
+        shot("throw-walk-up", |s| {
+            (s.g.b.p, s.g.yaw, s.g.pitch) = (V(4., 0.3, -40.), -0.2, 0.7);
+            (s.g.guards[1].sleep, s.g.carry) = (true, Some(1));
+            s.hold(&[], 0.5)
+        }),
+        shot("throw-walk-low", |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            (s.g.guards[1].sleep, s.g.carry) = (true, Some(1));
+            s.hold(&[CTRL], 0.8)
+        }),
+        shot("throw-hands-full", |s| s.heave(Look::Guard, 0.62, 0., 0.)),
+        shot("throw-hands-hit", |s| {
+            (s.g.b.p, s.g.yaw) = (V(4., 0.3, -40.), -0.2);
+            s.heave(Look::Civilian(1), 0.6, 0.01, 3.)
+        }),
         shot("hands-bottle", |s| {
             s.g.held = s.g.bits.iter().find(|b| b.kind == toss::Junk::Bottle).copied();
             s.hold(&[], 0.4)
@@ -589,6 +780,11 @@ fn inside() -> Vec<Shot> {
         shot("body-run", |s| dash(s, 0.95)),
         shot("body-run-2", |s| dash(s, 1.05)),
         shot("body-run-3", |s| dash(s, 1.15)),
+        // Indoors, on a polished floor under many lamps.
+        shot("body-indoors", |s| {
+            (s.g.b.p, s.g.pitch) = (V(2.5, 0.2, -48.), -1.1);
+            s.hold(&[W], 0.7)
+        }),
         shot("body-strafe", |s| {
             s.g.pitch = -1.1;
             s.hold(&[D], 0.7)
@@ -697,6 +893,36 @@ fn inside() -> Vec<Shot> {
             s.g.pitch = -0.9;
             s.hold(&[], 0.6)
         }),
+        shot("plunge-step", |s| plunge(s, 3., &[W], 0.12, Some(1.7), false)),
+        shot("plunge-run", |s| plunge(s, 3.5, &[W, SHIFT], 0.05, Some(3.2), false)),
+        shot("plunge-high", |s| plunge(s, 8., &[W], 0.1, Some(2.5), true)),
+        shot("plunge-jump", |s| plunge(s, 1.5, &[W, SPACE], 0.15, Some(2.2), false)),
+        shot("plunge-empty", |s| plunge(s, 3., &[W], 0.1, None, false)),
+        shot("plunge-shot", |s| {
+            plunge(s, 8., &[W], 0.1, None, false);
+            s.hold(&[], 0.25);
+            s.g.cool = 0.;
+            s.g.attack(false);
+        }),
+        shot("plunge-third", |s| {
+            s.g.third = true;
+            plunge(s, 3.5, &[W, SHIFT], 0.05, Some(3.2), false)
+        }),
+        shot("plunge-quiet", |s| {
+            plunge(s, 3., &[W], 0.12, Some(1.7), false);
+            // The same with bare hands.
+            s.g.pounce = s.g.pounce.map(|p| (p.0, false));
+        }),
+        shot("plunge-late", |s| {
+            plunge(s, 1.6, &[W], 0.1, None, false);
+            s.g.plunge.armed = None;
+            while !s.g.b.ground {
+                s.hold(&[W], 1. / 120.);
+            }
+            s.guard(1.2);
+            s.g.attack(true);
+            s.hold(&[], 0.);
+        }),
         shot("drop-0", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, -0.3)),
         shot("drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.02)),
         shot("drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.1)),
@@ -739,6 +965,14 @@ fn inside() -> Vec<Shot> {
     ]
 }
 
+/// Look at the launcher with this round in it, and so many left.
+fn loaded(s: &mut Scenery, round: usize, left: i32) {
+    s.g.round = round - 1;
+    s.g.ammo[round] = left;
+    s.g.cycle(1);
+    s.hold(&[], 0.6)
+}
+
 /// One Glitch, stopped `MS` thousandths of a second after the press. `PLACE` is 0 for
 /// the street, 1 for the lobby and 2 for the street in third person, `VISITOR` is who shows up (see rift.rs).
 fn jump<const MS: u32, const PLACE: u32, const VISITOR: u32>(s: &mut Scenery) {
@@ -756,7 +990,8 @@ fn jump<const MS: u32, const PLACE: u32, const VISITOR: u32>(s: &mut Scenery) {
     s.before = Some(s.g.clone());
     s.g.power(0);
     s.g.rift.visitor = VISITOR;
-    s.g.rift.word = [2, 1, 3, 0][VISITOR as usize];
+    s.g.rift.word = [2, 1, 3, 0].get(VISITOR as usize).copied().unwrap_or(0);
+    (s.g.rift.tear, s.g.rift.join, s.g.rift.world, s.g.rift.heed) = (0, 0, 0, 0.);
     s.hold(&[], MS as f32 / 1000.);
 }
 /// Two jumps in a row, the second one before the first is over.
@@ -767,6 +1002,77 @@ fn twice<const MS: u32>(s: &mut Scenery) {
     s.g.energy = 100.;
     s.g.power(0);
     s.hold(&[], MS as f32 / 1000.);
+}
+/// The same with a certain way to fall apart and to come together (see rift.rs). `HEED`
+/// is how awake the program is, in hundredths. Meant for films.
+fn torn<const MS: u32, const PLACE: u32, const VISITOR: u32, const TEAR: u32, const JOIN: u32, const HEED: u32>(s: &mut Scenery) {
+    jump::<0, PLACE, VISITOR>(s);
+    (s.g.rift.tear, s.g.rift.join, s.g.rift.heed) = (TEAR, JOIN, HEED as f32 / 100.);
+    s.hold(&[], MS as f32 / 1000.);
+}
+/// What the world is made of (rift::WORLDS), at a moment and for a film.
+fn made<const MS: u32, const PLACE: u32, const WORLD: u32, const HEED: u32>(s: &mut Scenery) {
+    jump::<0, PLACE, 3>(s);
+    (s.g.rift.world, s.g.rift.heed) = (WORLD, HEED as f32 / 100.);
+    s.hold(&[], MS as f32 / 1000.);
+}
+/// Nothing arranged: so many real jumps, to and fro, half a second apart. The film shows
+/// the last one as the game has picked it.
+fn played<const JUMPS: u32, const PLACE: u32>(s: &mut Scenery) {
+    jump::<0, PLACE, 0>(s);
+    for _ in 1..JUMPS {
+        s.hold(&[], 0.5);
+        s.g.yaw += std::f32::consts::PI;
+        s.g.energy = 100.;
+        s.before = Some(s.g.clone());
+        s.g.power(0);
+    }
+    s.hold(&[], 0.008);
+}
+/// A message, `WORD` of rift::WORDS, to an attentive program's taste.
+fn said<const WORD: u32>(s: &mut Scenery) {
+    jump::<0, 1, 2>(s);
+    (s.g.rift.word, s.g.rift.heed, s.g.rift.streak, s.g.rift.jumps) = (WORD, 0.8, 4, 37);
+    s.hold(&[], 0.133);
+}
+/// The walker, so many jumps into the mission.
+fn walker<const JUMPS: u32>(s: &mut Scenery) {
+    jump::<0, 0, 0>(s);
+    (s.g.rift.jumps, s.g.rift.visitor) = (JUMPS, if JUMPS == 36 { 13 } else { 2 });
+    s.hold(&[], if JUMPS == 36 { 0.133 } else { 0.092 });
+}
+/// Long after a landing, in the middle of an aftershock of the kind `SLIP`.
+fn after<const SLIP: u32, const PLACE: u32>(s: &mut Scenery) {
+    jump::<450, PLACE, 0>(s);
+    if PLACE == 3 {
+        // Back towards the street, where the signs and the sky are.
+        (s.g.yaw, s.g.pitch) = (std::f32::consts::PI + 0.25, 0.2);
+    }
+    if PLACE == 4 {
+        // Up on the roofs, where there is nothing but sky.
+        s.g.b.p = V(-9., 12., 1.);
+        (s.g.yaw, s.g.pitch) = (0.9, 0.15);
+    }
+    let f = s.g.dir().flat().unit();
+    s.g.guards[1].b.p = s.g.b.p + f * 5.5 + s.g.right() * 2.4;
+    s.g.guards[1].b.v = O;
+    let mut r = s.g.rift.clone();
+    for seed in 1..4000 {
+        (r.seed, r.age) = (seed, rift::LENGTH);
+        while r.age < rift::QUIET {
+            r.age += 0.02;
+            if r.slip(false).is_some_and(|(kind, left, _)| kind as u32 == SLIP && left > 0.55 && left != 1. || kind as u32 == SLIP && SLIP != 5) {
+                s.g.rift = r;
+                return;
+            }
+        }
+    }
+}
+/// The echo of the body at the place that was left, seen after turning round.
+fn echo<const MS: u32>(s: &mut Scenery) {
+    jump::<0, 0, 0>(s);
+    s.hold(&[], MS as f32 / 1000.);
+    s.g.yaw += std::f32::consts::PI;
 }
 /// A jump in eight moments, in two places, and every visitor once.
 fn jumps() -> Vec<Shot> {
@@ -801,6 +1107,278 @@ fn jumps() -> Vec<Shot> {
         shot("glitch-twice-2", twice::<75>),
         shot("glitch-twice-3", twice::<200>),
         shot("glitch-crowd", jump::<133, 0, 3>),
+        // Everybody and everything else, once in the street and once indoors.
+        shot("glitch-who-4", jump::<133, 0, 4>),
+        shot("glitch-who-hall-4", jump::<133, 1, 4>),
+        shot("glitch-who-5", jump::<133, 0, 5>),
+        shot("glitch-who-hall-5", jump::<133, 1, 5>),
+        shot("glitch-who-6", jump::<133, 0, 6>),
+        shot("glitch-who-hall-6", jump::<133, 1, 6>),
+        shot("glitch-who-7", jump::<133, 0, 7>),
+        shot("glitch-who-hall-7", jump::<133, 1, 7>),
+        shot("glitch-who-8", jump::<133, 0, 8>),
+        shot("glitch-who-hall-8", jump::<133, 1, 8>),
+        shot("glitch-who-9", jump::<133, 0, 9>),
+        shot("glitch-who-hall-9", jump::<133, 1, 9>),
+        shot("glitch-who-10", jump::<133, 0, 10>),
+        shot("glitch-who-hall-10", jump::<133, 1, 10>),
+        shot("glitch-who-11", jump::<133, 0, 11>),
+        shot("glitch-who-hall-11", jump::<133, 1, 11>),
+        shot("glitch-who-12", jump::<133, 0, 12>),
+        shot("glitch-who-hall-12", jump::<133, 1, 12>),
+        shot("glitch-who-13", jump::<133, 0, 13>),
+        shot("glitch-who-hall-13", jump::<133, 1, 13>),
+        shot("glitch-tear-1", torn::<8, 0, 3, 1, 0, 0>),
+        shot("glitch-tear-hall-1", torn::<8, 1, 3, 1, 0, 0>),
+        shot("glitch-tear-2", torn::<8, 0, 3, 2, 0, 0>),
+        shot("glitch-tear-hall-2", torn::<8, 1, 3, 2, 0, 0>),
+        shot("glitch-tear-3", torn::<8, 0, 3, 3, 0, 0>),
+        shot("glitch-tear-hall-3", torn::<8, 1, 3, 3, 0, 0>),
+        shot("glitch-tear-4", torn::<8, 0, 3, 4, 0, 0>),
+        shot("glitch-tear-hall-4", torn::<8, 1, 3, 4, 0, 0>),
+        shot("glitch-tear-5", torn::<8, 0, 3, 5, 0, 0>),
+        shot("glitch-tear-hall-5", torn::<8, 1, 3, 5, 0, 0>),
+        shot("glitch-tear-6", torn::<8, 0, 3, 6, 0, 0>),
+        shot("glitch-tear-hall-6", torn::<8, 1, 3, 6, 0, 0>),
+        shot("glitch-tear-7", torn::<8, 0, 3, 7, 0, 0>),
+        shot("glitch-tear-hall-7", torn::<8, 1, 3, 7, 0, 0>),
+        shot("glitch-tear-8", torn::<8, 0, 3, 8, 0, 0>),
+        shot("glitch-tear-hall-8", torn::<8, 1, 3, 8, 0, 0>),
+        shot("glitch-played-3", played::<3, 0>),
+        shot("glitch-played-5", played::<5, 0>),
+        shot("glitch-played-7", played::<7, 0>),
+        shot("glitch-played-hall-4", played::<4, 1>),
+        shot("glitch-played-hall-6", played::<6, 1>),
+        shot("glitch-world-1", made::<85, 0, 1, 0>),
+        shot("glitch-world-hall-1", made::<85, 1, 1, 0>),
+        shot("glitch-world-late-1", made::<165, 1, 1, 0>),
+        shot("glitch-world-2", made::<85, 0, 2, 0>),
+        shot("glitch-world-hall-2", made::<85, 1, 2, 0>),
+        shot("glitch-world-late-2", made::<165, 1, 2, 0>),
+        shot("glitch-world-3", made::<85, 0, 3, 0>),
+        shot("glitch-world-hall-3", made::<85, 1, 3, 0>),
+        shot("glitch-world-late-3", made::<165, 1, 3, 0>),
+        shot("glitch-world-awake", made::<85, 0, 1, 100>),
+        shot("glitch-calm-world-1", made::<85, 0, 1, 0>),
+        shot("glitch-calm-world-3", made::<85, 0, 3, 0>),
+        shot("glitch-join-1", torn::<150, 0, 3, 0, 1, 0>),
+        shot("glitch-join-hall-1", torn::<150, 1, 3, 0, 1, 0>),
+        shot("glitch-join-2", torn::<150, 0, 3, 0, 2, 0>),
+        shot("glitch-join-hall-2", torn::<150, 1, 3, 0, 2, 0>),
+        shot("glitch-join-3", torn::<150, 0, 3, 0, 3, 0>),
+        shot("glitch-join-hall-3", torn::<150, 1, 3, 0, 3, 0>),
+        shot("glitch-join-4", torn::<150, 0, 3, 0, 4, 0>),
+        shot("glitch-join-hall-4", torn::<150, 1, 3, 0, 4, 0>),
+        shot("glitch-join-5", torn::<150, 0, 3, 0, 5, 0>),
+        shot("glitch-join-hall-5", torn::<150, 1, 3, 0, 5, 0>),
+        shot("glitch-join-6", torn::<150, 0, 3, 0, 6, 0>),
+        shot("glitch-join-hall-6", torn::<150, 1, 3, 0, 6, 0>),
+        shot("glitch-join-7", torn::<150, 0, 3, 0, 7, 0>),
+        shot("glitch-join-hall-7", torn::<150, 1, 3, 0, 7, 0>),
+        shot("glitch-awake-0", torn::<142, 0, 0, 0, 0, 100>),
+        shot("glitch-awake-1", torn::<142, 0, 1, 0, 0, 100>),
+        shot("glitch-awake-3", torn::<142, 0, 3, 0, 0, 100>),
+        shot("glitch-awake-4", torn::<142, 0, 4, 0, 0, 100>),
+        shot("glitch-awake-5", torn::<142, 0, 5, 0, 0, 100>),
+        shot("glitch-awake-6", torn::<142, 0, 6, 0, 0, 100>),
+        shot("glitch-awake-10", torn::<142, 0, 10, 0, 0, 100>),
+        shot("glitch-awake-12", torn::<142, 0, 12, 0, 0, 100>),
+        shot("glitch-awake-film", torn::<8, 0, 10, 2, 4, 100>),
+        shot("glitch-said-8", said::<8>),
+        shot("glitch-said-9", said::<9>),
+        shot("glitch-said-10", said::<10>),
+        shot("glitch-said-11", said::<11>),
+        shot("glitch-said-12", said::<12>),
+        shot("glitch-said-13", said::<13>),
+        shot("glitch-said-14", said::<14>),
+        shot("glitch-said-15", said::<15>),
+        shot("glitch-said-16", said::<16>),
+        shot("glitch-said-17", said::<17>),
+        shot("glitch-said-18", said::<18>),
+        shot("glitch-said-19", said::<19>),
+        shot("glitch-walker-5", walker::<5>),
+        shot("glitch-walker-18", walker::<18>),
+        shot("glitch-walker-28", walker::<28>),
+        shot("glitch-walker-34", walker::<34>),
+        shot("glitch-walker-36", walker::<36>),
+        shot("glitch-after-roof-1", after::<1, 4>),
+        shot("glitch-after-roof-4", after::<4, 4>),
+        shot("glitch-after-back-0", after::<0, 3>),
+        shot("glitch-after-back-1", after::<1, 3>),
+        shot("glitch-after-back-2", after::<2, 3>),
+        shot("glitch-after-back-3", after::<3, 3>),
+        shot("glitch-after-back-4", after::<4, 3>),
+        shot("glitch-after-0", after::<0, 0>),
+        shot("glitch-after-hall-0", after::<0, 1>),
+        shot("glitch-after-1", after::<1, 0>),
+        shot("glitch-after-hall-1", after::<1, 1>),
+        shot("glitch-after-2", after::<2, 0>),
+        shot("glitch-after-hall-2", after::<2, 1>),
+        shot("glitch-after-3", after::<3, 0>),
+        shot("glitch-after-hall-3", after::<3, 1>),
+        shot("glitch-after-4", after::<4, 0>),
+        shot("glitch-after-hall-4", after::<4, 1>),
+        shot("glitch-after-5", after::<5, 0>),
+        shot("glitch-after-hall-5", after::<5, 1>),
+        shot("glitch-echo-1", echo::<200>),
+        shot("glitch-echo-2", echo::<700>),
+        shot("glitch-echo-3", echo::<1000>),
+        shot("glitch-calm-tear-1", torn::<67, 0, 3, 1, 0, 0>),
+        shot("glitch-calm-tear-2", torn::<67, 0, 3, 2, 0, 0>),
+        shot("glitch-calm-tear-3", torn::<67, 0, 3, 3, 0, 0>),
+        shot("glitch-calm-tear-4", torn::<67, 0, 3, 4, 0, 0>),
+        shot("glitch-calm-tear-5", torn::<67, 0, 3, 5, 0, 0>),
+        shot("glitch-calm-tear-7", torn::<67, 0, 3, 7, 0, 0>),
+        shot("glitch-calm-tear-8", torn::<67, 0, 3, 8, 0, 0>),
+        shot("glitch-calm-who-10", jump::<133, 0, 10>),
+        shot("glitch-calm-who-12", jump::<133, 0, 12>),
+        shot("glitch-calm-who-5", jump::<133, 0, 5>),
+        shot("glitch-third-tear-0", torn::<58, 2, 3, 0, 0, 0>),
+        shot("glitch-third-join-0", torn::<192, 2, 3, 0, 0, 0>),
+        shot("glitch-third-tear-1", torn::<58, 2, 3, 1, 1, 0>),
+        shot("glitch-third-join-1", torn::<192, 2, 3, 1, 1, 0>),
+        shot("glitch-third-tear-4", torn::<58, 2, 3, 4, 6, 0>),
+        shot("glitch-third-join-4", torn::<192, 2, 3, 4, 6, 0>),
+        shot("glitch-third-tear-5", torn::<58, 2, 3, 5, 5, 0>),
+        shot("glitch-third-join-5", torn::<192, 2, 3, 5, 5, 0>),
+    ]
+}
+
+/// Blackout, this long ago. Upgrades keep it alive during attacks.
+fn veiled(s: &mut Scenery, keys: &[usize], ago: f32) {
+    s.hold(keys, 0.4);
+    s.g.energy = 100.;
+    s.g.power(4);
+    s.hold(keys, ago)
+}
+/// The same in a dark corner, with a sign behind the player for whoever looks from the front.
+fn by_the_sign(s: &mut Scenery) {
+    s.g.b.p = V(3.4, 0., 9.5);
+    s.g.yaw = std::f32::consts::FRAC_PI_2;
+}
+/// The hologram at rest and at work, coming, going and burnt away by an attack. The names
+/// with "film" begin at the first moment, for `bin/film`.
+fn veils() -> Vec<Shot> {
+    let own = |name, play| Shot { name, camera: None, fov: 74., play };
+    let shot = |name, camera, play| Shot { name, camera: Some(camera), fov: 44., play };
+    let still: fn(&mut Scenery) = |s| veiled(s, &[], 1.3);
+    let strike: fn(&mut Scenery) = |s| {
+        s.g.owned[Upgrade::VeilStrike as usize] = true;
+        veiled(s, &[], 1.);
+        s.g.poise.left = true;
+        s.g.attack(true);
+        s.hold(&[], 0.1)
+    };
+    vec![
+        own("veil-rest", still),
+        own("veil-calm-rest", still),
+        own("veil-cut", strike),
+        own("veil-fire", |s| {
+            s.g.owned[Upgrade::VeilStrike as usize] = true;
+            veiled(s, &[], 1.);
+            s.g.attack(false);
+            s.hold(&[], 0.03)
+        }),
+        own("veil-down", |s| {
+            s.g.pitch = -1.2;
+            veiled(s, &[], 1.3)
+        }),
+        own("veil-down-walk", |s| {
+            s.g.b.p = RUN_UP;
+            s.g.pitch = -1.;
+            veiled(s, &[W], 1.1)
+        }),
+        own("veil-bottle", |s| {
+            s.g.held = s.g.bits.iter().find(|b| b.kind == toss::Junk::Bottle).copied();
+            veiled(s, &[], 1.)
+        }),
+        own("veil-bottle-lit", |s| {
+            s.g.held = s.g.bits.iter().find(|b| b.kind == toss::Junk::Bottle).copied();
+            if let Some(b) = &mut s.g.held {
+                b.lit = 9.;
+            }
+            veiled(s, &[], 1.)
+        }),
+        // Seen through a stolen camera, the one above the lobby doors.
+        own("veil-camera", |s| {
+            let lobby = |c: &level::Cam| (c.p - V(0., 2.75, -44.3)).len() < 1.;
+            if let Some(c) = s.g.cams.iter().position(lobby) {
+                let p = s.g.cams[c].p;
+                s.g.b.p = p.flat() + s.g.cams[c].face.flat().unit() * 3.5;
+                veiled(s, &[], 1.3);
+                (s.g.cams[c].mine, s.g.remote) = (9., Some(c));
+                let way = (s.g.b.p + Y * 1. - p).unit();
+                (s.g.yaw, s.g.pitch) = (way.0.atan2(-way.2), way.1.asin());
+                s.hold(&[], 0.05)
+            }
+        }),
+        own("veil-sign", |s| {
+            by_the_sign(s);
+            veiled(s, &[], 1.3)
+        }),
+        own("veil-mirror", |s| {
+            (s.g.b.p, s.g.yaw) = (V(-4.9, 25., -59.7), std::f32::consts::PI);
+            veiled(s, &[], 1.3)
+        }),
+        // With somebody on the shoulder, and on somebody's shoulders.
+        own("veil-carry", |s| {
+            s.guard(0.9);
+            s.g.subdue(1);
+            s.hold(&[], 0.3);
+            s.g.carry = Some(1);
+            veiled(s, &[W], 0.9)
+        }),
+        shot("veil-carry-out", from(205., 3., 1.7, 1.0), |s| {
+            s.guard(0.9);
+            s.g.subdue(1);
+            s.hold(&[], 0.3);
+            s.g.carry = Some(1);
+            veiled(s, &[W], 0.9)
+        }),
+        own("veil-drop", |s| {
+            s.g.owned[Upgrade::VeilStrike as usize] = true;
+            veiled(s, &[], 0.6);
+            s.drop(Look::Guard, Role::Guard, 4., false, true, 0.45)
+        }),
+        shot("veil-front", from(15., 2.7, 1.45, 1.0), still),
+        shot("veil-back", from(195., 2.7, 1.45, 1.0), still),
+        shot("veil-far", from(200., 7., 2.2, 1.0), still),
+        shot("veil-face", from(25., 1.2, 1.6, 1.45), still),
+        shot("veil-run", from(90., 3.4, 1.2, 0.9), |s| {
+            s.g.b.p = RUN_UP;
+            veiled(s, &[W, SHIFT], 0.9)
+        }),
+        shot("veil-crouch", from(60., 2.7, 1.2, 0.6), |s| veiled(s, &[CTRL], 1.)),
+        shot("veil-sign-front", from(0., 2.7, 1.4, 1.0), |s| {
+            by_the_sign(s);
+            veiled(s, &[], 1.3)
+        }),
+        shot("veil-sign-back", from(180., 2.7, 1.4, 1.0), |s| {
+            by_the_sign(s);
+            veiled(s, &[], 1.3)
+        }),
+        // The moments that move.
+        own("veil-film-come", |s| veiled(s, &[], 0.008)),
+        own("veil-film-go", |s| veiled(s, &[], 4.95)),
+        own("veil-film-stutter", |s| veiled(s, &[], 3.55)),
+        own("veil-film-burn", |s| {
+            veiled(s, &[], 1.);
+            s.g.attack(false);
+            s.hold(&[], 0.008)
+        }),
+        own("veil-film-calm-come", |s| veiled(s, &[], 0.008)),
+        own("veil-film-calm-go", |s| veiled(s, &[], 3.5)),
+        shot("veil-film-out-bottle", from(330., 1.6, 1.3, 1.0), |s| {
+            s.g.held = s.g.bits.iter().find(|b| b.kind == toss::Junk::Bottle).copied();
+            veiled(s, &[], 0.008)
+        }),
+        shot("veil-film-out-come", from(15., 2.7, 1.45, 1.0), |s| veiled(s, &[], 0.008)),
+        shot("veil-film-out-go", from(195., 2.7, 1.45, 1.0), |s| veiled(s, &[], 4.95)),
+        shot("veil-film-out-burn", from(15., 2.7, 1.45, 1.0), |s| {
+            veiled(s, &[], 1.);
+            s.g.attack(false);
+            s.hold(&[], 0.008)
+        }),
     ]
 }
 
@@ -848,7 +1426,7 @@ pub(super) unsafe fn capture(
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
     // One picture per shot, or one shot many times.
     let mut plan: Vec<(Shot, Option<(f32, usize)>)> = Vec::new();
-    for shot in outside().into_iter().chain(inside()).chain(jumps()) {
+    for shot in outside().into_iter().chain(inside()).chain(jumps()).chain(veils()).chain(arcshots::all()) {
         let film = wanted.iter().find_map(|w| {
             let mut parts = w.strip_prefix("film=")?.split(',');
             let (name, step, count) = (parts.next()?, parts.next()?.parse::<f32>().ok()?, parts.next()?.parse::<usize>().ok()?);
@@ -864,7 +1442,7 @@ pub(super) unsafe fn capture(
     }
     for (shot, later) in plan {
         let mut targets = Targets { photo: shot.camera.is_some(), ..Targets::default() };
-        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None, down: Vec::new() };
+        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None, down: Vec::new(), honest: shot.name.starts_with("veil") };
         (shot.play)(&mut set);
         if let Some((seconds, _)) = later {
             let keys = set.down.clone();
@@ -879,34 +1457,63 @@ pub(super) unsafe fn capture(
             }
         }
         let (mut g, before) = (set.g, set.before);
-        g.cloak = 0.;
+        if !shot.name.starts_with("veil") {
+            (g.cloak, g.veil) = (0., Veil::default());
+        }
         g.timer = 0.;
         g.sounds.clear();
         if let Some(c) = shot.camera {
             let (sin, cos) = c.around.to_radians().sin_cos();
             let (f, r) = (g.dir().flat().unit(), g.right());
-            let eye = g.b.p + (f * cos - r * sin) * c.distance + Y * c.height;
-            let view = (g.b.p + Y * c.target - eye).unit();
+            // The pictures called throw-fly go along with the body.
+            let flying = g.limp(1).filter(|_| shot.name.starts_with("throw-fly"));
+            let mut at = flying.map_or(g.b.p, |l| l.joints.core() - Y * 0.5);
+            // And this one stays with whoever was hit.
+            if shot.name == "throw-rise" {
+                at = g.guards.last().map_or(at, |b| b.b.p);
+            }
+            let eye = at + (f * cos - r * sin) * c.distance + Y * c.height;
+            let view = (at + Y * c.target - eye).unit();
             targets.lens = Some((eye, view.0.atan2(-view.2), view.1.asin()));
         }
         let mut view = View::default();
         view.settings.fov = shot.fov;
         view.settings.flashes = !shot.name.contains("calm");
         if let Some(mut before) = before {
-            before.cloak = 0.;
+            (before.cloak, before.veil) = (0., Veil::default());
             draw(&mut targets, &before, &view, w, h, id, post, model, scene);
         }
         // A second time for the clock: the first frame may include uploads.
         draw(&mut targets, &g, &view, w, h, id, post, model, scene);
         glFinish();
-        let start = Instant::now();
-        draw(&mut targets, &g, &view, w, h, id, post, model, scene);
-        glFinish();
+        // The best of a few, or other programs on the same card would count as well.
+        let mut best = f32::MAX;
+        for _ in 0..6 {
+            let start = Instant::now();
+            draw(&mut targets, &g, &view, w, h, id, post, model, scene);
+            glFinish();
+            best = best.min(start.elapsed().as_secs_f32() * 1000.);
+        }
         let name = match later {
             Some((_, i)) => format!("{}+{i:02}", shot.name),
             None => shot.name.to_string(),
         };
-        println!("{name:18} {:6.2} ms", start.elapsed().as_secs_f32() * 1000.);
+        println!("{name:18} {best:6.2} ms");
+        // With NULL_COST=1: what the Glitch alone costs here. The same picture with and
+        // without it, in turn, the best of forty each.
+        if std::env::var_os("NULL_COST").is_some() {
+            let mut quiet = g.clone();
+            quiet.rift.age = 9.;
+            let mut least = [f32::MAX; 2];
+            for i in 0..80 {
+                let start = Instant::now();
+                draw(&mut targets, if i % 2 == 0 { &quiet } else { &g }, &view, w, h, id, post, model, scene);
+                glFinish();
+                least[i % 2] = least[i % 2].min(start.elapsed().as_secs_f32() * 1000.);
+            }
+            println!("    without {:.2} ms, with {:.2} ms: {:+.2} ms", least[0], least[1], least[1] - least[0]);
+            draw(&mut targets, &g, &view, w, h, id, post, model, scene);
+        }
         assert_eq!(glGetError(), 0, "GL error at {name}");
         let mut pixels = vec![0u8; (w * h * 4) as usize];
         glReadPixels(0, 0, w, h, 6408, 5121, pixels.as_mut_ptr() as Ptr);

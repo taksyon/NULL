@@ -477,6 +477,8 @@ fn darts() {
             LURE => b.hp == 1 && !b.sleep && g.lures.len() == 1,
             TAG => b.hp == 1 && b.marked > 0.,
             GLUE => b.hp == 1 && b.glued > 0.,
+            // Nothing comes of a short press: it has to be held.
+            ARC => b.hp == 1 && b.up(),
             HOOK => b.hp == 1 && b.stun > 0. && b.b.v.len() > 1.,
             _ => b.hp <= 0,
         });

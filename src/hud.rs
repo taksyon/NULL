@@ -539,7 +539,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
             diamond(mx, my + 26., 6., INK, 0.8);
             diamond(mx, my + 26., 4., GOLD, 1.);
         }
-        text(46., 36., name, 2.4, WHITE);
+        nightmare::caption(g, 46., 36., name, 2.4, WHITE, set.flashes, 0);
     } else {
         let open = g.goals().into_iter().find(|o| !o.done && !o.optional);
         if let Some(o) = open {
@@ -549,7 +549,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     // Where, and what to do. A single line on the left holds it together.
     rect(32., 34., 3., 58., ICE, 0.9);
     let place = g.zone_at(g.b.p + Y * 0.5).map_or("THE EDGE", |z| z.name);
-    text(46., 60., place, 1.5, 0xa9b9c9);
+    nightmare::caption(g, 46., 60., place, 1.5, 0xa9b9c9, set.flashes, 1);
     text(46., 80., &format!("{} CR", g.credits), 1.5, GOLD);
     text(110., 80., &format!("{} SHARDS", g.shards), 1.5, 0xff8fe0);
 
@@ -566,6 +566,12 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     }
 
     crosshair(g, x, reach);
+    if g.windup.is_some_and(|t| t > heave::LEAST) {
+        // How much force is behind the throw. Gold when there is no more to gain.
+        let full = g.force();
+        rect(x - 90., 463., 180., 5., INK, 0.8);
+        rect(x - 90., 463., 180. * full.max(0.03), 5., if full >= 1. { GOLD } else { WHITE }, 0.95);
+    }
     if let Some((_, left)) = g.grab {
         rect(x - 60., 420., 120., 6., INK, 0.9);
         rect(x - 60., 420., 120. * (1. - left / 2.4).clamp(0.05, 1.), 6., ICE, 1.);
@@ -586,7 +592,11 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         }
         if let Some(what) = g.target_use() {
             // With something to throw in the hand, say how.
-            let throw = if g.held.is_some() && what == world::Use::Drop { "[BLADE]  /  THROW      " } else { "" };
+            let throw = match what {
+                world::Use::Drop if g.held.is_some() => "[BLADE]  /  THROW      ",
+                _ if g.carry.is_some() => "[FIRE]  /  THROW      ",
+                _ => "",
+            };
             plate(x, 435., &set.keys.spell(&format!("{throw}[USE]  /  {}", g.use_label(what))), 2., GOLD);
         }
     }
@@ -664,6 +674,32 @@ unsafe fn status(g: &Game) {
     text(86. + LONG + 10., 676., word, 1.4, c);
 }
 
+/// The ARC runs on a battery: ten cells and a bolt, in the place of the number of rounds.
+/// The cells are red when there is too little left to strike.
+unsafe fn battery(edge: f32, top: f32, g: &Game) {
+    let a = &g.arc;
+    let left = edge - 52.;
+    let c = if a.charge < 20. { RED } else { GOLD };
+    // The case, with its pole on the right.
+    rect(left, top, 48., 2., c, 0.8);
+    rect(left, top + 20., 48., 2., c, 0.8);
+    rect(left, top, 2., 22., c, 0.8);
+    rect(left + 46., top, 2., 22., c, 0.8);
+    rect(left + 48., top + 7., 4., 8., c, 0.8);
+    for k in 0..10 {
+        let part = (a.charge / 10. - k as f32).clamp(0., 1.);
+        let x = left + 4. + k as f32 * 4.1;
+        rect(x, top + 4., 3.1, 14., 0x6f8296, 0.22);
+        // It charges from below, and runs out the same way.
+        rect(x, top + 18. - 14. * part, 3.1, 14. * part, c, if a.lit { 1. } else { 0.85 });
+    }
+    // The bolt: three strokes, brighter while it burns.
+    let (x, glow) = (left - 15., 0.55 + 0.45 * a.on);
+    for (k, (dx, dy, w)) in [(5., 0., 4.), (3.5, 4., 4.), (2., 8., 8.), (5., 12., 4.), (3.5, 16., 3.)].iter().enumerate() {
+        rect(x + dx, top + dy, *w, 4. + (k == 4) as u8 as f32, if a.on > 0. { WHITE } else { c }, glow);
+    }
+}
+
 /// The loaded round, and what else is in the bracelet.
 unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
     let edge = width - 34.;
@@ -671,16 +707,21 @@ unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
     let left = g.ammo[g.round];
     let count = format!("{left:02}");
     let name = AMMO[g.round];
-    text(edge - measure(&count, 5.), 624., &count, 5., if left > 0 { GOLD } else { RED });
-    text(edge - 66. - measure(name, 2.4), 624., name, 2.4, WHITE);
-    let hint = set.keys.spell("[NEXT ROUND] / WHEEL");
-    text(edge - 66. - measure(&hint, 1.4), 648., &hint, 1.4, DIM);
+    match g.round {
+        ARC => battery(edge, 624., g),
+        _ => text(edge - measure(&count, 5.), 624., &count, 5., if left > 0 { GOLD } else { RED }),
+    }
+    let name_at = edge - if g.round == ARC { 78. } else { 66. };
+    text(name_at - measure(name, 2.4), 624., name, 2.4, WHITE);
+    let hint = set.keys.spell(if g.round == ARC { "HOLD [FIRE]" } else { "[NEXT ROUND] / WHEEL" });
+    text(name_at - measure(&hint, 1.4), 648., &hint, 1.4, DIM);
     // One short bar for every kind of round.
     for (i, n) in g.ammo.iter().enumerate() {
         let x = edge - (g.ammo.len() - i) as f32 * 16.;
         let on = i == g.round;
         rect(x + 4., 676., 12., 4., 0x6f8296, 0.25);
-        rect(x + 4., 676., 12. * (*n as f32 / 12.).min(1.), 4., if on { GOLD } else { WHITE }, if on { 1. } else { 0.55 });
+        let full = if i == ARC { 100. } else { 12. };
+        rect(x + 4., 676., 12. * (*n as f32 / full).min(1.), 4., if on { GOLD } else { WHITE }, if on { 1. } else { 0.55 });
     }
     // While choosing: the whole list, with the chosen one lit.
     let fade = (g.picked / 0.4).min(1.);
@@ -700,7 +741,7 @@ unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
         if i == g.round {
             rect(width - 6., y - 2., 6., ROW - 3., GOLD, fade);
         }
-        let count = format!("{n:02}");
+        let count = if i == ARC { format!("{n}%") } else { format!("{n:02}") };
         text(edge - measure(&count, 1.9), y, &count, 1.9, c);
         text(edge - 44. - measure(name, 1.9), y, name, 1.9, c);
     }

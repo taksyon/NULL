@@ -95,6 +95,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
         }
     }
     blasts::dust(g, camera, &mut puffs);
+    arclight::smoke(g, camera, &mut puffs);
     flames::haze(g, camera, &mut puffs);
     takedown(g, &mut puffs);
     splatter::mist(g, camera, &mut puffs);

@@ -42,8 +42,8 @@ const PACES: [i32; 4] = [25, 50, 100, 200];
 const SPEEDS: (f32, f32) = (2., 60.);
 /// "Near" for the guards that are killed or woken, in metres.
 pub const NEAR: f32 = 30.;
-/// How many of each round REFILL gives at least.
-const ROUNDS: [i32; AMMO.len()] = [24, 12, 12, 12, 12, 12, 12, 12, 12];
+/// How many of each round REFILL gives at least. The ARC has a battery instead.
+const ROUNDS: [i32; AMMO.len()] = [24, 12, 12, 12, 12, 12, 12, 12, 12, 100];
 /// Above the lowest floor of the undercity, below which there is only the abyss.
 const ABYSS: f32 = 80.;
 
@@ -149,12 +149,17 @@ impl Game {
         }
         self.hp = self.vitality();
         self.energy = 100.;
-        for (n, full) in self.ammo.iter_mut().zip(ROUNDS) {
-            *n = (*n).max(full);
-        }
+        self.reload();
         self.motors.fill(motor::Motor::FULL);
         self.sounds.push(Cue::Switch);
         self.say("REFILLED   /   HEALTH, FLUX, ROUNDS, BATTERIES");
+    }
+    /// Every kind of round, and the battery of the ARC.
+    fn reload(&mut self) {
+        for (n, full) in self.ammo.iter_mut().zip(ROUNDS) {
+            *n = (*n).max(full);
+        }
+        self.arc.charge = 100.;
     }
     pub fn toggle_unseen(&mut self) {
         self.cheats.unseen = !self.cheats.unseen;
@@ -287,9 +292,7 @@ impl Game {
         }
         if self.cheats.endless {
             self.energy = 100.;
-            for (n, full) in self.ammo.iter_mut().zip(ROUNDS) {
-                *n = (*n).max(full);
-            }
+            self.reload();
         }
         // Remember firm ground. Not a load on a cable or a lift, which move away.
         let firm = self.b.ground && !self.cheats.fly && self.b.v.1.abs() < 0.5 && self.mantle.is_none();
@@ -312,6 +315,7 @@ impl Game {
         // The keys are up to something else, and nothing holds on to the player.
         (self.jumping, self.stale, self.jump_buffer, self.jump_grace) = (keys[44] != 0, false, 0., 0.);
         (self.pounce, self.haul, self.reel, self.mantle) = (None, None, None, None);
+        self.plunge = plunge::Plunge::default();
         (self.crouch, self.sneak, self.slide) = (false, false, 0.);
         self.low += -self.low * (dt * 14.).min(1.);
         self.lean += -self.lean * (dt * 11.).min(1.);
@@ -338,6 +342,9 @@ impl Game {
         (self.pounce, self.haul, self.reel, self.mantle, self.finish, self.grab) = (None, None, None, None, None, None);
         self.climber = pipes::Climber::default();
         (self.slide, self.sneak, self.crouch, self.aim, self.remote) = (0., false, false, false, None);
+        self.windup = None;
+        self.plunge = plunge::Plunge::default();
+        self.arc_out();
         self.b.v = O;
         self.b.ground = false;
     }

@@ -20,13 +20,9 @@ pub(super) struct Actor {
 }
 
 impl Actor {
-    /// Radius of the soft contact shadow. Bodies on the floor need a wider one.
-    pub fn footprint(&self) -> f32 {
-        if self.motion.act == Act::Fall {
-            0.62 + 0.45 * (self.motion.time / 1.2).min(1.)
-        } else {
-            0.5
-        }
+    /// Lying over the player's shoulder.
+    pub fn slung(&self) -> bool {
+        self.motion.act == Act::Slung
     }
 }
 
@@ -58,7 +54,15 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                 actor.motion = Motion { trail: g.motion.trail, ..still(Act::Slung, g.poise.clock) };
                 actor.p = g.b.p;
                 actor.facing = ahead;
-                actor.hidden = !seen;
+                if !seen {
+                    // Through the player's eyes there is a leg at the edge of the picture,
+                    // under the left hand. It comes up into view when somebody is lifted,
+                    // and farther up just before they are thrown.
+                    let (up, _) = g.poise.throw();
+                    let lifted = g.poise.carry * g.poise.carry * (3. - 2. * g.poise.carry);
+                    let rest = Y * -0.045 - ahead * 0.04;
+                    actor.p = actor.p - rest * (1. - up) - Y * (0.5 * (1. - lifted) + 0.62 * g.low) + shoulder(g);
+                }
             } else if g.poise.victim == Some(i) {
                 let w = g.poise.grab;
                 if w > 0.5 {
@@ -68,6 +72,14 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                 let reach = if seen { HOLD } else { HOLD + 0.14 };
                 actor.p = b.b.p + (g.b.p + ahead * reach - b.b.p) * w;
                 actor.facing = (b.face + (ahead - b.face) * w).unit();
+            } else if let Some(d) = g.drooping(i) {
+                actor.motion.trail = 0.;
+                if !seen && g.poise.hurled < 0.3 && g.limp(i).is_some_and(|l| l.from.is_some()) {
+                    // It must not hide everything while it passes the eyes.
+                    let t = 1. - g.poise.hurled / 0.3;
+                    actor.p = actor.p + shoulder(g) * (t * t * (3. - 2. * t));
+                }
+                actor.motion.limp = Some(d);
             }
             actor
         })
@@ -125,6 +137,19 @@ fn in_sight(walls: &[Block], eye: V, p: V) -> bool {
     [Y * 2.1, Y * 1.3 + side, Y * 1.3 - side, Y * 0.2 + side, Y * 0.2 - side, Y * 0.9]
         .into_iter()
         .any(|q| clear(walls, eye, p + q))
+}
+/// Where a body on the shoulder is shown to the player, compared to where it really is:
+/// a little further down, to the left and ahead, or it would fill half of the picture.
+/// Looking up or down takes it along, because the hand that holds it moves with the view.
+fn shoulder(g: &Game) -> V {
+    let (right, ahead) = (g.right(), g.dir().flat().unit());
+    let (sin, cos) = g.pitch.sin_cos();
+    // The thigh under the hand, seen from the eyes.
+    let (down, far) = (-0.20, 0.30);
+    let tilt = Y * (down * cos + far * sin - down) + ahead * (far * cos - down * sin - far);
+    // Looking up, the hips behind that thigh would come into view. Out of the way with them.
+    let high = sin.max(0.);
+    ahead * 0.12 - right * (0.15 + 0.10 * high) - Y * (0.03 + 0.26 * high) + tilt
 }
 /// How far in front of the player somebody in a sleeper hold stands.
 const HOLD: f32 = 0.34;

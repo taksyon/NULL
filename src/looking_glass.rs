@@ -163,6 +163,7 @@ impl LookingGlass {
         figure: &actor::hero::Figure,
         stream: &mut geometry::Stream,
         metal: u32,
+        veil: &mut hologram::Hologram,
     ) {
         let facing = |m: &Mirror| {
             let to = camera.eye - m.mid;
@@ -217,18 +218,24 @@ impl LookingGlass {
         scene.pickups.draw(g, &view, &scene.metal);
         scene.trinkets.draw(g, &view, &scene.metal);
         if let (Some(cast), Some(slots)) = (&scene.cast, &scene.people) {
-            for a in actors.iter().filter(|a| (a.p - mid).len() < 25. && view.sees(a.p + Y * 0.9, 1.2)) {
+            let veiled = g.veil.any();
+            for a in actors.iter().filter(|a| (a.p - mid).len() < 25. && !(veiled && a.slung()) && view.sees(a.p + Y * 0.9, 1.2)) {
                 slots.set(g, &lamps::at(g, a.p + Y * 1.1));
                 cast.draw(a.look, &a.motion, a.p, a.facing, eye, false);
             }
-            // Blackout bends light around the player. A mirror is no exception.
-            if cast.has_player() && g.cloak <= 0. {
+            // During Blackout a mirror shows the same hologram as everything else.
+            if cast.has_player() {
+                veil.lift(hologram::Part::Glass(half.1 / away), &view, &figure.rods(), figure.fists(), SIZE.0, SIZE.1);
                 slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
                 cast.draw_player(figure, eye, false);
                 if g.held.is_some() {
                     scene.metal.set(g, &lamps::at(g, g.b.p + Y * 1.1));
                     scene.trinkets.in_hand(g, &figure.hand);
                 }
+                for a in actors.iter().filter(|a| veiled && a.slung()) {
+                    cast.draw(a.look, &a.motion, a.p, a.facing, eye, false);
+                }
+                veil.lay();
             }
         }
 

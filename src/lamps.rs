@@ -220,15 +220,36 @@ pub(super) fn scatter(g: &Game, light: &Light, p: V) -> V {
 }
 
 thread_local!(static GLARE: std::cell::Cell<shock::Glare> = const { std::cell::Cell::new(shock::Glare::NONE) });
+// Flashes are switched off in the options.
+thread_local!(static CALM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+pub(super) fn calm() -> bool {
+    CALM.get()
+}
 // Where the camera is.
 thread_local!(static EYE: std::cell::Cell<V> = const { std::cell::Cell::new(O) });
 thread_local!(static MARKED: std::cell::RefCell<(flames::Marks, usize)> = const { std::cell::RefCell::new(([[[0.; 4]; flames::MARKS]; 3], 0)) });
 /// Find out what flashes at this moment, and what is burnt or wet around here. Once per
 /// picture, before anything is drawn.
-pub(super) fn flash(g: &Game, eye: V) {
+pub(super) fn flash(g: &Game, eye: V, calm: bool) {
+    CALM.set(calm);
     MARKED.set(flames::marks(g, eye));
     EYE.set(eye);
-    GLARE.set(g.glare(eye).unwrap_or(shock::Glare::NONE));
+    let mut glare = g.glare(eye).unwrap_or(shock::Glare::NONE);
+    if glare.line != O {
+        // An arc flickers together with its light.
+        glare.color = glare.color * arclight::flicker(g.clock, calm);
+    }
+    GLARE.set(glare);
+}
+
+/// The hands are drawn with a lens of their own, so an arc leaves them at another place
+/// than the world thinks. From here on it does so at `p`.
+pub(super) fn arc_from(p: V) {
+    let mut glare = GLARE.get();
+    if glare.line != O {
+        glare.line = p - glare.p;
+        GLARE.set(glare);
+    }
 }
 
 /// Locations of the lamp uniforms in one shader program. Looking them up by
@@ -241,7 +262,7 @@ pub(super) struct Slots {
     high: i32,
     room: i32,
     crowd: i32,
-    glare: [i32; 4],
+    glare: [i32; 5],
     marks: [i32; 3],
 }
 impl Slots {
@@ -258,7 +279,7 @@ impl Slots {
             room: find(b"room\0"),
             crowd: find(b"crowd\0"),
             marks: [find(b"markAt\0"), find(b"markBox\0"), find(b"markIs\0")],
-            glare: [find(b"glareAt\0"), find(b"glareColor\0"), find(b"glareLow\0"), find(b"glareHigh\0")],
+            glare: [find(b"glareAt\0"), find(b"glareColor\0"), find(b"glareLow\0"), find(b"glareHigh\0"), find(b"glareLine\0")],
         }
     }
     /// Make this program current and light everything drawn next.
@@ -297,7 +318,7 @@ impl Slots {
         glUniform4f(self.glare[0], f.p.0, f.p.1, f.p.2, f.reach);
         // The rest does not matter while there is no such light, which is nearly always.
         if f.reach > 0. {
-            for (slot, v) in self.glare[1..].iter().zip([f.color, f.low, f.high]) {
+            for (slot, v) in self.glare[1..].iter().zip([f.color, f.low, f.high, f.line]) {
                 glUniform3fv(*slot, 1, &row(v));
             }
         }

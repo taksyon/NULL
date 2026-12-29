@@ -227,6 +227,12 @@ pub(super) fn marks(g: &Game, eye: V) -> (Marks, usize) {
     for (p, r) in &g.scars {
         add(*p, r * 0.8, V(r * 0.2, 0.02, r * 0.2), [0.9, 0., 0., 0.]);
     }
+    // Where the electric arc went in. Only the nearest few, there is little room here.
+    let mut burns: Vec<&crate::arc::Burn> = g.burns.iter().collect();
+    burns.sort_by(|a, b| (a.p - eye).len().total_cmp(&(b.p - eye).len()));
+    for b in burns.into_iter().take(7) {
+        add(b.p, 0.05 + 0.085 * b.deep, O, [0.35 + 0.60 * b.deep, 0., 0., 0.]);
+    }
     for (f, &s) in blaze::fuels().iter().zip(&g.singe) {
         if s > 1. {
             add(f.p + Y * f.h.1, 0.55, f.h, [(s - 1.).min(1.).sqrt(), 0., 0., 0.]);

@@ -103,6 +103,7 @@ impl Game {
         if self.held.is_some_and(|b| b.lit > 0.) {
             sum += 0.7 * (1. - (self.eye() - p).len() / 6.).max(0.);
         }
+        sum += self.arc_light(p);
         sum.min(1.)
     }
     pub fn zone_at(&self, p: V) -> Option<&'static Zone> {
@@ -539,7 +540,7 @@ impl Game {
         for (i, g) in self.guards.iter().enumerate() {
             if g.up() && g.role == Role::Subject && !g.freed {
                 offer(Use::Free(i), g.b.p + Y, 2.4, 0.75);
-            } else if !g.up() && !g.machine() && self.carry.is_none() {
+            } else if !g.up() && !g.machine() && self.carry.is_none() && self.limp(i).is_none_or(|l| l.from.is_none()) {
                 let severable = i == 0 && g.hp > 0 && self.exposed;
                 let what = if severable { Use::Sever } else { Use::Lift(i) };
                 offer(what, g.b.p + Y * 0.3, 2.2, 0.55);
@@ -645,13 +646,15 @@ impl Game {
             Use::Lift(i) => {
                 self.put_down();
                 self.carry = Some(i);
+                self.let_drop(i);
                 self.guards[i].path.clear();
                 self.recall(i);
-                self.say("CARRYING   /   [USE] TO PUT DOWN");
+                self.say("CARRYING   /   [FIRE] TO THROW   [USE] TO PUT DOWN");
             }
             Use::Drop => {
                 self.put_down();
                 if let Some(i) = self.carry.take() {
+                    self.lay_down(i);
                     self.sounds.push(Cue::Body(self.guards[i].b.p));
                     self.noise.push((self.b.p, 4.));
                 }

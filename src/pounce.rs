@@ -4,7 +4,8 @@
 //! somebody below: with the blade or with bare hands. The leap steers
 //! itself, because hitting a walking guard from five metres up by hand would be
 //! luck. It is still a real jump through the real world: it can be blocked, and
-//! the victim can walk away under a roof.
+//! the victim can walk away under a roof. Who can be reached in the middle of a
+//! fall, and what happens if there is nobody, is decided in plunge.rs.
 //!
 //! The other way round, whoever stands at an open edge just above the player can be
 //! pulled off it by the ankles. Railings save them.
@@ -12,14 +13,12 @@ use super::*;
 use crate::finisher::Blow;
 use crate::motion::Act;
 
-/// Height of a head above the feet, where the player arrives.
+/// Height of a head above the feet.
 const HEAD: f32 = 1.7;
 /// How much higher the player's feet have to be, at least and at most.
 const ABOVE: (f32, f32) = (2.1, 11.);
 /// Longest leap sideways from a ledge.
 const REACH: f32 = 3.;
-/// Gravity, as in physics.rs.
-const FALL: f32 = 22.;
 /// How far an arm reaches for somebody above: sideways, and up from the player's
 /// feet to theirs, at least and at most. A jump helps.
 const ARM: (f32, f32, f32) = (1.7, 1.2, 2.9);
@@ -35,13 +34,17 @@ impl Game {
         {
             return None;
         }
+        // In the air the fall itself decides.
+        if self.aloft() {
+            return self.quarry(self.plunge.armed != Some(false));
+        }
         let d = self.dir();
         let mut best = None;
         let mut nearest = f32::MAX;
         for (i, g) in self.guards.iter().enumerate() {
             let to = g.b.p - self.b.p;
             let side = to.flat().len();
-            if !g.up() || g.machine() || side > REACH || !(ABOVE.0..ABOVE.1).contains(&-to.1) {
+            if !g.up() || g.machine() || self.limp(i).is_some() || side > REACH || !(ABOVE.0..ABOVE.1).contains(&-to.1) {
                 continue;
             }
             // Look at them, or at least down when they are right below.
@@ -56,6 +59,10 @@ impl Game {
         }
         best
     }
+    /// The same, and still while the leap at them goes on. For the mark over their head.
+    pub fn doomed(&self) -> Option<usize> {
+        self.pounce.map(|p| p.0).or_else(|| self.prey())
+    }
     /// Is the way free: first across, then down onto the head?
     fn open_below(&self, feet: V) -> bool {
         let from = self.b.p + Y * 0.9;
@@ -66,14 +73,21 @@ impl Game {
 
     /// Leap, if there is anybody to leap at. Tells whether there was.
     pub fn pounce(&mut self, lethal: bool) -> bool {
-        let Some(i) = self.prey() else { return false };
+        // Bare hands do nothing to a machine.
+        let Some(i) = self.prey().filter(|&i| lethal || !self.guards[i].machine()) else { return false };
         self.pounce = Some((i, lethal));
         self.leap = 0.;
+        self.plunge.left = plunge::PAST;
+        self.plunge.turning = O;
         self.slide = 0.;
         self.block = false;
         if self.b.ground {
-            self.b.v.1 = 2.4;
+            // Push off hard enough to be past the edge before the fall begins.
+            self.b.v = Y * 2.4;
             self.b.ground = false;
+            let to = self.guards[i].b.p - self.b.p;
+            let t = plunge::course(to, self.b.v, HEAD).unwrap_or(0.35);
+            self.b.v = self.b.v + to.flat().unit() * (to.flat().len() / t).clamp(to.flat().len().min(1.) * 4.2, 9.);
         }
         self.sounds.push(Cue::Mantle);
         true
@@ -84,26 +98,52 @@ impl Game {
     pub fn dive(&mut self, dt: f32) {
         let Some((i, lethal)) = self.pounce else { return };
         self.leap += dt;
+        let was = (self.yaw, self.pitch);
         self.lock_on(i, dt);
+        self.plunge.turning = V(poise::wrap(self.yaw - was.0), self.pitch - was.1, 0.) * (1. / dt);
+        let (walk, height) = (self.pace_of(i), self.shoulders(i));
         let g = &self.guards[i];
         let to = g.b.p - self.b.p;
-        let (side, above) = (to.flat(), -to.1);
-        // They fell asleep, stepped under something, or a wall was in the way.
-        if !g.up() || self.leap > 1.8 || above < 0.5 {
+        // They fell asleep, stepped under something, or a wall was in the way. The blade
+        // stays up for somebody else (plunge.rs).
+        if !g.up() || self.leap > 2.2 || -to.1 < 0.1 {
             self.pounce = None;
+            self.plunge.armed = Some(lethal);
             return;
         }
-        if side.len() < 0.8 && above < HEAD + 0.35 {
+        if plunge::on_them(to, height) {
             self.pounce = None;
-            // What follows is shown by finisher.rs. The rules are settled right here.
+            if g.machine() {
+                return self.scrap(i);
+            }
+            // What follows is shown by finisher.rs. The rules are settled right here. The
+            // scene turns the view during this step already, once is enough.
+            (self.yaw, self.pitch) = was;
             self.bring_down(i, lethal);
             return;
         }
-        // Arrive above them at the moment the feet reach their head.
-        let v = self.b.v.1;
-        let left = (v + (v * v + 2. * FALL * (above - HEAD).max(0.)).sqrt()) / FALL;
-        let speed = (side.len() / left.max(0.08)).min(9.);
-        self.b.v = side.unit() * speed + Y * v;
+        // Arrive above them at the moment the feet reach their shoulders.
+        let v = self.b.v;
+        if let Some(t) = plunge::course(to, v - walk, height) {
+            self.plunge.left = t;
+            self.b.v = plunge::bend(v - walk, to, t, dt) + walk + Y * v.1;
+        }
+    }
+    /// Boots and blade go through a drone or a turret, and the fall goes on from there.
+    fn scrap(&mut self, i: usize) {
+        self.plunge.cut = 0.03;
+        self.slash = 0.34;
+        self.cool = 0.3;
+        self.menace = 8.;
+        self.sounds.extend([Cue::Tackle, Cue::Razor, Cue::Contact]);
+        let v = self.b.v;
+        self.strike(i, 99, v.flat() * 0.4 - Y * 2., true);
+        self.report_hit(i, false);
+        self.harvest(i);
+        // Off it again, forwards.
+        self.b.v = v.flat() * 0.5 + self.dir().flat().unit() * 1.5 + Y * 2.6;
+        // From here it is a new fall.
+        self.plunge.top = self.b.p.1;
     }
 
     /// Whoever could be pulled down from an edge above right now.
@@ -135,6 +175,7 @@ impl Game {
             ((shin - e).unit().dot(d) > 0.75 && open).then_some(side)
         };
         (0..self.guards.len())
+            .filter(|&i| self.limp(i).is_none())
             .filter_map(|i| Some((i, reach(&self.guards[i])?)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
@@ -177,7 +218,13 @@ impl Game {
             self.haul = Some((i, lethal, since + dt));
         } else if g.b.ground && since > 0.15 || since > 1.6 {
             self.haul = None;
+            // The hands are on them already.
+            self.leap = 1.;
             self.stage(i, if lethal { Blow::Blade } else { Blow::Choke }, None);
+            // Whoever comes down like this is pushed to the ground from above.
+            if let Some(f) = &mut self.finish {
+                f.perch = finisher::PERCH;
+            }
             self.sounds.push(if lethal { Cue::Contact } else { Cue::Seize });
             if lethal {
                 self.menace = 8.;
@@ -195,7 +242,7 @@ impl Game {
     }
 
     /// The full weight of the player from above.
-    fn bring_down(&mut self, i: usize, lethal: bool) {
+    pub fn bring_down(&mut self, i: usize, lethal: bool) {
         let g = &self.guards[i];
         // Heavy armour spreads the blow, unless one knows where it opens.
         let plated = matches!(g.role, Role::Enforcer | Role::Warden)
@@ -212,7 +259,11 @@ impl Game {
             self.guards[j].stun = 1.5;
         }
         self.stage(i, blow, second);
-        self.sounds.push(if plated { Cue::Clang } else { Cue::Contact });
+        self.sounds.push(match blow {
+            Blow::Glance => Cue::Clang,
+            Blow::Choke => Cue::Seize,
+            _ => Cue::Contact,
+        });
         if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {
             self.cloak = self.cloak.min(1.5);
         }

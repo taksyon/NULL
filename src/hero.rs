@@ -29,6 +29,12 @@ mod ownbody;
 /// Hands on a victim: the drop assassinations.
 #[path = "clinch.rs"]
 mod clinch;
+/// Heaving a body off the shoulder.
+#[path = "heft.rs"]
+mod heft;
+/// The blade raised in a fall, and the cut at the end of it.
+#[path = "raised.rs"]
+mod raised;
 
 /// Order of the clips in null_clips.nac.
 #[derive(Clone, Copy)]
@@ -283,7 +289,7 @@ impl Sway {
         let p = &g.poise;
         let dt = p.clock - self.clock;
         self.clock = p.clock;
-        let free = g.held.is_none() && g.carry.is_none() && g.grab.is_none() && p.tossed > 0.4 && g.blade_out();
+        let free = g.held.is_none() && g.carry.is_none() && g.grab.is_none() && p.tossed > 0.4 && p.hurled > 0.6 && g.blade_out();
         if !(0.0..0.3).contains(&dt) {
             *self = Self { clock: p.clock, out: free as u8 as f32, ..Self::default() };
             return O;
@@ -315,7 +321,7 @@ pub(in super::super) struct Figure {
     coat: Coat,
     clock: f32,
     sway: Sway,
-    /// Where the blade and the launcher arm are, for the first person.
+    /// Where the blade and the launcher arm are. The blade only for the first person.
     pub(in super::super) blade: [f32; 16],
     pub(in super::super) launcher: [f32; 16],
     /// The grip of the right hand, for the third person.
@@ -327,6 +333,16 @@ impl Figure {
     /// The body as a few rods, for its shadow (shades.rs).
     pub(in super::super) fn rods(&self) -> Vec<shades::Rod> {
         self.rods.clone()
+    }
+    /// Roughly where the left and the right hand of the body are, seen from outside.
+    pub(in super::super) fn fists(&self) -> [V; 2] {
+        // The lower arms, see `rods` in actor.rs.
+        [10, 12].map(|i| self.rods.get(i).map_or(O, |r| r[1].0))
+    }
+    /// The same for the arms in front of the camera, where they were drawn last.
+    pub(in super::super) fn hands(&self) -> [V; 2] {
+        let at = |m: &[f32; 16]| V(m[12], m[13], m[14]);
+        [at(&self.launcher), at(&self.blade)]
     }
 }
 impl Default for Figure {
@@ -543,6 +559,7 @@ impl Hero {
         }
         // Knees give way on landing, less so when running on.
         let deep = p.impact * pulse(p.landed, 0.07, 0.42, 0.32) * (1. - 0.6 * (m.speed / 5.).min(1.));
+        let deep = deep.max(g.kneel());
         if deep > 0.001 {
             pose = pose.mix(&self.clip(Play::Land).at(0.), deep);
         }
@@ -563,6 +580,9 @@ impl Hero {
         pose.layer(&self.clip(Play::Guard).at(0.), guard * 0.8, [guard; 2]);
         let level = pulse(p.shot, 0.07, LEVEL, 0.3);
         pose.layer(&self.clip(Play::Fire).seconds(p.shot.min(FIRE)), level * 0.75, [level, 0.]);
+        // Stretched out for as long as the electric arc burns.
+        let arc = smooth(g.arc.on);
+        pose.layer(&self.clip(Play::Fire).seconds(0.12), arc * 0.75, [arc, 0.]);
         pose.layer(&self.clip(Play::Aim).at(0.), p.aim * 0.7, [p.aim, 0.]);
         // Impulse has a gesture of its own, further down.
         let shoves = p.power == 3;
@@ -588,6 +608,12 @@ impl Hero {
             let eye = self.body.body.bones(bones, &pose)[Bone::HEAD].at + V(0., 0.06, 0.10);
             pose = shove::shove(&self.body.body, bones, &pose, &open, eye, -up, p.cast, p.inward);
         }
+        if heft::weight(p) > 0.001 {
+            heft::sway(bones, &mut pose, p);
+            let open = [&self.clip(Play::Cast).seconds(0.2), &self.clip(Play::Choke).at(0.)];
+            let eye = self.body.body.bones(bones, &pose)[Bone::HEAD].at + V(0., 0.06, 0.06);
+            pose = heft::heft(&self.body.body, bones, &pose, open, eye, -up, 0., p);
+        }
         let nod = (up - chest).clamp(-0.75, 0.62) * if m.act == Act::Slide { 0.4 } else { 0.8 };
         pose.bend(bones, Bone::HEAD, Quat::about(X, nod));
 
@@ -605,6 +631,7 @@ impl Hero {
             pose.bend(bones, Bone::HEAD, Quat::about(Z, g.lean * -0.20));
             pose.root = pose.root + X * (g.lean * -0.06);
         }
+        raised::body(g, bones, &mut pose);
         clinch::stoop(g, bones, &mut pose);
         pose
     }
@@ -628,7 +655,12 @@ impl Hero {
         if g.b.ground {
             body.plant(&mut bones, &level().nav, &g.motion, world.at, turn, 1., g.b.p.1);
         }
-        let gripped = out.marks.map(|m| clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones));
+        let gripped = out.marks.map(|m| clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones, true));
+        if g.arc.on > 0. {
+            // The launcher points at what the arc burns.
+            let hit = world.turn.inverse().rotate(g.arc.at - world.at);
+            point_at(&mut bones, hit, smooth(g.arc.on));
+        }
         for (slot, bone) in bones.iter().enumerate() {
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
         }
@@ -638,11 +670,23 @@ impl Hero {
         }
         put(&mut out.palette, WEAPON, world.then(blade), size);
         out.hand = matrix(world.then(bones[Bone::R_HAND].then(self.clips.grip)));
+        // The launcher, for its lights in the third person. `raise` puts it on the other arm.
+        let joints = body.bind.map(|f| f.at);
+        let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[Bone::L_ARM + 3] };
+        out.launcher = matrix(world.then(bones[Bone::L_ARM + 2].then(body.bind[Bone::L_ARM + 2].inverse()).then(seat)));
         self.drape(g, &bones, out);
+        // The launcher on the other arm, where the electric arc begins.
+        let joints: Vec<V> = body.bind.iter().map(|f| f.at).collect();
+        let (elbow, arm) = (body.bind[Bone::L_ARM + 2], bones[Bone::L_ARM + 2]);
+        let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[Bone::L_ARM + 3] };
+        out.launcher = matrix(world.then(arm.then(elbow.inverse()).then(seat)));
         out.rods = super::rods(&out.palette, &body.bind.map(|f| f.at));
-        // The coat: a bell from the hips to the calves, between the knees.
-        let mid = |n: usize| world.at + world.turn.rotate(bones[Bone::L_LEG + n].at + bones[Bone::R_LEG + n].at) * 0.5;
-        out.rods.push([(mid(0), 0.15), (mid(1) * 0.7 + mid(2) * 0.3, 0.17)]);
+        // The coat: its cloth as it hangs right now, in four strips from belt to hem. One
+        // thick rod would throw a round spot under every lamp.
+        for pair in out.coat.at.chunks_exact(2) {
+            let end = |n: usize| world.at + (pair[0][n] + pair[1][n]) * 0.5;
+            out.rods.push([(end(0), 0.075), (end(LINKS), 0.10)]);
+        }
     }
 
     /// Where the blade is: in the fist, or in its sheath.
@@ -717,6 +761,8 @@ impl Hero {
         pose.layer(&self.clip(Play::EyeFire).seconds(SHOW), 0., [look, 0.]);
         let shot = pulse(p.shot, 0.01, FIRE, 0.1);
         pose.layer(&self.clip(Play::EyeFire).seconds(p.shot.min(FIRE)), 0., [shot, 0.]);
+        // Held out level for as long as the arc burns.
+        pose.layer(&self.clip(Play::EyeFire).seconds(0.12), 0., [smooth(g.arc.on), 0.]);
         pose = pose.mix(&self.clip(Play::EyeGuard).at(0.), p.guard);
         let cut = pulse(p.swing, 0.03, CUT, 0.12);
         let swing = if p.left { Play::EyeCutB } else { Play::EyeCutA };
@@ -737,6 +783,11 @@ impl Hero {
         if shoves && p.cast < shove::SHOVE {
             let open = self.clip(Play::EyeCast).seconds(0.2);
             pose = shove::shove(body, &self.clips.parents, &pose, &open, head, 0., p.cast, p.inward);
+        }
+        let held = heft::holds(p) * (1. - climb);
+        if heft::weight(p).max(held) > 0.001 {
+            let open = [&self.clip(Play::EyeCast).seconds(0.2), &self.clip(Play::EyeChoke).at(0.)];
+            pose = heft::heft(body, &self.clips.parents, &pose, open, head, 0., held, p);
         }
         let mut bones = body.bones(&self.clips.parents, &pose);
         // The arms trail the view, bob with the steps and dip on landing.
@@ -785,7 +836,7 @@ impl Hero {
         let ahead = if g.climber.line.is_some() { V(0., -0.06, 0.30) * climb } else { O };
         let world = Frame { turn: view, at: eye + view.rotate(bob + ahead - head) };
         let blade = match out.marks {
-            Some(m) => clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones),
+            Some(m) => clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones, false),
             None => bones[Bone::R_HAND].then(self.clips.grip),
         };
         for (slot, bone) in bones.iter().enumerate() {
@@ -803,6 +854,23 @@ impl Hero {
     }
 }
 
+/// Stretch the left arm towards a place, elbow down, the hand in line with the forearm.
+fn point_at(bones: &mut [Frame; BONES], hit: V, share: f32) {
+    let arm = Bone::L_ARM + 1;
+    let (shoulder, wrist) = (bones[arm].at, bones[arm + 2].at);
+    // Not across the chest and not behind the back.
+    let way = (hit - shoulder).unit();
+    let way = V(way.0.clamp(-0.45, 0.8), way.1, way.2.max(0.3)).unit();
+    let was = bones[arm + 1];
+    super::bend(bones, arm, wrist.mix(shoulder + way * 0.50, share), V(0.45, -1., 0.));
+    let moved = bones[arm + 1].then(was.inverse());
+    for (n, bone) in bones.iter_mut().enumerate().take(Bone::R_ARM).skip(arm + 2) {
+        // `bend` has moved the wrist already, but not turned it.
+        let old = if n == arm + 2 { Frame { at: wrist, ..*bone } } else { *bone };
+        *bone = moved.then(old);
+    }
+}
+
 impl Cast {
     /// Pose the player for this frame: the whole body, for the shadow and the third
     /// person.
@@ -810,6 +878,14 @@ impl Cast {
         if let Some(hero) = &self.hero {
             figure.marks = self.marks(g);
             hero.stand(&self.library, g, figure);
+        }
+    }
+    /// Find out where the launcher is in this picture, before the arms are drawn.
+    pub(in super::super) fn aim_launcher(&self, g: &Game, figure: &mut Figure, eye: V) {
+        if let Some(hero) = &self.hero {
+            let body = figure.palette;
+            hero.raise(g, eye, figure);
+            figure.palette = body;
         }
     }
     /// Whether the player's own files were found.
@@ -896,6 +972,28 @@ mod tests {
             let home = body.bones(parents, &rest)[Bone::L_ARM + 3].at - eye;
             assert!((palm(shove::SHOVE, pull) - home).len() < 0.001);
         }
+    }
+
+    /// What is held disappears together with the fist around it.
+    #[test]
+    fn the_right_fist_is_around_what_it_holds() {
+        let (hero, g) = (hero().0, street());
+        let mut figure = Figure::default();
+        hero.stand(&library(), &g, &mut figure);
+        let [left, right] = figure.fists();
+        let held = V(figure.hand[12], figure.hand[13], figure.hand[14]);
+        assert!((right - held).len() < 0.2 && (left - held).len() > 0.3, "{left:?} {right:?} {held:?}");
+    }
+
+    /// The hologram spreads from the left hand of the unposed body (actor.frag).
+    #[test]
+    fn the_veil_begins_at_the_left_hand() {
+        let hero = hero().0;
+        for model in [&hero.body, &hero.arms] {
+            let hand = model.body.bind[Bone::L_ARM + 6].at;
+            assert!((hand - V(0.63, 0.97, 0.13)).len() < 0.03, "{hand:?}");
+        }
+        assert!(include_str!("actor.frag").contains("length(local-vec3(.63,.97,.13))"));
     }
 
     #[test]
@@ -1075,6 +1173,31 @@ mod tests {
             let end = wrist + out * barrel.1 + ahead * barrel.2;
             assert!((g.muzzle() - end).len() < 0.13, "{:?} {end:?}", g.muzzle() - end);
         }
+    }
+
+    #[test]
+    fn the_trail_of_a_shot_starts_at_the_port() {
+        let (hero, _) = hero();
+        let mut g = street();
+        let mut figure = Figure::default();
+        hold(&mut g, &[], 0.3, |_| {});
+        g.attack(false);
+        hold(&mut g, &[], 0.03, |_| {});
+        hero.raise(&g, g.eye(), &mut figure);
+        let m = figure.launcher;
+        let port = V(m[12], m[13], m[14]) + V(m[4], m[5], m[6]) * arsenal::MUZZLE.1 + V(m[8], m[9], m[10]) * arsenal::MUZZLE.2;
+        // Places on the screen, in half its height. The arms are seen through a lens of
+        // their own, see SLOPE in render.rs.
+        let (d, r) = (g.dir(), g.right());
+        let spot = |p: V, slope: f32| {
+            let p = p - g.eye();
+            let k = p.dot(d) * slope;
+            (p.dot(r) / k, p.dot(armor::cross(r, d)) / k)
+        };
+        let world = (Settings::default().fov.to_radians() * 0.5).tan();
+        let (hand, trail) = (spot(port, 0.58), spot(g.muzzle(), world));
+        let off = (hand.0 - trail.0).hypot(hand.1 - trail.1);
+        assert!(off < 0.2, "Game::muzzle in combat.rs should be at {hand:?} on the screen, not at {trail:?}");
     }
 
     #[test]

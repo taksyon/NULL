@@ -212,37 +212,3 @@ pub(super) fn cargo(batch: &mut Batch) {
     }
     cube(batch, V(0.298, 0.18, 0.535), V(0.016, 0.055, 0.003), GOLD);
 }
-pub(super) unsafe fn shadows(g: &Game, actors: &[stage::Actor]) {
-    glUseProgram(0);
-    glEnable(3042);
-    glBlendFunc(770, 771);
-    for (p, r) in g
-        .guards
-        .iter()
-        // People listed in `actors` get their shadow below.
-        .filter(|a| actors.is_empty() || !stage::is_person(a))
-        .map(|a| (a.b.p, 0.58))
-        .chain(g.boxes.iter().map(|b| (b.p, 0.97)))
-        .chain([(g.b.p, 0.54)])
-        .chain(actors.iter().map(|a| (a.p, a.footprint())))
-        .chain(PROPS.map(|(kind, p)| (p, kind.half().0 * 1.95)))
-    {
-        let delta = below(&g.w, p + Y * 0.05, 1.2);
-        if delta > 1.2 {
-            continue;
-        }
-        let q = p + Y * (0.062 - delta);
-        glBegin(6);
-        // Under a roof the lamps draw real shadows, see shades.rs.
-        let dark = if g.zone_at(p + Y).is_some_and(|z| z.open < 0.5) { 0.25 } else { 0.91 };
-        color(0, dark * (1. - delta / 1.3));
-        vertex(q);
-        color(0, 0.);
-        for i in 0..=32 {
-            let t = i as f32 * std::f32::consts::TAU / 32.;
-            vertex(q + V(t.sin(), 0., t.cos() * 0.84) * r)
-        }
-        glEnd();
-    }
-    glDisable(3042);
-}

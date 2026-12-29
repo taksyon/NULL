@@ -11,6 +11,7 @@ uniform vec3 lampLow[LAMPS],lampHigh[LAMPS];  // the room the lamp may light
 // Position and reach, colour, and the box it can fill. Reach 0: nothing.
 uniform vec4 glareAt;
 uniform vec3 glareColor,glareLow,glareHigh;
+uniform vec3 glareLine;     // an electric arc shines along its whole length: the way to its other end
 #ifndef CLEAN
 // Marks on the scenery, chosen by flames.rs: scorched places, and floors under a
 // sprinkler. Middle and how far it fades out (0: no more of them), half the size of
@@ -229,7 +230,9 @@ float marked(vec3 world,inout vec3 N,inout vec4 base,inout float rough,inout flo
             float vein=smoothstep(.55,.74,grain3(world*9.)*(1.-s));
             glow=max(glow,vein*what.z);
         }else{
-            float burnt=what.x*smoothstep(1.,.25,s+.7*(grain3(world*6.)-.45));
+            // Small marks are just as ragged as big ones.
+            float fine=max(6.,2.4/fade);
+            float burnt=what.x*smoothstep(1.,.25,s+.7*(grain3(world*fine)-.45)+(fine>6.?.8*(grain3(world*fine*2.7)-.4):0.));
             float soot=dot(base.rgb,vec3(.33));
             base.rgb=mix(base.rgb,vec3(.035+.13*soot),burnt);
             rough=mix(rough,.92,burnt);
@@ -263,13 +266,19 @@ vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,flo
     vec3 direct=lampLight(world,N,v,diffuse,f0,rough)+torchLight(world,N,v,diffuse,f0,rough);
     if(glareAt.w>0.){
         vec3 to=glareAt.xyz-world;
+        float along=clamp(-dot(to,glareLine)/max(dot(glareLine,glareLine),1e-4),0.,1.);
+        to+=glareLine*along;
         float d2=dot(to,to);
         float fade=max(0.,1.-d2/(glareAt.w*glareAt.w));
         // Walls keep it in. Soft at the border, where there may be a doorway.
         vec3 in_=smoothstep(vec3(-.5),vec3(.3),min(world-glareLow,glareHigh-world));
-        fade*=fade*in_.x*in_.y*in_.z/(1.+.32*d2);
+        fade*=fade*in_.x*in_.y*in_.z/(1.+.32*d2)*(1.-.72*along);
+        // Blinding right where an arc goes in.
+        if(glareLine!=vec3(0.))fade*=1.+.8*(1.-along)/(1.+45.*d2);
+        // A long arc has no small sharp reflection, on whatever it shines.
+        float dull=max(rough,glareLine!=vec3(0.)?.5:.25);
         // Some of it comes back from all around.
-        if(fade>1e-4)direct+=glareColor*fade*(illuminate(N,v,to*inversesqrt(max(d2,.01)),diffuse,f0,max(rough,.25))+diffuse*.07);
+        if(fade>1e-4)direct+=glareColor*fade*(illuminate(N,v,to*inversesqrt(max(d2,.01)),diffuse,f0,dull)+diffuse*.07);
     }
     if(baked){
         // Light from the walls around, and from the sky as far as it is in view.

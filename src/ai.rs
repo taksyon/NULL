@@ -99,6 +99,15 @@ impl Game {
                 g.motion.set(Act::Fall);
                 continue;
             }
+            // Without strength there is nothing to decide (heave.rs).
+            if let Some(l) = self.limp(i) {
+                if l.rise <= 0. {
+                    let m = &mut self.guards[i].motion;
+                    m.set(Act::Fall);
+                    m.advance(O, Z, dt);
+                }
+                continue;
+            }
             if self.guards[i].role == Role::Protector {
                 self.coils(i, dt);
             }

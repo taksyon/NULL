@@ -292,7 +292,7 @@ impl Game {
             self.say("TOO CLOSE TO GLITCH");
             return false;
         };
-        let from = self.b.p;
+        let (from, squat) = (self.b.p, self.low > 0.5);
         let eye = self.eye();
         // Guards who watch the player vanish remember it and will look up.
         for g in &mut self.guards {
@@ -316,7 +316,17 @@ impl Game {
         // fifth of a second, so that the player keeps track of where they went.
         self.warp = (eye - self.eye(), WARP);
         self.flash = 0.2;
-        self.rift.open(self.beat.wrapping_mul(7).wrapping_add(1), reach.p);
+        // What the program behind the picture gets to know about it (rift.rs).
+        let deed = rift::Deed {
+            up: reach.p.1 - from.1,
+            roof: reach.p.1 > 5. && self.zone_at(reach.p + Y * 0.5).is_none_or(|z| z.open > 0.5),
+            seen: self.guards.iter().any(|g| g.sees),
+            air: !reach.ground,
+            dark: self.light < 0.2,
+            killed: self.tally.kills > 0,
+        };
+        self.rift.open(self.beat.wrapping_mul(7).wrapping_add(1), reach.p, deed);
+        (self.rift.from, self.rift.yaw, self.rift.squat) = (from, self.yaw, squat);
         if !self.has(Upgrade::Silent) {
             self.noise.push((reach.p, 6.));
         }

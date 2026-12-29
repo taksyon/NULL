@@ -155,7 +155,7 @@ impl Bit {
         half * tilt + r * (1. - tilt * tilt).max(0.).sqrt()
     }
     /// Get it moving.
-    fn shove(&mut self, v: V, seed: u32) {
+    pub fn shove(&mut self, v: V, seed: u32) {
         if v == O {
             return;
         }
@@ -349,7 +349,7 @@ impl Game {
     }
 
     /// Glass everywhere. If it was lit, what was inside burns where it lands.
-    fn burst(&mut self, p: V, lit: bool) {
+    pub fn burst(&mut self, p: V, lit: bool) {
         let drop = below(&self.w, p + Y * 0.1, 3.);
         if lit && drop < 3. {
             self.spill(p + Y * (0.1 - drop), 0.8, 8.);

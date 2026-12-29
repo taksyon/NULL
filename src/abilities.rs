@@ -372,7 +372,7 @@ impl Game {
             self.guards[i].b.v = if braced { k * 0.3 } else { k };
             self.guards[i].b.ground = false;
             if !pull && !braced {
-                self.strike(i, 1, k, true);
+                self.batter(i, 1, k, true);
             }
         }
         for b in &mut self.boxes {
@@ -428,7 +428,7 @@ impl Game {
             let k = push(self.guards[i].b.p);
             if k != O {
                 self.guards[i].b.v = k;
-                self.strike(i, 3, k, true);
+                self.batter(i, 3, k, true);
             }
         }
         for b in &mut self.boxes {

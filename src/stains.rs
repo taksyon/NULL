@@ -97,7 +97,7 @@ impl Stain {
 }
 
 /// Where the chest of somebody who has fallen lies, seen from their feet.
-fn chest(g: &Guard) -> V {
+pub fn chest(g: &Guard) -> V {
     // The same people fall on their backs as in actor.rs.
     let back = match g.motion.supine {
         0 => matches!(g.look, Look::Voss | Look::Enforcer | Look::Scientist(_)),

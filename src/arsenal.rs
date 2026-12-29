@@ -5,14 +5,12 @@
 //! RAZOR stands on its handle: the origin is the middle of the grip, +Y runs to the
 //! tip and +Z is the cutting edge. VECTOR lies on the inside of the left forearm: the
 //! origin is the wrist joint, +Z points to the hand and +Y away from the arm on the
-//! palm side. Seen that way, +X is the side of the thumb.
+//! palm side. Seen that way, +X is the side of the thumb. Its shape is in launcher.rs.
 use super::*;
 
 const LEATHER: u32 = 0x1a1c21;
 const SHELL: u32 = 0x2c3138;
 const PLATE: u32 = 0x414954;
-const BRIGHT: u32 = 0xb4c3cc;
-const COPPER: u32 = 0xa65f38;
 
 /// A cord-wrapped bar: rings of an oval whose size goes up and down. Shaded round,
 /// unlike `loft`, which keeps its corners.
@@ -223,145 +221,5 @@ pub(super) fn sheath(batch: &mut Batch) {
     milled(batch, V(-0.0096, 0.520, curve(0.520)), V(0.002, 0.060, 0.004), 0.0007, ICE);
 }
 
-/// The surface of the sleeve on the palm side, just behind the wrist.
-const SLEEVE: f32 = 0.040;
-/// The axis of the launcher's magazine, and of the bore in front of it.
-pub(super) const DRUM: V = V(0., 0.0530, 0.);
-/// The end of the barrel, right below the heel of the palm.
-pub(super) const MUZZLE: V = V(0., 0.0530, 0.0135);
-
-/// A thin strap around the sleeve: an oval hoop with rounded edges. `size` is half
-/// the width and half the height of the arm at this place.
-fn strap(batch: &mut Batch, z: f32, wide: f32, middle: V, size: V, c: u32) {
-    const SIDES: usize = 40;
-    // The section of the strap: along the arm, and how far it stands off the sleeve.
-    let half = wide * 0.5;
-    let section = [(-half, 0.), (-half + 0.0006, 0.0016), (half - 0.0006, 0.0016), (half, 0.)];
-    let point = |j: usize, (along, off): (f32, f32)| {
-        let (s, k) = (j as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
-        (middle + V(s * (size.0 + off), k * (size.1 + off), z + along), V(s / size.0, k / size.1, 0.).unit())
-    };
-    batch.color(c, 1.);
-    for j in 0..SIDES {
-        for pair in section.windows(2) {
-            let lean = Z * if pair[0].1 == pair[1].1 { 0. } else { pair[1].0.signum() * 0.8 };
-            for (k, at) in [(j, pair[0]), (j + 1, pair[0]), (j + 1, pair[1]), (j, pair[1])] {
-                let (p, n) = point(k, at);
-                let n = (n + lean).unit();
-                batch.normal(n.0, n.1, n.2);
-                batch.vertex(p);
-            }
-        }
-    }
-}
-
-/// The launcher without its magazine: a slim tool on the inside of the wrist. `c` is
-/// the colour of the loaded round.
-pub(super) fn vector(batch: &mut Batch, c: u32) {
-    // Two straps, each with a flat buckle beside the housing.
-    for (z, size) in [(-0.108, V(0.0490, 0.0475, 0.)), (-0.026, V(0.0465, 0.0425, 0.))] {
-        let middle = V(-0.003, -0.002, 0.);
-        strap(batch, z, 0.0085, middle, size, LEATHER);
-        for s in [-1., 1.] {
-            milled(batch, V(s * 0.0235, SLEEVE - 0.0005, z), V(0.0090, 0.0050, 0.0120), 0.0010, SHELL);
-            milled(batch, V(s * 0.0245, SLEEVE + 0.0022, z), V(0.0022, 0.0012, 0.0090), 0.0004, BRIGHT);
-        }
-    }
-    // A slice across the housing: flat below, both upper edges cut off.
-    let slice = |z: f32, w: f32, high: f32, cut: f32| -> Vec<V> {
-        [(w, SLEEVE - 0.006), (w, high - cut), (w - cut, high), (cut - w, high), (-w, high - cut), (-w, SLEEVE - 0.006)]
-            .into_iter()
-            .map(|(x, y)| V(x, y, z))
-            .collect()
-    };
-    // The saddle: a thin curved sole that carries everything.
-    let sole = [
-        slice(-0.131, 0.0120, SLEEVE + 0.0010, 0.002),
-        slice(-0.124, 0.0195, SLEEVE + 0.0035, 0.003),
-        slice(-0.030, 0.0190, SLEEVE + 0.0030, 0.003),
-        slice(-0.010, 0.0125, SLEEVE + 0.0015, 0.002),
-        slice(-0.004, 0.0090, SLEEVE - 0.0010, 0.002),
-    ];
-    loft(batch, &sole, |_, _| SHELL);
-    // Rear block: pressure cell and charge display. It runs out flat to the elbow.
-    let rear = [
-        slice(-0.1240, 0.0090, SLEEVE + 0.0060, 0.003),
-        slice(-0.1130, 0.0150, SLEEVE + 0.0160, 0.005),
-        slice(-0.1060, 0.0158, SLEEVE + 0.0190, 0.005),
-        slice(-0.0790, 0.0158, SLEEVE + 0.0200, 0.005),
-        slice(-0.0765, 0.0145, SLEEVE + 0.0188, 0.005),
-    ];
-    loft(batch, &rear, |i, j| if i == 2 && j != 2 { PLATE } else { SHELL });
-    // Front block, in which the barrel sits like a lens in its mount.
-    let front = [
-        slice(-0.0425, 0.0145, SLEEVE + 0.0188, 0.005),
-        slice(-0.0400, 0.0155, SLEEVE + 0.0200, 0.005),
-        slice(-0.0270, 0.0145, SLEEVE + 0.0195, 0.005),
-        slice(-0.0130, 0.0102, SLEEVE + 0.0180, 0.004),
-    ];
-    loft(batch, &front, |i, j| if i == 1 && j != 2 { PLATE } else { SHELL });
-    // Rails left and right of the magazine.
-    for s in [-1., 1.] {
-        milled(batch, V(s * 0.0150, SLEEVE + 0.0062, -0.060), V(0.0030, 0.0070, 0.044), 0.0009, SHELL);
-        socket(batch, V(s * 0.0158, SLEEVE + 0.0085, -0.086), X * s, 0.0017);
-        socket(batch, V(s * 0.0158, SLEEVE + 0.0085, -0.100), X * s, 0.0017);
-        // Cooling slits in the cut-off edges of the front block.
-        for i in 0..3 {
-            milled(batch, V(s * 0.0150, SLEEVE + 0.0098, -0.0385 + i as f32 * 0.0040), V(0.0016, 0.0060, 0.0015), 0.0004, INK);
-        }
-        // A hair-thin gas line from the cell to the front.
-        let bend = [V(s * 0.0120, 0.0455, -0.116), V(s * 0.0185, 0.0445, -0.104), V(s * 0.0185, 0.0440, -0.034), V(s * 0.0110, 0.0460, -0.020)];
-        for p in bend.windows(2) {
-            tube(batch, p[0], p[1], 0.0013, 0.0013, COPPER, 8);
-        }
-    }
-    // Barrel: a knurled ring, a slim tube, and a brake with a dark bore.
-    let at = |z: f32| V(DRUM.0, DRUM.1, z);
-    tube(batch, at(-0.0140), at(-0.0055), 0.0082, 0.0080, PLATE, 24);
-    for i in 0..18 {
-        let (s, k) = (i as f32 / 18. * std::f32::consts::TAU).sin_cos();
-        milled(batch, at(-0.0098) + V(s, k, 0.) * 0.0080, V(0.0013, 0.0013, 0.0060), 0.0004, SHELL);
-    }
-    tube(batch, at(-0.0055), at(0.0060), 0.0054, 0.0054, BRIGHT, 20);
-    tube(batch, at(-0.0040), at(-0.0028), 0.0059, 0.0059, c, 20);
-    tube(batch, at(0.0050), at(MUZZLE.2 - 0.0012), 0.0068, 0.0068, SHELL, 20);
-    tube(batch, at(MUZZLE.2 - 0.0012), at(MUZZLE.2), 0.0068, 0.0058, BRIGHT, 20);
-    tube(batch, at(MUZZLE.2 - 0.0004), at(MUZZLE.2 + 0.0002), 0.0040, 0.0040, INK, 16);
-    // Charge display: a strip of dark glass with a row of tiny lights in it.
-    let top = SLEEVE + 0.0200;
-    milled(batch, V(0., top - 0.0002, -0.0925), V(0.0105, 0.0016, 0.0250), 0.0005, INK);
-    for i in 0..5 {
-        milled(batch, V(0., top + 0.0007, -0.1022 + i as f32 * 0.0048), V(0.0052, 0.0006, 0.0018), 0.0002, c);
-    }
-    milled(batch, V(0., top - 0.0003, -0.0330), V(0.0030, 0.0016, 0.0080), 0.0005, BRIGHT);
-}
-
-/// The magazine, around an axis along Z through `at`: six short chambers that turn one place on
-/// when a round is fired or another kind is chosen.
-pub(super) fn drum(batch: &mut Batch, at: V, c: u32) {
-    let rod = |batch: &mut Batch, p: V, from: f32, to: f32, r: f32, c: u32, n: usize| {
-        tube(batch, at + p + Z * from, at + p + Z * to, r, r, c, n)
-    };
-    rod(batch, O, -0.0770, -0.0420, 0.0040, BRIGHT, 12);
-    rod(batch, O, -0.0740, -0.0450, 0.0076, LEATHER, 18);
-    for z in [-0.0745, -0.0475] {
-        rod(batch, O, z, z + 0.0030, 0.0104, PLATE, 24);
-    }
-    for i in 0..6 {
-        let (s, k) = (i as f32 / 6. * std::f32::consts::TAU).sin_cos();
-        let p = V(s, k, 0.) * 0.0076;
-        rod(batch, p, -0.0735, -0.0455, 0.0034, SHELL, 12);
-        rod(batch, p, -0.0600, -0.0585, 0.0037, c, 12);
-    }
-}
-
-/// The flash at the muzzle, for the instant of a shot. It is added to the picture,
-/// so dark parts are clear. The origin is the muzzle.
-pub(super) fn flare(batch: &mut Batch) {
-    tube(batch, O, Z * 0.036, 0.0052, 0.0006, 0xffe2b0, 12);
-    tube(batch, O, Z * 0.014, 0.0088, 0.0020, 0xffb066, 12);
-    for i in 0..3 {
-        let (s, k) = (i as f32 / 3. * std::f32::consts::TAU + 0.3).sin_cos();
-        tube(batch, Z * 0.002, V(s, k, 0.) * 0.015 + Z * 0.010, 0.0022, 0.0003, 0xffb066, 6);
-    }
-}
+/// The end of the launcher's barrel, right in front of the heel of the palm.
+pub(super) const MUZZLE: V = V(launcher::PORT.0 * 0.001, launcher::PORT.1 * 0.001, launcher::PORT.2 * 0.001);

@@ -106,6 +106,7 @@ impl Title {
     pub fn frame(&self) -> Game {
         let mut g = self.g.clone();
         g.cloak = 0.;
+        g.veil = Veil::default();
         g.menu = true;
         g
     }

@@ -10,6 +10,9 @@ mod armor;
 // The player's blade and launcher.
 #[path = "arsenal.rs"]
 mod arsenal;
+// The launcher on the player's wrist.
+#[path = "launcher.rs"]
+mod launcher;
 #[path = "geometry.rs"]
 mod geometry;
 #[path = "fittings.rs"]
@@ -31,6 +34,9 @@ mod hall;
 mod lamps;
 #[path = "shades.rs"]
 mod shades;
+// Where boots and crates touch the floor.
+#[path = "contact.rs"]
+mod contact;
 #[path = "light.rs"]
 mod light;
 #[path = "skin.rs"]
@@ -76,6 +82,9 @@ mod splatter;
 mod looking_glass;
 #[path = "marker.rs"]
 mod marker;
+// The player during Blackout.
+#[path = "hologram.rs"]
+mod hologram;
 #[path = "neon.rs"]
 mod neon;
 #[path = "flames.rs"]
@@ -84,6 +93,8 @@ mod flames;
 mod plumes;
 #[path = "blasts.rs"]
 mod blasts;
+#[path = "arclight.rs"]
+pub(crate) mod arclight;
 #[path = "wiring.rs"]
 mod wiring;
 // The pipes and ladders of pipes.rs.
@@ -207,7 +218,7 @@ const STEEL: u32 = 0x394557;
 const PINK: u32 = 0xff3680;
 /// Lights on the launcher, one colour for each kind of round.
 const ROUND_COLORS: [u32; AMMO.len()] =
-    [GOLD, ICE, 0x906fff, RED, LURE_COLOR, 0xfff36b, 0xff8a5c, GLUE_COLOR, 0xdfe8f0];
+    [GOLD, ICE, 0x906fff, RED, LURE_COLOR, 0xfff36b, 0xff8a5c, GLUE_COLOR, 0xdfe8f0, 0xb9c4ff];
 /// Insert the shared shadow, lighting and haze code into a fragment shader.
 fn lit(fragment: &str) -> String {
     let light = concat!(
@@ -221,7 +232,10 @@ fn lit(fragment: &str) -> String {
         .replace("// SHARED_HAZE", concat!(include_str!("storm.glsl"), include_str!("haze.glsl")))
         .replace("// SHARED_TORCH", include_str!("torch.glsl"))
         .replace("// SHARED_SHADES", include_str!("shades.glsl"))
+        .replace("// SHARED_VEIL", include_str!("veil.glsl"))
         .replace("// SHARED_NIGHTMARE", include_str!("nightmare.glsl"))
+        .replace("// SHARED_VISITORS", include_str!("visitors.glsl"))
+        .replace("// SHARED_AFTERSHOCK", include_str!("aftershock.glsl"))
         .replace("// SHARED_FEED", include_str!("feed.glsl"))
         .replace("// SHARED_SCAN", include_str!("scan.glsl"))
         .replace("// SHARED_GRAVITY", include_str!("gravity.glsl"))
@@ -434,6 +448,9 @@ unsafe fn human(scene: &Scene, p: V, f: V, c: u32, dead: bool, gait: Gait) {
     scene.arms[pose].draw();
     glPopMatrix()
 }
+/// Tangent of half the hands' own vertical field of view. They keep it, so that widening
+/// the picture does not stretch them. SIZE OF YOUR HANDS in the options changes it.
+const SLOPE: f64 = 0.58;
 #[derive(Default)]
 struct Targets {
     /// Characters drawn in both the shadow and main pass.
@@ -463,6 +480,10 @@ struct Targets {
     reflection: (i32, i32),
     /// The mirror in view.
     glass: looking_glass::LookingGlass,
+    /// The electric arc in this picture.
+    strokes: arclight::Strokes,
+    /// The player during Blackout.
+    veil: hologram::Hologram,
 }
 unsafe fn copy_frame(size: &mut (i32, i32), w: i32, h: i32) {
     if *size != (w, h) {
@@ -474,6 +495,8 @@ unsafe fn copy_frame(size: &mut (i32, i32), w: i32, h: i32) {
 }
 struct Scene {
     legacy: bool,
+    /// What draws the electric arc.
+    arc: arclight::ArcLight,
     /// Headquarters, streets and undercity.
     hall: hall::Hall,
     /// Lamp uniforms of the three older programs.
@@ -492,9 +515,7 @@ struct Scene {
     launchers: [Mesh; AMMO.len()],
     /// The same weapons as the skinned player carries.
     razor: [Mesh; 3],
-    vectors: [Mesh; AMMO.len()],
-    drums: [Mesh; AMMO.len()],
-    flare: Mesh,
+    vector: launcher::Launcher,
     torsos: [Mesh; 3],
     arms: [Mesh; 13],
     patrol: Option<skin::Patrol>,
@@ -512,6 +533,7 @@ struct Scene {
     litter: litter::Litter,
     splatter: splatter::Splatter,
     marker: marker::Marker,
+    contact: contact::Contact,
 }
 /// A patch of hardened foam: a heap of lumps that shrinks when it gets old.
 fn foam(batch: &mut Batch, p: V, left: f32) {
@@ -553,6 +575,26 @@ impl Roofs {
     }
 }
 impl Scene {
+    /// The limbs of a person as they are posed in this picture, for arcs that crawl over
+    /// them. Machines have a plain rod.
+    fn limbs(&self, g: &Game, who: Option<usize>, actors: &[stage::Actor]) -> Vec<shades::Rod> {
+        let Some(v) = who.and_then(|i| g.guards.get(i)) else { return Vec::new() };
+        let near = actors.iter().find(|a| (a.p - v.b.p).len() < 0.05);
+        match (&self.cast, near) {
+            (Some(cast), Some(a)) if stage::is_person(v) => {
+                let mut rods = cast.rods(a);
+                if a.motion.act == Act::Fall && v.look.armed() {
+                    // The last two are the weapon, and that has been dropped.
+                    rods.truncate(rods.len().saturating_sub(2));
+                }
+                rods
+            }
+            _ => {
+                let (a, b, thick) = v.axis();
+                vec![[(a, thick), (b, thick)]]
+            }
+        }
+    }
     /// Clouds behind everything else: one sheet across the view, just in front
     /// of the far plane.
     unsafe fn heaven(&self, g: &Game, camera: &hall::Camera, plain: bool) {
@@ -786,7 +828,7 @@ unsafe fn draw(
         targets.actors = stage::people(g, seen);
     }
     let (e, yaw, pitch, roll) = targets.lens.map_or_else(|| g.sight(), |(e, yaw, pitch)| (e, yaw, pitch, 0.));
-    lamps::flash(g, e);
+    lamps::flash(g, e, !view.settings.flashes);
     blasts::bent(post != 0);
     splatter::show(view.settings.blood);
     let camera = hall::Camera::new(e, yaw, pitch, aspect, slope).rolled(roll);
@@ -797,6 +839,21 @@ unsafe fn draw(
         cast.pose_player(g, &mut targets.figure);
     }
     shades::prepare(g, e, &targets.actors, scene.cast.as_ref(), &targets.figure);
+    targets.veil.begin(g, view, post == 0, [scene.cast.as_ref().map_or(model, |c| c.program()), model]);
+    // Is the player's body in the picture, from outside or by looking down at it? As a
+    // hologram it flickers, so it cannot be averaged with the pictures before.
+    let itself = own.is_some() && (seen || !targets.photo && g.sees_own_body());
+    let late = post != 0 && g.veil.any();
+    let mut frame = Frame {
+        camera,
+        size: (w, h),
+        plain: post == 0,
+        calm: !view.settings.flashes,
+        seen: seen && own.is_some(),
+        clasp: 0.,
+        lens: 0.,
+        arc: None,
+    };
     let (forward, right) = (camera.forward, camera.right);
     // Every picture is taken from a slightly different place within one pixel.
     let single = targets.photo || targets.sharp_eyes;
@@ -902,7 +959,7 @@ unsafe fn draw(
     );
     targets.echo.feed(scene.hall.program(), false);
     // The room as the nearest mirror shows it, then on to the real one.
-    targets.glass.look(scene, g, &camera, &targets.actors, &targets.figure, &mut targets.effects, model);
+    targets.glass.look(scene, g, &camera, &targets.actors, &targets.figure, &mut targets.effects, model, &mut targets.veil);
     if post != 0 {
         targets.passes.world();
         targets.echo.feed(scene.hall.program(), true);
@@ -944,6 +1001,7 @@ unsafe fn draw(
     let batch = &mut targets.effects.batch;
     pickups::glints(batch, g, &camera);
     pickups::arc(batch, g, &camera);
+    pickups::landing(batch, g, &camera);
     let mut housings = Vec::new();
     for (i, cam) in g.cams.iter().enumerate() {
         let p = &cam.p;
@@ -1009,7 +1067,7 @@ unsafe fn draw(
     }
     // Ask once per frame. The marker and the HUD show the same answer.
     let reach = if g.aim { g.reach() } else { None };
-    if let Some(i) = g.prey() {
+    if let Some(i) = g.doomed() {
         marker::prey(batch, g, g.guards[i].b.p);
     }
     targets.effects.flush(scene.legacy);
@@ -1031,7 +1089,7 @@ unsafe fn draw(
     }
     scene.litter.rim(O);
     glUseProgram(id);
-    district::shadows(g, &targets.actors);
+    scene.contact.draw(&mut targets.effects, scene.legacy, g, &camera, targets.actors.is_empty());
     scene.metal.set(g, &here);
     for b in &g.guards {
         // Drones and turrets belong to hall.rs.
@@ -1060,29 +1118,22 @@ unsafe fn draw(
     glDisable(3042);
     if let (Some(cast), Some(slots)) = (&scene.cast, &scene.people) {
         targets.lookout.look(g, e, &targets.actors);
-        for (i, a) in targets.actors.iter().enumerate().filter(|(_, a)| !a.hidden) {
+        // Whoever lies on the player's shoulder disappears under the same veil.
+        let taken = g.veil.any() && frame.seen;
+        for (i, a) in targets.actors.iter().enumerate().filter(|(_, a)| !a.hidden && !(taken && a.slung())) {
             let far = (a.p - e).len();
-            if far < 90. && targets.lookout.sees(i) && actor_visible(a.p + Y * 0.9 - e, forward, right, aspect, slope) {
+            // Whoever hangs over the shoulder is next to the eyes, not ahead of them.
+            if far < 90. && targets.lookout.sees(i) && (far < 2.2 || actor_visible(a.p + Y * 0.9 - e, forward, right, aspect, slope)) {
                 slots.set(g, &lamps::at(g, a.p + Y * 1.1));
                 targets.steady.tag(post != 0);
                 cast.number(targets.steady.number(i));
                 cast.draw(a.look, &a.motion, a.p, a.facing, e, false);
             }
         }
-        targets.steady.tag(post != 0);
-        cast.number(targets.steady.number(targets.actors.len()));
-        if seen && own.is_some() {
-            slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
-            cast.draw_player(&targets.figure, e, false);
-            if g.held.is_some() {
-                scene.metal.set(g, &lamps::at(g, g.b.p + Y * 1.1));
-                scene.trinkets.in_hand(g, &targets.figure.hand);
-            }
-        }
-        // Looking down, players see themselves.
-        if !seen && own.is_some() && !targets.photo && g.sees_own_body() {
-            slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
-            cast.draw_own_body(g, &targets.figure, e);
+        if itself && !late {
+            targets.steady.tag(post != 0);
+            cast.number(targets.steady.number(targets.actors.len()));
+            own_body(targets, scene, g, &frame);
         }
         targets.steady.tag(post == 0);
         cast.number(1.);
@@ -1094,11 +1145,23 @@ unsafe fn draw(
     }
     glEnable(3042);
     scene.hall.blended(g, &camera, &mut targets.effects);
-    if seen && own.is_some() && g.held.is_some_and(|b| b.lit > 0.) {
-        scene.hall.wick(g, &camera, pickups::rag(&targets.figure.hand), &mut targets.effects);
-    }
+    // The electric arc and its sparks. In first person the part near the eye is drawn with
+    // the hands. `slim` is their lens.
+    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none();
+    let slim = SLOPE as f32 * 100. / view.settings.hands.max(1) as f32;
+    let burning = g.round == ARC && g.held.is_none() || g.arc.on > 0. || !g.glints.is_empty()
+        || g.burns.iter().any(|b| b.hot > 0.03) || g.charged.iter().any(|t| *t > 0.);
+    frame.arc = (burning && !scene.legacy).then(|| {
+        if let (true, Some(cast)) = (hands, own) {
+            cast.aim_launcher(g, &mut targets.figure, e);
+        }
+        let nozzle = arclight::Nozzle::new(&targets.figure.launcher, &camera, if hands { slope / slim } else { 1. });
+        let limbs = [g.arc.who, g.arc.side].map(|i| scene.limbs(g, i, &targets.actors));
+        targets.strokes.plan(g, &camera, (w, h), nozzle, !view.settings.flashes, &limbs);
+        if hands && own.is_some() { arclight::Part::Far } else { arclight::Part::Whole }
+    });
     if post == 0 {
-        fast(targets, scene, g, &camera, view, reach.as_ref(), true);
+        fast(targets, scene, g, &frame, reach.as_ref());
     }
     glDisable(3042);
     // Hands on a victim have to go behind and into them, so for a drop assassination
@@ -1111,12 +1174,12 @@ unsafe fn draw(
         glClear(256);
     }
     glLoadIdentity();
-    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none();
-    if let (true, Some(cast), Some(slots)) = (hands, own, &scene.people) {
-        // The arms keep their own field of view, so that widening the picture does
-        // not stretch them. SIZE OF YOUR HANDS in the options changes it.
-        const SLOPE: f64 = 0.58;
-        let spread = SLOPE * 100. / view.settings.hands.max(1) as f64;
+    // The arms keep their own field of view, so that widening the picture does
+    // not stretch them. SIZE OF YOUR HANDS in the options changes it.
+    let spread = slim as f64;
+    frame.clasp = clasp;
+    frame.lens = slim + (slope - slim) * clasp;
+    let arms = |nudge: (f64, f64)| {
         glMatrixMode(5889);
         glLoadIdentity();
         let (near, far) = if clasp > 0. { (0.05, 250.) } else { (0.03, 8.) };
@@ -1125,58 +1188,25 @@ unsafe fn draw(
         let (x, y) = (wide * nudge.0, tall * nudge.1);
         glFrustum(x - wide, x + wide, y - tall, y + tall, near, far);
         glMatrixMode(5888);
+        glLoadIdentity();
         glRotatef(roll.to_degrees(), 0., 0., 1.);
         glRotatef(-pitch.to_degrees(), 1., 0., 0.);
         glRotatef(yaw.to_degrees(), 0., 1., 0.);
         glTranslatef(-e.0, -e.1, -e.2);
-        slots.set(g, &here);
-        cast.draw_arms(g, &mut targets.figure, e);
-        scene.metal.set(g, &here);
-        if g.held.is_some() {
-            scene.trinkets.in_hand(g, &targets.figure.blade);
-            if g.held.is_some_and(|b| b.lit > 0.) {
-                scene.hall.wick(g, &camera, pickups::rag(&targets.figure.blade), &mut targets.effects);
-                scene.metal.set(g, &here);
-            }
-        } else if g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 && g.blade_out() {
-            glPushMatrix();
-            glMultMatrixf(targets.figure.blade.as_ptr());
-            // Fresh in the hand, its parts are still sliding out.
-            for (part, back) in scene.razor.iter().zip(targets.figure.folded()) {
-                glTranslatef(0., -back, 0.);
-                part.draw();
-                glTranslatef(0., back, 0.);
-            }
-            glPopMatrix();
-        }
-        glMultMatrixf(targets.figure.launcher.as_ptr());
-        scene.vectors[g.round].draw();
-        glPushMatrix();
-        glTranslatef(arsenal::DRUM.0, arsenal::DRUM.1, arsenal::DRUM.2);
-        glRotatef(g.poise.drum * -60., 0., 0., 1.);
-        scene.drums[g.round].draw();
-        glPopMatrix();
-        // The flash of a shot is over after three or four pictures. Smaller when there is
-        // no glow around it, and for eyes that cannot take flashes.
-        let burn = 1. - g.poise.shot / 0.055;
-        if burn > 0. {
-            let m = arsenal::MUZZLE;
-            let size = (0.45 + 0.75 * burn) * if !view.settings.flashes || post == 0 { 0.5 } else { 1. };
-            glTranslatef(m.0, m.1, m.2);
-            glRotatef(g.clock * 900., 0., 0., 1.);
-            let scale = [size, 0., 0., 0., 0., size, 0., 0., 0., 0., size, 0., 0., 0., 0., 1.];
-            glMultMatrixf(scale.as_ptr());
-            glEnable(3042);
-            glBlendFunc(1, 1);
-            glDepthMask(0);
-            scene.flare.draw();
-            glDepthMask(1);
-            glBlendFunc(770, 771);
-            glDisable(3042);
-        }
-        glLoadIdentity();
-    } else if hands {
+    };
+    let armed = hands && own.is_some() && scene.people.is_some();
+    if hands && !armed {
         simple_hands(scene, g, &here);
+    }
+    if armed && !late {
+        arms(nudge);
+        own_arms(targets, scene, g, &frame, &here);
+        glLoadIdentity();
+    }
+    if armed && post == 0 {
+        arms(nudge);
+        muzzle(targets, scene, g, &frame);
+        glLoadIdentity();
     }
     glUseProgram(0);
     glDisable(2929);
@@ -1185,15 +1215,32 @@ unsafe fn draw(
     if post != 0 {
         targets.passes.settle(&mut targets.steady, &targets.beams, camera, here.shelter);
         // Every drop is somewhere else in the next picture, so rain cannot be averaged.
+        // The same goes for a hologram that flickers.
         world((0., 0.));
+        glEnable(2929);
+        if itself && late {
+            own_body(targets, scene, g, &frame);
+        }
         rain(scene, g, e, view);
-        fast(targets, scene, g, &camera, view, reach.as_ref(), false);
+        fast(targets, scene, g, &frame, reach.as_ref());
+        if armed {
+            if clasp <= 0. {
+                targets.passes.hands();
+            }
+            arms((0., 0.));
+            if late {
+                glDisable(3042);
+                own_arms(targets, scene, g, &frame, &here);
+            }
+            muzzle(targets, scene, g, &frame);
+        }
         glDisable(3042);
         glDisable(2929);
         glMatrixMode(5888);
         glLoadIdentity();
         glMatrixMode(5889);
         glLoadIdentity();
+        let post = nightmare::program(post, g, view.settings.flashes);
         targets.passes.resolve(post, g.clock, single);
         targets.beams.lens(post, &camera, here.shelter);
         glUniform3f(
@@ -1202,7 +1249,7 @@ unsafe fn draw(
             h as f32,
             g.flash,
         );
-        nightmare::tell(post, g, (w, h), view.settings.flashes);
+        nightmare::tell(post, g, (w, h), &camera, view.settings.flashes);
         gravity::tell(post, g, &camera, !view.settings.flashes);
         hud::feed::tell(post, g, !view.settings.flashes, aspect);
         glUniform3f(
@@ -1240,14 +1287,144 @@ unsafe fn draw(
     hud::draw(g, view, width, slope, reach);
     glDisable(3042);
 }
+/// What the functions below have to know about the picture that is being drawn.
+#[derive(Clone, Copy)]
+struct Frame {
+    camera: hall::Camera,
+    size: (i32, i32),
+    /// Low quality: no averaging, no glow, and smaller flashes for that.
+    plain: bool,
+    /// For eyes that cannot take flashes.
+    calm: bool,
+    /// The player's body is seen from outside.
+    seen: bool,
+    /// How far the arms reach into the world, on a victim, and half the height of what
+    /// their lens shows at a distance of one metre.
+    clasp: f32,
+    lens: f32,
+    /// Which part of the electric arc is drawn with the world, if there is one.
+    arc: Option<arclight::Part>,
+}
+/// The player's own body, from outside or by looking down at it. During Blackout it is a
+/// hologram (hologram.rs).
+unsafe fn own_body(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
+    let (Some(cast), Some(slots)) = (&scene.cast, &scene.people) else { return };
+    let (eye, light) = (f.camera.eye, lamps::at(g, g.b.p + Y * 1.1));
+    let part = if f.seen { hologram::Part::Body } else { hologram::Part::Below };
+    glDisable(3042);
+    targets.veil.lift(part, &f.camera, &targets.figure.rods(), targets.figure.fists(), f.size.0, f.size.1);
+    slots.set(g, &light);
+    if f.seen {
+        cast.draw_player(&targets.figure, eye, false);
+        scene.metal.set(g, &light);
+        if g.held.is_some() {
+            scene.trinkets.in_hand(g, &targets.figure.hand);
+            scene.metal.set(g, &light);
+        }
+        glPushMatrix();
+        glMultMatrixf(targets.figure.launcher.as_ptr());
+        scene.vector.shine(g, &mut targets.effects, scene.legacy, f.calm);
+        glPopMatrix();
+        for a in targets.actors.iter().filter(|a| g.veil.any() && a.slung()) {
+            slots.set(g, &lamps::at(g, a.p + Y * 1.1));
+            cast.draw(a.look, &a.motion, a.p, a.facing, eye, false);
+        }
+    } else {
+        cast.draw_own_body(g, &targets.figure, eye);
+    }
+    targets.veil.lay();
+}
+/// The arms in front of the camera with all they hold. Their lens is set already. `here`
+/// is the light at the player's eyes.
+unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, here: &lamps::Light) {
+    let (Some(cast), Some(slots)) = (&scene.cast, &scene.people) else { return };
+    let camera = &f.camera;
+    if g.arc.on > 0. {
+        // From a little above and before it, where the bright beginning of the arc is.
+        lamps::arc_from(arclight::tip(&targets.figure.launcher) + camera.up() * 0.10 + camera.forward * 0.02);
+    }
+    targets.veil.lift(hologram::Part::Arms(f.clasp > 0.), camera, &[], targets.figure.hands(), f.size.0, f.size.1);
+    slots.set(g, here);
+    cast.draw_arms(g, &mut targets.figure, camera.eye);
+    scene.metal.set(g, here);
+    if g.held.is_some() {
+        scene.trinkets.in_hand(g, &targets.figure.blade);
+        scene.metal.set(g, here);
+    } else if g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 && g.poise.hurled > 0.6 && g.blade_out() {
+        glPushMatrix();
+        glMultMatrixf(targets.figure.blade.as_ptr());
+        // Fresh in the hand, its parts are still sliding out.
+        for (part, back) in scene.razor.iter().zip(targets.figure.folded()) {
+            glTranslatef(0., -back, 0.);
+            part.draw();
+            glTranslatef(0., back, 0.);
+        }
+        glPopMatrix();
+    }
+    glPushMatrix();
+    glMultMatrixf(targets.figure.launcher.as_ptr());
+    // Its three directions are the columns of the matrix, so this is down for it.
+    let m = &targets.figure.launcher;
+    let down = V(-m[1], -m[5], -m[9]);
+    scene.vector.draw(g, down, &mut targets.effects, scene.legacy, f.calm);
+    glPopMatrix();
+    targets.veil.lay();
+}
 /// What glows and never stays the same: flames, shots, sparks and the place where a
-/// Glitch would end. `plain` is low quality.
-unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, camera: &hall::Camera, view: &View, reach: Option<&Reach>, plain: bool) {
+/// Glitch would end.
+unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach: Option<&Reach>) {
+    let camera = &f.camera;
     scene.hall.glowing(g, camera, &mut targets.effects);
+    if f.seen {
+        if g.held.is_some_and(|b| b.lit > 0.) {
+            scene.hall.wick(g, camera, pickups::rag(&targets.figure.hand), &mut targets.effects);
+        }
+        glPushMatrix();
+        glMultMatrixf(targets.figure.launcher.as_ptr());
+        scene.metal.set(g, &lamps::at(g, g.b.p + Y * 1.1));
+        scene.vector.heat(g, &mut targets.effects, scene.legacy, f.calm);
+        glPopMatrix();
+    }
+    if let Some(part) = f.arc {
+        scene.arc.draw(&targets.strokes, camera, (camera.wide, camera.tall), f.size, part, !f.plain, &mut targets.effects);
+        glBlendFunc(1, 771);
+    }
+    // Where the player was a moment ago, something is still standing.
+    if let Some(cast) = &scene.cast {
+        scene.marker.echo(cast, g, camera, f.calm, f.plain);
+    }
     // Over everything else, or steam and dust would swallow it.
     if let Some(r) = reach {
-        let calm = !view.settings.flashes;
-        scene.marker.draw(&mut targets.effects, scene.legacy, scene.cast.as_ref(), g, r, camera.eye, calm, plain);
+        scene.marker.draw(&mut targets.effects, scene.legacy, scene.cast.as_ref(), g, r, camera.eye, f.calm, f.plain);
+    }
+}
+/// What burns and flashes at the player's own hands: a bottle, the hot parts of the
+/// launcher, the beginning of the electric arc and the flash of a shot. The last one is
+/// over after three or four pictures. It is smaller when there is no glow around it, and
+/// for eyes that cannot take flashes.
+unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
+    let camera = &f.camera;
+    if g.held.is_some_and(|b| b.lit > 0.) {
+        scene.hall.wick(g, camera, pickups::rag(&targets.figure.blade), &mut targets.effects);
+    }
+    if f.arc.is_some() {
+        let lens = (f.lens * f.size.0 as f32 / f.size.1 as f32, f.lens);
+        scene.arc.draw(&targets.strokes, camera, lens, f.size, arclight::Part::Near, !f.plain, &mut targets.effects);
+        glBlendFunc(770, 771);
+        glDisable(3042);
+    }
+    scene.metal.set(g, &lamps::at(g, camera.eye));
+    glMultMatrixf(targets.figure.launcher.as_ptr());
+    scene.vector.heat(g, &mut targets.effects, scene.legacy, f.calm);
+    let burn = 1. - g.poise.shot / 0.055;
+    if burn > 0. {
+        glEnable(3042);
+        glBlendFunc(1, 1);
+        glDepthMask(0);
+        scene.vector.flash((0.45 + 0.75 * burn) * if f.calm || f.plain { 0.5 } else { 1. });
+        glDepthMask(1);
+        glBlendFunc(770, 771);
+        glDisable(3042);
     }
 }
 /// Falling rain around the camera `e`: short lines, which nothing can hide behind.
@@ -1497,6 +1674,9 @@ pub fn run() {
         // Hidden, fixed drawable keeps tiling window managers out of benchmark sizing.
         let (width, height, flags) = if bench {
             (2560, 1600, 2 | 8)
+        } else if std::env::args().any(|s| s == "--large") {
+            // Pictures for checks (tour.rs) in the size of a real screen.
+            (2560, 1440, 2 | 8)
         } else {
             (1280, 720, 34)
         };
@@ -1541,6 +1721,7 @@ pub fn run() {
         let mut hall = hall::Hall::load(legacy, imported);
         let mut signs = std::mem::take(&mut hall.signs);
         let outside = city::City::load(legacy, imported, &hall.looks, &mut signs);
+        nightmare::signs(&signs);
         let scene = Scene {
             legacy,
             outside,
@@ -1581,10 +1762,7 @@ pub fn run() {
             launchers: ROUND_COLORS
                 .map(|c| Mesh::build(legacy, |b| launcher(b, c))),
             razor: std::array::from_fn(|i| Mesh::build(legacy, |b| arsenal::razor_part(b, i))),
-            vectors: ROUND_COLORS
-                .map(|c| Mesh::build(legacy, |b| arsenal::vector(b, c))),
-            drums: ROUND_COLORS.map(|c| Mesh::build(legacy, |b| arsenal::drum(b, O, c))),
-            flare: Mesh::build(legacy, arsenal::flare),
+            vector: launcher::Launcher::load(legacy, ROUND_COLORS),
             torsos: [RED, GOLD, ICE].map(|c| Mesh::build(legacy, |b| torso(b, c))),
             arms: std::array::from_fn(|i| {
                 Mesh::build(legacy, |b| arms(b, (i as f32 - 6.) * 0.028))
@@ -1592,6 +1770,8 @@ pub fn run() {
             patrol: imported.then(|| skin::Patrol::load(legacy)),
             cast,
             marker: marker::Marker::load(),
+            arc: arclight::ArcLight::new(),
+            contact: contact::Contact::load(),
             thighs: [-1., 1.].map(|side| Mesh::build(legacy, |b| thigh(b, side))),
             shin: Mesh::build(legacy, shin),
             boot: Mesh::build(legacy, boot),
@@ -1600,7 +1780,7 @@ pub fn run() {
         let post = if std::env::args().any(|s| s == "--low") {
             0
         } else {
-            shader(include_str!("lens.frag"))
+            nightmare::load()
         };
         glBindTexture(3553, 1);
         glTexParameteri(3553, 10241, 9729);
@@ -1786,6 +1966,7 @@ pub fn run() {
                 locked = active;
                 // A Space that chose something in a menu does not jump as well.
                 g.stale |= active;
+                g.arc_out();
                 SDL_SetRelativeMouseMode(locked as i32);
             }
             let mut n = 0;

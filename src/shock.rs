@@ -91,6 +91,9 @@ impl Game {
 #[derive(Clone, Copy)]
 pub struct Glare {
     pub p: V,
+    /// An electric arc shines along its whole length: the way from `p` to its other,
+    /// weaker end. O for every other light.
+    pub line: V,
     pub reach: f32,
     /// Linear, on the scale of the lamps.
     pub color: V,
@@ -98,7 +101,7 @@ pub struct Glare {
     pub high: V,
 }
 impl Glare {
-    pub const NONE: Glare = Glare { p: O, reach: 0., color: O, low: O, high: O };
+    pub const NONE: Glare = Glare { p: O, line: O, reach: 0., color: O, low: O, high: O };
 }
 
 impl Game {
@@ -163,11 +166,27 @@ impl Game {
             let d = (*p - eye).len();
             (c.0 + c.1 + c.2) * (reach / (1. + d)).min(1.)
         };
+        // The arc in the player's own hand outshines everything of that size.
+        let mut line = O;
+        if self.arc.on > 0. {
+            // Water throws all of it back at the eye, so there it is weaker.
+            let (end, bright) = match self.arc.what {
+                arc::Struck::Air => (O, 1.7),
+                arc::Struck::Water => (Y * 0.5, 0.45),
+                arc::Struck::Body => (self.arc.normal * 0.14, 2.1),
+                _ => (self.arc.normal * 0.16, 1.5),
+            };
+            let arc = (self.arc.at + end, 11., V(5.8, 7.4, 17.) * (bright * self.arc.on * self.arc.on));
+            if all.iter().all(|other| strength(other) < strength(&arc) * 3.) {
+                line = self.muzzle() - arc.0;
+                all = vec![arc];
+            }
+        }
         let (p, reach, color) = all.into_iter().max_by(|a, b| strength(a).total_cmp(&strength(b)))?;
         // How far it is to the walls, the floor and the ceiling. A few rays each way, so
         // that one pillar does not count as a wall.
         let near: Vec<&Block> = self.w.iter().filter(|b| b.kind != Kind::Glass && (b.p - p).len() - b.h.len() < reach).collect();
-        let free = |d: V| {
+        let free = |p: V, d: V| {
             let (u, v) = (V(d.1, d.2, d.0) * 0.35, V(d.2, d.0, d.1) * 0.35);
             [O, u, v, u * -1., v * -1.]
                 .iter()
@@ -177,9 +196,18 @@ impl Game {
                 })
                 .fold(0., f32::max)
         };
-        let low = p - V(free(X * -1.), free(Y * -1.), free(Z * -1.));
-        let high = p + V(free(X), free(Y), free(Z));
-        Some(Glare { p, reach, color, low, high })
+        let room = |p: V| {
+            let low = p - V(free(p, X * -1.), free(p, Y * -1.), free(p, Z * -1.));
+            (low, p + V(free(p, X), free(p, Y), free(p, Z)))
+        };
+        let (mut low, mut high) = room(p);
+        if line != O {
+            // It can be long enough to reach from one room into the next.
+            let (a, b) = room(p + line);
+            low = V(low.0.min(a.0), low.1.min(a.1), low.2.min(a.2));
+            high = V(high.0.max(b.0), high.1.max(b.1), high.2.max(b.2));
+        }
+        Some(Glare { p, line, reach, color, low, high })
     }
 }
 

@@ -54,6 +54,8 @@ void main(){
     vec3 rgb=texture2D(frame,uv).rgb;
     rgb.r=texture2D(frame,uv+split+vec2(fringe,0.)).r;
     rgb.b=texture2D(frame,uv-split).b;
+    // Where Glitch shows the bare data of the world, light and lamps make no difference.
+    if(nightmareBare()){gl_FragColor=vec4(feedInk(nightmareInk(uv,develop(rgb*1.1))),0.);return;}
     // Lamps and tubes are hotter than they were painted, so film burns out in them:
     // most in the middle, where light surrounds them on all sides, less at the rim.
     vec3 halo=texture2D(glow,uv).rgb;

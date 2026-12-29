@@ -41,7 +41,8 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | V | Blade |
 | G | Subdue from behind |
 | V or G near an edge | Drop onto somebody below, or pull somebody down from above |
-| Left mouse | Fire |
+| V or G at any moment of a fall | Land on whoever can be reached. If there is nobody, V ends the fall with a cut along the ground |
+| Left mouse | Fire. Hold it for the ARC. While you carry somebody: hold, then let go to throw them |
 | R or wheel | Change round |
 | Middle mouse or Alt | Block. Tap to parry |
 | Right mouse | Hold to aim Glitch, release to go. A chevron shows a ledge you will climb |
@@ -96,7 +97,8 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Ducts, beams, cable trays, pallet racks and hanging loads. The lamps hang below them, so whoever sits up there is in the dark.
 - Pipes, cable bundles, ladders and chains with bright steps of bare steel. Walk against one to climb it. Jump against a steel rope from below to ride down on it.
 - The ventilation. Two shafts connect the storeys, crawl ducts lead through walls. Openings have a worn, bright edge.
-- Dropping onto somebody from up there, with V to kill or G to knock out. A second person right beside the first gets a spike.
+- Dropping onto somebody from up there, with V to kill or G to knock out. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
+- Throwing a body off a roof, through a pane, down the stairs or at a guard, who goes down with it for a few seconds.
 - Four heavy loads on cables. Cut the cable with the blade or a spike, or take the power from the magnet, and it lands on whoever is below. Impulse makes them swing, and you can ride them.
 - The crane on the roof of Lethe House, and the gondola that hangs from it.
 
@@ -115,8 +117,10 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Fire spreads and sets off sprinklers. A fire alarm opens the staff doors, empties the offices and sends Voss to the panic room.
 - Extinguishers. A white cloud hides you.
 - Steam valves, car alarms, bottles, cans and vending machines. The third kick is free.
-- SHOCK rounds and water, also under a sprinkler. A bottle held into a flame.
+- The ARC, last tool of the launcher. It has a battery instead of rounds. People faint after a moment and die if you go on. Cameras, drones, breakers and the locks of staff doors burn out. Glass stops it.
+- SHOCK rounds or the ARC and water, also under a sprinkler. A bottle held into a flame.
 - Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises.
+- Glitch itself. Jump many times in a row and it begins to notice you. Rest calms it.
 - Blood. Killing leaves marks on walls and floors, putting people to sleep does not. Rain washes it off. BLOOD in the options hides it.
 
 **Places**
@@ -142,9 +146,13 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/ai.rs`, `src/nav.rs`, `src/crowd.rs` | What characters notice, decide and how they walk |
 | `src/hunter.rs`, `src/protector.rs` | The two special opponents |
 | `src/abilities.rs`, `src/glitch.rs`, `src/combat.rs` | Powers and fights |
-| `src/pounce.rs`, `src/finisher.rs`, `src/clinch.rs` | Drop assassinations: the rules, the scene, the hands |
+| `src/pounce.rs`, `src/plunge.rs`, `src/finisher.rs` | Drop assassinations: from an edge, out of a fall, and the scene that follows |
+| `src/clinch.rs`, `src/raised.rs` | The hands during all of that |
+| `src/heave.rs`, `src/ragdoll.rs`, `src/droop.rs` | Throwing bodies, and how a limp body moves |
+| `src/arc.rs`, `src/arclight.rs`, `src/cramp.rs` | The ARC: its rules, its light, and how people shake |
+| `src/veil.rs`, `src/hologram.rs`, `src/hologram.frag` | Blackout: the player as a hologram |
 | `src/stains.rs`, `src/splatter.rs` | Blood: where it lands, how it looks |
-| `src/rift.rs`, `src/nightmare.rs`, `src/marker.rs` | What Glitch looks like on the way, and at the place you aim for |
+| `src/rift.rs`, `src/nightmare.rs`, `src/visitors.glsl`, `src/marker.rs` | What Glitch looks like on the way, who looks back at you, and the place you aim for |
 | `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
@@ -154,19 +162,20 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/chatter.rs`, `assets/script.txt` | Conversations, Wren and memories |
 | `src/fittings.rs`, `src/outfit.rs`, `src/rigging.rs` | Turn boxes into desks, racks, stairs and cranes |
 | `src/bake.rs` | Shadows and bounced light, computed at start-up |
-| `src/shades.rs`, `src/shades.glsl` | Shadows of people and moving things in lamp light |
+| `src/shades.rs`, `src/shades.glsl`, `src/contact.rs` | Shadows of people and moving things in lamp light, and under their feet |
 | `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
 | `src/hall.rs`, `src/post.rs` | Drawing the tower, glow and smooth edges |
 | `src/steady.rs`, `src/steady.frag` | Averages each picture with the ones before it, so that cables, fences and railings stay calm while you move |
 | `src/actor.rs`, `src/motion.rs` | Animated people |
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
+| `src/launcher.rs`, `src/sleeve.rs` | The wrist launcher with its moving parts and lights, and the arm it is bent to |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
 
 ### Checks
 
 | Command (inside `nix-shell`) | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 309 tests, including walks from the street to the roof with real key presses. Eight more are switched off: demos and measurements |
+| `cargo test --release --offline` | 393 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos and measurements |
 | `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
 | `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `cargo run --release --offline -- --sound-check` | Plays the main sounds |
@@ -174,11 +183,12 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 ## Known limits
 
 - One mission. Collision uses upright boxes, so crates do not tumble.
-- The coat passes through walls and furniture. In first person no arms are shown while carrying a body.
-- In third person the launcher always glows cyan, whatever is loaded, and the gloves are the old ones.
+- The coat passes through walls and furniture. In third person the gloves are the old ones.
+- The ARC does not show in mirrors. A veiled player does.
 - Hands don't close all the way around pipes and ropes.
 - Looking straight down with a wide field of view shows two pale strips of the hood.
 - LOW has a simpler Glitch, no bent space around Impulse, and its thin lines still flicker while you move.
+- A thrown body lands where the ring is and then slides on a little.
 - Up to eight moving bodies cast shadows on one piece of scenery. Bodies do not shade themselves, and turrets and doors cast none.
 - Floors show an approximate reflection. Only the wet street and the nearest mirror have a real one.
 - Explosions and muzzle flashes light up a room, but cast no shadows, and only one at a time.

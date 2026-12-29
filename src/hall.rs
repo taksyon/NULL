@@ -478,7 +478,9 @@ impl Hall {
             self.begin_at(g, V(mid.0, high.1 + 0.5, mid.2));
             let b = &mut stream.batch;
             b.tex(skin::WATER, 1., 0.);
-            b.color(if g.charged[i] > 0. { 0xff0000 } else { 0 }, 1.);
+            // Red: live. Green: without flicker. Blue: how much of the charge is left.
+            let live = (g.charged[i] * 1.6).min(1.);
+            b.color(if live > 0. { 0xff0000 | (lamps::calm() as u32 * 0xff00) | (live * 255.) as u32 } else { 0 }, 1.);
             b.normal(0., 1., 0.);
             b.quad(V(low.0, high.1, low.2), X * (high.0 - low.0), Z * (high.2 - low.2));
             stream.flush(self.legacy);

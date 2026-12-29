@@ -46,6 +46,8 @@ struct Caster {
     square: bool,
 }
 thread_local! {
+    /// The rods of everybody in this picture and how much of a shadow is left of them.
+    static BODIES: RefCell<Vec<(Vec<Rod>, f32)>> = const { RefCell::new(Vec::new()) };
     static CASTERS: RefCell<Vec<Caster>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -99,11 +101,17 @@ impl Shelf {
 /// before anything is drawn. `rods` turns a person into rods.
 pub(super) unsafe fn prepare(g: &Game, eye: V, actors: &[stage::Actor], cast: Option<&actor::Cast>, figure: &actor::hero::Figure) {
     let mut shelf = Shelf { texels: vec![[0.; 4]; WIDE * HIGH], list: Vec::new(), eye };
-    // Blackout bends light around the player, and with it the shadow.
-    if g.cloak <= 0. {
+    // Blackout turns the player into a hologram, and that stops no light.
+    let there = 1. - g.veil.gone();
+    let mut bodies = Vec::new();
+    let mut body = |shelf: &mut Shelf, root: V, rods: Vec<Rod>, left: f32| {
+        shelf.body(root, &rods, left);
+        bodies.push((rods, left));
+    };
+    if there > 0. {
         match cast.filter(|c| c.has_player()) {
-            Some(_) => shelf.body(g.b.p, &figure.rods(), 1.),
-            None => shelf.body(g.b.p, &upright(g.b.p, g.stance().1 * 2.), 1.),
+            Some(_) => body(&mut shelf, g.b.p, figure.rods(), there),
+            None => body(&mut shelf, g.b.p, upright(g.b.p, g.stance().1 * 2.), there),
         }
     }
     let mut people: Vec<&stage::Actor> = actors.iter().filter(|a| (a.p - eye).len() < FAR).collect();
@@ -111,12 +119,17 @@ pub(super) unsafe fn prepare(g: &Game, eye: V, actors: &[stage::Actor], cast: Op
     // Leave some rows for things.
     people.truncate(HIGH - 16);
     for a in people {
-        let Some(left) = shelf.fade(a.p) else { continue };
+        let Some(mut left) = shelf.fade(a.p) else { continue };
+        if a.slung() {
+            // Whoever is carried shares the player's veil.
+            left *= there;
+        }
         match cast {
-            Some(cast) => shelf.body(a.p, &cast.rods(a), left),
-            None => shelf.body(a.p, &upright(a.p, 1.8), left),
+            Some(cast) => body(&mut shelf, a.p, cast.rods(a), left),
+            None => body(&mut shelf, a.p, upright(a.p, 1.8), left),
         }
     }
+    BODIES.set(bodies);
     for v in g.guards.iter().filter(|v| v.role == Role::Drone && v.up()) {
         if let Some(left) = shelf.fade(v.b.p) {
             shelf.body(v.b.p, &drone(v.b.p + Y * 0.3, v.face.0.atan2(v.face.2)), left);
@@ -140,6 +153,11 @@ pub(super) unsafe fn prepare(g: &Game, eye: V, actors: &[stage::Actor], cast: Op
     }
     glActiveTexture(33984);
     CASTERS.set(shelf.list);
+}
+
+/// Everybody in this picture as rods, with how much of their shadow is left.
+pub(super) fn bodies(mut each: impl FnMut(&[Rod], f32)) {
+    BODIES.with_borrow(|all| all.iter().for_each(|(rods, left)| each(rods, *left)));
 }
 
 /// Tell a program where the texture is. It has to be the current one.
