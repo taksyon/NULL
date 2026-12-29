@@ -438,7 +438,7 @@ fn objective_requires_target_dead() {
     aim(&mut g, voss + Y);
     g.attack(true);
     assert!(g.guards[0].hp <= 0, "{} left, {}", g.guards[0].hp, g.msg);
-    assert_eq!(g.sounds[..2], [Cue::Razor, Cue::Contact]);
+    assert_eq!(g.sounds[..2], [Cue::Razor, Cue::Struck(false)]);
     g.b.p = EXIT;
     g.interact();
     assert!(g.won);
@@ -842,31 +842,4 @@ fn thinking_time() {
         g.tick(1. / 120., &[0; 512]);
     }
     println!("{:.3} ms per step, {} people", start.elapsed().as_secs_f64() / 1.2, g.guards.len());
-}
-#[test]
-#[ignore = "prints the level for maps drawn by a script"]
-fn dump_level() {
-    let l = level();
-    let mut out = String::new();
-    for b in &l.w {
-        out += &format!("{:?} {} {} {} {} {} {}\n", b.kind, b.p.0, b.p.1, b.p.2, b.h.0, b.h.1, b.h.2);
-    }
-    for z in &l.zones {
-        out += &format!("ZONE {} {} {} {} {} {} {}\n", z.min.0, z.min.1, z.min.2, z.max.0, z.max.1, z.max.2, z.name);
-    }
-    for s in &l.cast {
-        for p in &s.route {
-            out += &format!("POST {} {} {}\n", p.p.0, p.p.1, p.p.2);
-        }
-    }
-    for i in &l.loot {
-        out += &format!("LOOT {} {} {}\n", i.p.0, i.p.1, i.p.2);
-    }
-    for d in &l.devices {
-        out += &format!("DEVICE {} {} {}\n", d.p.0, d.p.1, d.p.2);
-    }
-    for p in &l.boxes {
-        out += &format!("CRATE {} {} {}\n", p.0, p.1, p.2);
-    }
-    std::fs::write("/tmp/level.txt", out).unwrap();
 }

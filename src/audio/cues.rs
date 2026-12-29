@@ -24,6 +24,8 @@ pub struct Shot {
     pub vary: f32,
     /// Play this exact variant rather than a random one.
     pub variant: Option<usize>,
+    /// Seconds until it begins. Below 0 that much of the recording is skipped.
+    pub late: f32,
 }
 
 /// A shot with the usual reverb and pitch spread.
@@ -36,6 +38,7 @@ const fn shot(family: &'static str, gain: f32, reach: f32) -> Shot {
         pitch: 1.,
         vary: 0.04,
         variant: None,
+        late: 0.,
     }
 }
 
@@ -44,6 +47,11 @@ impl Shot {
     /// Change the share sent to the reverb.
     const fn send(mut self, send: f32) -> Self {
         self.send = send;
+        self
+    }
+    /// Begin so many seconds later, or with a minus sign that far into the recording.
+    const fn late(mut self, late: f32) -> Self {
+        self.late = late;
         self
     }
     /// Change the playback speed.
@@ -128,9 +136,14 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Vector => one(shot("vector", 0.77, 1.)),
         // The gains of razor and vector make up for recordings with sharper peaks,
         // which are stored a little quieter so that nothing gets squashed.
-        Cue::Razor => one(shot("razor", 0.62, 1.).send(0.2).vary(0.06)),
+        // The edge is fastest, and meets whoever is there, `cuts::CROSS` = 88 ms after the
+        // key. The recordings are loudest after 35 ms and hit after 52, so they wait a bit.
+        Cue::Razor => one(shot("razor", 0.62, 1.).send(0.2).vary(0.06).late(0.036)),
+        Cue::Struck(false) => one(shot("contact", 0.48, 1.).send(0.25).late(0.036)),
+        Cue::Struck(true) => one(shot("clang", 0.5, 1.).send(0.4).late(0.036)),
         Cue::Contact => one(shot("contact", 0.48, 1.).send(0.25)),
-        Cue::Clang => one(shot("clang", 0.5, 1.).send(0.4)),
+        // A shot caught on the blade: at once, without the silence at the beginning.
+        Cue::Clang => one(shot("clang", 0.5, 1.).send(0.4).late(-0.045)),
         Cue::Seize => one(shot("seize", 0.5, 1.).send(0.15)),
         Cue::Parry => one(shot("parry", 0.8, 1.)),
         Cue::Hurt => one(shot("hurt", 0.85, 1.).send(0.1)),

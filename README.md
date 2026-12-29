@@ -174,16 +174,30 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/arms.rs`, `src/arm_left.rs`, `src/arm_right.rs`, `src/arm_climb.rs` | The arms in front of the camera, five fingers each. One file per job |
 | `src/lefthand.rs`, `src/shove.rs`, `src/heft.rs` | What the left hand is busy with, and the gestures of Impulse and of a throw |
 | `src/launcher.rs`, `src/sleeve.rs` | The wrist launcher with its moving parts and lights, and the arm it is bent to |
+| `src/headlock.rs`, `src/duet.rs` | The hold around a throat, and films of both hands together |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
+| `src/rehearsal.rs`, `src/tour.rs`, `src/portrait.rs` | The game played by a script, and prepared views of places and of the player |
 
-### Checks
+### Look things up, try things out
 
-| Command (inside `nix-shell`) | What it does |
+The scripts in `dev/` run from anywhere and find the compiler themselves. Each explains itself in its first lines.
+
+| Command | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 428 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos and measurements |
-| `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
-| `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
-| `cargo run --release --offline -- --sound-check` | Plays the main sounds |
+| `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
+| `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
+| `dev/test` | 435 tests, including walks from the street to the roof with real key presses. Nine more are switched off: demos and measurements. Without `assets/packed` 45 are skipped |
+| `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
+| `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |
+| `dev/film hands-cut-a 0.0167 16` | Films a movement, all pictures on one page |
+| `dev/plan 5`, `dev/plan -n 5` | Floor plan of a storey, and where guards can walk |
+| `dev/compare OLD_PROGRAM spawn lobby` | Shows what a change did to the picture |
+| `dev/bench`, `dev/slow bench` | Frame rates, on either graphics card. See [PERFORMANCE.md](PERFORMANCE.md) |
+| `dev/lane NAME`, `dev/publish MESSAGE_FILE` | A second working folder, and one commit on GitHub after all checks |
+
+### Working on it with an AI agent
+
+[AGENTS.md](AGENTS.md) is what an agent should read first. It is short on purpose: how to look something up without reading whole files, how to try a change without a person at the keyboard, and the rules of the project. Recipes for each kind of work are in `.claude/skills`. `dev/test` keeps the map up to date and says when a guide mentions something that no longer exists.
 
 ## Known limits
 

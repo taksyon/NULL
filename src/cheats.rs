@@ -336,7 +336,7 @@ impl Game {
     // --- finding a place to stand -------------------------------------------
 
     /// Let go of whatever the hands and feet are busy with.
-    fn drop_everything(&mut self) {
+    pub fn drop_everything(&mut self) {
         // Back from a hijacked camera: the player's own view, before anything else turns it.
         if let Some((yaw, pitch)) = self.gaze.take() {
             (self.yaw, self.pitch) = (yaw, pitch);

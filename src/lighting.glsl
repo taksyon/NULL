@@ -67,7 +67,9 @@ float sunVisibility(vec3 world, vec3 N){
         float lift=clamp(-dot(N.xz,step_)/slope,-1.5,1.5);
         sum+=shadow2D(shadowMap,vec3(q.xy+step_/68.,q.z-lift/36.-bias)).r;
     }
-    return sum/float(SUN_TAPS);
+    // The map moves on in steps of 2 m. Soft at its border, so that nobody sees that.
+    vec2 rim_=abs(q.xy*2.-1.);
+    return mix(sum/float(SUN_TAPS),1.,smoothstep(.82,.98,max(rim_.x,rim_.y)));
 }
 // SHARED_TORCH
 uniform sampler2DShadow torchMap;

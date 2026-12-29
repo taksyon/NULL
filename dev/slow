@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# slow COMMAND...: run shot, film, play or bench on the graphics card inside the processor
+# (Mesa) instead of the NVIDIA card. Every new or changed shader has to be tried there once.
+#   dev/slow shot spawn
+cd "$(dirname "$0")/.." || exit 1
+mesa=$(ls /run/opengl-driver/share/glvnd/egl_vendor.d/*mesa*.json /usr/share/glvnd/egl_vendor.d/*mesa*.json 2>/dev/null | head -1)
+export __GLX_VENDOR_LIBRARY_NAME=mesa __EGL_VENDOR_LIBRARY_FILENAMES=${mesa}
+export DRI_PRIME=${DRI_PRIME:-1002:150e}   # the Radeon 890M. Others: lspci -nn | grep VGA
+c=$1; shift; exec "dev/$c" "$@"

@@ -1,8 +1,8 @@
 //! One simulation step, and everything the player's own body does.
 //!
-//! `tick` is the heart of the game. Its order matters: input and movement come
-//! first, then machines, then characters (who react to the noises made so far),
-//! then projectiles. The world can run slower than the player: while Overclock
+//! `tick` is the heart of the game. Its order matters: doors and lifts move first,
+//! then the player, then characters (who react to the noises made so far), then
+//! projectiles. The world can run slower than the player: while Overclock
 //! is active, `delta` (world time) is smaller than `dt` (player time).
 use super::*;
 

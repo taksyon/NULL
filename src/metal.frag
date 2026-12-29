@@ -1,4 +1,6 @@
 #version 120
+// Weapons, gear and the simple people: worn steel, leather, the lights of the launcher,
+// rain and blood on the blade.
 #define CLEAN    // neither do weapons
 // SHARED_LIGHT
 // SHARED_VEIL

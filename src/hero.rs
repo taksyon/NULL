@@ -37,6 +37,10 @@ mod heft;
 #[path = "raised.rs"]
 mod raised;
 
+/// The hold around somebody's throat.
+#[path = "headlock.rs"]
+mod headlock;
+
 /// The arms in front of the camera, with five real fingers per hand.
 #[path = "arms.rs"]
 pub(super) mod arms;
@@ -348,6 +352,8 @@ pub(in super::super) struct Figure {
     pub(in super::super) streak: Vec<streak::Row>,
     /// Whoever the player lands on right now (clinch.rs).
     marks: Option<clinch::Marks>,
+    /// Whoever stands in the player's hold (headlock.rs).
+    throat: Option<headlock::Throat>,
     /// When the trial of all fingers began, one after the other. Only for the pictures of
     /// portrait.rs, never in play.
     pub(in super::super) trial: Option<f32>,
@@ -381,6 +387,7 @@ impl Default for Figure {
             hand: [0.; 16],
             streak: Vec::new(),
             marks: None,
+            throat: None,
             trial: None,
         }
     }
@@ -789,8 +796,10 @@ impl Hero {
         // and drags behind when the view turns or the body speeds up.
         let late = step - 0.9;
         let drag = out.sway.follow(g, calm * (1. - cut));
-        let heavy = Quat::about(X, (late * 2.).cos() * 0.030 * pace + breath * 2.2 - drag.1)
-            .then(Quat::yaw(late.sin() * 0.035 * pace + drag.0))
+        // Even an arm at rest is never quite still.
+        let [up, aside] = arms::drift(p.clock, 0.).map(|a| a * 0.011 * (1. - pace) * (1. - cut) * calm);
+        let heavy = Quat::about(X, (late * 2.).cos() * 0.030 * pace + breath * 2.2 - drag.1 + up)
+            .then(Quat::yaw(late.sin() * 0.035 * pace + drag.0 + aside))
             .then(Quat::about(Z, late.sin() * 0.030 * pace + drag.0 * 0.6))
             // A blow against steel rings through the wrist.
             .then(Quat::about(X, p.cuts.ringing(p.swing) * 0.045));
@@ -808,10 +817,21 @@ impl Hero {
             let turn = view.mix(Quat::yaw(square), w);
             Frame { turn, at: eye + turn.rotate(bob * (1. - w) - head) }
         });
-        // The left arm keeps the balance during a cut.
-        let left = Frame { at: left.at + view.rotate(p.cuts.balance(p.swing)) * (arms.spare(g) * (1. - holds[0].max(p.grab))), ..left };
+        // The left arm keeps the balance during a cut. A hand that aims a Glitch stays up, but
+        // leaves some room for the blade.
+        let room = V(0.050, 0.030, -0.040) * (p.cuts.opened(p.swing) * smooth(p.aim));
+        let shift = (p.cuts.balance(p.swing) * arms.spare(g) + room) * (1. - holds[0].max(p.grab));
+        // Jogging, the fists take turns in front. In a sprint the clips do that.
+        let jog = V(0., 0.005, 0.021) * ((step - arms::FRONT).cos() * pace * (1. - smooth(p.rush)) * (1. - cut));
+        let left = Frame { at: left.at + view.rotate(shift - jog * (1. - holds[0].max(p.grab))), ..left };
+        // The hand comes up from below with whatever it has just picked up.
+        let fetch = V(0.01, -0.17, -0.05) * (1. - smooth(p.fetched / 0.30));
+        let right = Frame { at: right.at + view.rotate((jog + fetch) * (1. - climb.max(p.grab))), ..right };
         for (hand, world) in [left, right].into_iter().enumerate() {
             grasp::hang(&grips[hand], world, &body.bind, &mut bones, [LEFT, RIGHT][hand], 0.24);
+        }
+        if let Some(t) = &out.throat {
+            headlock::hold(g, t, [left, right], &body.bind, &mut bones);
         }
         let grip = arms.grip().then(Frame { turn: Quat::NONE, at: X * Arms::thicker(g) });
         let blade = match out.marks {
@@ -871,6 +891,7 @@ impl Cast {
     pub(in super::super) fn pose_player(&self, g: &Game, figure: &mut Figure) {
         if let Some(hero) = &self.hero {
             figure.marks = self.marks(g);
+            figure.throat = self.throat(g);
             hero.stand(&self.library, g, figure);
         }
     }
@@ -905,6 +926,11 @@ impl Cast {
         }
     }
 }
+
+/// Both hands at once.
+#[cfg(test)]
+#[path = "together.rs"]
+mod together;
 
 #[cfg(test)]
 mod tests {
@@ -947,6 +973,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn impulse_moves_the_palm_and_nothing_jumps() {
         let hero = hero().0;
         let arms = hero.arms.as_ref().unwrap();
@@ -975,6 +1002,7 @@ mod tests {
 
     /// What is held disappears together with the fist around it.
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_right_fist_is_around_what_it_holds() {
         let (hero, g) = (hero().0, street());
         let mut figure = Figure::default();
@@ -986,6 +1014,7 @@ mod tests {
 
     /// The hologram spreads from the left hand of the unposed body (actor.frag).
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_veil_begins_at_the_left_hand() {
         let hero = hero().0;
         // The arms in front of the camera are bound in the same pose.
@@ -997,6 +1026,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn damaged_player_files_are_rejected() {
         let file = assets::read("null.nac");
         assert!(Avatar::read(&file[..file.len() - 1]).is_err());
@@ -1007,6 +1037,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn planted_feet_stay_put_at_every_pace() {
         let (hero, _) = hero();
         let lib = library();
@@ -1035,6 +1066,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn body_and_coat_hold_together_in_every_move() {
         let (hero, _) = hero();
         let lib = library();
@@ -1081,6 +1113,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn soles_touch_the_ground_and_never_sink() {
         let (hero, skin) = hero();
         let lib = library();
@@ -1117,6 +1150,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_blade_is_sheathed_until_it_is_needed() {
         let (hero, _) = hero();
         let lib = library();
@@ -1137,6 +1171,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn first_person_arms_follow_the_view() {
         let (hero, _) = hero();
         let arms = hero.arms.as_ref().unwrap();
@@ -1156,6 +1191,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_launcher_shows_its_lights_and_shots_leave_from_it() {
         let (hero, _) = hero();
         let arms = hero.arms.as_ref().unwrap();
@@ -1178,6 +1214,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_trail_of_a_shot_starts_at_the_port() {
         let (hero, _) = hero();
         let mut g = street();
@@ -1214,6 +1251,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_blade_drags_behind_and_snaps_out() {
         let (hero, _) = hero();
         let arms = hero.arms.as_ref().unwrap();
@@ -1241,6 +1279,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn a_hand_on_a_rung_is_where_the_rung_is() {
         let (hero, _) = hero();
         let arms = hero.arms.as_ref().unwrap();

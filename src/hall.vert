@@ -35,7 +35,9 @@ void main(){
     n=vec3(c*normal.x+s*normal.z,normal.y,c*normal.z-s*normal.x);
     col=gl_Color;
     tag=gl_MultiTexCoord0.xy;
-    rim=50.-gl_MultiTexCoord1;
+    // Two ways to write it: 50 minus the metres, or the metres below zero (Packed).
+    vec4 far=gl_MultiTexCoord1;
+    rim=mix(50.-far,-far,vec4(lessThan(far,vec4(0.))));
     spot=gl_MultiTexCoord0.w<1.?gl_MultiTexCoord0.zw:vec2(0.);
     gl_Position=gl_ModelViewProjectionMatrix*vec4(p,1.);
 }

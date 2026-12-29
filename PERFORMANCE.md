@@ -1,3 +1,35 @@
+# Round 4, second look at the speed, 2026-12-29
+
+2560×1600, no visible window, 240 pictures per mode, third build and this one in turns. The machine was still busy (load 7 to 11). Median of three pairs of runs on the RTX, mean of two on the 890M.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Laptop | third | 76 | 151 | 97 |
+| RTX 5070 Laptop | this one | 130 | 212 | 138 |
+| Radeon 890M | third | 44 | 89 | 48 |
+| Radeon 890M | this one | 66 | 143 | 72 |
+
+The goals on the RTX (140 / 220 / 150) are close but still not reached on the busy machine. On the 890M all are. Spinning on the spot (`--only=TURN`), the slowest pictures took 11.4 and 11.6 ms.
+
+What was added to the changes described below:
+
+- **Vertices are packed.** How fast the card can read them was a limit of its own. Everything that never changes takes 52 instead of 72 bytes (`Packed` in `geometry.rs`), and the image in puddles reads only 20 (`Slim`). That image went from 0.50 to 0.26 ms on the RTX and from 0.93 to 0.38 on the 890M.
+- **A photograph fully covered by a second one is not read** (`hall.frag`). Walls: 2.8 to 2.6 ms at FULL, 2.1 to 1.9 at LOW on the RTX.
+
+Tried and dropped: asking about every block of the city on its own (1.5 ms slower on the RTX), leaving small things out when noting distances (no difference), painting hidden and visible chunks in one strict order (0.35 ms slower).
+
+## Is it really the same picture?
+
+All 704 pictures of the tour were compared, not 42. The section below was too kind: outside of its 42 places the pictures differ by up to .043. What it was, and what became of it:
+
+- **Lights that flicker** (`stairs-number`, `sit-desk-side`, `garden`) are at another moment of their flicker. Their numbers are whole now.
+- **Racks** had their lights and their frame in the same plane at both ends. A jagged edge showed up there (`back-vending`, `guest-astray`). The equipment now ends 1 cm earlier. The same for the lid of the memory column (`glass-floor`).
+- **The city** was asked about from inside of its own blocks, where the answer means nothing, and could be left out by mistake. Repaired. A light bar of a tower hung in a room of Lethe House (`lethe-den`) and is gone.
+- **Puddles** show more than before: the third build left out what only the mirrored camera sees, such as the ceiling above a wet floor (`lethe-gate`, looking down at the feet).
+- **Frames and light strips** at `powder` and `duct-riser-inside` still have two faces in the same place, as before, and another one of them wins.
+
+With and without leaving out hidden walls, 703 of the 704 pictures agree to .0007, and one to .002: just after something comes into view, a window sill can show the other of two faces in the same place for a few pictures.
+
 # Round 4, speed with the same picture, 2026-12-29
 
 2560×1600, no visible window, 240 pictures per mode. **The machine was busy the whole time** (load 10 to 37 on 24 threads, other programs on both cards), and single runs differ by up to a third. So the third build and this one ran in turns, four times each, and the table has the median of the four. Compare the rows with each other, not with other sections: on a quiet machine the third build reached 101 / 170 / 112 on the RTX, here only 85 / 127 / 89.
@@ -42,7 +74,7 @@ These tables were made before the blood (`splatter.rs`) was merged in.
 
 Tried and dropped: opening the puddle image only where the road lies (saves about 0.35 ms on the 890M but costs 0.3 on the RTX). Slower or no clear difference: asking the card early for its answers (makes the processor wait), leaving out faces that point away while noting distances (0.05 ms), texture lookups without explicit slopes, baking large chunks first and keeping lamp colours (light at start-up still takes 1.5 to 2 s here), and the threaded mode of the NVIDIA driver.
 
-## Is it the same picture?
+## Is it the same picture? (first version)
 
 42 places were photographed with both builds on both cards (`magick compare`, RMSE from 0 to 1; the same build twice gives up to .0003).
 

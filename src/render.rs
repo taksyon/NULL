@@ -1,3 +1,24 @@
+//! The window, what the keys and the mouse do, and the order in which a picture is drawn.
+//!
+//! [`run`] is the main loop: collect input, let `Game::advance` do its fixed steps, draw,
+//! feed the speakers. [`draw`] makes one picture. It reads the mission and never changes it.
+//!
+//! The order in `draw`, for whoever wants to add something:
+//!
+//! 1. Shadow maps: moon (light.rs), flashlights (beams.rs), then the road's mirror picture
+//!    (surface.rs) and the nearest mirror (looking_glass.rs).
+//! 2. The world: walls (hall.rs), street, props, litter, blood, city, sky, neon signs.
+//! 3. Things, marks and rats, contact shadows, then people and the player's own body.
+//! 4. Glass and smoke, which one looks through.
+//! 5. The arms in front of the eyes, on a cleared depth and with a lens of their own.
+//! 6. `settle` averages this picture with the ones before (steady.rs). Whatever glows,
+//!    flickers or flies comes after it, in [`fast`], [`rain`] and [`muzzle`]: averaged, it
+//!    would leave a trail. In LOW nothing is averaged, and they are drawn in between.
+//! 7. lens.frag: exposure, glow, haze, the pictures of the powers. Then edges and grain
+//!    (post.rs), and on top the display (hud.rs).
+//!
+//! The files below that belong to drawing are children of this one, so they share its
+//! declarations of OpenGL.
 use super::*;
 #[path = "actor.rs"]
 mod actor;
@@ -59,6 +80,9 @@ mod glow;
 mod portrait;
 #[path = "tour.rs"]
 mod tour;
+// The game played by a script, for checks.
+#[path = "rehearsal.rs"]
+mod rehearsal;
 #[path = "title.rs"]
 mod title;
 use geometry::{Batch, Mesh};
@@ -1217,8 +1241,8 @@ unsafe fn draw(
     meter::mark("hands");
     // Hands on a victim have to go behind and into them, so for a drop assassination
     // the arms share the depth and, little by little, the lens of the world.
-    // The same goes for hands on a rung or a ledge.
-    let clasp = if targets.photo { 0. } else { g.clasp().max(g.on_the_wall()) };
+    // The same for hands on a rung or a ledge, or around a throat.
+    let clasp = if targets.photo { 0. } else { g.clasp().max(g.on_the_wall()).max((g.poise.grab - 0.02) / 0.98) };
     if clasp > 0. {
     } else if post != 0 {
         targets.passes.hands();
@@ -1735,7 +1759,7 @@ unsafe fn sound_check() {
     {
         let mut cues = vec![(cue, 0.)];
         if i == 4 {
-            cues.push((Cue::Contact, 0.));
+            cues.push((Cue::Struck(false), 0.));
         }
         speaker.send(Frame {
             cues,
@@ -1754,6 +1778,10 @@ pub fn run() {
     unsafe {
         if std::env::args().any(|arg| arg == "--sound-check") {
             return sound_check();
+        }
+        // A script plays the game (rehearsal.rs), without a window if it wants no pictures.
+        if rehearsal::blueprint() || rehearsal::plain() {
+            return;
         }
         let bench = std::env::args().any(|s| s == "--benchmark");
         let details = std::env::args().any(|s| s == "--details");
@@ -1895,6 +1923,9 @@ pub fn run() {
         }
         if std::env::args().any(|s| s == "--cast") {
             return stage::capture(win, id, model, post, &scene);
+        }
+        if std::env::args().any(|s| s == "--play") {
+            return rehearsal::capture(win, id, model, post, &scene);
         }
         let mut targets = Targets::default();
         let mut title: Option<title::Title> = None;

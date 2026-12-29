@@ -1677,6 +1677,7 @@ mod tests {
         assert_eq!(alive(&m, 0)[..2], [0., 1.]);
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn every_file_is_valid_and_damage_is_rejected() {
         let clips = assets::read("clips.nac");
         for bad in [&clips[..clips.len() - 1], &clips[1..], b"NCL1", b""] {
@@ -1703,6 +1704,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn feet_stay_on_the_floor() {
         let lib = library();
         each(|look, role, a, body| {
@@ -1733,6 +1735,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn planted_feet_do_not_skate() {
         let lib = library();
         each(|look, role, _, body| {
@@ -1765,6 +1768,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn bones_stay_rigid_in_every_act_and_fade() {
         let lib = library();
         each(|look, role, _, body| {
@@ -1788,6 +1792,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn feet_find_the_stairs() {
         // Walk everyone up and down the stairwell and measure from the outside:
         // soles never deep inside a tread, and one of them always near one.
@@ -1837,6 +1842,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn umbrellas_are_held_by_a_hand_and_cover_the_head() {
         let lib = library();
         each(|look, role, _, body| {
@@ -1866,6 +1872,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn shadow_rods_stay_inside_the_body() {
         let lib = library();
         each(|look, role, a, body| {
@@ -1887,6 +1894,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn both_hands_reach_the_weapon() {
         let lib = library();
         each(|look, role, _, body| {

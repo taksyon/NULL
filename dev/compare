@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# compare OLD_PROGRAM NAME...: the same pictures by an older build and by the present one,
+# and how much they differ (RMSE, 0 is identical), the largest difference first. To prove
+# that a change is invisible. Keep the old build first: cp target/release/null /tmp/old
+# The four that differ most are side by side in shots/pairs.jpg. PAIRS=8 for more.
+cd "$(dirname "$0")/.." || exit 1
+old=$(realpath "$1"); new=$PWD/target/release/null; shift
+export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
+mkdir -p shots/old shots/new; rm -f shots/old/tour-* shots/new/tour-*
+for k in old new; do
+  [ $k = old ] && bin=$old || bin=$new
+  dev/slot gpu 3 dev/inside "cd shots/$k && timeout 400 $bin ${MODE:-} --tour $* >/dev/null 2>&1" &
+done
+wait
+size=1280x720; case "${MODE:-}" in *--large*) size=2560x1440 ;; esac
+for f in shots/old/tour-*.rgba; do
+  n=$(basename "$f" .rgba); [ -e "shots/new/$n.rgba" ] || { echo "missing $n"; continue; }
+  d=$(magick compare -metric RMSE -size $size -depth 8 "rgba:$f" "rgba:shots/new/$n.rgba" null: 2>&1 | sed 's/.*(\(.*\))/\1/')
+  printf '%s %s\n' "$d" "$n"
+done | sort -gr > shots/differences.txt
+head -"${LINES_MAX:-25}" shots/differences.txt
+page=()
+while read -r _ n; do
+  for k in old new; do page+=("(" -size $size -depth 8 "rgba:shots/$k/$n.rgba" -flip -alpha off -resize 640x360 -set label "$k ${n#tour-}" ")"); done
+done < <(head -"${PAIRS:-4}" shots/differences.txt | grep -v missing)
+[ ${#page[@]} = 0 ] || magick montage "${page[@]}" -tile 2x -geometry +4+4 -background '#111' -fill white shots/pairs.jpg

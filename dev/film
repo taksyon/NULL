@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# film SHOT STEP COUNT: one shot of src/portrait.rs COUNT times, each STEP seconds later
+# than the one before, to judge a movement. Build first. One page: shots/film.jpg
+#   dev/film hands-cut-a 0.0167 16
+#   MODE=--alive    draw every picture in between too, as in play (averaging, effects)
+#   COLS=4 SIZE=480x270
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p shots; rm -f shots/tour-*.rgba
+export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
+dev/slot gpu 3 dev/inside "cd shots && timeout 240 ../target/release/null ${MODE:-} --tour film=$1,$2,$3 2>&1 | grep -E 'panicked|rror' | head"
+exec dev/sheet film "${COLS:-4}" "${SIZE:-480x270}"

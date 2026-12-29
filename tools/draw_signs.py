@@ -299,6 +299,7 @@ def main():
         out += struct.pack("<4f", x / WIDTH, y / height, (x + tw) / WIDTH, (y + th) / height)
         out += struct.pack("<3f", w / 100, h / 100, (TIGHT if style else MARGIN) / 100)
     out += sheet.tobytes()
+    (ROOT / "packed/signs.nsg").unlink(missing_ok=True)  # It may be a link to a shared file.
     (ROOT / "packed/signs.nsg").write_bytes(out)
     print(f"{len(SIGNS)} signs, {WIDTH}x{height}, {len(out) / 1e6:.1f} MB")
     if len(sys.argv) > 1:

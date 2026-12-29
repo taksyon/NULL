@@ -122,6 +122,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn a_cramp_bends_the_body_but_does_not_stretch_it() {
         let lib = Library::read(&assets::read("clips.nac")).unwrap();
         let bytes = assets::read("null.nac");

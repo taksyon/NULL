@@ -52,6 +52,7 @@ def pack(name, entry):
         light = compress([file["Emission"], "-alpha", "off"], "dxt1", work)
     data = b"NFC1" + struct.pack("<II", SIZE, LEVELS) + colour + light
     path = ROOT / "packed" / f"facade_{name}.nfc"
+    path.unlink(missing_ok=True)  # It may be a link to a shared file.
     path.write_bytes(data)
     print(path.name, len(data), flush=True)
 

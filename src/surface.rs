@@ -1,3 +1,5 @@
+//! Pictures on surfaces: loads the procedural and the photographed textures into their
+//! units, and draws the mirror picture of the street for wet asphalt.
 use super::*;
 extern "C" {
     fn glTexImage2D(

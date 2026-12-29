@@ -2,7 +2,9 @@
 //!
 //! Writes one raw 1280x720 RGBA frame per viewpoint, named tour-<name>.rgba, to
 //! the current directory. tools/tour.py turns them into a contact sheet. A name
-//! after the flag (`--tour lobby`) limits the run to matching viewpoints.
+//! after the flag (`--tour lobby`) limits the run to matching viewpoints. Any other place
+//! can be photographed without compiling: `at=0,1.6,19,0,2,-30` has the eyes at the first
+//! three numbers and looks at the last three.
 use super::*;
 use crate::motion::{Act, Look};
 
@@ -1227,6 +1229,17 @@ fn roam(seed: u32) -> Vec<Stop> {
     list
 }
 
+/// A viewpoint from the command line, see the top of this file.
+fn given(wanted: &str) -> Option<Stop> {
+    let n: Vec<f32> = wanted.strip_prefix("at=")?.split(',').filter_map(|x| x.parse().ok()).collect();
+    let &[x, y, z, a, b, c] = &n[..] else {
+        println!("{wanted}: six numbers, please: the place of the eyes, then what to look at");
+        return None;
+    };
+    let name = format!("at-{x}-{y}-{z}").leak();
+    Some(Stop { name, eye: V(x, y, z), look_at: V(a, b, c), setup: |_| {} })
+}
+
 /// Point the player's head at something.
 pub(super) fn stand(g: &mut Game, eye: V, look_at: V) {
     let view = (look_at - eye).unit();
@@ -1251,11 +1264,12 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         calm.cloak = 9.;
         calm.tick(1. / 120., &[0; 512]);
     }
-    let random = wanted.iter().find_map(|w| w.strip_prefix("roam=")?.parse().ok());
-    for stop in random.map_or_else(|| stops().into_iter().chain(impulses()).collect(), roam) {
-        if random.is_none() && !wanted.is_empty() && !wanted.iter().any(|w| fits(stop.name, w)) {
-            continue;
-        }
+    let mut list: Vec<Stop> = stops().into_iter().chain(impulses()).filter(|s| wanted.is_empty() || wanted.iter().any(|w| fits(s.name, w))).collect();
+    if let Some(seed) = wanted.iter().find_map(|w| w.strip_prefix("roam=")?.parse().ok()) {
+        list = roam(seed);
+    }
+    list.extend(wanted.iter().filter_map(|w| given(w)));
+    for stop in list {
         let mut g = calm.clone();
         (stop.setup)(&mut g);
         for _ in 0..60 {

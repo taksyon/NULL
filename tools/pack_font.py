@@ -64,5 +64,6 @@ canvas.extend(bytes(height * WIDTH - len(canvas)))
 out = b"NFN1" + struct.pack("<3I", WIDTH, height, len(FACES))
 for left, top, right, bottom, *rest in boxes:
     out += struct.pack("<7f", left / WIDTH, top / height, right / WIDTH, bottom / height, *rest)
+(ROOT / "packed" / "font.nfn").unlink(missing_ok=True)  # It may be a link to a shared file.
 (ROOT / "packed" / "font.nfn").write_bytes(out + canvas)
 print(f"{len(boxes)} letters, {WIDTH}x{height}")

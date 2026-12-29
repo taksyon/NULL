@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# sheet NAME COLUMNS SIZE: turn the raw pictures in shots/ into JPEGs and put them all on
+# one page, shots/NAME.jpg. Used by shot, film and play.
+cd "$(dirname "$0")/../shots" || exit 1
+list=()
+for f in tour-*.rgba; do
+  [ -e "$f" ] || { echo "no picture was written"; exit 1; }
+  size=1280x720; [ "$(stat -c %s "$f")" = 14745600 ] && size=2560x1440
+  magick -size $size -depth 8 "rgba:$f" -flip -alpha off -quality 90 "${f%.rgba}.jpg" && rm "$f"
+  list+=("${f%.rgba}.jpg")
+done
+magick montage -label '%t' "${list[@]}" -tile "$2x" -geometry "$3+3+3" -background '#111' -fill white "$1.jpg"
+echo "shots/$1.jpg  (${#list[@]} pictures: shots/${list[0]}$([ ${#list[@]} -gt 1 ] && echo ' ...'))"

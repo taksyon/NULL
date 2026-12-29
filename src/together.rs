@@ -1,0 +1,201 @@
+//! Tests for both hands at once.
+//!
+//! The clips of the right and the left arm come from different files, and each file has
+//! its own tests. Here somebody mashes all keys in no particular order for minutes, and
+//! after every picture we ask: did a hand jump? Is a wrist bent farther than a wrist can?
+use super::*;
+use arms::{LEFT, RIGHT};
+use tests::{hero, street};
+
+const DT: f32 = 1. / 120.;
+const W: usize = 26;
+const SPACE: usize = 44;
+const SHIFT: usize = 225;
+const CTRL: usize = 224;
+
+/// Both hands as they are drawn, seen from the eye: +X is left, +Y up, +Z ahead.
+#[derive(Clone, Copy)]
+struct Seen {
+    /// The frame of the left and the right hand.
+    hand: [Frame; 2],
+    /// Tip of an index finger, tip of the blade.
+    tips: [V; 2],
+    /// How far each hand is bent from the line of its forearm, in degrees.
+    bent: [f32; 2],
+}
+
+fn seen(g: &Game, f: &Figure, arms: &arms::Arms) -> Seen {
+    let bind = &arms.body.bind;
+    let view = Quat::yaw(g.dir().0.atan2(g.dir().2)).then(Quat::about(X, -g.pitch)).inverse();
+    let eye = g.eye();
+    let bone = |b: usize| {
+        let m = &f.palette[b * 3..];
+        let row = |i: usize| V(m[i][0], m[i][1], m[i][2]);
+        // The palette holds the turn away from the bind pose, row by row.
+        let turn = Quat::from_axes([V(row(0).0, row(1).0, row(2).0), V(row(0).1, row(1).1, row(2).1), V(row(0).2, row(1).2, row(2).2)]);
+        let p = bind[b].at;
+        let at = V(row(0).dot(p) + m[0][3], row(1).dot(p) + m[1][3], row(2).dot(p) + m[2][3]);
+        Frame { turn: view.then(turn).then(bind[b].turn), at: view.rotate(at - eye) }
+    };
+    let hand = [bone(LEFT + 3), bone(RIGHT + 3)];
+    let bent = [LEFT, RIGHT].map(|arm| {
+        let rest = (bind[arm + 8].at - bind[arm + 3].at).unit();
+        let k = (arm == RIGHT) as usize;
+        let along = hand[k].turn.then(bind[arm + 3].turn.inverse()).rotate(rest);
+        (hand[k].at - bone(arm + 2).at).unit().dot(along).clamp(-1., 1.).acos().to_degrees()
+    });
+    let b = &f.blade;
+    let tip = V(b[12], b[13], b[14]) + V(b[4], b[5], b[6]) * 0.6;
+    Seen { hand, tips: [bone(LEFT + 6).at, view.rotate(tip - eye)], bent }
+}
+
+/// Numbers without a pattern, always the same.
+struct Luck(u32);
+impl Luck {
+    fn next(&mut self, n: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.0 >> 12) % n
+    }
+}
+
+/// Somebody mashes the keys. `look` gets the last three pictures, the last one first, and
+/// what was pressed when.
+fn mash(rounds: std::ops::Range<u32>, mut look: impl FnMut(&Game, [Seen; 3], &dyn Fn() -> String)) {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for round in rounds {
+        let mut luck = Luck(round * 7919 + 17);
+        let mut g = street();
+        g.owned.iter_mut().for_each(|o| *o = false);
+        let mut f = Figure::default();
+        let mut keys: Vec<usize> = vec![];
+        let (mut next, mut burn, mut arc) = (30, 0, 0f32);
+        let mut story: Vec<(i32, String)> = Vec::new();
+        let mut last: [Option<Seen>; 2] = [None; 2];
+        for i in 0..1500 {
+            g.energy = 100.;
+            g.cloak = 9.;
+            if i == next {
+                next += 6 + luck.next(70) as i32;
+                let what = luck.next(17);
+                let mut say = |s: &str| story.push((i, s.to_string()));
+                match what {
+                    0..=2 => { g.key(9); say("cut") }
+                    3 | 4 => { g.attack(false); say("shot") }
+                    5 => { g.poise.casts(0, false); g.aim = false; say("glitch") }
+                    6 => { g.power(1); say("overclock"); g.slow = 0. }
+                    7 => { g.poise.casts(2, false); say("ghostwire") }
+                    8 => { g.poise.casts(3, false); say("impulse") }
+                    9 => { g.poise.casts(4, false); say("blackout") }
+                    10 => { g.aim = !g.aim; say(if g.aim { "aim" } else { "no aim" }) }
+                    11 => { let b = !g.block; g.guard_up(b); say(if b { "block" } else { "no block" }) }
+                    12 => { g.cycle(1); say("round") }
+                    13 => { burn = i + 40; say("arc") }
+                    14 => { keys = vec![W, SHIFT]; say("sprint") }
+                    15 => { keys = [vec![], vec![W], vec![W, CTRL]][luck.next(3) as usize].clone(); say(&format!("keys {keys:?}")) }
+                    _ => { keys.push(SPACE); say("jump") }
+                }
+            }
+            if g.b.p.2 < -10. || g.b.p.len() > 40. { g.b = body(V(0., 0., 20.)); last = [None; 2]; }
+            arc += ((i < burn) as u8 as f32 - arc) * 0.1;
+            g.arc.on = if arc < 0.01 { 0. } else { arc };
+            let mut down = [0; 512];
+            keys.iter().for_each(|&k| down[k] = 1);
+            g.tick(DT, &down);
+            keys.retain(|&k| k != SPACE || i % 20 != 0);
+            if i % 2 == 1 { continue }
+            hero.raise(arms, &g, g.eye(), &mut f);
+            let now = seen(&g, &f, arms);
+            if let [Some(a), Some(b)] = last {
+                look(&g, [now, b, a], &|| {
+                    let last = story.iter().rev().take(4).map(|(k, s)| format!("{s} {:.2}", (i - k) as f32 * DT));
+                    format!("round {round} step {i}: {}", last.collect::<Vec<_>>().join(", "))
+                });
+            }
+            last = [last[1], Some(now)];
+        }
+    }
+}
+
+/// How hard hand `n` was thrown out of its way between two pictures, in metres and degrees.
+/// None while it strikes or shoots: then it may whip.
+fn jolt(g: &Game, [now, b, a]: &[Seen; 3], n: usize) -> Option<(f32, f32)> {
+    if if n == 0 { g.poise.shot < 0.07 } else { g.poise.swing < 0.24 } {
+        return None;
+    }
+    let turned = |x: &Seen, y: &Seen| x.hand[n].turn.inverse().then(y.hand[n].turn).0[3].abs().min(1.).acos().to_degrees() * 2.;
+    let way = (now.hand[n].at - b.hand[n].at) - (b.hand[n].at - a.hand[n].at);
+    Some((way.len(), (turned(b, now) - turned(a, b)).abs()))
+}
+
+/// Whatever is pressed in whatever order, neither hand ever jumps to another place.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn no_hand_ever_jumps() {
+    mash(0..12, |g, seen, tell| {
+        for (n, name) in ["left", "right"].into_iter().enumerate() {
+            if let Some((way, turn)) = jolt(g, &seen, n) {
+                assert!(way < 0.22 && turn < 75., "{name} hand: {way:.3} m, {turn:.0} degrees, {}", tell());
+            }
+        }
+    });
+}
+
+/// `cargo test --release -- --ignored --nocapture where_hands_jump`: the worst moments.
+#[test]
+#[ignore]
+fn where_hands_jump() {
+    let mut found: Vec<(f32, String)> = Vec::new();
+    let mut bends: Vec<(f32, String)> = Vec::new();
+    let mut tips: Vec<(f32, String)> = Vec::new();
+    mash(0..60, |g, seen, tell| {
+        let [now, b, a] = seen;
+        for (n, name) in ["left", "right"].into_iter().enumerate() {
+            if let Some((way, turn)) = jolt(g, &seen, n) {
+                found.push((way * 100. + turn * 0.12, format!("{name} {way:.3} m {turn:.0} deg  at {:.2?} {}", now.hand[n].at, tell())));
+                let flick = ((now.tips[n] - b.tips[n]) - (b.tips[n] - a.tips[n])).len();
+                tips.push((flick * 100., format!("{name} tip at {:.2?} {}", now.tips[n], tell())));
+            }
+            bends.push((now.bent[n], format!("{name} at {:.2?} {}", now.hand[n].at, tell())));
+        }
+    });
+    for list in [&mut found, &mut tips, &mut bends] {
+        list.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut told: Vec<String> = Vec::new();
+        for (x, s) in list.iter() {
+            let key: String = s.split("round").last().unwrap_or("").chars().filter(|c| c.is_alphabetic()).collect::<String>() + &s[..5];
+            if !told.contains(&key) {
+                println!("{x:6.1}  {s}");
+                told.push(key);
+            }
+            if told.len() > 20 { break }
+        }
+        println!();
+    }
+}
+
+/// How far each hand moves while the legs do different things, to compare the two.
+/// `cargo test --release -- --ignored --nocapture how_far_hands_move`
+#[test]
+#[ignore]
+fn how_far_hands_move() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for (name, keys, before, long) in [("idle", &[][..], 1., 4.), ("jog", &[W], 0.6, 1.4), ("sprint", &[W, SHIFT], 0.8, 1.2), ("sneak", &[W, CTRL], 1., 1.6), ("crouch", &[CTRL], 1., 4.)] {
+        let mut g = street();
+        g.b.p = V(0., 0., 20.);
+        tests::hold(&mut g, keys, before, |_| {});
+        let mut f = Figure::default();
+        let (mut low, mut high) = ([V(9., 9., 9.); 4], [V(-9., -9., -9.); 4]);
+        tests::hold(&mut g, keys, long, |g| {
+            hero.raise(arms, g, g.eye(), &mut f);
+            let s = seen(g, &f, arms);
+            for (i, p) in [s.hand[0].at, s.hand[1].at, s.tips[0], s.tips[1]].into_iter().enumerate() {
+                low[i] = V(low[i].0.min(p.0), low[i].1.min(p.1), low[i].2.min(p.2));
+                high[i] = V(high[i].0.max(p.0), high[i].1.max(p.1), high[i].2.max(p.2));
+            }
+        });
+        let cm = |i: usize| (high[i] - low[i]) * 100.;
+        println!("{name:7} left {:5.1?}  right {:5.1?}  finger {:5.1?}  blade tip {:5.1?}", cm(0), cm(1), cm(2), cm(3));
+    }
+}

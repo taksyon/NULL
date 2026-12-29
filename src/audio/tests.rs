@@ -42,6 +42,8 @@ fn every_cue() -> Vec<Cue> {
         Cue::Switch,
         Cue::Vector,
         Cue::Razor,
+        Cue::Struck(false),
+        Cue::Struck(true),
         Cue::Contact,
         Cue::Clang,
         Cue::Seize,
@@ -135,6 +137,44 @@ fn seconds(mixer: &mut Mixer, time: f32, music: f32, scene: &Ambience) -> Vec<f3
     let mut out = vec![0.; (time * RATE) as usize * 2];
     mixer.mix(&mut out, 1., music, scene);
     out
+}
+
+/// The ear is strict about blows: heard a little before they are seen, they seem to belong
+/// to somebody else. So the swish is loudest while the edge crosses the picture, a hit
+/// begins right then, and a shot caught on the blade rings at once.
+#[test]
+fn blows_are_heard_when_they_are_seen() {
+    // Milliseconds until a recording is a third as loud as it gets, and until its loudest.
+    let when = |cue: Cue, variant: usize| {
+        let shot = cues::shots(cue)[0].unwrap();
+        let clip = bank::bank().variants(shot.family)[variant];
+        let place = voice::Placement { at: None, gain: 1., reach: 1., send: 0., muffle: 0. };
+        let mut voice = voice::Voice::new(shot.family, clip, 1., shot.late, place, &Listener::default());
+        // Blocks of five milliseconds.
+        let size = (RATE / 200.) as usize;
+        let loud: Vec<f32> = (0..60)
+            .map(|_| {
+                let (mut out, mut echo) = (vec![[0f32; 2]; size], vec![[0f32; 2]; size]);
+                voice.mix(&mut out, &mut echo, &Listener::default(), 1.);
+                (out.iter().map(|x| x[0] * x[0]).sum::<f32>() / size as f32).sqrt()
+            })
+            .collect();
+        let most = loud.iter().fold(0f32, |a, b| a.max(*b));
+        let at = |share: f32| loud.iter().position(|x| *x >= most * share).unwrap() as f32 * 5.;
+        (at(0.35), at(1.))
+    };
+    let cross = crate::cuts::CROSS * 1000.;
+    for (cue, count) in [(Cue::Razor, 5), (Cue::Struck(false), 4), (Cue::Struck(true), 4), (Cue::Clang, 4)] {
+        for variant in 0..count {
+            let (start, peak) = when(cue, variant);
+            let right = match cue {
+                Cue::Razor => (cross - 28.0..cross + 8.).contains(&peak),
+                Cue::Struck(_) => (cross - 8.0..cross + 16.).contains(&start),
+                _ => start < 15.,
+            };
+            assert!(right, "{cue:?} {variant}: from {start} ms, loudest at {peak} ms");
+        }
+    }
 }
 
 /// A misspelt name in the cue table would only show up when that cue is played.

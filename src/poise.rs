@@ -26,6 +26,8 @@ data! {
         inward: bool,
         /// Seconds since a bottle or a can left the hand, and since a body was thrown.
         tossed: f32,
+        // Seconds since the hand picked up a bottle or a can.
+        fetched: f32,
         hurled: f32,
         /// Drawing back to throw a body: 0..1.
         heft: f32,
@@ -71,6 +73,11 @@ data! {
         fidget: f32,
         leisure: f32,
         whims: u32,
+        /// Weights of the legs, for the arms: sprinting, sneaking, and hanging on or climbing
+        /// something.
+        rush: f32,
+        crept: f32,
+        hung: f32,
         /// Who is or was just in that hold.
         victim: Option<usize>,
         /// Seconds since the feet left the ground, and smoothed vertical speed.
@@ -111,6 +118,7 @@ impl Default for Poise {
             inward: false,
             landed: PAST,
             tossed: PAST,
+            fetched: PAST,
             hurled: PAST,
             heft: 0.,
             dive: 0.,
@@ -137,6 +145,9 @@ impl Default for Poise {
             fidget: PAST,
             leisure: 0.,
             whims: 0,
+            rush: 0.,
+            crept: 0.,
+            hung: 0.,
             victim: None,
             air: 0.,
             footing: 1.,
@@ -201,6 +212,8 @@ impl Game {
         } else {
             gait_for(self.motion.speed, self.motion.act)
         };
+        ease(&mut p.crept, (act == Act::Prowl) as u8 as f32, 11., dt);
+        ease(&mut p.hung, (act == Act::Climb) as u8 as f32, 14., dt);
         if act != Act::Air && self.motion.act == Act::Air {
             p.landed = 0.;
             p.impact = ((-p.rise - 2.5) / 11.).clamp(0.12, 1.);
@@ -208,7 +221,7 @@ impl Game {
         self.motion.set(act);
         self.motion.advance(moved, facing, dt);
 
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.fetched, &mut p.hurled, &mut p.tuck] {
             *t = (*t + dt).min(PAST);
         }
         p.clock += dt;
@@ -219,6 +232,9 @@ impl Game {
         ease(&mut p.prongs, pronged as u8 as f32, 13., dt);
         ease(&mut p.open, empty as u8 as f32, if empty { 32. } else { 20. }, dt);
         p.idle_hand(self.arc.on, leisure, dt);
+        let rush = ((self.motion.speed - 5.6) / 1.6).clamp(0., 1.) * p.footing;
+        let rate = if rush > p.rush { 14. } else { 10. };
+        ease(&mut p.rush, rush, rate, dt);
         ease(&mut p.footing, (p.air <= 0.) as u8 as f32, 12., dt);
         let velocity = moved * (1. / dt);
         ease(&mut p.rise, velocity.1, 30., dt);
@@ -281,9 +297,9 @@ impl Game {
         self.motion.advance(O, facing, dt);
         let p = &mut self.poise;
         p.clock += dt;
-        // Neither does the arm freeze in the middle of a shot, a power or a cut. The smear
-        // behind the blade and the head would otherwise stop halfway, too.
-        for t in [&mut p.shot, &mut p.cast, &mut p.click, &mut p.swing] {
+        // A cut, a shot or a power runs out, too: the arm, the smear behind the blade and
+        // the head would otherwise stop halfway and stay there.
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click] {
             *t = (*t + dt).min(PAST);
         }
         p.velocity = O;

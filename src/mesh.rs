@@ -1,3 +1,7 @@
+//! Shapes for the older, simple people and their gear, and tools the newer code still uses:
+//! [`tube`], [`oval`], [`milled`] for a block with bevelled edges, [`cross`] and [`emit`].
+//!
+//! Without the asset files (or with --procedural) everybody is drawn from these parts.
 use super::*;
 use std::f32::consts::TAU;
 pub(super) fn cross(a: V, b: V) -> V {

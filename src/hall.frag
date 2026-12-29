@@ -386,8 +386,11 @@ void main(){
             // Little of the light in the room finds its way down there either.
             corner*=mix(1.,.55+.45*at,smoothstep(13.,7.,dist));
         }
-        vec4 paint=texture2DArrayGrad(paints,vec3(st,kind),dx,dy);
-        vec4 finish=texture2DArrayGrad(finishes,vec3(st,kind),dx,dy);
+        vec4 paint=vec4(0.),finish=vec4(0.);
+        if(other<.996){
+            paint=texture2DArrayGrad(paints,vec3(st,kind),dx,dy);
+            finish=texture2DArrayGrad(finishes,vec3(st,kind),dx,dy);
+        }
         if(other>.004){
             vec2 st2=vec2(.437,.291)-st;
             vec4 paint2=texture2DArrayGrad(paints,vec3(st2,kind),dx,dy);

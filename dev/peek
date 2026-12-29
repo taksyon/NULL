@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""peek: look something up in the source without reading whole files.
+
+    dev/peek -s                 the areas of the source (docs/agents/MAP.md)
+    dev/peek -s sound rope      an area with all its files, or else the lines of the map
+                                with that word in them
+    dev/peek -i pipes cuts      the opening comments of files: what they are for and why
+    dev/peek src/pipes.rs       outline: every item with its line, one sentence each
+    dev/peek blade_hit          the whole item, comment included (also Game::blade_hit)
+    dev/peek Game.climb         only the fields of Game whose name contains "climb"
+    dev/peek -u next_cut        who uses it: file, line, enclosing item
+    dev/peek -w rain puddle     where is something about these words? The best 24 places
+    dev/peek -b metal           recordings in the game with that word in their name: how many
+                                variants, how long, when they are loudest, which cue plays them
+    dev/peek -m                 write docs/agents/MAP.md again, and tell what AGENTS.md and the
+                                skills name that no longer exists (dev/test does that too)
+
+The source is about 800,000 tokens. An outline costs a tenth of its file, one item a few
+hundred tokens. Options: -a also lists tests, -f never shortens.
+"""
+import array
+import re
+import struct
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAP = ROOT / "docs/agents/MAP.md"
+# An item longer than this is cut, unless -f is given.
+LONG = 170
+
+# Which files belong together. A new file shows up under "Not sorted yet" until it is
+# added here. The words are what one would look for, not the exact file names.
+AREAS = [
+    ("Start here", "main game store math settings keys tests"),
+    ("What the player can do", "abilities glitch combat cuts rounds arc plunge pounce finisher heave ragdoll droop cramp reel toss guest cheats veil shock"),
+    ("Moving", "physics pipes lines holds airways boom headwork moves"),
+    ("Characters", "ai nav crowd seats hunter protector vermin chatter scan torch"),
+    ("The place", "level district homes westside westfront eastside eastfront backrooms clutter outskirts mission"),
+    ("Things that react", "world blaze sprinkle steam hearth loads vending motor storm incidents stains glimmer"),
+    ("Turning boxes into architecture", "geometry mesh surface fittings outfit stacks tenement rigging wiring scraps rungs sheetmetal props pickups litter neon assets"),
+    ("Drawing a picture", "render light hall city post steady lamps bake shades contact beams echo looking_glass hidden meter hud letters testing"),
+    ("Effects", "arclight blasts flames plumes splatter streak gravity rift nightmare marker afterimage sights feed glow hologram"),
+    ("People on screen", "actor motion gait skin armor hero poise ownbody"),
+    ("The player's arms", "arms arm_left arm_right arm_climb lefthand shove heft grasp clinch raised launcher sleeve arsenal"),
+    ("Sound", "audio listen audio/bank audio/cues audio/voice audio/mixer audio/dsp audio/reverb audio/beds audio/far audio/arcing audio/rush audio/score audio/speaker audio/tests"),
+    ("Pictures and scripts for checks", "tour portrait arcshots rehearsal stage title briefing"),
+]
+
+
+def blank(text, rust=True):
+    """The same text with comments and strings turned into spaces, so that brackets count."""
+    out, i, n = list(text), 0, len(text)
+
+    def wipe(a, b):
+        for k in range(a, min(b, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            wipe(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            wipe(i, end)
+            i = end
+        elif rust and c == "r" and (m := re.compile(r'r(#*)"').match(text, i)) and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
+            end = text.find('"' + m[1], m.end())
+            end = n if end < 0 else end + 1 + len(m[1])
+            wipe(i, end)
+            i = end
+        elif c == '"':
+            k = i + 1
+            while k < n and text[k] != '"':
+                k += 2 if text[k] == "\\" else 1
+            wipe(i, k + 1)
+            i = k + 1
+        elif rust and c == "'":
+            # A character, or the name of a lifetime.
+            m = re.compile(r"'(\\.[^']*|[^\\'])'").match(text, i)
+            if m:
+                wipe(i, m.end())
+                i = m.end()
+            else:
+                i += 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+ITEM = re.compile(
+    r"^(?P<pad> *)(?:pub(?:\([^)]*\))? +)?(?:(?:const|unsafe|async|default) +|extern +(?:\"C\"|   ) +)*"
+    r"(?P<what>fn|struct|enum|union|trait|impl|mod|const|static|type|macro_rules!)\b(?: +mut\b)?\s*(?P<rest>[^\n]*)", re.M)
+GLSL = re.compile(r"^(?P<what>void|float|vec[234]|mat[234]|bool|int) +(?P<name>\w+)\s*\(", re.M)
+PYTHON = re.compile(r"^(?P<pad> *)(?P<what>def|class) +(?P<name>\w+)|^(?P<const>[A-Z][A-Z_0-9]+) *=", re.M)
+
+
+class Item:
+    def __init__(self, path, what, name, first, last, start, inside, head, doc, test):
+        self.path, self.what, self.name = path, what, name
+        # Lines, counted from 1: the item itself, and where its comment begins.
+        self.first, self.last, self.start = first, last, start
+        self.inside, self.head, self.doc, self.test = inside, head, doc, test
+
+
+def comment_above(lines, k):
+    """First line (index) of the comments and attributes right above line index `k`."""
+    while k > 0 and re.match(r"\s*(///|//[^/!]|//$|#\[|#!\[|\))", lines[k - 1]):
+        k -= 1
+    return k
+
+
+def sentence(text):
+    """The first sentence, without markup and without the marks where shaders are put together."""
+    text = re.sub(r"\bSHARED_[A-Z]+\b", "", text)
+    text = re.sub(r"\[`?([^\]`]+)`?\](\([^)]*\))?", r"\1", re.sub(r"\s+", " ", text)).strip().replace("`", "")
+    m = re.match(r"(.+?[.!?])( |$)", text)
+    return (m[1] if m else text).rstrip(".:")
+
+
+def items(path):
+    """Every item of a file, in order, with the item it is inside of."""
+    text = path.read_text(errors="replace")
+    lines = text.split("\n")
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+
+    def line_of(at):
+        lo, hi = 0, len(starts) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            lo, hi = (mid, hi) if starts[mid] <= at else (lo, mid - 1)
+        return lo
+
+    found = []
+    if path.suffix == ".py":
+        marks = [m for m in PYTHON.finditer(text) if m["const"] or len(m["pad"]) <= 4]
+        for m in marks:
+            k = line_of(m.start())
+            pad = len(m["pad"] or "")
+            end = k + 1
+            while end < len(lines) and (not lines[end].strip() or len(lines[end]) - len(lines[end].lstrip()) > pad or lines[end][pad:pad + 1] in ")]}"):
+                end += 1
+            while end > k + 1 and not lines[end - 1].strip():
+                end -= 1
+            above = k
+            while above > 0 and lines[above - 1].startswith("#"):
+                above -= 1
+            quoted = re.match(r'\s*"""(.*?)(\n\s*\n|""")', "\n".join(lines[k + 1:k + 8]), re.S)
+            doc = quoted[1] if quoted else " ".join(x.lstrip("# ") for x in lines[above:k])
+            found.append(Item(path, m["what"] or "const", m["name"] or m["const"], k + 1, end, above + 1, "", lines[k].strip(), sentence(doc), False))
+        return found
+    bare = blank(text, path.suffix == ".rs")
+
+    def close(at):
+        """Position after the item that begins at `at`: its last bracket or semicolon."""
+        depth, i = 0, at
+        while i < len(bare):
+            c = bare[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth == 0 and c == "}":
+                    return i + 1
+                if depth < 0:
+                    return i
+            elif c == ";" and depth == 0:
+                return i + 1
+            i += 1
+        return len(bare)
+
+    if path.suffix != ".rs":
+        for m in GLSL.finditer(bare):
+            end = close(m.start())
+            if bare[end - 1:end] == ";":
+                continue
+            k = line_of(m.start())
+            up = comment_above(lines, k)
+            doc = sentence(" ".join(x.strip().lstrip("/ ") for x in lines[up:k]))
+            found.append(Item(path, "fn", m["name"], k + 1, line_of(end - 1) + 1, up + 1, "", lines[k].strip().rstrip("{ "), doc, False))
+        return found
+    # What we are inside of: (end position, name shown, is it test code)
+    nest = []
+    for m in ITEM.finditer(bare):
+        at = m.start()
+        while nest and nest[-1][0] <= at:
+            nest.pop()
+        what, rest = m["what"], m["rest"]
+        # Items inside a function are not worth a line, and `const fn` is a function.
+        if nest and nest[-1][1] is None:
+            continue
+        if what == "impl":
+            name = re.sub(r"^<[^>]*>\s*", "", re.sub(r"\s*(\{.*|where.*)$", "", rest)).strip()
+        else:
+            n = re.match(r"(?:r#)?(\w+)", rest)
+            if not n:
+                continue
+            name = n[1]
+        end = close(m.end("what") if what != "impl" else at)
+        # `const X: [f32; 3] = ...;` has brackets before the end; go on to the semicolon.
+        if what in ("const", "static", "type"):
+            depth, i = 0, m.end("what")
+            while i < len(bare) and not (bare[i] == ";" and depth == 0):
+                depth += (bare[i] in "([{") - (bare[i] in ")]}")
+                i += 1
+            end = i + 1
+        k = line_of(at)
+        up = comment_above(lines, k)
+        doc = sentence(" ".join(x.strip()[3:].strip() for x in lines[up:k] if x.strip().startswith("///"))
+                       or " ".join(x.strip()[2:].strip() for x in lines[up:k] if x.strip().startswith("//")))
+        marks = " ".join(lines[up:k])
+        test = "#[test]" in marks or "cfg(test)" in marks or bool(nest and nest[-1][2])
+        # The signature up to the body, on one line.
+        body = bare.find("{", at, end) if what in ("fn", "struct", "enum", "impl", "mod", "trait", "union") else -1
+        head = re.sub(r"\s+", " ", text[at:body if body > 0 else min(end, starts[k + 1] - 1)]).strip().rstrip(",;")
+        inside = nest[-1][1] if nest else ""
+        found.append(Item(path, what, name, k + 1, line_of(end - 1) + 1, up + 1, inside, head, doc, test))
+        if what in ("impl", "mod", "trait"):
+            nest.append((end, name, test))
+        elif what == "fn":
+            nest.append((end, None, test))
+    return found
+
+
+def sources():
+    """Every file worth looking into."""
+    src = ROOT / "src"
+    return sorted(src.glob("*.rs")) + sorted(src.glob("*/*.rs")) + sorted(p for p in src.iterdir() if p.suffix in (".glsl", ".frag", ".vert"))
+
+
+def purpose(path):
+    """What the first comment of a file says: its first sentence."""
+    lines = []
+    text = path.read_text(errors="replace")
+    if path.suffix == ".py":
+        m = re.match(r'(?:#!.*\n)?"""(.*?)(\n\s*\n|""")', text, re.S)
+        return sentence(m[1]) if m else ""
+    for line in text.split("\n")[:60]:
+        s = line.strip()
+        if s.startswith("//!") or (s.startswith("//") and path.suffix != ".rs"):
+            if not s.strip("/! ") or s.startswith("// SHARED_"):
+                if lines:
+                    break
+                continue
+            lines.append(s.lstrip("/! "))
+        elif lines:
+            break
+    return sentence(" ".join(lines))
+
+
+def short(path):
+    return str(path.relative_to(ROOT))
+
+
+def cut(text, width):
+    return text if len(text) <= width else text[:width - 1].rstrip() + "…"
+
+
+def outline(path, everything):
+    text = path.read_text(errors="replace")
+    print(f"{short(path)}  {text.count(chr(10))} lines  {purpose(path)}")
+    tests, foreign = 0, 0
+    uniforms = re.findall(r"^(?:uniform|varying|attribute) +\w+ +([^;]+);", text, re.M) if path.suffix not in (".rs", ".py") else []
+    if uniforms:
+        print("  in: " + cut(", ".join(uniforms), 400))
+    for i in items(path):
+        if i.test and not everything:
+            tests += i.what == "fn" and i.last > i.first and "tests" not in i.name
+            continue
+        # Declarations of SDL and OpenGL: everybody knows those.
+        if i.what == "fn" and re.match(r"(gl|SDL_)[A-Z]", i.name):
+            foreign += 1
+            continue
+        if i.what in ("impl", "mod"):
+            if i.last > i.first and i.what == "impl":
+                print(f"  {i.head}")
+            continue
+        # What `impl Add for V` contains is always the same.
+        if " for " in i.inside and not everything:
+            continue
+        pad = "    " if i.inside else "  "
+        head = re.sub(r"^pub(\([^)]*\))? ", "", i.head)
+        # `&mut self` and the like say little here.
+        head = re.sub(r"\((&mut |&)?(mut )?self(, )?", "(", head)
+        lines = f"{i.first}" + (f"-{i.last}" if i.last - i.first > 40 else "")
+        print(cut(f"{pad}{lines} {head}", 118) + (f"  // {cut(i.doc, 92)}" if i.doc else ""))
+    if foreign:
+        print(f"  and {foreign} declarations of SDL and OpenGL")
+    if tests:
+        print(f"  and {tests} tests (-a lists them)")
+
+
+def file_named(word):
+    """The file somebody means by "src/pipes.rs", "pipes.rs", "audio/cues" or "pipes"."""
+    for q in (Path(word), ROOT / word, ROOT / "src" / word, ROOT / "tools" / word, ROOT / "src" / (word + ".rs"), ROOT / "tools" / (word + ".py")):
+        if q.is_file() and q.resolve().is_relative_to(ROOT):
+            return q.resolve()
+
+
+def intro(path):
+    """The opening comment in full."""
+    text = path.read_text(errors="replace")
+    print(f"== {short(path)}  {text.count(chr(10))} lines")
+    if path.suffix == ".py":
+        m = re.match(r'(?:#!.*\n)?"""(.*?)"""', text, re.S)
+        print(m[1].strip() if m else "no comment")
+        return
+    marks = "//!" if path.suffix == ".rs" else "//"
+    lines = text.split("\n")
+    while lines and not lines[0].startswith(marks):
+        if path.suffix == ".rs" and lines[0].strip():
+            return print("no comment")
+        lines.pop(0)
+    for line in lines:
+        if not line.startswith(marks):
+            break
+        print(line[len(marks):].removeprefix(" "))
+
+
+def show(item, full):
+    lines = item.path.read_text(errors="replace").split("\n")
+    where = f" in {item.inside}" if item.inside else ""
+    print(f"== {short(item.path)}:{item.first}-{item.last}{where}")
+    part = lines[item.start - 1:item.last]
+    pad = min((len(x) - len(x.lstrip()) for x in part if x.strip()), default=0)
+    many = len(part) > LONG and not full
+    for x in part[:LONG if many else None]:
+        print(x[pad:])
+    if many:
+        print(f"… {len(part) - LONG} more lines: sed -n {item.start + LONG},{item.last}p {short(item.path)}   (or -f)")
+
+
+def fields(struct, word, full):
+    """The fields of a struct whose name contains `word`, with their comments."""
+    for item in (i for p in sources() if p.suffix == ".rs" for i in items(p) if i.what in ("struct", "enum") and i.name == struct):
+        lines = item.path.read_text().split("\n")
+        above, hits = [], 0
+        for n in range(item.first, item.last - 1):
+            s = lines[n].strip()
+            if s.startswith("//"):
+                above.append(s)
+                continue
+            m = re.match(r"(?:pub(?:\([^)]*\))? )?(\w+)\b", s)
+            if m and word.lower() in m[1].lower():
+                hits += 1
+                print(f"{short(item.path)}:{n + 1}")
+                print("\n".join("  " + a for a in above + [s]))
+            # One comment may stand above several fields.
+            above = [] if s.endswith((",", "}", "{")) or not s else above
+        if not hits:
+            print(f"{struct} has no field with \"{word}\" in its name ({short(item.path)}:{item.first})")
+
+
+def find(name, full):
+    owner, _, last = name.rpartition("::")
+    hits = [i for p in sources() + sorted((ROOT / "tools").glob("*.py")) for i in items(p)
+            if i.name == last and i.what != "mod" and (i.what != "impl") and (not owner or owner in i.inside.split() or owner == i.path.stem)]
+    if not hits:
+        near = sorted({i.name for p in sources() for i in items(p) if last.lower() in i.name.lower() and not i.test})
+        print(f"nothing is called {name}" + (". Similar: " + ", ".join(near[:30]) if near else ". Try: dev/peek -w " + name))
+        return 1
+    total = sum(i.last - i.start + 1 for i in hits)
+    if len(hits) > 1 and total > LONG and not full:
+        print(f"{len(hits)} items are called {last}. Name one like Type::{last} or file::{last}:")
+        for i in hits:
+            print(f"  {short(i.path)}:{i.first}-{i.last}  {cut(i.inside + ' ' if i.inside else '', 40)}{cut(i.head, 80)}  // {cut(i.doc, 80)}")
+        return 0
+    for i in hits:
+        show(i, full)
+    return 0
+
+
+def uses(name):
+    word = re.compile(rf"\b{re.escape(name.rpartition('::')[2])}\b")
+    count = 0
+    for p in sources() + sorted((ROOT / "tools").glob("*.py")):
+        text = p.read_text(errors="replace")
+        if not word.search(text):
+            continue
+        its = items(p)
+        for n, line in enumerate(text.split("\n"), 1):
+            s = line.strip()
+            if not word.search(line) or s.startswith("//") or s.startswith("#"):
+                continue
+            home = [i for i in its if i.first <= n <= i.last and i.what not in ("mod", "impl")]
+            who = home[-1] if home else None
+            if who and who.name == name and who.first == n:
+                print(f"{short(p)}:{n}  DEFINED: {cut(s, 110)}")
+                continue
+            count += 1
+            label = (who.name if who else "-") + (" (test)" if who and who.test else "")
+            print(f"{short(p)}:{n}  {label}: {cut(s, 110)}")
+            if count >= 60:
+                print("… and more. Narrow it down with grep.")
+                return
+    print(f"{count} uses")
+
+
+def where(words):
+    """Rank items and files by how often the words appear in names and comments."""
+    # At the start of a word: "rain" is not about training or a drain.
+    tests = [re.compile(r"(?<![A-Za-z])" + re.escape(w), re.I) for w in words]
+    hits = []
+    for p in sources() + sorted((ROOT / "tools").glob("*.py")):
+        about = purpose(p)
+        score = sum(8 * bool(t.search(p.stem)) + 5 * bool(t.search(about)) for t in tests)
+        if score:
+            hits.append((score + 1, short(p), about))
+        lines = p.read_text(errors="replace").split("\n")
+        for i in items(p):
+            if i.test or i.what in ("impl", "mod"):
+                continue
+            above = " ".join(lines[i.start - 1:i.first - 1])
+            score = sum(6 * bool(t.search(i.name)) + 3 * bool(t.search(above)) for t in tests)
+            matched = sum(bool(t.search(i.name) or t.search(above)) for t in tests)
+            if score:
+                hits.append((score * matched, f"{short(p)}:{i.first}", f"{i.what} {i.name}" + (f"  // {i.doc}" if i.doc else "")))
+    hits.sort(key=lambda h: (-h[0], h[1]))
+    for _, place, text in hits[:24]:
+        print(cut(f"{place}  {text}", 170))
+    if len(hits) > 24:
+        print(f"… {len(hits) - 24} weaker ones")
+    if not hits:
+        print("nothing. Try another word, or grep.")
+
+
+def write_map():
+    """docs/agents/MAP.md: every file in one line, sorted by area."""
+    left = {p.relative_to(ROOT / "src").with_suffix("").as_posix(): p for p in sources() if p.suffix == ".rs"}
+    shaders = [p for p in sources() if p.suffix != ".rs"]
+    count = lambda p: p.read_text(errors="replace").count("\n")
+    out = ["# Map of the source", "",
+           "Made by `dev/peek -m` from the first comment of every file. Do not edit it, change the comment.",
+           "Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` one function.", ""]
+    groups = AREAS + [("Not sorted yet (add them to AREAS in dev/peek)", None)]
+    for title, names in groups:
+        mine = [n for n in names.split() if n in left] if names else sorted(left)
+        if not mine:
+            continue
+        out += [f"## {title}", ""]
+        for n in mine:
+            p = left.pop(n)
+            out.append(f"- `{n}.rs` {count(p)}: {cut(purpose(p), 150)}")
+        out.append("")
+    out += ["## Shaders (GLSL 1.20)", ""]
+    for p in shaders:
+        about = purpose(p)
+        out.append(f"- `{p.name}` {count(p)}" + (f": {cut(about, 150)}" if about else ""))
+    out += ["", "## Scripts", ""]
+    for p in sorted((ROOT / "tools").glob("*.py")):
+        out.append(f"- `tools/{p.name}` {count(p)}: {cut(purpose(p), 150)}")
+    text = "\n".join(out) + "\n"
+    MAP.parent.mkdir(parents=True, exist_ok=True)
+    changed = not MAP.exists() or MAP.read_text() != text
+    if changed:
+        MAP.write_text(text)
+    print(f"{short(MAP)}: {'written' if changed else 'still right'}")
+
+
+def stale():
+    """Names in the guides that nothing has any more: files, functions, constants."""
+    guides = [ROOT / "AGENTS.md", *sorted((ROOT / ".claude/skills").glob("*/SKILL.md"))]
+    code = "\n".join(p.read_text(errors="replace") for p in [*ROOT.glob("src/**/*.*"), *ROOT.glob("tools/*.py")])
+    words = set(re.findall(r"\w+", code))
+    for g in guides:
+        for w in dict.fromkeys(re.findall(r"`([^`\n]+)`", g.read_text())):
+            if re.fullmatch(r"(src|tools|dev|docs|assets)/[\w./*-]+", w):
+                fine = "*" in w or "packed" in w or (ROOT / w).exists()
+            elif re.fullmatch(r"\w+\.(rs|py|frag|vert|glsl|md|json|jsonl|txt)", w):
+                fine = any(ROOT.glob(f"**/{w}"))
+            elif re.fullmatch(r"[A-Za-z_]\w{3,}((::|\.)\w+)*(\(\))?", w):
+                fine = re.split(r"::|\.", w.rstrip("()"))[-1] in words or w in ("name_0", "name_1", "COLS", "uptime")
+            else:
+                continue
+            if not fine:
+                print(f"{g.relative_to(ROOT)} still mentions {w}")
+
+
+def bank(words):
+    """Families of recordings in assets/sfx/bank.bin. tools/pack_sounds.py has the format."""
+    data = (ROOT / "assets/sfx/bank.bin").read_bytes()
+    count = struct.unpack_from("<I", data, 4)[0]
+    families = {}
+    for i in range(count):
+        name, rate, first, length = struct.unpack_from("<24s3I", data, 8 + 36 * i)
+        name = name.rstrip(b"\0").decode()
+        families.setdefault(re.sub(r"_\d+$", "", name), []).append((rate, first, length))
+    used = (ROOT / "src/audio/cues.rs").read_text().splitlines()
+    found = [f for f in sorted(families) if not words or any(w.lower() in f for w in words)]
+    if not words:
+        return print(f"{count} recordings: " + " ".join(f"{f}{'*' + str(len(families[f])) if len(families[f]) > 1 else ''}" for f in found))
+    for f in found:
+        about = []
+        for rate, first, length in families[f]:
+            clip = array.array("h", data[8 + 36 * count + 2 * first:8 + 36 * count + 2 * (first + length)])
+            step = max(1, rate // 125)  # 8 thousandths of a second
+            power = [sum(x * x for x in clip[k:k + step]) for k in range(0, len(clip), step)]
+            about.append((length / rate, power.index(max(power)) * 8 if power else 0))
+        cues = [f"cues.rs:{n}" for n, line in enumerate(used, 1) if f'"{f}"' in line]
+        print(f"{f}  {len(about)} x {about[0][0]:.2f} s, loudest after {'/'.join(str(ms) for _, ms in about)} ms  {' '.join(cues)}")
+    if not found:
+        print("no recording is called that. Without a word: all names")
+
+
+def section(words):
+    """Parts of the map: the areas with a word in their title, or else the lines with it."""
+    parts = re.split(r"(?m)^(?=## )", MAP.read_text())[1:]
+    if not words:
+        return print("\n".join(f"{p.splitlines()[0][3:]}: {p.count(chr(10) + '- ')} files" for p in parts))
+    for w in map(str.lower, words):
+        whole = [p for p in parts if w in p.splitlines()[0].lower()]
+        lines = [line for p in parts for line in p.splitlines() if w in line.lower()]
+        print("".join(whole).strip() or "\n".join(lines) or f"the map does not know {w}. Try: dev/peek -w {w}")
+
+
+def main():
+    flags = {a for a in sys.argv[1:] if re.fullmatch(r"-[a-z]", a)}
+    words = [a for a in sys.argv[1:] if a not in flags]
+    full, everything = "-f" in flags, "-a" in flags
+    if "-m" in flags:
+        stale()
+        return write_map()
+    if "-s" in flags:
+        return section(words)
+    if "-b" in flags:
+        return bank(words)
+    if not words:
+        return print(__doc__.strip())
+    if "-u" in flags:
+        return uses(words[0])
+    if "-w" in flags:
+        return where(words)
+    if "-i" in flags:
+        for w in words:
+            path = file_named(w)
+            intro(path) if path else print(f"no file {w}. Try: dev/peek -w {w}")
+        return
+    code = 0
+    for w in words:
+        path = file_named(w) if "." in w or "/" in w else None
+        if path:
+            outline(path, everything)
+        elif re.fullmatch(r"\w+\.\w+", w) and not w.endswith((".rs", ".frag", ".vert", ".glsl", ".py")):
+            fields(*w.split("."), full)
+        else:
+            code |= find(w, full) or 0
+    return code
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        sys.exit(0)

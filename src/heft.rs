@@ -187,6 +187,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_hands_push_ahead_and_nothing_jumps() {
         let arms = arms::tests::arms().0;
         let (body, parents, eye) = (&arms.body, arms.parents(), arms.head());

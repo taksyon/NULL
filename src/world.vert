@@ -2,6 +2,9 @@
 varying vec3 p,n,vn,vp;
 varying vec4 col;
 varying vec2 meshUV,spot;
+// Some floors of hall.vert lie in the same plane as the streets. Both have to come out
+// equally far away, or chance decides which one shows.
+invariant gl_Position;
 uniform vec3 weather;
 void main(){
     meshUV=gl_MultiTexCoord0.xy;

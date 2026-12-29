@@ -113,4 +113,6 @@ def pack():
 
 if __name__ == "__main__":
     fetch(check_only=True)
-    (ROOT / "packed/cesium.nsk").write_bytes(pack())
+    data = pack()
+    (ROOT / "packed/cesium.nsk").unlink(missing_ok=True)  # It may be a link to a shared file.
+    (ROOT / "packed/cesium.nsk").write_bytes(data)

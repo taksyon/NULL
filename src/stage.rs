@@ -65,9 +65,8 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                 }
             } else if g.poise.victim == Some(i) {
                 let w = g.poise.grab;
-                if w > 0.5 {
-                    actor.motion = still(Act::Held, g.poise.clock);
-                }
+                let own = b.motion;
+                actor.motion = Motion { last: own.act, last_time: own.time, blend: w, ..still(Act::Held, g.poise.clock) };
                 // Through the player's eyes a head this close would fill the view.
                 let reach = if seen { HOLD } else { HOLD + 0.14 };
                 actor.p = b.b.p + (g.b.p + ahead * reach - b.b.p) * w;

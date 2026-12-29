@@ -228,7 +228,7 @@ def clips(arms, stand):
     def wheel(at, turn):
         """The palm looks ahead. `turn` 0: the thumb points right. 90: it points up."""
         a = math.radians(turn)
-        along = (math.sin(a) * 0.62 + 0.08, math.cos(a) * 0.95 + 0.12, 0.42)
+        along = (math.sin(a) * 0.46 + 0.08, math.cos(a) * 0.95 + 0.12, 0.42 + 0.16 * max(0, math.sin(a)))
         return Arm(at, along, (-math.cos(a), math.sin(a), 0.1), (0.9, -1, 0.0), 0.85)
     closed = shape([(44, 62, 38), (50, 66, 40), (54, 68, 42), (56, 66, 42)], (6, 1, -4, -10), (22, 6, 20, 34))
     out["grab"] = flow(

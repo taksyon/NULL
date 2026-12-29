@@ -89,9 +89,11 @@ pub enum Cue {
     Switch,
     Vector,
     Razor,
+    /// What a swing meets: flesh, or steel if true. Heard when the edge gets there.
+    Struck(bool),
     /// The blade going into somebody.
     Contact,
-    /// The blade on armour, or stopping a blow.
+    /// The blade stopping a blow or a shot, or boots on armour.
     Clang,
     /// An arm around somebody's neck.
     Seize,

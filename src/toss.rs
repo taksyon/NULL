@@ -177,6 +177,7 @@ impl Game {
         let taken = self.bits.swap_remove(i);
         self.put_down();
         self.held = Some(taken);
+        self.poise.fetched = 0.;
         self.poise.tossed = 9.;
         self.sounds.push(if taken.kind == Junk::Bottle { Cue::Clink(taken.p) } else { Cue::Pickup });
         self.say(&format!("{}   /   [BLADE] TO THROW   [USE] TO PUT DOWN", taken.kind.name()));

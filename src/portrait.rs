@@ -9,6 +9,10 @@ use super::*;
 mod arcshots;
 use crate::cuts::{self, Met, Stroke};
 
+/// Both hands at once.
+#[path = "duet.rs"]
+mod duet;
+
 /// Scancodes of the keys used below.
 const W: usize = 26;
 const S: usize = 22;
@@ -62,17 +66,26 @@ struct Scenery<'a> {
     honest: bool,
     /// Press the key of the blade again as soon as the last cut is this many seconds old.
     mash: Option<f32>,
+    /// What else happens during a film: so many seconds from now, and what.
+    then: Vec<(f32, fn(&mut Scenery))>,
 }
 
 impl Scenery<'_> {
     /// Hold some keys for a while.
     fn hold(&mut self, keys: &[usize], seconds: f32) {
         self.down = keys.to_vec();
-        let mut down = [0; 512];
-        for &k in keys {
-            down[k] = 1;
-        }
         for i in 0..(seconds * 120.).round() as usize {
+            for (when, _) in &mut self.then {
+                *when -= 1. / 120.;
+            }
+            while let Some(k) = self.then.iter().position(|(when, _)| *when < 0.) {
+                let (_, what) = self.then.remove(k);
+                what(self);
+            }
+            let mut down = [0; 512];
+            for &k in &self.down {
+                down[k] = 1;
+            }
             // Nobody sees the player, so nobody interferes.
             if !self.honest {
                 self.g.cloak = 9.;
@@ -1691,7 +1704,7 @@ pub(super) unsafe fn capture(
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
     // One picture per shot, or one shot many times.
     let mut plan: Vec<(Shot, Option<(f32, usize)>)> = Vec::new();
-    for shot in outside().into_iter().chain(inside()).chain(jumps()).chain(veils()).chain(arcshots::all()) {
+    for shot in outside().into_iter().chain(inside()).chain(duet::shots()).chain(jumps()).chain(veils()).chain(arcshots::all()) {
         let film = wanted.iter().find_map(|w| {
             let mut parts = w.strip_prefix("film=")?.split(',');
             let (name, step, count) = (parts.next()?, parts.next()?.parse::<f32>().ok()?, parts.next()?.parse::<usize>().ok()?);
@@ -1707,7 +1720,16 @@ pub(super) unsafe fn capture(
     }
     for (shot, later) in plan {
         let mut targets = Targets { photo: shot.camera.is_some(), ..Targets::default() };
-        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None, down: Vec::new(), honest: shot.name.starts_with("veil"), mash: None };
+        let mut set = Scenery {
+            g: calm.clone(),
+            scene,
+            targets: &mut targets,
+            before: None,
+            down: Vec::new(),
+            honest: shot.name.starts_with("veil"),
+            mash: None,
+            then: Vec::new(),
+        };
         (shot.play)(&mut set);
         if let Some((seconds, _)) = later {
             let keys = set.down.clone();

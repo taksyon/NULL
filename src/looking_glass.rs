@@ -212,7 +212,7 @@ impl LookingGlass {
         };
         angles(eye, yaw, 0.);
 
-        scene.hall.draw(g, &view, hall::Eye::Glass, stream);
+        scene.hall.draw(g, &view, hall::Eye::Glass(away), stream);
         scene.litter.draw(g, &view);
         light::cargo(scene, g, Some(&scene.metal));
         scene.pickups.draw(g, &view, &scene.metal);

@@ -216,6 +216,18 @@ impl Nav {
         best
     }
 
+    /// Every place where somebody can stand, with the number of its region. Two places
+    /// are connected if they have the same number. `dev/plan -n` draws it.
+    pub fn regions(&self) -> impl Iterator<Item = (V, u32)> + '_ {
+        self.nodes.iter().copied().zip(self.island.iter().copied())
+    }
+    /// The closest somebody at `from` gets to `to` on foot. Tells whoever builds a place
+    /// where a way breaks off.
+    pub fn closest(&self, from: V, to: V) -> Option<V> {
+        let home = self.island[self.nearest(from)?];
+        let reach = self.regions().filter(|r| r.1 == home).map(|r| r.0);
+        reach.min_by(|a, b| (*a - to).len().total_cmp(&(*b - to).len()))
+    }
     /// Can someone at `a` reach `b` on foot at all?
     pub fn connected(&self, a: V, b: V) -> bool {
         match (self.nearest(a), self.nearest(b)) {
@@ -340,41 +352,6 @@ mod tests {
                 assert!(path.is_some(), "{:?} {:?} -> {:?}", s.role, a.p, b.p);
                 let end = *path.unwrap().last().unwrap();
                 assert!((end - b.p).len() < 1.2, "{:?} stops at {:?}, not {:?}", s.role, end, b.p);
-            }
-        }
-    }
-    #[test]
-    #[ignore = "prints where a route breaks, for level editing"]
-    fn explain() {
-        // Prints which region each grid point of one storey belongs to.
-        let n = &level().nav;
-        let y: f32 = std::env::var("STOREY").map_or(10., |v| v.parse().unwrap());
-        let mut names: Vec<u32> = Vec::new();
-        for z in -71..-33 {
-            for x in -19..20 {
-                let node = n.columns.get(&(x, z)).into_iter().flatten().find(|&&k| (n.nodes[k as usize].1 - y).abs() < 1.);
-                let c = node.map_or('.', |&k| {
-                    let id = n.island[k as usize];
-                    let at = names.iter().position(|&m| m == id).unwrap_or_else(|| {
-                        names.push(id);
-                        names.len() - 1
-                    });
-                    char::from_digit(at as u32 % 36, 36).unwrap()
-                });
-                print!("{c}");
-            }
-            println!(" {z}");
-        }
-    }
-    #[test]
-    #[ignore = "prints one step of a walk in detail"]
-    fn step_by_step() {
-        let n = &level().nav;
-        for (a, b) in [(V(-15., 10., -61.), V(-15., 10., -62.)), (V(-15., 10., -62.), V(-15., 10., -63.)), (V(-12., 15., -56.), V(-11., 15., -56.)), (V(-12., 15., -56.), V(-13., 15., -56.)), (V(-8., 15., -46.), V(-8., 15., -45.))] {
-            println!("{a:?} -> {b:?}: {} / back {}", n.walkable(a, b), n.walkable(b, a));
-            for k in 0..=5 {
-                let q = a + (b - a) * (k as f32 / 5.);
-                println!("  {q:?} floors {:?} free {}", n.floors(q.0, q.2), n.free(q));
             }
         }
     }

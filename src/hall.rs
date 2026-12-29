@@ -141,7 +141,17 @@ struct Pavement {
 pub(super) enum Eye {
     Player,
     Road,
-    Glass,
+    /// It stands this many metres behind the glass and sees nothing before that.
+    Glass(f32),
+}
+impl Eye {
+    fn number(self) -> usize {
+        match self {
+            Eye::Player => 0,
+            Eye::Road => 1,
+            Eye::Glass(_) => 2,
+        }
+    }
 }
 
 pub(super) struct Hall {
@@ -287,7 +297,7 @@ impl Hall {
         // Nothing below the street can shade it.
         let near = |c: &Chunk| c.storey >= 0 && !c.fine && (c.mid - focus).flat().len() < 52. + c.radius;
         let list: Vec<usize> = (0..self.chunks.len()).filter(|i| near(&self.chunks[*i])).collect();
-        self.depot.open(true);
+        self.depot.open(geometry::Form::Bare);
         self.depot.draw_all(&list);
         self.depot.close();
     }
@@ -296,7 +306,7 @@ impl Hall {
     /// `camera` is the one below the road.
     pub unsafe fn mirrored(&self, camera: &Camera, program: u32) {
         let list = self.sorted(camera, |c| (0..3).contains(&c.storey) && !c.fine);
-        self.hidden.sift(&mut self.watches[Eye::Road as usize].borrow_mut(), camera.eye, &list, program, false, &self.depot);
+        self.hidden.sift(&mut self.watches[Eye::Road.number()].borrow_mut(), camera, 0., &list, program, geometry::Form::Plain, &self.depot);
     }
     /// Numbers of all chunks in the picture that fit, nearest first.
     fn sorted(&self, camera: &Camera, fits: impl Fn(&Chunk) -> bool) -> Vec<usize> {
@@ -314,12 +324,15 @@ impl Hall {
     }
     /// The new streets, with the program and textures of the original road.
     pub unsafe fn streets(&self, g: &Game, camera: &Camera, road: &Slots) {
+        // Where a floor of the hall lies in the same plane, the street wins.
+        glDepthFunc(515);
         for c in &self.pavement {
             if camera.sees(c.mid, c.radius) {
                 road.set(g, &Light { lamps: c.lamps.clone(), mid: c.mid, wide: c.radius, ..Light::default() });
                 c.mesh.draw();
             }
         }
+        glDepthFunc(513);
         road.set(g, &Light::default());
     }
 
@@ -344,7 +357,8 @@ impl Hall {
             (!c.fine || far < FINE_REACH + c.radius) && ((c.storey < 0) == below || far < 22.)
         });
         meter::mark("walls, distance");
-        let sorted = self.hidden.lay(&mut self.watches[who as usize].borrow_mut(), camera.eye, &list, &self.depot);
+        let cut = if let Eye::Glass(away) = who { away } else { 0. };
+        let sorted = self.hidden.lay(&mut self.watches[who.number()].borrow_mut(), camera, cut, &list, &self.depot);
         meter::mark("walls");
         glUseProgram(self.program);
         glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
@@ -362,10 +376,8 @@ impl Hall {
             glUniform3f(self.power, g.live(c.circuit) as u8 as f32, 0., 0.);
             self.depot.draw(i);
         };
-        self.depot.open(false);
-        sorted.unsure(paint);
-        // From far to near. Where two walls share a place, the nearer chunk wins.
-        sorted.sure.iter().rev().for_each(|i| paint(*i));
+        self.depot.open(geometry::Form::Full);
+        sorted.paint(paint);
         self.depot.close();
         self.hidden.done();
         meter::mark("walls, moving");

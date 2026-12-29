@@ -238,6 +238,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_body_stays_out_of_the_way_of_the_eyes() {
         let (hero, skin) = hero();
         let lib = library();

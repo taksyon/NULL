@@ -32,9 +32,9 @@ impl Deed {
     /// hand along softly.
     pub fn takeover(&self) -> f32 {
         match *self {
-            Deed { shot, cast, .. } if shot <= cast => 1. - (1. - ((shot + 0.008) / 0.055).min(1.)).powi(3),
+            Deed { shot, cast, .. } if shot <= cast => 1. - (1. - ((shot + 0.002) / 0.055).min(1.)).powi(3),
             Deed { cast, power: 0 | 3, .. } => smooth(cast / 0.06),
-            Deed { cast, .. } => smooth(cast / 0.09),
+            Deed { cast, .. } => smooth(cast / 0.12),
         }
     }
     /// The same deeds, some seconds later.

@@ -159,6 +159,7 @@ class Avatar:
             data += struct.pack("<8f4B4B", *v[:8], *v[8], *v[9])
         data += np.array(self.indices, "<u4").tobytes()
         data += self.atlas.color + self.atlas.surface
+        (OUT / f"{name}.nac").unlink(missing_ok=True)  # It may be a link to a shared file.
         (OUT / f"{name}.nac").write_bytes(data)
         print(f"{name}: {len(self.vertices)} vertices, {len(self.indices) // 3} triangles, "
               f"{len(data) / 1e6:.1f} MB, lift {lift:.3f}")

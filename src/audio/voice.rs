@@ -109,7 +109,8 @@ pub struct Voice {
 impl Voice {
     /// Begin at the right volume for where the listener is. Fading in from zero
     /// would soften the sharp start that makes a hit or a shot feel immediate.
-    pub fn new(family: &'static str, clip: Clip, pitch: f32, place: Placement, listener: &Listener) -> Self {
+    /// `late` seconds pass before it begins ([`super::cues::Shot::late`]).
+    pub fn new(family: &'static str, clip: Clip, pitch: f32, late: f32, place: Placement, listener: &Listener) -> Self {
         let heard = hear(&place, listener);
         let ear = |i: usize| Ear {
             gain: Glide::at(heard.gain[i]),
@@ -118,7 +119,8 @@ impl Voice {
         };
         Self {
             clip,
-            position: 0.,
+            // Before the first sample there is silence ([`Clip::read`]).
+            position: -late * RATE * clip.speed,
             pitch,
             place,
             ears: [ear(0), ear(1)],

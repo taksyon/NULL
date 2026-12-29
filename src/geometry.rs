@@ -1,3 +1,6 @@
+//! [`Batch`] collects corners, four per face, [`Mesh`] is a batch on the graphics card, and
+//! [`Stream`] one that changes in every picture.
+//!
 //! CPU geometry is independent of GL. Upload once per mesh, then reuse it
 //! across placements, views and passes. GL objects belong to the render thread.
 use super::*;
@@ -15,6 +18,41 @@ struct Vertex {
     /// For faces of boxes: how far it is to each of the four edges, as 50 minus the
     /// distance in metres. 0 means there is no edge anywhere near (see hall.frag).
     rim: [f32; 4],
+}
+
+/// The same for things that never change, in 52 instead of 72 bytes. The graphics card
+/// reads millions of these per picture, and how fast it can read is what slows it down.
+/// Numbers with half the digits are enough for everything but places.
+#[repr(C)]
+struct Packed {
+    position: [f32; 3],
+    normal: [u16; 4],
+    uv: [f32; 4],
+    color: [u16; 4],
+    /// The distances in metres, below zero to tell them from those in `Vertex`. "50 minus
+    /// a little" would need all its digits.
+    rim: [u16; 4],
+}
+impl Packed {
+    fn new(v: &Vertex) -> Self {
+        let [x, y, z] = v.normal.map(half);
+        // The edge itself becomes the smallest number there is below zero.
+        let far = |r: f32| if r <= 0. { 0 } else { half(r - 50.).max(0x8001) };
+        Self { position: v.position, normal: [x, y, z, 0], uv: v.uv, color: v.color.map(half), rim: v.rim.map(far) }
+    }
+    fn all(vertices: &[Vertex]) -> Vec<Self> {
+        vertices.iter().map(Self::new).collect()
+    }
+}
+/// A number in 16 bits: one for the sign, five for the size, ten for the digits.
+fn half(x: f32) -> u16 {
+    let sign = ((x.to_bits() >> 16) & 0x8000) as u16;
+    let x = x.abs();
+    if x < 6.2e-5 {
+        return sign; // as good as nothing
+    }
+    // Rounded to the nearest. The largest one is 65504.
+    sign | (((x.min(65504.).to_bits() + 0x1000 - (112 << 23)) >> 13) as u16).min(0x7bff)
 }
 
 pub(super) struct Batch {
@@ -86,6 +124,12 @@ impl Batch {
             }
         }
         self.vertices = kept;
+    }
+    /// Throw away the quads that lie completely `inside` of something.
+    pub(super) fn clear_out(&mut self, inside: impl Fn(V) -> bool) {
+        let place = |v: &Vertex| V(v.position[0], v.position[1], v.position[2]);
+        let quads = self.vertices.chunks(4).filter(|quad| !quad.iter().all(|v| inside(place(v))));
+        self.vertices = quads.flatten().copied().collect();
     }
     /// Take it apart into cubes of space, `side` metres wide. Every quad goes where its
     /// middle is, and keeps its place in the order.
@@ -180,6 +224,7 @@ fn weld(vertices: &[Vertex]) -> (Vec<[f32; 3]>, Vec<u32>) {
 const ARRAY: u32 = 0x8892;
 const ELEMENT: u32 = 0x8893;
 const FLOAT: u32 = 0x1406;
+const HALF: u32 = 0x140B;
 const STATIC: u32 = 0x88e4;
 const STREAM: u32 = 0x88e0;
 extern "C" {
@@ -221,13 +266,19 @@ impl Buffers {
         glGenBuffers(2, gpu.buffers.as_mut_ptr());
         gpu
     }
-    unsafe fn new() -> Self {
+    /// `packed`: for `Packed` vertices instead of plain ones.
+    unsafe fn new(packed: bool) -> Self {
         let gpu = Self::empty();
         glBindVertexArray(gpu.vao);
         glBindBuffer(ARRAY, gpu.buffers[0]);
         glBindBuffer(ELEMENT, gpu.buffers[1]);
         // Use compatibility inputs until the world shader drops built-ins.
-        let stride = size_of::<Vertex>() as i32;
+        let stride = if packed { size_of::<Packed>() } else { size_of::<Vertex>() } as i32;
+        let (small, normal, uv, color, rim) = if packed {
+            (HALF, offset_of!(Packed, normal), offset_of!(Packed, uv), offset_of!(Packed, color), offset_of!(Packed, rim))
+        } else {
+            (FLOAT, offset_of!(Vertex, normal), offset_of!(Vertex, uv), offset_of!(Vertex, color), offset_of!(Vertex, rim))
+        };
         for attr in [0x8074, 0x8075, 0x8076, 0x8078] {
             glEnableClientState(attr);
         }
@@ -237,20 +288,21 @@ impl Buffers {
             stride,
             offset_of!(Vertex, position) as *const c_void,
         );
-        glNormalPointer(FLOAT, stride, offset_of!(Vertex, normal) as *const c_void);
-        glTexCoordPointer(4, FLOAT, stride, offset_of!(Vertex, uv) as *const c_void);
-        glColorPointer(4, FLOAT, stride, offset_of!(Vertex, color) as *const c_void);
+        glNormalPointer(small, stride, normal as *const c_void);
+        glTexCoordPointer(4, FLOAT, stride, uv as *const c_void);
+        glColorPointer(4, small, stride, color as *const c_void);
         // The distances to the edges travel as a second set of texture coordinates.
         glClientActiveTexture(0x84c1);
         glEnableClientState(0x8078);
-        glTexCoordPointer(4, FLOAT, stride, offset_of!(Vertex, rim) as *const c_void);
+        glTexCoordPointer(4, small, stride, rim as *const c_void);
         glClientActiveTexture(0x84c0);
         glBindVertexArray(0);
         glBindBuffer(ARRAY, 0);
         assert_eq!(glGetError(), 0, "vertex array setup failed");
         gpu
     }
-    unsafe fn upload(&mut self, vertices: &[Vertex], indices: Option<&[u32]>, usage: u32) {
+    /// `T` is `Packed` or `Vertex`, as it was said in `new`.
+    unsafe fn upload<T>(&mut self, vertices: &[T], indices: Option<&[u32]>, usage: u32) {
         glBindVertexArray(self.vao);
         glBindBuffer(ARRAY, self.buffers[0]);
         glBufferData(
@@ -354,7 +406,7 @@ impl Mesh {
             glEndList();
             Self { gpu: None, list }
         } else {
-            let mut gpu = Buffers::new();
+            let mut gpu = Buffers::new(true);
             let quads;
             let indices = if let Some(i) = indices {
                 i
@@ -362,7 +414,7 @@ impl Mesh {
                 quads = triangles(vertices.len());
                 &quads
             };
-            gpu.upload(vertices, Some(indices), STATIC);
+            gpu.upload(&Packed::all(vertices), Some(indices), STATIC);
             assert_eq!(glGetError(), 0, "geometry upload failed");
             Self {
                 gpu: Some(gpu),
@@ -382,6 +434,29 @@ impl Drop for Mesh {
         if self.list != 0 {
             unsafe { glDeleteLists(self.list, 1) }
         }
+    }
+}
+
+/// How much of a vertex a pass has to read. The less, the faster.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Form {
+    /// Positions alone.
+    Bare,
+    /// With the normal and the colour, for the blurred image in puddles.
+    Plain,
+    Full,
+}
+/// A vertex of the second kind.
+#[repr(C)]
+struct Slim {
+    position: [f32; 3],
+    normal: [i8; 4],
+    color: [u8; 4],
+}
+impl Slim {
+    fn new(v: &Vertex) -> Self {
+        let [x, y, z] = v.normal.map(|x| (x * 127.).round() as i8);
+        Self { position: v.position, normal: [x, y, z, 0], color: v.color.map(|x| (x * 255.).round() as u8) }
     }
 }
 
@@ -407,6 +482,8 @@ pub(super) struct Depot {
     /// The same shapes once more with nothing but positions, for passes that only ask how
     /// far away something is. Much less for the graphics card to read.
     bare: Option<Buffers>,
+    /// And with little more than that, using the indices of the whole.
+    plain: Option<Buffers>,
 }
 impl Depot {
     pub(super) fn new(legacy: bool, backwards: bool) -> Self {
@@ -439,8 +516,10 @@ impl Depot {
         if self.legacy {
             return;
         }
-        let mut whole = Buffers::new();
-        whole.upload(&std::mem::take(&mut self.vertices), Some(&std::mem::take(&mut self.indices)), STATIC);
+        // Only scenery that is drawn backwards also shows in puddles this way.
+        let slim: Vec<Slim> = if self.backwards { self.vertices.iter().map(Slim::new).collect() } else { Vec::new() };
+        let mut whole = Buffers::new(true);
+        whole.upload(&Packed::all(&std::mem::take(&mut self.vertices)), Some(&std::mem::take(&mut self.indices)), STATIC);
         let bare = Buffers::empty();
         let (places, corners) = (std::mem::take(&mut self.places), std::mem::take(&mut self.corners));
         glBindVertexArray(bare.vao);
@@ -450,16 +529,35 @@ impl Depot {
         glVertexPointer(3, FLOAT, 12, std::ptr::null());
         glBufferData(ARRAY, size_of_val(&places[..]) as isize, places.as_ptr().cast(), STATIC);
         glBufferData(ELEMENT, size_of_val(&corners[..]) as isize, corners.as_ptr().cast(), STATIC);
+        if !slim.is_empty() {
+            let plain = Buffers::empty();
+            glBindVertexArray(plain.vao);
+            glBindBuffer(ARRAY, plain.buffers[0]);
+            glBindBuffer(ELEMENT, whole.buffers[1]);
+            for part in [0x8074, 0x8075, 0x8076] {
+                glEnableClientState(part);
+            }
+            glVertexPointer(3, FLOAT, 20, std::ptr::null());
+            glNormalPointer(0x1400, 20, 12 as *const c_void);
+            glColorPointer(4, 0x1401, 20, 16 as *const c_void);
+            glBufferData(ARRAY, size_of_val(&slim[..]) as isize, slim.as_ptr().cast(), STATIC);
+            self.plain = Some(plain);
+        }
         glBindVertexArray(0);
         glBindBuffer(ARRAY, 0);
         assert_eq!(glGetError(), 0, "scenery upload failed");
         self.whole = Some(whole);
         self.bare = Some(bare);
     }
-    /// Get ready for `draw` and `draw_all`. `bare`: only positions, for programs that do
-    /// not ask for anything else. Until `close`, no other mesh may be drawn.
-    pub(super) unsafe fn open(&self, bare: bool) {
-        if let Some(b) = if bare { &self.bare } else { &self.whole } {
+    /// Get ready for `draw` and `draw_all`, with as much as the program asks for. Until
+    /// `close`, no other mesh may be drawn.
+    pub(super) unsafe fn open(&self, form: Form) {
+        let buffers = match form {
+            Form::Bare => &self.bare,
+            Form::Plain if self.plain.is_some() => &self.plain,
+            _ => &self.whole,
+        };
+        if let Some(b) = buffers {
             glBindVertexArray(b.vao);
         }
     }
@@ -501,7 +599,7 @@ impl Stream {
         if legacy {
             immediate(vertices.iter().copied(), 7);
         } else {
-            let gpu = self.gpu.get_or_insert_with(|| Buffers::new());
+            let gpu = self.gpu.get_or_insert_with(|| Buffers::new(false));
             assert_eq!(vertices.len() % 4, 0);
             let count = vertices.len() / 4 * 6;
             let indices =
@@ -531,6 +629,40 @@ mod tests {
         assert!(b.vertices.iter().all(|v| v.normal[0] < 0.5));
     }
     #[test]
+    fn half_as_many_digits_are_enough() {
+        let back = |h: u16| {
+            let (size, digits) = ((h >> 10 & 31) as i32, (h & 1023) as f32);
+            let x = if size == 0 { digits / 1024. * 2f32.powi(-14) } else { (1. + digits / 1024.) * 2f32.powi(size - 15) };
+            if h & 0x8000 != 0 { -x } else { x }
+        };
+        for x in [0., 1., -1., 0.5, 2.5, 1. / 255., 0.7071, -3.003, 49.99, 6000.] {
+            assert!((back(half(x)) - x).abs() <= x.abs() * 0.0005, "{x} became {}", back(half(x)));
+        }
+        assert_eq!([half(1.), half(-1.), half(0.)], [0x3c00, 0xbc00, 0]);
+        assert_eq!(back(half(1e9)), 65504.);
+    }
+    #[test]
+    fn distances_to_an_edge_survive_packing() {
+        let mut b = Batch::default();
+        b.quad(O, X, Y);
+        b.rims([[0., 0.02, 3., 50.]; 4]);
+        let p = Packed::new(&b.vertices[0]);
+        assert_eq!(p.rim[3], 0, "no edge");
+        // Even the edge itself is below zero, or it would count as no edge.
+        assert!(p.rim[..3].iter().all(|r| r & 0x8000 != 0 && r & 0x7fff != 0));
+        assert_eq!(p.rim[0], 0x8001);
+        assert!((p.rim[1] & 0x7fff).abs_diff(half(0.02)) < 2);
+    }
+    #[test]
+    fn only_what_lies_inside_is_cleared_out() {
+        let mut b = Batch::default();
+        box_faces(&mut b, O, V(1., 1., 1.));
+        box_faces(&mut b, X * 3., V(1., 1., 1.));
+        // One box is gone, and of the other the side that reaches in.
+        b.clear_out(|p| p.0 < 2.8);
+        assert_eq!(b.count(), 20);
+    }
+    #[test]
     fn splitting_loses_nothing() {
         let mut b = Batch::default();
         for i in 0..9 {
@@ -557,6 +689,7 @@ mod tests {
         }
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn skinned_guard_has_ground_contact_throughout_walk() {
         let data = assets::read("cesium.nsk");
         let poses = super::super::skin::walk_batches(&data);

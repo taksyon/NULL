@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# crop PICTURE WxH+X+Y [PERCENT]: enlarge a part of a picture into shots/crop.jpg, to look
+# at a detail. PICTURE is a name from the page (tour-spawn) or a file. Default 200 percent.
+cd "$(dirname "$0")/.." || exit 1
+f=$1; [ -e "$f" ] || f=shots/${1%.jpg}.jpg; [ -e "$f" ] || f=shots/tour-${1%.jpg}.jpg
+magick "$f" -crop "$2" +repage -resize "${3:-200}%" -quality 92 shots/crop.jpg && echo shots/crop.jpg

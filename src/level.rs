@@ -561,7 +561,8 @@ impl Level {
                     min: V(r[0] - 0.15, y.0 - 0.3, r[2] - 0.15),
                     max: V(r[1] + 0.15, y.1 + 0.2, r[3] + 0.15),
                     form,
-                    flicker: if luck > 0.86 { luck * 40. } else { 0. },
+                    // A whole number survives being packed for the graphics card (geometry.rs).
+                    flicker: if luck > 0.86 { (luck * 40.).round() } else { 0. },
                 };
                 if spare && luck < 0.2 {
                     self.dead.push(lamp);

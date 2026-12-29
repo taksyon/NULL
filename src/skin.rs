@@ -260,6 +260,7 @@ pub(super) fn walk_batches(data: &[u8]) -> impl Iterator<Item = Batch> {
 mod tests {
     use super::*;
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn armor_swing_follows_clip_and_stays_on_belt() {
         let rig = Rig::read(&assets::read("cesium.nsk")).unwrap();
         let mut extremes = [false; 2];
@@ -273,6 +274,7 @@ mod tests {
         assert_eq!(extremes, [true, true]);
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn patrol_weights_and_matrices_are_checked() {
         let mut b = assets::read("cesium.nsk");
         let rig = Rig::read(&b).unwrap();

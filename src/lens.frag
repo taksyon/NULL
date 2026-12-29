@@ -1,4 +1,6 @@
 #version 120
+// From the finished scene to what the eye sees: exposure, glow, haze, a dirty visor, the
+// pictures of Glitch, Impulse and cameras (inserted below), and colours like film.
 uniform sampler2D frame,depthMap,glow,eye,veil;
 uniform vec3 lens;
 #define NORMAL_LEVEL .012   // brightness of a typical place; no correction there

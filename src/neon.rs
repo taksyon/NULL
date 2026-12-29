@@ -196,6 +196,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn every_sign_has_a_drawing_and_a_size() {
         let l = level();
         let b = fittings::scenery(l);
@@ -208,6 +209,7 @@ mod tests {
         }
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn damaged_pictures_are_refused() {
         let bytes = crate::assets::read("signs.nsg");
         assert!(parse(&bytes).is_some());

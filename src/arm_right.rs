@@ -81,7 +81,7 @@ impl Arms {
         for (cut, moment, w) in p.cuts.layers(p.swing - ago) {
             pose.lay(&self.right(stroke(cut.stroke)).seconds(moment), RIGHT, w);
         }
-        pose.lay(&self.right(Play::Low).at(0.), RIGHT, d.away * (1. - smooth(d.cut.max(p.guard) * g.climber.grip)));
+        pose.lay(&self.right(Play::Low).at(0.), RIGHT, p.carry.max(d.hang * (1. - smooth(d.cut.max(p.guard)))));
         pose.lay(&self.right(Play::Choke).at(0.), RIGHT, p.grab);
         if let Some(thing) = &g.held {
             // A bottle is thicker than a handle.

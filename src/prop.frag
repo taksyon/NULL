@@ -1,4 +1,5 @@
 #version 120
+// Barrels and generators (props.rs).
 varying vec3 p,n;
 varying vec2 meshUV;
 uniform sampler2D paint,finish;

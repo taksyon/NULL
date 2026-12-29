@@ -171,7 +171,7 @@ impl Mixer {
             muffle,
         };
         let pitch = shot.pitch * (1. + shot.vary * self.dice.noise());
-        self.voices.push(Voice::new(shot.family, clip, pitch, place, listener));
+        self.voices.push(Voice::new(shot.family, clip, pitch, shot.late, place, listener));
     }
 
     /// True while any one-shot sound is still playing. The ambience and score

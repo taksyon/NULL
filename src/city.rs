@@ -77,6 +77,8 @@ impl City {
         fronts(imported);
         let mut all = Batch::default();
         still(&mut all, signs);
+        // A tower that reaches into Lethe House must not show up in the rooms.
+        all.clear_out(|p| crate::homes::inside(p) && p.1 > -0.5 && p.1 < 19.7);
         // Nobody ever stands behind the towers. The camera below the road counts too.
         let solid = level().w.iter().filter(|b| b.kind != Kind::City);
         let (low, high) = solid.fold((O, O), |(a, z), b| {
@@ -120,7 +122,7 @@ impl City {
         list.sort_by(|a, b| a.0.total_cmp(&b.0));
         let list: Vec<usize> = list.into_iter().map(|(_, i)| i).collect();
         let watch = &self.watches[matches!(who, hall::Eye::Road) as usize];
-        self.hidden.all_or_none(&mut watch.borrow_mut(), &list, self.program, &self.still);
+        self.hidden.all_or_none(&mut watch.borrow_mut(), eye, &list, self.program, &self.still);
         self.traffic.draw();
     }
 }

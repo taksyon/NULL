@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# slot NAME COUNT COMMAND...: run a command, but at most COUNT of that NAME at the same
+# time on this computer. So several agents can work side by side without choking it.
+name=$1; count=$2; shift 2
+mkdir -p /tmp/null-slots
+while :; do
+  for i in $(seq 1 "$count"); do
+    exec 9>"/tmp/null-slots/$name.$i"
+    if flock -n 9; then "$@"; code=$?; flock -u 9; exit $code; fi
+  done
+  sleep 0.4
+done

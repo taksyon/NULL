@@ -1,3 +1,4 @@
+//! Barrels and generators: photographed models that stand in the street until they explode.
 use super::*;
 
 pub(super) struct Props {

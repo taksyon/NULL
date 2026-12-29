@@ -1,4 +1,5 @@
 #version 120
+// The street as its own mirror sees it: only rough colours, nobody looks closely.
 varying vec3 p,n;
 varying vec4 col;
 uniform vec3 eye;

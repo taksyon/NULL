@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# check: compile errors and warnings only, tests included. About 10 seconds.
+cd "$(dirname "$0")/.." || exit 1
+exec dev/slot check 6 dev/inside "cargo check --release --offline --tests 2>&1 | grep -E '^(warning|error)|^ +-->|^ *[0-9]* *\||^ *= |Finished' | head -${LINES_MAX:-60}"

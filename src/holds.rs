@@ -77,8 +77,10 @@ data! {
         /// towards it with the hands already on their way.
         on: bool,
         soon: f32,
-        /// How much the hands belong to the ledge, 0..1.
+        /// How much the hands belong to the ledge, 0..1, and how fast that changes. A hand
+        /// on its way up does not turn back at once.
         w: [f32; 2],
+        pace: [f32; 2],
         /// The sound of the effort has been made.
         heard: bool,
     }
@@ -429,8 +431,13 @@ impl Game {
         // The hands: up at once, and off again one after the other.
         for i in [LEFT, RIGHT] {
             let off = l.done(i) || busy[i] || !l.on && l.over < 0.5;
-            let w = &mut l.w[i];
-            *w = if off { (*w - dt / 0.19).max(0.) } else { (*w + dt / if l.soon > 0. { 0.16 } else { 0.075 }).min(1.) };
+            let to = if off { -1. / 0.17 } else { 1. / if l.soon > 0. { 0.14 } else { 0.10 } };
+            l.pace[i] += (to - l.pace[i]) * (dt * 60.).min(1.);
+            let w = l.w[i] + l.pace[i] * dt;
+            if !(0. ..=1.).contains(&w) {
+                l.pace[i] = 0.;
+            }
+            l.w[i] = w.clamp(0., 1.);
         }
         if l.after > 0.6 {
             *l = Ledge::default();
@@ -468,9 +475,11 @@ impl Game {
     fn find_ledge(&mut self, from: V, goal: V, f: V, w: &[Block]) {
         let (edge, ahead, span, deep) = brink(from, f, goal.1, w);
         // Hands that are already up stay there.
-        let before = if self.ledge.soon > 0. { self.ledge.w } else { [0.; 2] };
+        let near = (self.ledge.edge - edge).len() < 0.25;
+        let (before, pace) = if self.ledge.soon > 0. || near { (self.ledge.w, self.ledge.pace) } else { ([0.; 2], [0.; 2]) };
         self.ledge = Ledge {
             w: before,
+            pace,
             edge,
             ahead,
             span,

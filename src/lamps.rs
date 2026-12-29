@@ -389,8 +389,9 @@ impl Slots {
         for (n, &i) in lamps.iter().enumerate() {
             let c = shine(g, i) * light.seen.get(n).copied().unwrap_or(1.);
             color[n] = [c.0, c.1, c.2, fixed()[i].form];
-            // The signals of a car are not part of the bounced light, dark or not.
-            out |= c == O && fixed()[i].form >= 0.;
+            // The signals of a car are not part of the bounced light, dark or not. The
+            // shader counts a lamp as dark below the same brightness.
+            out |= c.0 + c.1 + c.2 < 1e-4 && fixed()[i].form >= 0.;
         }
         glUniform4fv(self.color, count, color.as_ptr());
         let shining = |n: usize| color[n][..3] != [0.; 3];

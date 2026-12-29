@@ -1,4 +1,6 @@
 #version 120
+// The street and the ground outside: asphalt, puddles with a real mirror picture, lane
+// markings, rings of raindrops.
 #extension GL_EXT_texture_array : require
 #define BAKED
 // SHARED_LIGHT

@@ -61,6 +61,24 @@ fn fading(t: f32, length: f32, release: f32) -> f32 {
     1. - smooth((t - length + release) / release)
 }
 
+/// How much a shot or a power still needs the arm, 1 from the very first moment on. Until
+/// this is over neither a block nor a cut gets it.
+fn urgent(was: &Deed) -> f32 {
+    let cast = if was.power == 3 { fading(was.cast, shove::SHOVE, 0.24) } else { fading(was.cast, 0.65, 0.2) };
+    fading(was.shot, 0.60, 0.25).max(cast)
+}
+
+/// How much of the arm a cut may take that began `swing` seconds ago. Nothing if the shot or
+/// the power came later: the arm would dip away once more on its way back to rest.
+fn yields(was: &Deed, swing: f32) -> f32 {
+    if was.shot.min(was.cast) < swing {
+        return 0.;
+    }
+    // Once the best part of the gesture is over, the blade does not have to wait for the rest.
+    let hold = [0.28, 0.45, 0.45, 0.36, 0.50][was.power.min(4)];
+    1. - fading(was.shot, 0.42, 0.2).max(fading(was.cast, hold, 0.2))
+}
+
 /// How much the left hand is busy with a shot, and with a power other than Impulse. The
 /// long way back to rest does not count: a cut may push the arm aside there.
 pub(super) fn busy(p: &Poise) -> [f32; 2] {
@@ -84,8 +102,9 @@ impl Arms {
     }
     /// Lay the last shot and the last power over a pose, the newer one on top. `dash` is how
     /// fast the legs run: a sprint does not wait until the arm feels like coming down after
-    /// a shot.
-    fn deed(&self, pose: &ArmPose, was: &Deed, dash: f32) -> ArmPose {
+    /// a shot. A block and a cut take the arm back even sooner: `wait` is how much they
+    /// want of it, and `swing` how long ago the cut was.
+    fn deed(&self, pose: &ArmPose, was: &Deed, dash: f32, wait: [f32; 3]) -> ArmPose {
         let mut out = pose.clone();
         for shot in if was.shot <= was.cast { [false, true] } else { [true, false] } {
             if shot {
@@ -97,6 +116,9 @@ impl Arms {
                 out = shove::shove(&self.body, self.parents(), &out, &self.left(Play::Aim).at(0.), self.head(), 0., was.cast, was.inward);
             }
         }
+        let [guard, aside, swing] = wait;
+        out.lay(&self.left(Play::Guard).at(0.), LEFT, guard * (1. - urgent(was)));
+        out.lay(&self.left(Play::Aside).at(0.), LEFT, aside * yields(was, swing));
         out
     }
     /// The same while the latest deed takes over. `under` is the arm as it was when the key
@@ -106,9 +128,9 @@ impl Arms {
     /// either way round, and which way is shorter can change from one picture to the next.
     /// So this looks only once, at the beginning, how far each bone is from where the
     /// gesture starts, and lets that distance melt away on top of the gesture.
-    fn takeover(&self, pose: &ArmPose, under: &ArmPose, now: &Deed, dash: f32) -> ArmPose {
-        let start = self.deed(pose, &now.later(-now.shot.min(now.cast)), dash);
-        let mut out = self.deed(pose, now, dash);
+    fn takeover(&self, pose: &ArmPose, under: &ArmPose, now: &Deed, dash: f32, wait: [f32; 3]) -> ArmPose {
+        let start = self.deed(pose, &now.later(-now.shot.min(now.cast)), dash, wait);
+        let mut out = self.deed(pose, now, dash, wait);
         let left = 1. - now.takeover();
         for b in arm_bones::<JOINTS>(LEFT, 0) {
             let away = under.turn[b].then(start.turn[b].inverse());
@@ -154,30 +176,31 @@ impl Arms {
         // The latest shot or power takes over from the one before it, which may itself
         // have only just begun.
         let now = Deed::of(p);
+        let wait = [p.guard, p.cuts.opened(p.swing) * Self::unhurried(g), p.swing];
         pose = if now.takeover() < 1. {
+            // `before` stands still at the moment of the key, so the cut has to as well.
             let was = &p.before;
-            let mut under = self.deed(&pose, was, d.dash);
+            let then = [wait[0], wait[1], wait[2] - now.shot.min(now.cast)];
+            let mut under = self.deed(&pose, was, d.dash, then);
             if was.takeover() < 1. {
-                under = self.takeover(&pose, &self.deed(&pose, &was.earlier(), d.dash), was, d.dash);
+                under = self.takeover(&pose, &self.deed(&pose, &was.earlier(), d.dash, then), was, d.dash, then);
             }
-            self.takeover(&pose, &under, &now, d.dash)
+            self.takeover(&pose, &under, &now, d.dash, wait)
         } else {
-            self.deed(&pose, &now, d.dash)
+            self.deed(&pose, &now, d.dash, wait)
         };
         if g.arc.on > 0. {
             pose.lay(&self.current(p.clock), LEFT, smooth(g.arc.on));
         }
 
         // The arm keeps hanging from the shoulder while it is held up after a shot.
-        let deed = shot.max(cast).max(d.shove).max(p.aim).max(p.guard).max(smooth(g.arc.on));
-        self.sway(g, d, &mut pose, 1. - deed);
+        let deed = shot.max(cast).max(d.shove).max(p.aim).max(p.guard).max(smooth(p.dry)).max(smooth(g.arc.on));
+        // While the blade needs the room, only a little of that is left.
+        let aside = p.cuts.opened(p.swing) * Self::left_spare(g);
+        self.sway(g, d, &mut pose, (1. - deed) * (1. - 0.8 * aside));
 
-        // A block lets the hand go that shoots or casts.
-        pose.lay(&self.left(Play::Guard).at(0.), LEFT, p.guard * (1. - shot.max(cast).max(d.shove)));
-        // Out of the way of the blade until the series of cuts is over.
-        pose.lay(&self.left(Play::Aside).at(0.), LEFT, p.cuts.opened(p.swing) * Self::left_spare(g, d));
         let busy = p.aim.max(cast).max(shot).max(p.guard);
-        pose.lay(&self.left(Play::Low).at(0.), LEFT, d.away * (1. - smooth(busy * g.climber.grip)));
+        pose.lay(&self.left(Play::Low).at(0.), LEFT, p.carry.max(d.hang * (1. - smooth(busy))));
         pose.lay(&self.left(Play::Choke).at(0.), LEFT, p.grab);
         // Fingers half closed, ready to hold on to somebody. clinch.rs moves the hand.
         pose.lay(&self.left(Play::Choke).at(0.), LEFT, g.clasp());
@@ -205,10 +228,16 @@ impl Arms {
             pose.bend(bones, finger[0], Quat::yaw((a * 0.05 * loose + drag) * 0.8));
         }
         if d.dash > 0.001 {
-            let pump = step.sin() * d.dash * w;
-            pose.bend(bones, LEFT + 1, Quat::about(X, pump * 0.21));
-            pose.bend(bones, LEFT + 2, Quat::about(X, pump * 0.19 - 0.05 * d.dash));
+            // Down and back while the other fist is in front (PUMP in tools/arm_right.py).
+            let pump = (step - FRONT).cos() * d.dash * w;
+            pose.bend(bones, LEFT + 1, Quat::about(X, pump * 0.17));
+            pose.bend(bones, LEFT + 2, Quat::about(X, pump * 0.16 - 0.04 * d.dash));
         }
+        // Even an arm at rest is never quite still.
+        let w = w * (1. - pace) * (1. - p.guard);
+        let [a, b] = [0.3, 0.9].map(|late| drift(p.clock - late, 1.).map(|x| x * w));
+        pose.bend(bones, LEFT + 2, Quat::about(X, a[0] * 0.009).then(Quat::yaw(a[1] * 0.010)));
+        pose.bend(bones, LEFT + 3, Quat::about(X, b[0] * 0.022).then(Quat::yaw(b[1] * 0.018)));
     }
 
     /// The arm with the ARC in it. Nothing about it is still: the current shakes every
@@ -230,6 +259,19 @@ impl Arms {
         }
         pose
     }
+    /// Whether a cut may push the left arm aside, as far as shots and powers do not matter:
+    /// not while it aims, blocks, clicks, burns, or shows the round just chosen.
+    fn unhurried(g: &Game) -> f32 {
+        let p = &g.poise;
+        1. - smooth(p.aim.max(p.look).max(p.guard).max(p.dry).max(g.arc.on))
+    }
+    /// How much time the left arm has to keep the balance during a cut, 0..1. A new shot or
+    /// power takes it away as softly as it takes over the arm.
+    pub(super) fn left_spare(g: &Game) -> f32 {
+        let (now, was) = (Deed::of(&g.poise), &g.poise.before);
+        let (t, swing) = (now.takeover(), g.poise.swing);
+        Self::unhurried(g) * (yields(&now, swing) * t + yields(was, swing - now.shot.min(now.cast)) * (1. - t))
+    }
 
     /// The gesture of Overclock, Ghostwire or Blackout for the body as others see it, and
     /// how much of it. Both have the same bones, so one gesture serves both.
@@ -239,12 +281,7 @@ impl Arms {
         let w = smooth(p.cast / 0.09) * fading(p.cast, length, 0.35);
         Some((Pose { turn: std::array::from_fn(|i| over.turn[i]), root: over.root }, w))
     }
-    /// How much time the left arm has to keep the balance during a cut: none while it aims,
-    /// shoots, blocks, or shows the round just chosen.
-    pub(super) fn left_spare(g: &Game, d: &Deeds) -> f32 {
-        let p = &g.poise;
-        1. - smooth(p.aim.max(p.look).max(p.guard).max(p.dry).max(d.cast).max(d.shot).max(d.shove).max(g.arc.on))
-    }
+
     /// How much the left hand has to do that cannot wait, even on a ladder.
     pub(super) fn left_busy(g: &Game, d: &Deeds) -> f32 {
         g.poise.aim.max(d.cast).max(d.shot).max(d.shove).max(g.poise.guard).max(smooth(g.arc.on))
@@ -274,6 +311,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn a_shot_leaves_from_the_barrel_and_the_barrel_points_ahead() {
         let (arms, _) = arms::tests::arms();
         let mut g = street();
@@ -294,6 +332,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn no_gesture_jumps_and_all_of_them_end_at_rest() {
         let (arms, _) = arms::tests::arms();
         // What can happen: a shot, each power, another round, the ARC on and off.
@@ -332,6 +371,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn legs_and_blocks_never_make_the_arm_jump() {
         const W: usize = 26;
         const SPACE: usize = 44;
@@ -362,6 +402,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn a_lazy_hand_looks_at_the_other_one_and_is_never_even() {
         let (arms, _) = arms::tests::arms();
         let mut g = street();

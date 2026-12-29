@@ -169,7 +169,23 @@ def roll_over(blades, edges, soft=2.0):
     return [turn(b, math.degrees(a)) @ s for b, a, s in zip(blades, angles, sides)]
 
 
-def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None):
+def flick(grip, blade, edge, strength, most=44.0):
+    """Where the edge looks if the flat of the blade is kept turned towards the eye. On the
+    way back from a cut the fist rolls over, and in between the blade is only a thin line.
+    This stays on either side of that moment for longer and passes it quickly."""
+    x = blade_axes(blade, edge)[:, 0]
+    ray = unit(grip - EYE + unit(blade) * 0.35)
+    u, v = ray @ x, ray @ np.cross(blade, x)
+    face = math.degrees(math.asin(np.clip(u, -1, 1)))
+    if strength <= 0 or abs(face) >= most:
+        return edge
+    wide = most * math.tanh(2.3 * face / most) / math.tanh(2.3)
+    aim = math.radians(face + (wide - face) * strength)
+    here, off = math.atan2(v, u), math.acos(np.clip(math.sin(aim) / math.hypot(u, v), -1, 1))
+    return turn(blade, math.degrees(min(here - off, here + off, key=abs))) @ edge
+
+
+def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None, quick=None):
     """A movement of the blade as one flowing line.
 
     Every key is (seconds, grip, blade, elbow, twist, shoulder), see wield(). In between
@@ -177,6 +193,7 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None)
     So the fist, the wrist and the tip each have their own path, and the arm follows.
     While the blade is speeding up the elbow is a little ahead of the fist, and the fist
     ahead of the tip, like a whip. `edges` are optional: (seconds, where the edge looks).
+    `quick` are the seconds between which the fist rolls over with a flick().
     """
     times = [k[0] for k in keys]
     line = [glide(times, [k[i] for k in keys]) for i in range(1, 6)]
@@ -198,6 +215,9 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None)
         # Where the blade passes the line of the forearm, the fist rolls over. Without this
         # it would do so between two pictures.
         rolled = roll_over([m[1] for m in moments], found)
+        if quick:
+            strength = glide((0, quick[0], quick[0] + 0.05, quick[1] - 0.05, quick[1], duration), (0, 0, 1, 1, 0, 0))
+            rolled = [flick(m[0], m[1], e, float(strength(i / fps)[0])) for i, (m, e) in enumerate(zip(moments, rolled))]
         moments = [(*m[:6], e) for m, e in zip(moments, rolled)]
     return Clip([p.q for p in out], [p.root for p in out], fps, loop)
 
@@ -364,12 +384,12 @@ def clips(arms, stand, only=None):
     bottle, can = rest.copy(), rest.copy()
     bottle.fingers("R", held["bottle"])
     can.fingers("R", held["can"])
-    cut = lambda name, keys, edges=None: (
-        stroke(stand, keys, tight, edges=edges) if only is None or name in only else None)
+    cut = lambda name, keys, edges=None, quick=None: (
+        stroke(stand, keys, tight, edges=edges, quick=quick) if only is None or name in only else None)
     pump = [*PUMP, (1.0, *PUMP[0][1:])]
     out = {"rest": hold(rest), "ripple": ripple(rest, easy, held["open"]),
            "roll": stroke(stand, ROLL, easy, ROLL[-1][0], 30), "creep": hold(pose(*CREEP, easy)), "ready": hold(pose(*READY)), "low": hold(pose(*LOW, easy)),
-           "dash": stroke(stand, pump, tight, 1.0, 24, True), "cut_a": cut("cut_a", CUT_A), "cut_b": cut("cut_b", CUT_B), "cut_c": cut("cut_c", CUT_C),
+           "dash": stroke(stand, pump, tight, 1.0, 24, True), "cut_a": cut("cut_a", CUT_A, quick=(0.30, 0.56)), "cut_b": cut("cut_b", CUT_B), "cut_c": cut("cut_c", CUT_C, quick=(0.30, 0.56)),
            "cut_d": cut("cut_d", CUT_D), "thrust": cut("thrust", THRUST, left), "guard": hold(pose(*GUARD)), "choke": hold(choke),
            "bottle": hold(bottle), "can": hold(can),
            "wave": wave(arms, pose((-0.135, -0.100, 0.330), (0.10, 0.80, 0.50), (-0.5, -1, 0), 0, (0, 0, 0)), tight)}

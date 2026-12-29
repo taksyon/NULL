@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# lane NAME: a second working folder on a branch of its own, ../lanes/NAME, so that several
+# agents or a long experiment do not get in each other's way. The big packed files are links
+# to the ones here, so a lane needs 20 MB instead of 700. The first build there takes 30 s.
+#   dev/lane arms        make it, starting from what is committed here
+#   dev/lane             list them
+#   dev/lane -d arms     remove it again. Git refuses while something in it is not committed
+set -euo pipefail
+cd "$(dirname "$0")/.."
+here=$PWD
+lanes=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../lanes
+case "${1:-}" in
+  "") exec git worktree list ;;
+  -d) git worktree remove "$lanes/$2" && echo "removed. The branch $2 is still there: git branch -d $2"; exit ;;
+esac
+git worktree add -q "$lanes/$1" -b "$1"
+mkdir -p "$lanes/$1/assets/packed"
+for f in assets/packed/*; do
+  [ -f "$f" ] && ln -s "$(realpath "$f")" "$lanes/$1/$f"
+done
+echo "$(realpath "$lanes/$1"), branch $1, from $(git -C "$here" log --oneline -1)"

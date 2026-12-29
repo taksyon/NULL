@@ -57,6 +57,9 @@ data! {
         last: Cut,
         /// How old the one before was when the latest began.
         age: f32,
+        /// The one before still kept the left arm away when the latest began: no shot and
+        /// no power had fetched it back in the meantime.
+        apart: bool,
         /// Whether whoever the latest one hit can bleed.
         wet: bool,
         /// The key was pressed shortly before the next cut was allowed ([`EAGER`]).
@@ -69,7 +72,7 @@ impl Default for Cuts {
     fn default() -> Self {
         // As if it had all gone before: the first cut of a mission comes from above.
         let up = Cut { stroke: Stroke::Up, met: Met::Air };
-        Self { now: up, last: Cut { stroke: Stroke::Over, ..up }, age: 99., wet: false, asked: false, blood: 0. }
+        Self { now: up, last: Cut { stroke: Stroke::Over, ..up }, age: 99., apart: true, wet: false, asked: false, blood: 0. }
     }
 }
 
@@ -232,7 +235,8 @@ impl Cuts {
     /// right one, or it would jump. Between cuts in a slow rhythm it stays there.
     pub fn opened(&self, t: f32) -> f32 {
         let stays = |t: f32| 1. - smooth((t - ASIDE) / RETURN);
-        1. - (1. - stays(t + self.age)) * (1. - smooth(t / 0.10) * stays(t))
+        let before = if self.apart { stays(t + self.age) } else { 0. };
+        1. - (1. - before) * (1. - smooth(t / 0.10) * stays(t))
     }
     /// The head follows both of them, too.
     pub fn nod(&self, t: f32) -> Nod {
@@ -295,6 +299,7 @@ impl Game {
         p.cuts.wet = false;
         p.cuts.last = p.cuts.now;
         p.cuts.age = p.swing;
+        p.cuts.apart = p.shot.min(p.cast) >= p.swing;
         p.cuts.now = Cut { stroke, met: Met::Air };
         p.swing = 0.;
         p.left = matches!(stroke, Stroke::Back | Stroke::Up);

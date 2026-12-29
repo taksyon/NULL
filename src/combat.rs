@@ -576,7 +576,7 @@ impl Game {
             && g.stun <= 0.
             && !(self.b.v.1 < -3. && self.has(Upgrade::Terminal));
         // Steel on steel, or steel in flesh.
-        self.sounds.push(if plated || self.guards[i].machine() { Cue::Clang } else { Cue::Contact });
+        self.sounds.push(Cue::Struck(plated || self.guards[i].machine()));
         if plated {
             self.cut_meets(cuts::Met::Steel, 0.);
             self.guards[i].alert = 1.;

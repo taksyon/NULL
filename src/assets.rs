@@ -216,6 +216,7 @@ mod tests {
         assert_eq!(m.layers, [b"abcd", b"1234"]);
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn tower_fronts_are_complete() {
         assert!(front(b"NFC1\x04\0\0\0\x03\0\0\0short").is_err());
         assert_eq!(front(&blank_front()).unwrap().light.len(), 24);
@@ -227,6 +228,7 @@ mod tests {
         }
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn clutter_matches_what_the_level_expects() {
         let bytes = read("clutter.ncl");
         let all = clutter(&bytes).unwrap();
@@ -244,6 +246,7 @@ mod tests {
         }
     }
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn installed_materials_are_complete() {
         for name in [
             "asphalt_02",
@@ -303,6 +306,7 @@ pub fn mesh(data: &[u8]) -> Result<Mesh, &'static str> {
 }
 
 #[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
 fn mesh_bounds_and_corruption() {
     for kind in crate::Prop::ALL {
         let mut bytes = read(&format!("{}.nms", kind.name()));

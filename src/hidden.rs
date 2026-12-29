@@ -16,6 +16,7 @@
 //! Every question costs a little time too. So hidden chunks that are close together are
 //! asked about as a group, and those in view only now and then.
 use super::*;
+use geometry::Form;
 
 extern "C" {
     fn glColorMask(r: u8, g: u8, b: u8, a: u8);
@@ -88,7 +89,7 @@ pub(super) struct Hidden {
 /// The chunks of one picture. Those that are certainly drawn, and those the card decides
 /// about, with the number of the question.
 pub(super) struct Sorted {
-    pub sure: Vec<usize>,
+    sure: Vec<usize>,
     asked: Vec<(u32, Vec<usize>)>,
 }
 
@@ -187,14 +188,20 @@ impl Hidden {
         Self { program: compile(vertex, "#version 120\nvoid main(){gl_FragColor=vec4(0.);}"), boxes, bounds, groups }
     }
     /// Draw the chunks in `list` (nearest first) with `program`, except for those that are
-    /// hidden behind others. `bare`: only their shape. `chunks` has all of them.
-    pub unsafe fn sift(&self, watch: &mut Watch, eye: V, list: &[usize], program: u32, bare: bool, chunks: &geometry::Depot) -> Sorted {
+    /// hidden behind others. `form`: what the program needs to know. `chunks` has all of them. Whatever
+    /// is less than `cut` metres ahead of the camera is not in the picture: a mirror cuts
+    /// off its own wall that way.
+    pub unsafe fn sift(&self, watch: &mut Watch, camera: &hall::Camera, cut: f32, list: &[usize], program: u32, form: Form, chunks: &geometry::Depot) -> Sorted {
         watch.listen();
-        let inside = |i: usize| lamps::gap(eye, self.bounds[i].0, self.bounds[i].1) < INSIDE;
+        // A box that is cut open has lost its front, so it cannot be asked about.
+        let inside = |i: usize| {
+            let (low, high) = self.bounds[i];
+            lamps::gap(camera.eye, low, high) < INSIDE || (cut > 0. && nearest(camera, low, high) < cut + 2. * MARGIN)
+        };
         let (sure, checked, asked) = watch.plan(list, &self.groups, inside);
         let paint = channels();
         glUseProgram(program);
-        chunks.open(bare);
+        chunks.open(form);
         chunks.draw_all(&sure);
         // The questions: is any of the box in front of what is there by now?
         glUseProgram(self.program);
@@ -203,31 +210,34 @@ impl Hidden {
         let round = watch.round;
         watch.round = (round + 1) % ROUNDS;
         let ids = &watch.ids[round];
-        self.boxes.open(true);
+        self.boxes.open(Form::Bare);
         for (id, some) in ids.iter().zip(asked.iter().chain(&checked)) {
             glBeginQuery(ANY, *id);
             self.boxes.draw_all(some);
             glEndQuery(ANY);
         }
         glDepthMask(1);
-        let sorted = Sorted { sure, asked: ids.iter().copied().zip(asked.iter().cloned()).collect() };
-        watch.about[round] = asked.into_iter().chain(checked).collect();
         write(paint);
         glUseProgram(program);
-        chunks.open(bare);
-        for (id, some) in &sorted.asked {
+        chunks.open(form);
+        for (id, some) in ids.iter().zip(&asked) {
             glBeginConditionalRender(*id, WAIT);
             chunks.draw_all(some);
             glEndConditionalRender();
         }
         chunks.close();
+        let sorted = Sorted { sure, asked: ids.iter().copied().zip(asked.iter().cloned()).collect() };
+        watch.about[round] = asked.into_iter().chain(checked).collect();
         sorted
     }
     /// For things far away: draw all chunks in `list` or none of them. That takes a single
     /// question, and tells rooms without a window from places with a view.
-    pub unsafe fn all_or_none(&self, watch: &mut Watch, list: &[usize], program: u32, chunks: &geometry::Depot) {
+    pub unsafe fn all_or_none(&self, watch: &mut Watch, eye: V, list: &[usize], program: u32, chunks: &geometry::Depot) {
         watch.listen();
-        let known = list.iter().all(|i| watch.state[*i] == State::Hidden);
+        // From inside of a box only its far side can be seen, which says nothing about what
+        // is in it.
+        let inside = |i: usize| lamps::gap(eye, self.bounds[i].0, self.bounds[i].1) < INSIDE;
+        let known = list.iter().all(|i| watch.state[*i] == State::Hidden && !inside(*i));
         let round = watch.round;
         watch.round = (round + 1) % ROUNDS;
         let id = watch.ids[round][0];
@@ -235,7 +245,7 @@ impl Hidden {
         glUseProgram(self.program);
         glColorMask(0, 0, 0, 0);
         glDepthMask(0);
-        self.boxes.open(true);
+        self.boxes.open(Form::Bare);
         glBeginQuery(ANY, id);
         self.boxes.draw_all(list);
         glEndQuery(ANY);
@@ -243,7 +253,7 @@ impl Hidden {
         write(paint);
         watch.about[round] = vec![list.to_vec()];
         glUseProgram(program);
-        chunks.open(false);
+        chunks.open(Form::Full);
         if known {
             glBeginConditionalRender(id, WAIT);
         }
@@ -254,10 +264,10 @@ impl Hidden {
         chunks.close();
     }
     /// First pass: fill in the distances of everything in `list` that can be seen.
-    pub unsafe fn lay(&self, watch: &mut Watch, eye: V, list: &[usize], chunks: &geometry::Depot) -> Sorted {
+    pub unsafe fn lay(&self, watch: &mut Watch, camera: &hall::Camera, cut: f32, list: &[usize], chunks: &geometry::Depot) -> Sorted {
         let paint = channels();
         glColorMask(0, 0, 0, 0);
-        let sorted = self.sift(watch, eye, list, self.program, true, chunks);
+        let sorted = self.sift(watch, camera, cut, list, self.program, Form::Bare, chunks);
         write(paint);
         glDepthFunc(515); // from now on "just as near" counts as visible
         sorted
@@ -266,14 +276,22 @@ impl Hidden {
         glDepthFunc(513);
     }
 }
+/// How far ahead of the camera the nearest corner of a box is.
+fn nearest(camera: &hall::Camera, low: V, high: V) -> f32 {
+    let half = (high - low) * 0.5;
+    (low + half - camera.eye).dot(camera.forward) - half.dot(camera.forward.abs())
+}
 impl Sorted {
-    /// Let the card draw those chunks that turned out to be in view.
-    pub unsafe fn unsure(&self, mut paint: impl FnMut(usize)) {
+    /// Paint the chunks, except for those that turned out to be hidden.
+    pub unsafe fn paint(&self, mut paint: impl FnMut(usize)) {
         for (id, chunks) in &self.asked {
             glBeginConditionalRender(*id, WAIT);
             chunks.iter().for_each(|i| paint(*i));
             glEndConditionalRender();
         }
+        // From far to near. Where two walls share a place, the nearer chunk wins. All that
+        // is in view gets here after four pictures at most, so the winner stays the same.
+        self.sure.iter().rev().for_each(|i| paint(*i));
     }
 }
 
@@ -297,6 +315,14 @@ mod tests {
             all.sort();
             assert_eq!(all, list);
         }
+    }
+    #[test]
+    fn a_mirror_cuts_open_what_stands_in_its_wall() {
+        // The camera is 3 m behind the glass and looks towards -Z.
+        let c = hall::Camera::new(Y, 0., 0., 1.6, 0.76);
+        let ahead = |z: f32| nearest(&c, V(-1., 0., z - 1.), V(1., 2., z + 1.));
+        assert!((ahead(-3.) - 2.).abs() < 1e-3, "reaches into the wall");
+        assert!((ahead(-6.) - 5.).abs() < 1e-3);
     }
     #[test]
     fn only_neighbours_share_a_question() {

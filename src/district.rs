@@ -1,3 +1,5 @@
+//! Two showpieces of the approach, built from single plates: the round vault door and the
+//! cargo crates. Also [`ring`], a flat circle for all kinds of marks.
 use super::*;
 const ALLOY: u32 = 0x8999aa;
 pub(super) fn ring(batch: &mut Batch, p: V, u: V, v: V, r: f32, w: f32, c: u32, count: usize) {

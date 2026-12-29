@@ -253,6 +253,7 @@ mod tests {
         let n = g.nod();
         assert!(n.up == 0. && n.turn == 0. && n.roll == 0. && n.shift.len() == 0.);
     }
+
     /// Up a ladder, a catch in midair, and over ledges: nothing jumps, and in the end the
     /// eyes are back where they belong.
     #[test]

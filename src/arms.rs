@@ -73,12 +73,25 @@ impl<const N: usize> PoseOf<N> {
     }
 }
 
+/// Where in the cycle of the steps the right fist is in front, in radians. The left one is
+/// at the back then, whether the legs jog or sprint.
+pub(super) const FRONT: f32 = 0.38;
+
+/// The small movements of an arm that has nothing to do: up and down, left and right, about
+/// -1..1 each. Slow, and without any pattern that one could notice. `k` makes a difference
+/// between the arms, so that they do not move together.
+pub(super) fn drift(t: f32, k: f32) -> [f32; 2] {
+    let wave = |a: f32, b: f32| ((t * a + k * 1.9).sin() + (t * b + k * 4.1).sin() * 0.6) / 1.6;
+    [wave(0.83, 1.94), wave(0.57, 1.41)]
+}
+
 /// What the hands are busy with right now, 0..1 each. All three files start from this.
 struct Deeds {
-    /// Running fast, sneaking, carrying a body or pulling oneself up: arms out of the way.
+    /// Running fast, sneaking.
     dash: f32,
     sneak: f32,
-    away: f32,
+    /// Hanging on something: arms out of the way, unless they have something to do.
+    hang: f32,
     /// One cut, one shot, one power (but not Impulse, which has its own gesture).
     cut: f32,
     shot: f32,
@@ -88,14 +101,13 @@ struct Deeds {
 }
 impl Deeds {
     fn of(g: &Game) -> Self {
-        let (m, p) = (&g.motion, &g.poise);
-        let prowl = |a: Act| (a == Act::Prowl) as u8 as f32;
+        let p = &g.poise;
         let shoves = p.power == 3;
         let [shot, cast] = left::busy(p);
         Self {
-            dash: smooth((m.speed - 5.6) / 1.6) * p.footing,
-            sneak: prowl(m.last) + (prowl(m.act) - prowl(m.last)) * smooth(m.blend),
-            away: p.carry.max(matches!(m.act, Act::Climb) as u8 as f32 * smooth(m.blend)),
+            dash: smooth(p.rush),
+            sneak: smooth(p.crept),
+            hang: smooth(p.hung),
             cut: p.cuts.weight(p.swing),
             shot,
             cast,
@@ -178,7 +190,7 @@ impl Arms {
     }
     /// How much time the left arm has to keep the balance during a cut, 0..1.
     pub(super) fn spare(&self, g: &Game) -> f32 {
-        Self::left_spare(g, &Deeds::of(g))
+        Self::left_spare(g)
     }
     /// Everything the player's hands are doing, as one pose. +Z is the view direction.
     pub(super) fn pose(&self, g: &Game, trial: Option<f32>) -> Raised {
@@ -224,6 +236,7 @@ pub(super) mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn damaged_arms_are_rejected() {
         let file = assets::read("null_arms.nac");
         assert!(AvatarOf::<JOINTS>::read(&file[..file.len() - 1]).is_err());
@@ -236,6 +249,7 @@ pub(super) mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn every_hand_has_five_fingers_with_three_joints_and_skin_on_each() {
         let (arms, skin) = arms();
         let mut seen = std::collections::HashSet::new();
@@ -265,6 +279,7 @@ pub(super) mod tests {
     /// Finger tips of the borrowed right hand are where those of the left one are, on the
     /// other side.
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_open_right_hand_mirrors_the_left_one() {
         let (arms, _) = arms();
         let open = arms.open();
@@ -280,6 +295,7 @@ pub(super) mod tests {
 
     /// The clips of one arm never decide anything about the other one.
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn laying_an_arm_leaves_the_other_alone() {
         let (arms, _) = arms();
         let (a, b) = (arms.right.clips[0].at(0.), arms.left.clips[left::Play::Guard as usize].at(0.));

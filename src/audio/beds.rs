@@ -214,6 +214,7 @@ impl Beds {
                     pitch: 1.,
                     vary: 0.06,
                     variant: None,
+                    late: 0.,
                 },
                 muffle,
             ))

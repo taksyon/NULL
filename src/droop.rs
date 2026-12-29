@@ -113,6 +113,7 @@ mod tests {
 
     /// Whatever the joints do, the drawn bones end where the joints are.
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn bones_follow_the_joints() {
         let lib = super::super::tests::library();
         super::super::tests::each(|look, role, _, body| {

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# publish MESSAGE_FILE: this state becomes one new commit on main and goes to GitHub.
+# Works in the project folder and in a lane (dev/lane). From a lane it also brings the project
+# folder up to date: sources, packed files that changed, a fresh build, one picture to prove
+# that it starts. Stops, and changes nothing, when
+#   * something is not committed, or main has moved on (git merge main first),
+#   * a test fails,
+#   * a private word would become public. Patterns, one per line, are in private-words in the
+#     .git folder, which is never pushed: names, mail addresses, home folders.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+stop() { echo "STOP: $*"; exit 1; }
+here=$PWD
+msg=$(realpath -e "${1:?a file with the message}")
+[ -s "$msg" ] || stop "the message is empty"
+words=$(git rev-parse --path-format=absolute --git-common-dir)/private-words
+[ -s "$words" ] || stop "write down what must not become public, one pattern a line, in $words"
+home=$(git worktree list --porcelain | awk '/^worktree /{w = substr($0, 10)} $0 == "branch refs/heads/main" {print w; exit}')
+[ -n "$home" ] || stop "main is not checked out anywhere"
+
+result=$(dev/test || true); echo "$result"
+[[ $result == *"test result: ok"* && $result != *FAILED* ]] || stop "tests"
+[ -z "$(git status --porcelain)" ] || { git status --short | head; stop "not everything is committed"; }
+[ -z "$(git -C "$home" status --porcelain)" ] || stop "$home has open changes"
+git fetch -q origin
+[ "$(git rev-parse origin/main)" = "$(git merge-base origin/main HEAD)" ] || stop "GitHub is ahead: git merge origin/main"
+git merge-base --is-ancestor main HEAD || stop "main has moved on: git merge main"
+if git grep -I -i -n -E -f "$words" HEAD -- . | cut -c1-170 | head -20 | grep .; then stop "private words, see above"; fi
+if grep -i -E -f "$words" "$msg"; then stop "private words in the message"; fi
+
+# One commit for the whole piece of work. What the lane did in between stays here.
+tree=$(git rev-parse 'HEAD^{tree}')
+if [ "$tree" = "$(git rev-parse 'origin/main^{tree}')" ]; then echo "nothing new"; exit; fi
+git ls-tree -r -l HEAD | awk '$4 > 50000000 {print "very big for git:", $4, $5}'
+new=$(git commit-tree "$tree" -p origin/main -F "$msg")
+if [ "$home" = "$here" ]; then git reset -q --soft "$new"; else git -C "$home" merge -q --ff-only "$new"; fi
+git push -q origin main
+echo "published: $(git log --oneline -1 "$new")"
+[ "$home" != "$here" ] || exit 0
+
+git merge -q -m "Published" main
+mkdir -p "$home/assets/packed"
+for f in assets/packed/*; do
+  n=$home/$f
+  [ -f "$f" ] && ! cmp -s "$f" "$n" || continue
+  # The version before stays, once, for whoever wants to go back.
+  [ ! -e "$n" ] || { mkdir -p "$home/assets/packed/before"; mv "$n" "$home/assets/packed/before/"; }
+  cp -L "$f" "$n" && echo "packed: ${f##*/}"
+done
+cd "$home"
+dev/build
+dev/shot spawn.

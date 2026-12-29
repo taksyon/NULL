@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# inside "COMMAND LINE": run it in the project folder with the compiler and the libraries,
+# through nix-shell where there is one.
+cd "$(dirname "$0")/.." || exit 1
+if [ -n "${IN_NIX_SHELL:-}" ] || ! command -v nix-shell >/dev/null; then exec bash -c "$1"; fi
+exec nix-shell --run "$1"

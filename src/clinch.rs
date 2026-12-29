@@ -26,10 +26,10 @@ pub(super) struct Marks {
 /// Where a hand should be: the wrist, and which way fingers and back of the hand
 /// point.
 #[derive(Clone, Copy)]
-struct Grab {
-    at: V,
-    fingers: V,
-    back: V,
+pub(super) struct Grab {
+    pub(super) at: V,
+    pub(super) fingers: V,
+    pub(super) back: V,
 }
 /// Fist to the point where the blade enters, when it is all the way in.
 const DEEP: f32 = 0.19;
@@ -210,7 +210,7 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
 /// however the fist sits around it, and a palm holds whichever way the fingers lie.
 /// The hand takes the roll that suits the forearm, or the wrist would wring. The
 /// shoulder may follow by up to `give` metres when the arm is too short.
-fn put_hand<const N: usize>(bones: &mut [Frame; N], bind: &[Frame; N], arm: usize, hand: Frame, axis: V, out: V, w: f32, give: f32) {
+pub(super) fn put_hand<const N: usize>(bones: &mut [Frame; N], bind: &[Frame; N], arm: usize, hand: Frame, axis: V, out: V, w: f32, give: f32) {
     let (elbow, wrist) = (arm + 2, arm + 3);
     let was = bones[wrist];
     let far = hand.at - bones[arm + 1].at;
@@ -334,6 +334,7 @@ mod tests {
 
     /// The director in finisher.rs has no skeleton to ask. Its table has to match.
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn the_neck_is_where_the_scene_expects_it() {
         let lib = Library::read(&assets::read("clips.nac")).unwrap();
         let bytes = assets::read("trooper.nac");
@@ -351,6 +352,7 @@ mod tests {
 
     /// Both hands arrive: the left one on the collar, the blade beside the neck.
     #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn hands_and_blade_touch_the_victim() {
         let own = super::super::arms::tests::arms().0;
         let body = &own.body;

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# build: compile the game, target/release/null. About 30 seconds.
+cd "$(dirname "$0")/.." || exit 1
+exec dev/slot build 5 dev/inside "cargo build --release --offline 2>&1 | grep -E '^(warning|error)|^ +-->|^ *[0-9]* *\||^ *= |Finished' | head -${LINES_MAX:-60}"

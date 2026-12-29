@@ -557,12 +557,13 @@ fn rack(b: &mut Builder, low: V, high: V) {
     let frame = if front == LEDS { DARK } else { Paint(WOOD, 0x4a3426, 0.9) };
     b.slab(low, V(high.0, low.1 + 0.08, high.2), frame);
     b.slab(V(low.0, high.1 - 0.06, low.2), high, frame);
-    // Bays of about 60 cm along the longer side, with the equipment set back.
+    // Bays of about 60 cm along the longer side, with the equipment set back. At the ends
+    // too, or it would lie in the same plane as the frame and flicker.
     let along = if high.0 - low.0 > high.2 - low.2 { X } else { Z };
     let side = if along == X { Z } else { X };
     let long = (high - low).dot(along);
     let n = (long / 0.62).round().max(1.);
-    let inset = side * 0.03;
+    let inset = side * 0.03 + along * 0.01;
     b.slab(low + Y * 0.08 + inset, high - Y * 0.06 - inset, Paint(front, tint, 1.));
     for i in 0..=n as i32 {
         let p = low + along * ((long - 0.05) * i as f32 / n);
@@ -903,13 +904,14 @@ fn core(b: &mut Builder, low: V, high: V) {
     let n = (h / 1.2).ceil() as i32;
     b.round(mid, high - low, PLATE, |batch| {
         for i in 0..=n {
-            let y = Y * ((h - 0.12) * i as f32 / n as f32);
+            // The last one ends a little below the light, or both lids would flicker.
+            let y = Y * ((h - 0.13) * i as f32 / n as f32);
             tube(batch, foot + y, foot + y + Y * 0.12, r, r, 0x39424d, 28);
         }
         for i in 0..6 {
             let a = i as f32 * std::f32::consts::TAU / 6.;
             let d = V(a.cos(), 0., a.sin()) * (r * 0.92);
-            tube(batch, foot + d, foot + d + Y * h, 0.035, 0.035, 0x59626e, 8);
+            tube(batch, foot + d, foot + d + Y * (h - 0.03), 0.035, 0.035, 0x59626e, 8);
         }
     });
 }
