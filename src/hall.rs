@@ -52,6 +52,7 @@ const MATERIALS: [(&str, f32, f32, f32); 12] = [
 const DEEP: [f32; 12] = [0.012, 0., 0., 0., 0., 0.008, 0.009, 0.026, 0.022, 0.006, 0., 0.032];
 
 /// Position and field of view of the camera, for leaving out what it cannot see.
+#[derive(Clone, Copy)]
 pub(super) struct Camera {
     pub eye: V,
     pub forward: V,
@@ -508,8 +509,20 @@ impl Hall {
             b.quad(s.p - u * s.h.dot(u) - v * s.h.dot(v), u * (s.h.dot(u) * 2.), v * (s.h.dot(v) * 2.));
         }
         plumes::draw(g, camera, b);
-        self.flares(g, camera, b);
         beams(g, camera, b);
+        stream.flush(self.legacy);
+        glDepthMask(1);
+        glUseProgram(0);
+    }
+    /// Everything that glows and moves fast. It comes after the averaging of steady.rs,
+    /// which would only make it paler.
+    pub unsafe fn glowing(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
+        glUseProgram(self.program);
+        glEnable(3042);
+        glBlendFunc(1, 771);
+        glDepthMask(0);
+        self.begin(g, &lamps::at(g, camera.eye), Circuit::Street);
+        self.flares(g, camera, &mut stream.batch);
         stream.flush(self.legacy);
         glDepthMask(1);
         glUseProgram(0);
@@ -536,6 +549,7 @@ impl Hall {
         plumes::flames(g, camera, b);
         plumes::signals(g, camera, b);
         blasts::draw(g, camera, b);
+        splatter::streaks(g, camera, b);
         // The glass of a flashlight: blinding from the front, a glint from the side.
         for beam in g.beams() {
             let to = camera.eye - beam.p;

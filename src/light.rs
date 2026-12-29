@@ -12,6 +12,7 @@ extern "C" {
     fn glDrawBuffer(buf: u32);
     fn glReadBuffer(buf: u32);
     fn glDepthRange(min: f64, max: f64);
+    fn glColorMask(r: u8, g: u8, b: u8, a: u8);
     fn glTexImage2D(
         k: u32,
         l: i32,
@@ -169,7 +170,10 @@ impl Passes {
     pub(super) unsafe fn world(&self) {
         glBindFramebuffer(FBO, self.fb[1]);
         glClearColor(0.043, 0.052, 0.084, 1.);
+        glColorMask(1, 1, 1, 1);
         glClear(16640);
+        // The fourth channel says who moves (steady.rs). Only people write to it.
+        glColorMask(1, 1, 1, 0);
         // Reserve a depth interval for first-person hands. The AO pass
         // ignores this interval, while world depth survives weapon drawing.
         glDepthRange(0.12, 1.);
@@ -189,20 +193,30 @@ impl Passes {
     }
     /// The end of a frame begun with `small`.
     pub(super) unsafe fn stretch(&mut self, window: (i32, i32), clock: f32) {
-        self.post.get_or_insert_with(|| post::Post::load()).present(self.tex[1], self.size, window, clock);
+        self.post.get_or_insert_with(|| post::Post::load()).present(self.tex[1], self.size, window, clock, false);
         glBindTexture(3553, 1);
     }
     /// How bright the picture was, as lens.frag knows it. For the tour's report.
     pub(super) unsafe fn brightness(&self) -> f32 {
         self.post.as_ref().map_or(0., |p| p.brightness())
     }
+    /// Gloom in corners and haze in the light, then the average with the pictures before.
+    /// The result takes the place of the scene and can be drawn on.
+    pub(super) unsafe fn settle(&mut self, steady: &mut steady::Steady, beams: &beams::Beams, camera: hall::Camera, shelter: f32) {
+        let post = self.post.get_or_insert_with(|| post::Post::load());
+        post.corners(self.tex[2], self.size.0, self.size.1, camera.tall);
+        steady.settle(self.tex[1], self.tex[2], self.size, camera, beams, shelter);
+        glBindFramebuffer(FBO, self.fb[1]);
+        glDepthRange(0.12, 1.);
+        glColorMask(1, 1, 1, 0);
+    }
     /// `clock` paces the slow adjustment to bright and dark; `still` skips the
     /// wait, for a single picture.
-    pub(super) unsafe fn resolve(&mut self, program: u32, clock: f32, still: bool, slope: f32) {
+    pub(super) unsafe fn resolve(&mut self, program: u32, clock: f32, still: bool) {
         glDepthRange(0., 1.);
+        glColorMask(1, 1, 1, 1);
         let post = self.post.get_or_insert_with(|| post::Post::load());
         post.adapt(self.tex[1], clock, still);
-        post.corners(self.tex[2], self.size.0, self.size.1, slope);
         post.glow(self.tex[1], self.size.0, self.size.1);
         glBindTexture(3553, self.tex[1]);
         glActiveTexture(33985);
@@ -218,7 +232,7 @@ impl Passes {
     }
     pub(super) unsafe fn finish(&self, window: (i32, i32), clock: f32) {
         if let Some(post) = &self.post {
-            post.present(post::PICTURE, self.size, window, clock);
+            post.present(post::PICTURE, self.size, window, clock, true);
         }
         glActiveTexture(33985);
         glBindTexture(3553, 2);

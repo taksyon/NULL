@@ -323,6 +323,7 @@ impl Game {
             let reach = if self.crouch { 8. } else { 11.5 };
             let seen = self.cam_live(i)
                 && self.cloak <= 0.
+                && !self.cheats.unseen
                 && !self.tolerated()
                 && to.len() < reach
                 && self.cam_dir(i).dot(to.unit()) > 0.74

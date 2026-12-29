@@ -8,6 +8,7 @@ varying vec3 other;
 varying vec4 tag;
 uniform vec3 eye,weather,quality;
 uniform sampler2D signs;
+uniform vec3 cut;                   // x: 1 to leave out all but the bright parts
 uniform float live[9];              // which circuits have power
 // SHARED_HAZE
 vec3 linearColor(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
@@ -55,6 +56,7 @@ void main(){
         // A little of the glow lies in the air in front of the wall, too.
         rgb+=tint*s.g*power*.10;
     }
+    if(cut.x>.5&&max(rgb.r,max(rgb.g,rgb.b))<.25)discard;
     vec3 v=eye-p;
     float haze=hazeAt(length(v));
     rgb*=1.-haze;

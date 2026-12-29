@@ -40,6 +40,9 @@ mod stage;
 // People seen through walls.
 #[path = "sights.rs"]
 mod sights;
+// The hint on what Ghostwire could take.
+#[path = "glow.rs"]
+mod glow;
 #[path = "portrait.rs"]
 mod portrait;
 #[path = "tour.rs"]
@@ -92,6 +95,9 @@ mod scraps;
 mod pickups;
 #[path = "echo.rs"]
 mod echo;
+// Thin things stay calm while the camera moves.
+#[path = "steady.rs"]
+mod steady;
 #[path = "post.rs"]
 mod post;
 #[path = "props.rs"]
@@ -451,6 +457,8 @@ struct Targets {
     passes: light::Passes,
     /// The last picture, for reflections.
     echo: echo::Echo,
+    /// The average of the last pictures, for calm edges.
+    steady: steady::Steady,
     beams: beams::Beams,
     reflection: (i32, i32),
     /// The mirror in view.
@@ -790,6 +798,25 @@ unsafe fn draw(
     }
     shades::prepare(g, e, &targets.actors, scene.cast.as_ref(), &targets.figure);
     let (forward, right) = (camera.forward, camera.right);
+    // Every picture is taken from a slightly different place within one pixel.
+    let single = targets.photo || targets.sharp_eyes;
+    // Everybody's place, and as the last one the player's own.
+    let places = targets.actors.iter().map(|a| a.p).chain([g.b.p]);
+    let nudge = targets.steady.nudge(post != 0 && !single, places);
+    // The same shift as a part of the picture's half width and height.
+    let nudge = (2. * nudge.0 as f64 / w as f64, 2. * nudge.1 as f64 / h as f64);
+    let world = |nudge: (f64, f64)| {
+        let (x, y) = (a * nudge.0, b * nudge.1);
+        glMatrixMode(5889);
+        glLoadIdentity();
+        glFrustum(x - a, x + a, y - b, y + b, 0.05, 250.);
+        glMatrixMode(5888);
+        glLoadIdentity();
+        glRotatef(roll.to_degrees(), 0., 0., 1.);
+        glRotatef(-pitch.to_degrees(), 1., 0., 0.);
+        glRotatef(yaw.to_degrees(), 0., 1., 0.);
+        glTranslatef(-e.0, -e.1, -e.2);
+    };
     let focus = light::focus(e, forward);
     let skip = targets.skip_shadows;
     targets.passes.focus = focus;
@@ -819,15 +846,7 @@ unsafe fn draw(
     glViewport(0, 0, w, h);
     glClearColor(0.03, 0.02, 0.03, 1.);
     glClear(16640);
-    glMatrixMode(5889);
-    glLoadIdentity();
-    glFrustum(-a, a, -b, b, 0.05, 250.);
-    glMatrixMode(5888);
-    glLoadIdentity();
-    glRotatef(roll.to_degrees(), 0., 0., 1.);
-    glRotatef(-pitch.to_degrees(), 1., 0., 0.);
-    glRotatef(yaw.to_degrees(), 0., 1., 0.);
-    glTranslatef(-e.0, -e.1, -e.2);
+    world(nudge);
     glEnable(2929);
     glDisable(3042);
     glUseProgram(id);
@@ -914,7 +933,7 @@ unsafe fn draw(
     scene.outside.draw(g, e);
     scene.heaven(g, &camera, post == 0);
     // After everything the signs hang on or stand in front of.
-    scene.neon.draw(g, e);
+    scene.neon.draw(g, e, post != 0);
     light::cargo(scene, g, Some(&scene.metal));
     scene.pickups.draw(g, &camera, &scene.metal);
     scene.trinkets.draw(g, &camera, &scene.metal);
@@ -944,6 +963,8 @@ unsafe fn draw(
         let lens = joint + back + along * 0.545 + up * 0.03;
         tube(batch, lens, lens + along * 0.03, 0.088, 0.088, if live { RED } else if g.cam_ours(i) { ICE } else { INK }, 20);
         tube(batch, lens + along * 0.02, lens + along * 0.034, 0.066, 0.066, INK, 20);
+        // Its back is dark, or it would look like a lamp from behind.
+        tube(batch, lens - along * 0.012, lens + along * 0.004, 0.091, 0.091, INK, 20);
     }
     for lure in &g.lures {
         oval(batch, lure.point, V(0.052, 0.052, 0.052), LURE_COLOR);
@@ -1004,9 +1025,11 @@ unsafe fn draw(
         scene.litter.show(g, &camera, clutter::Piece::Rat, r.p + Y * lift, r.turn, tilt, O);
     }
     scene.litter.show(g, &camera, clutter::Piece::Duck, vermin::duck(g.clock), g.clock * 0.07, 0.04 * (g.clock * 1.3).sin(), O);
-    for (p, turn, tilt, glow) in housings {
-        scene.litter.show(g, &camera, clutter::Piece::Camera, p, turn, tilt, glow);
+    for (i, (p, turn, tilt, light)) in housings.into_iter().enumerate() {
+        scene.litter.rim(glow::rim(g, i));
+        scene.litter.show(g, &camera, clutter::Piece::Camera, p, turn, tilt, light);
     }
+    scene.litter.rim(O);
     glUseProgram(id);
     district::shadows(g, &targets.actors);
     scene.metal.set(g, &here);
@@ -1041,9 +1064,13 @@ unsafe fn draw(
             let far = (a.p - e).len();
             if far < 90. && targets.lookout.sees(i) && actor_visible(a.p + Y * 0.9 - e, forward, right, aspect, slope) {
                 slots.set(g, &lamps::at(g, a.p + Y * 1.1));
+                targets.steady.tag(post != 0);
+                cast.number(targets.steady.number(i));
                 cast.draw(a.look, &a.motion, a.p, a.facing, e, false);
             }
         }
+        targets.steady.tag(post != 0);
+        cast.number(targets.steady.number(targets.actors.len()));
         if seen && own.is_some() {
             slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
             cast.draw_player(&targets.figure, e, false);
@@ -1057,40 +1084,21 @@ unsafe fn draw(
             slots.set(g, &lamps::at(g, g.b.p + Y * 1.1));
             cast.draw_own_body(g, &targets.figure, e);
         }
+        targets.steady.tag(post == 0);
+        cast.number(1.);
     }
     sights::over(g, scene.cast.as_ref(), &camera, post == 0);
-    glEnable(3042);
-    glUseProgram(0);
-    glBlendFunc(770, 771);
-    // Rain is translucent and must not occlude the street in the SSAO pass.
-    glDepthMask(0);
-    glBegin(1);
-    // Lightning catches every drop.
-    let flash = storm::Strike::latest(g.clock).map_or(0., |s| s.flash(g.clock, !view.settings.flashes));
-    color(0xb5dcff, 0.24 + 0.4 * flash);
-    for i in 0..if e.1 > -3. { 1700 } else { 0 } {
-        let p = e + V(
-            rand(i) * 34. - 17.,
-            (rand(i + 44) * 24. - g.clock * 16.).rem_euclid(24.) - 12.,
-            rand(i + 1) * 34. - 17.,
-        );
-        // Roofs keep the rain out.
-        if p.1 < scene.roofs.height(p) {
-            continue;
-        }
-        vertex(p);
-        vertex(p + V(0.04, 0.31, 0.));
+    glow::draw(g, &camera, post == 0);
+    if post == 0 {
+        rain(scene, g, e, view);
     }
-    glEnd();
-    glDepthMask(1);
+    glEnable(3042);
     scene.hall.blended(g, &camera, &mut targets.effects);
     if seen && own.is_some() && g.held.is_some_and(|b| b.lit > 0.) {
         scene.hall.wick(g, &camera, pickups::rag(&targets.figure.hand), &mut targets.effects);
     }
-    // Where a Glitch would end, over everything else, or steam and dust would swallow it.
-    if let Some(r) = &reach {
-        let calm = !view.settings.flashes;
-        scene.marker.draw(&mut targets.effects, scene.legacy, scene.cast.as_ref(), g, r, e, calm, post == 0);
+    if post == 0 {
+        fast(targets, scene, g, &camera, view, reach.as_ref(), true);
     }
     glDisable(3042);
     // Hands on a victim have to go behind and into them, so for a drop assassination
@@ -1114,7 +1122,8 @@ unsafe fn draw(
         let (near, far) = if clasp > 0. { (0.05, 250.) } else { (0.03, 8.) };
         let tall = near * (spread + (slope as f64 - spread) * clasp as f64);
         let wide = tall * aspect as f64;
-        glFrustum(-wide, wide, -tall, tall, near, far);
+        let (x, y) = (wide * nudge.0, tall * nudge.1);
+        glFrustum(x - wide, x + wide, y - tall, y + tall, near, far);
         glMatrixMode(5888);
         glRotatef(roll.to_degrees(), 0., 0., 1.);
         glRotatef(-pitch.to_degrees(), 1., 0., 0.);
@@ -1174,7 +1183,18 @@ unsafe fn draw(
     glMatrixMode(5889);
     glLoadIdentity();
     if post != 0 {
-        targets.passes.resolve(post, g.clock, targets.photo || targets.sharp_eyes, slope);
+        targets.passes.settle(&mut targets.steady, &targets.beams, camera, here.shelter);
+        // Every drop is somewhere else in the next picture, so rain cannot be averaged.
+        world((0., 0.));
+        rain(scene, g, e, view);
+        fast(targets, scene, g, &camera, view, reach.as_ref(), false);
+        glDisable(3042);
+        glDisable(2929);
+        glMatrixMode(5888);
+        glLoadIdentity();
+        glMatrixMode(5889);
+        glLoadIdentity();
+        targets.passes.resolve(post, g.clock, single);
         targets.beams.lens(post, &camera, here.shelter);
         glUniform3f(
             glGetUniformLocation(post, b"lens\0".as_ptr()),
@@ -1219,6 +1239,44 @@ unsafe fn draw(
     glTranslatef(jolt.0, jolt.1, 0.);
     hud::draw(g, view, width, slope, reach);
     glDisable(3042);
+}
+/// What glows and never stays the same: flames, shots, sparks and the place where a
+/// Glitch would end. `plain` is low quality.
+unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, camera: &hall::Camera, view: &View, reach: Option<&Reach>, plain: bool) {
+    scene.hall.glowing(g, camera, &mut targets.effects);
+    // Over everything else, or steam and dust would swallow it.
+    if let Some(r) = reach {
+        let calm = !view.settings.flashes;
+        scene.marker.draw(&mut targets.effects, scene.legacy, scene.cast.as_ref(), g, r, camera.eye, calm, plain);
+    }
+}
+/// Falling rain around the camera `e`: short lines, which nothing can hide behind.
+unsafe fn rain(scene: &Scene, g: &Game, e: V, view: &View) {
+    glEnable(2929);
+    glEnable(3042);
+    glUseProgram(0);
+    glBlendFunc(770, 771);
+    // Rain is translucent and must not occlude the street in the SSAO pass.
+    glDepthMask(0);
+    glBegin(1);
+    // Lightning catches every drop.
+    let flash = storm::Strike::latest(g.clock).map_or(0., |s| s.flash(g.clock, !view.settings.flashes));
+    color(0xb5dcff, 0.24 + 0.4 * flash);
+    for i in 0..if e.1 > -3. { 1700 } else { 0 } {
+        let p = e + V(
+            rand(i) * 34. - 17.,
+            (rand(i + 44) * 24. - g.clock * 16.).rem_euclid(24.) - 12.,
+            rand(i + 1) * 34. - 17.,
+        );
+        // Roofs keep the rain out.
+        if p.1 < scene.roofs.height(p) {
+            continue;
+        }
+        vertex(p);
+        vertex(p + V(0.04, 0.31, 0.));
+    }
+    glEnd();
+    glDepthMask(1);
 }
 unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, quick: bool) {
     let gpu = CStr::from_ptr(glGetString(7937)).to_string_lossy();
@@ -1616,6 +1674,11 @@ pub fn run() {
                             }
                             62 if view.ui.started => g.quicksave(),
                             65 => g.quickload(),
+                            // F1 to F4: test functions, see cheats.rs.
+                            58..=61 if view.ui.started => {
+                                g.cheat_key(k - 58);
+                                view.ui.told = true;
+                            }
                             _ if g.menu => match view.ui.key(k, &mut g, &mut view.settings) {
                                 hud::Request::Quit => return,
                                 hud::Request::Apply => view.settings.save(),
@@ -1702,6 +1765,7 @@ pub fn run() {
                         view.button(&mut g, bytes[16] as i32, false, locked)
                     }
                     // Wheel: next or previous round.
+                    1027 if locked && g.cheats.fly => g.change_speed(int(20).signum()),
                     1027 if locked => g.cycle(-int(20).signum()),
                     769 => release(&mut g, view.settings.keys.meaning(int(16)), locked),
                     _ => {}

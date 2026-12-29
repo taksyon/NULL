@@ -106,6 +106,10 @@ impl Game {
 
     /// Follow the trail. Returns false if there is none to follow here.
     pub fn track(&mut self, i: usize, dt: f32) -> bool {
+        if self.cheats.unseen {
+            self.guards[i].keen = false;
+            return false;
+        }
         let g = &self.guards[i];
         let (here, at) = (g.b.p, g.scent);
         if !g.keen {

@@ -689,24 +689,6 @@
     "size": 52816,
     "sha256": "566d251c82196f87950651de418a745bc560d2019a0e51981be8a03433e8b57a"
   },
-  "freesound/blade_11.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/336983.wav",
-    "page": "https://freesound.org/people/shnur_/sounds/336983/",
-    "title": "Blade-11.wav",
-    "author": "shnur_",
-    "license": "CC0-1.0",
-    "size": 44178,
-    "sha256": "075166fbab2bf5460fbba356a1b2b4a5ac4212df4e9dd2d43bac7c7877b64544"
-  },
-  "freesound/blade_12.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/336982.wav",
-    "page": "https://freesound.org/people/shnur_/sounds/336982/",
-    "title": "Blade-12.wav",
-    "author": "shnur_",
-    "license": "CC0-1.0",
-    "size": 44178,
-    "sha256": "32b2010741656ce4ee3e4e306bac318a52dc528cf18755a32fce5fa50bbfab28"
-  },
   "freesound/blast_ied.wav": {
     "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/189778.wav",
     "page": "https://freesound.org/people/qubodup/sounds/189778/",
@@ -977,15 +959,6 @@
     "size": 645738,
     "sha256": "06321a182395063c0fc26536b210536dda7c025056adb2e6166674b81055c6c1"
   },
-  "freesound/hose_coupler.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386182.wav",
-    "page": "https://freesound.org/people/ldezem/sounds/386182/",
-    "title": "Hose - Coupler remove",
-    "author": "ldezem",
-    "license": "CC0-1.0",
-    "size": 66228,
-    "sha256": "df89a4632b8b58ccf762f9ee06588de04c6b7fba866e45007e85cc4f9a9b276b"
-  },
   "freesound/hose_generator.wav": {
     "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340718.wav",
     "page": "https://freesound.org/people/mickyman5000/sounds/340718/",
@@ -1211,33 +1184,6 @@
     "size": 103842,
     "sha256": "1ed43d2c342edbd3e66f40e3885a13cf2c5b9fa8d4325ca5e028e109f67fe37c"
   },
-  "freesound/sword_move_1.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395264.wav",
-    "page": "https://freesound.org/people/deleted_user_6479820/sounds/395264/",
-    "title": "Sword Movement Single 3",
-    "author": "deleted_user_6479820",
-    "license": "CC0-1.0",
-    "size": 60194,
-    "sha256": "c709c6b36939ae84cbf363ba7f312f48e91ae354f10973af2d9b529a2e835f6c"
-  },
-  "freesound/sword_move_2.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395265.wav",
-    "page": "https://freesound.org/people/deleted_user_6479820/sounds/395265/",
-    "title": "Sword Movement Single 2",
-    "author": "deleted_user_6479820",
-    "license": "CC0-1.0",
-    "size": 51348,
-    "sha256": "8e6be76daa3404dc55948fb58d5d0c71c64cad0b71e23f172a8681604fd5f09d"
-  },
-  "freesound/sword_move_3.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/395266.wav",
-    "page": "https://freesound.org/people/deleted_user_6479820/sounds/395266/",
-    "title": "Sword Movement Single 1",
-    "author": "deleted_user_6479820",
-    "license": "CC0-1.0",
-    "size": 42948,
-    "sha256": "4f312a39b95b1648af9cb1d441bdc7b1e7be94b24c15477a934e4e92dcf3b78f"
-  },
   "freesound/train_door.wav": {
     "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/341198.wav",
     "page": "https://freesound.org/people/Yoyodaman234/sounds/341198/",
@@ -1418,15 +1364,6 @@
     "size": 161940,
     "sha256": "49dd5d8c9ad86af119eea2bcc1e66cd54c733e3f8d2d8c8813f0fa0096cae81c"
   },
-  "freesound/bottle_picked_up.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/429234.wav",
-    "page": "https://freesound.org/people/MichaelGillighan/sounds/429234/",
-    "title": "24 - Coger botella.wav",
-    "author": "MichaelGillighan",
-    "license": "CC0-1.0",
-    "size": 81606,
-    "sha256": "3fcabdf872005cc3d7d7154943c477860d56cb09369665cce170a784487b96ef"
-  },
   "freesound/can_hit.wav": {
     "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/126481.wav",
     "page": "https://freesound.org/people/Ayavaron/sounds/126481/",
@@ -1454,15 +1391,6 @@
     "size": 121592,
     "sha256": "20ac21ed7c25d59e19c2e2a584df75347e0e0db30179548b44be8ae83fdb3700"
   },
-  "freesound/can_rattle.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/118073.wav",
-    "page": "https://freesound.org/people/ipears1/sounds/118073/",
-    "title": "emptycanrattle.wav",
-    "author": "ipears1",
-    "license": "CC0-1.0",
-    "size": 195766,
-    "sha256": "94a1fef2448239f9369a44f8bba3144d6790c9f84503acd1ffd3f5e7184dd65e"
-  },
   "freesound/steam_leak.wav": {
     "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/174628.wav",
     "page": "https://freesound.org/people/altfuture/sounds/174628/",
@@ -1471,15 +1399,6 @@
     "license": "CC0-1.0",
     "size": 1217768,
     "sha256": "09669c3075e1abb7c75311e2ef8f78e893946bc41e4b17a8b1467c62b8229208"
-  },
-  "freesound/gas_hiss.wav": {
-    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/406089.wav",
-    "page": "https://freesound.org/people/Yin_Yang_Jake007/sounds/406089/",
-    "title": "Hissing Sound.wav",
-    "author": "Yin_Yang_Jake007",
-    "license": "CC0-1.0",
-    "size": 470190,
-    "sha256": "af288632c3a2ba9a7188cb721e00903bf18f8e417640ce4d64da03692c635011"
   },
   "freesound/air_hiss.wav": {
     "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/367125.wav",
@@ -1894,5 +1813,239 @@
     "license": "CC0-1.0",
     "size": 879182,
     "sha256": "986f70b62a782dd51da30c24be2e068e3a46f87b5a4fea5c31b21304fbe588c0"
+  },
+  "freesound/airflow.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/162417.wav",
+    "page": "https://freesound.org/people/qubodup/sounds/162417/",
+    "title": "Jet Plane Wind Noise Loop of a KC-135 Stratotanker 1.flac",
+    "author": "qubodup",
+    "license": "CC0-1.0",
+    "size": 550890,
+    "sha256": "aa4516a9be054a806cd8cce09873c526a2138e3e4fb78127a222764359b5aefa"
+  },
+  "freesound/dog_across_street.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/196127.wav",
+    "page": "https://freesound.org/people/Yuval/sounds/196127/",
+    "title": "barking across street.wav",
+    "author": "Yuval",
+    "license": "CC0-1.0",
+    "size": 1241076,
+    "sha256": "ad6767215da2e23699fa7878d770b3c8cd47c43b4c134f5b857efaba5af3fa24"
+  },
+  "freesound/flashlight_clicks.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/366897.wav",
+    "page": "https://freesound.org/people/Marissrar/sounds/366897/",
+    "title": "Flashlight clicking.wav",
+    "author": "Marissrar",
+    "license": "CC0-1.0",
+    "size": 1547798,
+    "sha256": "9d615e79b045bcb73b7761af4535ac45ce39886f4e2b390aa4e4ffa5a0de6daf"
+  },
+  "freesound/flat_button.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/202909.wav",
+    "page": "https://freesound.org/people/Phil25/sounds/202909/",
+    "title": "Flat Button Clicks",
+    "author": "Phil25",
+    "license": "CC0-1.0",
+    "size": 867046,
+    "sha256": "abf86a6b3fcb21e1d7331c20dfb127215f1b1a1e3b0f601182c89fa24e9b780f"
+  },
+  "freesound/grunts.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/218895.wav",
+    "page": "https://freesound.org/people/Halgrimm/sounds/218895/",
+    "title": "human grunts 3",
+    "author": "Halgrimm",
+    "license": "CC0-1.0",
+    "size": 1269838,
+    "sha256": "3c62522f972f4317bf0d29ac196f0584eca07c1f93eaba3c98d2ca3527526816"
+  },
+  "freesound/jet_overhead.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/251962.wav",
+    "page": "https://freesound.org/people/cliftonmcarlson/sounds/251962/",
+    "title": "Jet Plane 6 (cleanest recording)",
+    "author": "cliftonmcarlson",
+    "license": "CC0-1.0",
+    "size": 2152104,
+    "sha256": "1bf7d6c168dfbd4579c2c31c8cd7fd76a743ba43f1b366c1af4db36414cc585f"
+  },
+  "freesound/knife_scrape.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/319531.wav",
+    "page": "https://freesound.org/people/Vehicle/sounds/319531/",
+    "title": "metal-knife-scrape-01.wav",
+    "author": "Vehicle",
+    "license": "CC0-1.0",
+    "size": 201450,
+    "sha256": "ca037d695c17384624352581320cd095f9f68cff198191bee7a4e484d5e534b4"
+  },
+  "freesound/knives_hit.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/118799.wav",
+    "page": "https://freesound.org/people/lmbubec/sounds/118799/",
+    "title": "8_Knife_Slash_H.wav",
+    "author": "lmbubec",
+    "license": "CC0-1.0",
+    "size": 156486,
+    "sha256": "aefa64acaf5a6db94506ea606be1ce219f0ffb0139c75da3a7c3e2c60d16b40f"
+  },
+  "freesound/panting.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/317478.wav",
+    "page": "https://freesound.org/people/Drkvixn91/sounds/317478/",
+    "title": "Breathless Panting_2",
+    "author": "Drkvixn91",
+    "license": "CC0-1.0",
+    "size": 630916,
+    "sha256": "6ca1b161aa008679dd2d44748fe5824aaf428858a24c68e061358ab580107e7d"
+  },
+  "freesound/shutter.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/337231.wav",
+    "page": "https://freesound.org/people/Anthousai/sounds/337231/",
+    "title": "pentax me - shutter 02.wav",
+    "author": "Anthousai",
+    "license": "CC0-1.0",
+    "size": 44166,
+    "sha256": "daa3acbbb5ce17ff595b3e56bab2a2da37ea2fcd6a6e48dd3086806c646cdfb9"
+  },
+  "freesound/siren_city.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/93110.wav",
+    "page": "https://freesound.org/people/Tgruber/sounds/93110/",
+    "title": "city_street_distant_siren.wav",
+    "author": "Tgruber",
+    "license": "CC0-1.0",
+    "size": 2560610,
+    "sha256": "b9fe1fba4edc743aa9f665b10af17e8da2bf25824a184f9f4544544d520fd8dd"
+  },
+  "freesound/siren_fire_truck.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/315758.wav",
+    "page": "https://freesound.org/people/contramundum/sounds/315758/",
+    "title": "Fire Truck Siren",
+    "author": "contramundum",
+    "license": "CC0-1.0",
+    "size": 1852278,
+    "sha256": "4ae6ef33f7195a80ea5b04ed62aa02fa5adca862f948280b4f6fb6b8cce8880c"
+  },
+  "freesound/siren_florence.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/321753.wav",
+    "page": "https://freesound.org/people/Skjor1/sounds/321753/",
+    "title": "City Street Ambience Daytime w/ Ambulance Siren Doppler [Florence - Italy] 02",
+    "author": "Skjor1",
+    "license": "CC0-1.0",
+    "size": 1437622,
+    "sha256": "4f7f2b49b58e65afd8a93e1e00f115a99557482aad59f6698fff5eb209988aba"
+  },
+  "freesound/siren_passing.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/238228.wav",
+    "page": "https://freesound.org/people/eaglechopper/sounds/238228/",
+    "title": "Ambulence - WARNING LOUD",
+    "author": "eaglechopper",
+    "license": "CC0-1.0",
+    "size": 2353960,
+    "sha256": "4ee0f73ff18881cddd364fa88a912faaee388a6547a3be786b649982fcf9ef19"
+  },
+  "freesound/siren_two_tone.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/203720.wav",
+    "page": "https://freesound.org/people/bwav/sounds/203720/",
+    "title": "Ambulance.aif",
+    "author": "bwav",
+    "license": "CC0-1.0",
+    "size": 980862,
+    "sha256": "218f43cbe37dd1dbf086a367716e22829d918fd1746433be8e6962f4a2d2d3cd"
+  },
+  "freesound/siren_wail.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/380664.wav",
+    "page": "https://freesound.org/people/kristynavom98/sounds/380664/",
+    "title": "13GVomackovaK_ambulance.wav",
+    "author": "kristynavom98",
+    "license": "CC0-1.0",
+    "size": 1672350,
+    "sha256": "6b10d3f82d9f801274d5ba5bba0f30db9fd905879b66fc8617ce2b899b53bab7"
+  },
+  "freesound/stick_swing.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/352719.wav",
+    "page": "https://freesound.org/people/Dalesome/sounds/352719/",
+    "title": "Woosh (stick swung in the air)",
+    "author": "Dalesome",
+    "license": "CC0-1.0",
+    "size": 49546,
+    "sha256": "b9f639af3abaade03698baeaa5a736e024576ccc0fd6e1d8981ec6f03433e0d8"
+  },
+  "freesound/sword_swipes.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/380488.wav",
+    "page": "https://freesound.org/people/Pinball_Wiz/sounds/380488/",
+    "title": "Sword Swipes",
+    "author": "Pinball_Wiz",
+    "license": "CC0-1.0",
+    "size": 545742,
+    "sha256": "5674c891216009573f6bfd3743a547a521eb94fc3ba22a5dde2b50050fb82a5d"
+  },
+  "freesound/train_horn_far.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/434714.wav",
+    "page": "https://freesound.org/people/goinon/sounds/434714/",
+    "title": "distant_train.wav",
+    "author": "goinon",
+    "license": "CC0-1.0",
+    "size": 1555232,
+    "sha256": "39ac912f0b7d66f50ef4719206d79e8c2f7058cbbf17a8a1a8ca2d02fbc56464"
+  },
+  "freesound/tram_bridge.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/398683.wav",
+    "page": "https://freesound.org/people/Dominik_W/sounds/398683/",
+    "title": "Tram going over a bridge (recorded from below)",
+    "author": "Dominik_W",
+    "license": "CC0-1.0",
+    "size": 1852278,
+    "sha256": "684bf77f05210b6a1ce14ae68940d7f7501a1673d8d2ee63450bf7e2d2545176"
+  },
+  "freesound/twig_swish.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/254866.wav",
+    "page": "https://freesound.org/people/blukotek/sounds/254866/",
+    "title": "swish twig.wav",
+    "author": "blukotek",
+    "license": "CC0-1.0",
+    "size": 667726,
+    "sha256": "d91f15ff7b8b0a756f526e3fb72dd878e02e8522578d7b31caa4c8c57711968a"
+  },
+  "freesound/whip_swish.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/254871.wav",
+    "page": "https://freesound.org/people/blukotek/sounds/254871/",
+    "title": "swish whip.wav",
+    "author": "blukotek",
+    "license": "CC0-1.0",
+    "size": 471118,
+    "sha256": "62ef1750878893d367cba12bef2cf943764a0bc48cfc6adcec7039f1d4521f47"
+  },
+  "freesound/jacket_on.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/97171.wav",
+    "page": "https://freesound.org/people/Ryding/sounds/97171/",
+    "title": "Vårjacka.wav",
+    "author": "Ryding",
+    "license": "CC0-1.0",
+    "size": 1281270,
+    "sha256": "bc56e0a99a23ad06d1e87bb9a4412ce0a34a3442742f18a49217638aa2d4cdea"
+  },
+  "freesound/leather_jacket.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/97167.wav",
+    "page": "https://freesound.org/people/Ryding/sounds/97167/",
+    "title": "Skinnjacka.wav",
+    "author": "Ryding",
+    "license": "CC0-1.0",
+    "size": 770088,
+    "sha256": "3e63b1873e17b4b712fc833976bf3df1199644b89a42a7d3eb9be71fe08a8795"
+  },
+  "freesound/fabric_flap.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/389170.wav",
+    "page": "https://freesound.org/people/akennedybrewer/sounds/389170/",
+    "title": "Fabric Flap.wav",
+    "author": "akennedybrewer",
+    "license": "CC0-1.0",
+    "size": 52998,
+    "sha256": "6b750b8c210cf820703732c0d312ffc8d331535a9cc647cfa00c1a040b852f70"
+  },
+  "freesound/cloth_flapping.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/280205.wav",
+    "page": "https://freesound.org/people/memuse/sounds/280205/",
+    "title": "flapping cloth.wav",
+    "author": "memuse",
+    "license": "CC0-1.0",
+    "size": 854326,
+    "sha256": "bbab3d0cd90a80775b369da6f8357c9d5ea2b231141d637c41813c2c5a345d4b"
   }
 }

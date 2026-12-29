@@ -110,7 +110,6 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
             b.vertex(q.p + camera.right * (x * q.size) + up * (y * q.size));
         }
     }
-    splatter::streaks(g, camera, b);
 }
 
 /// What a drop assassination throws into the air (finisher.rs): a short dark spray

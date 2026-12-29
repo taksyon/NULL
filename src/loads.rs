@@ -377,7 +377,7 @@ impl Game {
             let i = k - 1;
             self.guards[i].stun = self.guards[i].stun.max(1.6);
             let at = self.guards[i].b.p + Y;
-            self.sounds.push(Cue::Contact);
+            self.sounds.push(Cue::Slam(at, (speed / 7.).min(1.)));
             self.noise.push((at, 6.));
             self.strike(i, (speed > 3.6) as i32, v * 1.2 + Y * 2.4, false);
         }

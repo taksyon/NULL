@@ -8,6 +8,7 @@
 uniform sampler2D frame;
 uniform vec3 source,target;     // sizes of the picture and of the window
 uniform float moment;           // a new number for every picture, moves the grain
+uniform float averaged;         // 1: alpha says how calm steady.frag has made a pixel
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
 // Catmull-Rom interpolation. Five smooth samples stand in for sixteen pixels.
 vec3 crisp(vec2 uv){
@@ -42,6 +43,7 @@ void main(){
     vec2 uv=gl_FragCoord.xy/target.xy;
     bool stretched=source.x<target.x-.5;
     vec3 mid=stretched?crisp(uv):texture2D(frame,uv).rgb;
+    bool calm=averaged*texture2D(frame,uv).a>.8;
     float m=luma(mid);
     vec3 cn=texture2D(frame,uv+vec2(0.,px.y)).rgb,cs=texture2D(frame,uv-vec2(0.,px.y)).rgb;
     vec3 ce=texture2D(frame,uv+vec2(px.x,0.)).rgb,cw=texture2D(frame,uv-vec2(px.x,0.)).rgb;
@@ -50,10 +52,11 @@ void main(){
     float range=high-low;
     // Sharpen a little, never beyond what the neighbours show. Where the contrast is
     // strong already, nothing is left to do.
-    float bite=.16*(1.-smoothstep(.10,.45,range));
+    float bite=(calm?.22:.16)*(1.-smoothstep(.10,.45,range));
     vec3 keen=clamp(mid+(mid-.25*(cn+cs+ce+cw))*bite*4./(1.+bite),
         min(mid,min(min(cn,cs),min(ce,cw))),max(mid,max(max(cn,cs),max(ce,cw))));
-    if(range<max(.028,high*.11)){
+    // Where many pictures were averaged, there are no stairs left to look for.
+    if(calm||range<max(.028,high*.11)){
         gl_FragColor=vec4(grain(keen),1.);
         return;
     }

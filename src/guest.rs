@@ -94,6 +94,7 @@ impl Game {
     pub fn minding(&self, i: usize) -> bool {
         let g = &self.guards[i];
         g.hush > 0.
+            && !self.cheats.unseen
             && g.role.stats().sight > 0.
             && matches!(self.standing(), Odd | Astray)
             && (g.b.p - self.b.p).len() < 12.

@@ -8,6 +8,7 @@ varying vec3 local;   // position before turning, 0 at the ground
 varying vec3 uv;      // place on the picture, and which picture
 uniform vec3 eye;
 uniform vec4 bulk;    // width, height and depth; 1 for things on walls, 2 for paint
+uniform vec3 rim;     // light along the outline, for things that can be hacked
 uniform sampler2DArray bigColour,bigFinish,smallColour,smallFinish;
 // SHARED_LIGHT
 void main(){
@@ -71,5 +72,12 @@ void main(){
     // Light does not get far below things that stand on the ground.
     float low=min(.14,bulk.y*.3);
     rgb*=mix(.42,1.,max(min(1.,bulk.w),smoothstep(-.2*low,low,local.y)));
+    // It spills back from the ring around the lens and grazes the housing: strongest in
+    // front, a trace at the back. Faces that look at the viewer hardly catch any.
+    if(rim.g>0.){
+        float slant=1.-max(0.,dot(N,v));
+        float spill=.16+1.1*exp(-6.5*length(local-vec3(0.,.03,.54)));
+        rgb+=rim*(.03+slant*slant*slant)*spill*(.25+1.1*base.g);
+    }
     gl_FragColor=vec4(outputLight(throughAir(rgb,v,length(eye-p),room.a)),cover);
 }

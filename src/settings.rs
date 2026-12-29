@@ -227,7 +227,8 @@ impl Game {
     pub fn quickload(&mut self) {
         let bytes = folder().and_then(|f| std::fs::read(f.join("quicksave")).ok());
         match bytes.and_then(|b| store::decode::<Self>(&b)).filter(Self::sound) {
-            Some(g) => {
+            Some(mut g) => {
+                g.cheats.after_load(&self.cheats);
                 *self = g;
                 self.menu = false;
                 self.say("LOADED");

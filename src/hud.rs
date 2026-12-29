@@ -14,6 +14,9 @@ pub(super) mod feed;
 // The card with the keys, shown when a mission begins.
 #[path = "briefing.rs"]
 mod briefing;
+// The page with the test functions, and the label while one is on.
+#[path = "testing.rs"]
+mod testing;
 
 const DIM: u32 = 0x7f93a8;
 
@@ -24,6 +27,7 @@ pub(super) enum Page {
     Main,
     Options,
     Controls,
+    Testing,
 }
 /// Menu state. Not part of `Game`, since it is not part of the mission.
 #[derive(Default)]
@@ -36,6 +40,8 @@ pub(super) struct Ui {
     asking: Option<usize>,
     /// The first start says "jack in", later visits say "resume".
     pub started: bool,
+    /// The page with the test functions tells what the last choice did.
+    pub told: bool,
 }
 /// What the window has to do after a key press in the menu.
 #[derive(PartialEq)]
@@ -57,7 +63,9 @@ fn cell(i: usize) -> (usize, usize) {
     let column = (1..3).rev().find(|c| i >= COLUMNS[*c]).unwrap_or(0);
     (column, i - COLUMNS[column])
 }
-const MAIN: [&str; 6] = ["RESUME", "OPTIONS", "CONTROLS", "LOAD QUICKSAVE", "RESTART MISSION", "QUIT"];
+const MAIN: [&str; 7] = ["RESUME", "OPTIONS", "CONTROLS", "TESTING", "LOAD QUICKSAVE", "RESTART MISSION", "QUIT"];
+/// How far apart these lines are.
+const MAIN_STEP: f32 = 42.;
 
 impl Ui {
     /// Handle a key while the pause menu is open.
@@ -67,7 +75,12 @@ impl Ui {
             Page::Options => LINES,
             // One more to put everything back.
             Page::Controls => ACTIONS.len() + 1,
+            Page::Testing => testing::COUNT,
         };
+        if self.page == Page::Testing && testing::key(self, k, g) {
+            return Request::Nothing;
+        }
+        self.told = false;
         match k {
             80 | 4 | 79 | 7 if self.page == Page::Controls => {
                 let (column, row) = cell(self.cursor);
@@ -98,13 +111,16 @@ impl Ui {
                     0 => self.resume(g),
                     1 => self.open(Page::Options),
                     2 => self.open(Page::Controls),
-                    3 => g.quickload(),
-                    4 => {
+                    3 => self.open(Page::Testing),
+                    4 => g.quickload(),
+                    5 => {
                         g.key(21);
                         self.started = true;
                     }
                     _ => return Request::Quit,
                 },
+                // Has answered above.
+                Page::Testing => {}
             },
             // Only here: on the page of the keys, R is easily pressed by mistake.
             21 if self.page == Page::Main => {
@@ -136,7 +152,7 @@ impl Ui {
     pub fn point(&mut self, x: f32, y: f32) -> bool {
         // Same places as in `menu` below.
         let (top, step, rows) = match self.page {
-            Page::Main => (270., 46., MAIN.len()),
+            Page::Main => (270., MAIN_STEP, MAIN.len()),
             Page::Options => (251., 24., LINES),
             Page::Controls => {
                 let column = ((x - GRID.0 + 12.) / GRID.1).floor();
@@ -151,6 +167,12 @@ impl Ui {
                 }
                 return on;
             }
+            Page::Testing => {
+                let line = testing::point(x, y);
+                self.told &= line.is_none_or(|l| l == self.cursor);
+                self.cursor = line.unwrap_or(self.cursor);
+                return line.is_some();
+            }
         };
         let row = ((y - top) / step).floor();
         let on = (40. ..640.).contains(&x) && row >= 0. && (row as usize) < rows;
@@ -162,6 +184,7 @@ impl Ui {
     fn open(&mut self, page: Page) {
         self.page = page;
         self.cursor = 0;
+        self.told = false;
     }
     fn resume(&mut self, g: &mut Game) {
         g.menu = false;
@@ -259,14 +282,14 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
     if ui.started {
         // The options leave the right side clear, to judge the picture by.
         rect(0., 0., width, 720., INK, if ui.page == Page::Options { 0.1 } else { 0.47 });
-        rect(0., 0., if ui.page == Page::Controls { width } else { 640. }, 720., INK, 0.91);
+        rect(0., 0., if matches!(ui.page, Page::Controls | Page::Testing) { width } else { 640. }, 720., INK, 0.91);
         heading("MISSION 01   /   A DEBT OF MEMORY   /   2189");
     } else {
         // Nothing hides the scene except where there is something to read.
         rect(0., 0., width, 720., INK, ui.dark);
         shade(0., 0., 420., 720., 0.88, 0.7);
         shade(420., 0., 480., 720., 0.7, 0.);
-        if ui.page == Page::Controls {
+        if matches!(ui.page, Page::Controls | Page::Testing) {
             rect(0., 0., width, 720., INK, 0.6);
         }
         heading("MISSION 01   /   A DEBT OF MEMORY   /   2189");
@@ -274,10 +297,10 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
     match ui.page {
         Page::Main => {
             for (i, label) in MAIN.iter().enumerate() {
-                let y = 282. + i as f32 * 46.;
+                let y = 282. + i as f32 * MAIN_STEP;
                 let on = i == ui.cursor;
                 if on {
-                    rect(56., y - 12., 372., 38., ICE, 1.);
+                    rect(56., y - 11., 372., 36., ICE, 1.);
                 }
                 let label = if i == 0 && !ui.started { "JACK IN" } else { label };
                 text(74., y, label, 2.4, if on { INK } else { WHITE });
@@ -310,6 +333,7 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
             text(57., 640., "CLICK, OR LEFT AND RIGHT TO CHANGE   /   ESC BACK", 1.6, DIM);
             text(57., 664., "F6 AND F7 CHANGE THE FIELD OF VIEW AT ANY TIME", 1.6, DIM);
         }
+        Page::Testing => testing::page(g, ui, set),
         Page::Controls => {
             for (i, heading) in HEADINGS.iter().enumerate() {
                 text(GRID.0 + i as f32 * GRID.1, 256., heading, 1.5, ICE);
@@ -476,6 +500,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     let x = width / 2.;
     // Red when hurt.
     rect(0., 0., width, 720., RED, g.hit);
+    testing::label(g, width);
     if g.block {
         rect(x - 60., 356., 24., 8., ICE, 0.8);
         rect(x + 36., 356., 24., 8., ICE, 0.8);
@@ -956,7 +981,7 @@ mod tests {
         ui.key(41, &mut g, &mut set);
         assert!(ui.page == Page::Main && g.menu);
         // Move "forward" to the arrow key.
-        assert!(ui.point(100., 282. + 2. * 46.));
+        assert!(ui.point(100., 282. + 2. * MAIN_STEP));
         ui.key(40, &mut g, &mut set);
         assert!(ui.page == Page::Controls && ui.point(100., 286.) && !ui.waiting());
         ui.key(40, &mut g, &mut set);
@@ -972,7 +997,7 @@ mod tests {
         ui.key(40, &mut g, &mut set);
         assert!(!g.menu && ui.started);
         // The last line quits.
-        assert!(ui.point(100., 282. + 5. * 46.));
+        assert!(ui.point(100., 282. + 6. * MAIN_STEP));
         assert!(ui.key(40, &mut g, &mut set) == Request::Quit);
     }
 

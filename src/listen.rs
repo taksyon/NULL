@@ -171,7 +171,25 @@ impl Game {
             claps: storm::claps(self.clock),
             power: live as f32 / Circuit::ALL.len() as f32,
             hums,
+            arc: (self.arc.on > 0. && !paused).then(|| (self.arc.on, self.arc.at, self.muffle(ear, self.arc.at))),
+            rush: if paused { 0. } else { self.rush() },
         }
+    }
+
+    /// How fast the air goes past the ears, 0..1: falling, or riding down a rope.
+    fn rush(&self) -> f32 {
+        let ease = |a: f32, b: f32, x: f32| {
+            let t = ((x - a) / (b - a)).clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
+        if self.climber.line.is_some() {
+            return 0.7 * ease(1., 13., self.climber.pace);
+        }
+        if self.b.ground || self.climber.on.is_some() {
+            return 0.;
+        }
+        // An ordinary jump lands at about 7 m/s and stays silent.
+        ease(7.5, 27., self.b.v.len())
     }
 
     /// How much solid walls dampen a sound on its way to the ear, 0..1.
@@ -236,6 +254,30 @@ mod tests {
         };
         assert_eq!(servers(&g), 0);
         assert!(g.ambience(false).power < 1.);
+    }
+    #[test]
+    fn wind_is_for_falling_and_ropes_not_for_jumps() {
+        let mut g = Game::new();
+        g.b.ground = false;
+        g.b.v = V(5., -7., 0.);
+        assert!(g.ambience(false).rush < 0.02, "a running jump");
+        g.b.v = Y * -20.;
+        let falling = g.ambience(false).rush;
+        assert!(falling > 0.4 && g.ambience(true).rush == 0., "{falling}");
+        g.b.ground = true;
+        assert_eq!(g.ambience(false).rush, 0.);
+        g.climber.line = Some((0, 9.));
+        g.climber.pace = 12.;
+        assert!(g.ambience(false).rush > 0.5);
+    }
+    #[test]
+    fn the_arc_is_reported_only_while_it_burns() {
+        let mut g = Game::new();
+        assert_eq!(g.ambience(false).arc, None);
+        g.arc.on = 0.4;
+        g.arc.at = g.eye() + X * 3.;
+        assert_eq!(g.ambience(false).arc.map(|a| a.0), Some(0.4));
+        assert_eq!(g.ambience(true).arc, None);
     }
     #[test]
     fn tension_follows_the_nearest_threat() {

@@ -402,6 +402,17 @@ fn inside() -> Vec<Shot> {
         }),
         shot("hands-line", riding),
         shot("hands-rest", rest),
+        // Flying through the front of the tower (cheats.rs), for a film.
+        shot("hands-cheat-fly", |s| {
+            (s.g.b.p, s.g.pitch, s.g.yaw) = (V(3., 1.5, -29.), 0.05, 0.);
+            s.g.toggle_fly();
+            s.hold(&[W], 0.3)
+        }),
+        // One breath of the glow around a camera takes three seconds (glow.rs).
+        shot("hands-camglow", |s| {
+            (s.g.b.p, s.g.pitch, s.g.yaw) = (V(2.4, 0.3, -40.4), 0.15, -0.55);
+            s.hold(&[], 0.02)
+        }),
         Shot { name: "hands-narrow", camera: None, fov: 56., play: rest },
         Shot { name: "hands-wide", camera: None, fov: 100., play: rest },
         shot("hands-walk", |s| s.hold(&[W], 0.8)),
@@ -817,6 +828,7 @@ fn dash(s: &mut Scenery, seconds: f32) {
 ///
 /// `film=hands-cut-a,0.0167,12` takes one shot twelve times, each 0.0167 seconds later
 /// than the one before, to judge a movement. The keys held last stay down meanwhile.
+/// Together with `--alive` it looks as it does in play, averaging included.
 pub(super) unsafe fn capture(
     win: Ptr,
     id: u32,
@@ -856,7 +868,15 @@ pub(super) unsafe fn capture(
         (shot.play)(&mut set);
         if let Some((seconds, _)) = later {
             let keys = set.down.clone();
-            set.hold(&keys, seconds);
+            // With --alive the last steps before each picture are drawn too, as in play, so
+            // that one can see what steady.rs makes of the movement.
+            let alive = shot.camera.is_none() && std::env::args().any(|a| a == "--alive");
+            let steps = if alive { (seconds * 120.).min(16.) as usize } else { 0 };
+            set.hold(&keys, seconds - steps as f32 / 120.);
+            for _ in 0..steps {
+                set.hold(&keys, 1. / 120.);
+                draw(set.targets, &set.g, &View::default(), w, h, id, post, model, scene);
+            }
         }
         let (mut g, before) = (set.g, set.before);
         g.cloak = 0.;

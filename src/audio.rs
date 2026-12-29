@@ -14,6 +14,9 @@
 //!             v
 //!           voice.rs  one playing clip: distance, left/right, muffling ─┐
 //!   Ambience ─┬─> beds.rs   rain, wind, city, vents, hums ──────────────┤
+//!             ├─> far.rs    sirens and trains streets away ────────────┤
+//!             ├─> arcing.rs the ARC while it burns ─────────────────────┤
+//!             ├─> rush.rs   wind in the ears of a falling player ───────┤
 //!             │                                                        ├─> mixer.rs ─> speakers
 //!             ├─> reverb.rs  echoes of the current room ───────────────┤
 //!             └─> score.rs   music layers that follow tension ─────────┘
@@ -29,12 +32,15 @@
 use super::{loads::Load, V};
 
 // The parts described above. Only the mixer and the speaker are visible outside.
+mod arcing;
 mod bank;
 mod beds;
 mod cues;
 mod dsp;
+mod far;
 mod mixer;
 mod reverb;
+mod rush;
 mod score;
 mod speaker;
 #[cfg(test)]
@@ -83,8 +89,12 @@ pub enum Cue {
     Switch,
     Vector,
     Razor,
-    /// The blade connecting.
+    /// The blade going into somebody.
     Contact,
+    /// The blade on armour, or stopping a blow.
+    Clang,
+    /// An arm around somebody's neck.
+    Seize,
     /// Between two places: the second half of a Glitch, when the picture comes back.
     Rift,
     /// Impulse. True when it pulls instead of pushing.
@@ -132,6 +142,9 @@ pub enum Cue {
     GuardStep(V, Floor),
     /// Something heavy hitting something hard. Strength 0..1 picks the size.
     Crash(V, f32),
+    /// A body thrown against something, or fallen from high up. Strength 0..1. For
+    /// somebody who only sinks to the floor there is Body.
+    Slam(V, f32),
     Glass(V),
     /// A bottle bursting, a bottle touching something, and an empty can hitting
     /// the ground with a strength of 0..1.
@@ -206,6 +219,7 @@ impl Cue {
             | Lure(p)
             | GuardStep(p, _)
             | Crash(p, _)
+            | Slam(p, _)
             | Glass(p)
             | Smash(p)
             | Clink(p)
@@ -313,4 +327,10 @@ pub struct Ambience {
     /// Nearby machines: position, kind, gain 0..1, and muffle 0 (clear) to 1
     /// (behind walls). Leave out machines that are switched off.
     pub hums: Vec<(V, Hum, f32, f32)>,
+    /// The ARC, while it burns: how strongly, 0..1, where it ends, and how much is
+    /// between there and the ear (as for machines).
+    pub arc: Option<(f32, V, f32)>,
+    /// How fast the air goes past the ears, 0..1. 0 on foot and in a plain jump, 1 in
+    /// a deep fall.
+    pub rush: f32,
 }

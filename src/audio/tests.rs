@@ -43,6 +43,9 @@ fn every_cue() -> Vec<Cue> {
         Cue::Vector,
         Cue::Razor,
         Cue::Contact,
+        Cue::Clang,
+        Cue::Seize,
+        Cue::Slam(X * 2., 0.8),
         Cue::Rift,
         Cue::Well(false),
         Cue::Well(true),
@@ -158,6 +161,7 @@ fn every_cue_names_its_recordings() {
     for family in [
         "glitch", "vector", "razor", "contact", "guard", "spark", "glass", "rift", "well_push", "well_pull",
         "tackle", "plunge", "draw", "boost", "rung", "step_duct", "step_duct_soft", "groan",
+        "clang", "seize", "slam", "haul", "heave", "flick", "arc_on", "arc_off",
     ] {
         assert!(bank::bank().variants(family).len() > 1, "{family}");
     }
@@ -286,6 +290,8 @@ fn sudden_changes_do_not_click() {
             power: 0.,
             ..calm.clone()
         },
+        Ambience { arc: Some((1., Z * -5., 0.)), ..calm.clone() },
+        Ambience { rush: 1., ..calm.clone() },
     ];
     for (i, next) in changes.iter().enumerate() {
         let mut mixer = Mixer::default();
@@ -359,6 +365,44 @@ fn ducts_sound_like_ducts() {
     assert_eq!(family(0.14), Some("step_duct_soft"));
 }
 
+/// The arc buzzes for as long as it burns, more to the left, and louder the stronger
+/// it is. It buzzes at the pace of alternating current.
+#[test]
+fn the_arc_is_heard_while_it_burns() {
+    let mut mixer = Mixer::default();
+    let quiet = energy(&seconds(&mut mixer, 1., 0., &still()));
+    let arc = |on| Ambience { arc: Some((on, Z * -6., 0.)), ..still() };
+    let weak = energy(&seconds(&mut mixer, 1., 0., &arc(0.3)));
+    let out = seconds(&mut mixer, 1., 0., &arc(1.));
+    let strong = energy(&out);
+    assert!(weak > quiet * 2. && strong > weak * 3., "{quiet} {weak} {strong}");
+    let ear = |i: usize| energy(&out.iter().skip(i).step_by(2).copied().collect::<Vec<_>>());
+    assert!(ear(0) > ear(1) * 1.2);
+    // Fast changes in loudness, compared with those half a strike apart.
+    let loud: Vec<f32> = out.chunks(2 * 44).map(energy).map(f32::sqrt).collect();
+    let mean = loud.iter().sum::<f32>() / loud.len() as f32;
+    let alike = |gap: usize| {
+        loud.iter().zip(&loud[gap..]).map(|(a, b)| (a - mean) * (b - mean)).sum::<f32>()
+    };
+    assert!(alike(10) > alike(5) + 0.05 * alike(0), "{} {} {}", alike(0), alike(5), alike(10));
+    seconds(&mut mixer, 0.2, 0., &still());
+    let after = energy(&seconds(&mut mixer, 1., 0., &still()));
+    assert!(after < quiet * 3., "{after} {quiet}");
+}
+
+/// Wind comes with speed and leaves with it.
+#[test]
+fn falling_roars_and_landing_ends_it() {
+    let mut mixer = Mixer::default();
+    let quiet = energy(&seconds(&mut mixer, 1., 0., &still()));
+    let fall = |rush| Ambience { rush, ..still() };
+    let slow = energy(&seconds(&mut mixer, 1., 0., &fall(0.3)));
+    let fast = energy(&seconds(&mut mixer, 1., 0., &fall(1.)));
+    assert!(slow > quiet * 1.5 && fast > slow * 6., "{quiet} {slow} {fast}");
+    seconds(&mut mixer, 0.3, 0., &still());
+    assert!(energy(&seconds(&mut mixer, 1., 0., &still())) < quiet * 3.);
+}
+
 /// Danger must be louder than calm, or the score isn't doing its job.
 #[test]
 fn tension_adds_energy() {
@@ -405,6 +449,8 @@ fn mixing_is_far_faster_than_playback() {
         tension: 1.,
         cloaked: true,
         slow: true,
+        arc: Some((1., X * 5., 0.4)),
+        rush: 1.,
         power: 1.,
         hums: kinds.map(|k| (X * 3., k, 1., 0.3)).to_vec(),
         ..Default::default()
@@ -608,6 +654,95 @@ fn demo_moves() {
         out.extend(block);
     }
     write_wav(&path, &out);
+}
+
+/// One cue every two seconds in a silent place, to weigh sounds against each other,
+/// and then four minutes on a street at night.
+/// `NULL_DEMO=weigh.wav cargo test --release demo_weigh -- --ignored`.
+#[test]
+#[ignore]
+fn demo_weigh() {
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let mut mixer;
+    let mut out = Vec::new();
+    let mut table = String::new();
+    for (n, cue) in [
+        Cue::Razor, Cue::Razor, Cue::Razor, Cue::Contact, Cue::Contact, Cue::Vector, Cue::Vector, Cue::Vector, Cue::Clang, Cue::Seize,
+        Cue::Haul, Cue::Haul, Cue::Heave, Cue::Heave, Cue::Flick, Cue::Flick, Cue::Arc(true), Cue::Arc(false),
+        Cue::Mantle, Cue::Parry, Cue::Step(Floor::Stone, 0.6), Cue::Body(X * 4.), Cue::Crash(X * 4., 0.4), Cue::Slam(X * 4., 0.4), Cue::Slam(X * 4., 1.),
+        Cue::Guard(X * 6.), Cue::Objective, Cue::Land(Floor::Stone, 0.6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        table += &format!("{:.3} {cue:?}\n", (out.len() / 2) as f32 / RATE);
+        // A new mixer each time, before any train comes by. It needs a moment until its
+        // volume is up, and a few rounds until it picks another variant.
+        mixer = Mixer::default();
+        for _ in 0..n % 4 {
+            mixer.play(cue, &Listener::default(), 0.);
+        }
+        seconds(&mut mixer, 2., 0., &still());
+        mixer.play(cue, &Listener::default(), 0.);
+        out.extend(seconds(&mut mixer, 2., 0., &still()));
+    }
+    for (name, scene) in [
+        ("arc 1.0", Ambience { arc: Some((1., Z * -5., 0.)), ..still() }),
+        ("arc 0.5", Ambience { arc: Some((0.5, Z * -5., 0.)), ..still() }),
+        ("rush 0.3", Ambience { rush: 0.3, ..still() }),
+        ("rush 0.7", Ambience { rush: 0.7, ..still() }),
+        ("rush 1.0", Ambience { rush: 1., ..still() }),
+    ] {
+        table += &format!("{:.3} {name}\n", (out.len() / 2) as f32 / RATE);
+        out.extend(seconds(&mut Mixer::default(), 2., 0., &scene));
+    }
+    table += &format!("{:.3} street\n", (out.len() / 2) as f32 / RATE);
+    let street = Ambience { height: 2., power: 1., ..Default::default() };
+    out.extend(seconds(&mut Mixer::default(), 240., 0., &street));
+    write_wav(&path, &out);
+    std::fs::write(path + ".txt", table).unwrap();
+}
+
+/// Everything that passes far away, one after the other: first with the rain and the
+/// traffic of the street, then the same by itself, then the street alone, then heard
+/// from a room. `NULL_DEMO=far.wav cargo test --release demo_far -- --ignored`.
+#[test]
+#[ignore]
+fn demo_far() {
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let street = Ambience { height: 2., power: 1., ..Default::default() };
+    let room = Ambience { indoors: 1., room: 0.3, ..Default::default() };
+    let (mut out, mut table) = (Vec::new(), String::new());
+    for n in 0..10 {
+        for (name, scene, alone, far) in [
+            ("street", &street, false, true),
+            ("alone", &street, true, true),
+            ("nothing", &street, false, false),
+            ("room", &room, true, true),
+            ("house", &room, false, false),
+        ] {
+            table += &format!("{:.3} {n} {name}\n", (out.len() / 2) as f32 / RATE);
+            let mut mixer = Mixer::default();
+            seconds(&mut mixer, 1., 0., scene);
+            let mut passing = super::far::Far::default();
+            passing.start(n, 0.);
+            // Shorter than the wait for the first one of the mixer's own.
+            for _ in 0..(22. * RATE) as usize / BLOCK {
+                let mut block = [[0f32; 2]; BLOCK];
+                let mut rest = [[0f32; 2]; BLOCK];
+                if far {
+                    passing.mix(&mut block, &mut rest, scene, 1.);
+                }
+                let mut bed = [0f32; BLOCK * 2];
+                if !alone {
+                    mixer.mix(&mut bed, 1., 0., scene);
+                }
+                out.extend(block.iter().flatten().zip(bed).map(|(a, b)| a + b));
+            }
+        }
+    }
+    write_wav(&path, &out);
+    std::fs::write(path + ".txt", table).unwrap();
 }
 
 /// Save what the mixer made.

@@ -194,52 +194,49 @@ Every recording listed here is dedicated to the public domain under [CC0 1.0](ht
 
 ### Freesound
 
-These 143 recordings are by users of [Freesound](https://freesound.org). The files come from [FSD50K](https://zenodo.org/records/4060432), a collection of Freesound recordings published by the site's own research group, through a [file by file copy](https://huggingface.co/datasets/Fhrozen/FSD50k). Titles, authors and the CC0 dedication are taken from the collection's official metadata, which records the licence of every clip. The files were compared with the checksums in the original archives.
+These 160 recordings are by users of [Freesound](https://freesound.org). The files come from [FSD50K](https://zenodo.org/records/4060432), a collection of Freesound recordings published by the site's own research group, through a [file by file copy](https://huggingface.co/datasets/Fhrozen/FSD50k). Titles, authors and the CC0 dedication are taken from the collection's official metadata, which records the licence of every clip. The files were compared with the checksums in the original archives.
 
 | Recording | Author | File in `source/sounds/freesound` | Heard in |
 | --- | --- | --- | --- |
 | [Adding Machine Hand Crank](https://freesound.org/people/weaveofkev/sounds/396467/) | weaveofkev | `adding_machine` | lure |
-| [Air Explosion.wav](https://freesound.org/people/1histori/sounds/401609/) | 1histori | `air_burst` | blink, vector, boost |
-| [Bundeswehr Bag, Light, Heavy Movement, PROCESSED, 24bit96kHz_003.wav](https://freesound.org/people/Michael%20Klier/sounds/264653/) | Michael Klier | `bag_movement` | mantle, pickup, tackle, plunge |
-| [Balloon-Burst-01.wav](https://freesound.org/people/Gniffelbaf/sounds/82109/) | Gniffelbaf | `balloon_1` | blink, glitch |
-| [Balloon-Burst-04.wav](https://freesound.org/people/Gniffelbaf/sounds/82116/) | Gniffelbaf | `balloon_4` | blink, rift |
-| [Fast Sword Swing Sound](https://freesound.org/people/qubodup/sounds/60004/) | qubodup | `bamboo_swing_1` | blink, razor, power, toss, kindle, well_push, well_pull |
-| [Swosh Sword Swing](https://freesound.org/people/qubodup/sounds/59992/) | qubodup | `bamboo_swing_2` | blink, razor |
-| [Swoosh 15 Windy](https://freesound.org/people/qubodup/sounds/60002/) | qubodup | `bamboo_swing_3` | blink, razor, power, toss, overclock_off |
-| [bike_click2.wav](https://freesound.org/people/ChemiCatz/sounds/267908/) | ChemiCatz | `bike_click` | switch, objective, denied |
-| [Blade-11.wav](https://freesound.org/people/shnur_/sounds/336983/) | shnur_ | `blade_11` | razor |
-| [Blade-12.wav](https://freesound.org/people/shnur_/sounds/336982/) | shnur_ | `blade_12` | razor |
+| [Air Explosion.wav](https://freesound.org/people/1histori/sounds/401609/) | 1histori | `air_burst` | blink, boost |
+| [Bundeswehr Bag, Light, Heavy Movement, PROCESSED, 24bit96kHz_003.wav](https://freesound.org/people/Michael%20Klier/sounds/264653/) | Michael Klier | `bag_movement` | heave, mantle, pickup, tackle, plunge, draw |
+| [Balloon-Burst-01.wav](https://freesound.org/people/Gniffelbaf/sounds/82109/) | Gniffelbaf | `balloon_1` | blink, glitch, well_push, well_pull |
+| [Balloon-Burst-04.wav](https://freesound.org/people/Gniffelbaf/sounds/82116/) | Gniffelbaf | `balloon_4` | blink, rift, well_push |
+| [Fast Sword Swing Sound](https://freesound.org/people/qubodup/sounds/60004/) | qubodup | `bamboo_swing_1` | blink, power, toss, kindle, well_push, well_pull |
+| [Swosh Sword Swing](https://freesound.org/people/qubodup/sounds/59992/) | qubodup | `bamboo_swing_2` | blink |
+| [Swoosh 15 Windy](https://freesound.org/people/qubodup/sounds/60002/) | qubodup | `bamboo_swing_3` | blink, power, toss, overclock_off |
+| [bike_click2.wav](https://freesound.org/people/ChemiCatz/sounds/267908/) | ChemiCatz | `bike_click` | switch, arc_off, objective, denied |
 | [Explosive.flac](https://freesound.org/people/qubodup/sounds/189778/) | qubodup | `blast_ied` | blast, well_push |
 | [Explosive](https://freesound.org/people/qubodup/sounds/162265/) | qubodup | `blast_ordnance` | blast |
 | [Body fall_02.wav](https://freesound.org/people/Adam_N/sounds/346694/) | Adam_N | `body_fall_2` | body |
-| [Body fall_04.wav](https://freesound.org/people/Adam_N/sounds/346692/) | Adam_N | `body_fall_4` | body |
-| [BodyFall.wav](https://freesound.org/people/000600/sounds/187136/) | 000600 | `body_thump` | body, tackle |
+| [Body fall_04.wav](https://freesound.org/people/Adam_N/sounds/346692/) | Adam_N | `body_fall_4` | slam, body |
+| [BodyFall.wav](https://freesound.org/people/000600/sounds/187136/) | 000600 | `body_thump` | slam, body, tackle |
 | [SingleBullet1.wav](https://freesound.org/people/BMacZero/sounds/94122/) | BMacZero | `bullet_load` | vector |
 | [thump (on carpet)](https://freesound.org/people/animationIsaac/sounds/133282/) | animationIsaac | `carpet_fall` | body |
 | [charger_port_insert.wav](https://freesound.org/people/vacuumfan7072/sounds/265755/) | vacuumfan7072 | `charger_insert` | pickup |
-| [metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac](https://freesound.org/people/kyles/sounds/405043/) | kyles | `climbing_gear` | body |
+| [metal clips and climbing gear handling ext rattling strap dummy victim to gurney for air lift rescue.flac](https://freesound.org/people/kyles/sounds/405043/) | kyles | `climbing_gear` | slam, body |
 | [38.wav](https://freesound.org/people/adcbicycle/sounds/14186/) | adcbicycle | `cloth_slide` | slide, pickup |
 | [Factory_Crane_Bang.wav](https://freesound.org/people/mickyman5000/sounds/340632/) | mickyman5000 | `crane_bang` | lift_stop |
 | [Factory_Crane_Roll.wav](https://freesound.org/people/mickyman5000/sounds/340634/) | mickyman5000 | `crane_roll` | lift_go, lift_stop |
 | [Dull Decompression Punch Impact Explodes 96kHz](https://freesound.org/people/qubodup/sounds/71274/) | qubodup | `decompression` | blink, overclock_off, rift, well_push, well_pull |
-| [Deep Thumps.wav](https://freesound.org/people/eardeer/sounds/400997/) | eardeer | `deep_thumps` | blink, guard, power, powder, burst, overclock_on, overclock_off, blackout_on, blackout_off, blast, glitch, rift, well_push, well_pull, boost |
-| [Drill_Hammer_Mode_Switch.wav](https://freesound.org/people/mickyman5000/sounds/340520/) | mickyman5000 | `drill_switch` | switch, power, overclock_off, blackout_on, blackout_off |
+| [Deep Thumps.wav](https://freesound.org/people/eardeer/sounds/400997/) | eardeer | `deep_thumps` | blink, guard, power, vector, arc_on, powder, burst, overclock_on, overclock_off, blackout_on, blackout_off, blast, glitch, rift, well_push, well_pull, boost |
+| [Drill_Hammer_Mode_Switch.wav](https://freesound.org/people/mickyman5000/sounds/340520/) | mickyman5000 | `drill_switch` | switch, power, arc_on, overclock_off, blackout_on, blackout_off |
 | [elevator door close 1](https://freesound.org/people/Yoyodaman234/sounds/257900/) | Yoyodaman234 | `elevator_door` | door_shut |
-| [VSH-43-fist-kick-short.wav](https://freesound.org/people/newagesoup/sounds/369084/) | newagesoup | `fist_kick_1` | contact, dent, thud, mantle, parry, hurt, body, tackle |
-| [VSH-44-fist-kick-short.wav](https://freesound.org/people/newagesoup/sounds/369104/) | newagesoup | `fist_kick_2` | contact, dent, thud, mantle, parry, hurt, tackle |
-| [Camera Flash_Crackle_Near_Mono.wav](https://freesound.org/people/_stubb/sounds/406614/) | _stubb | `flash_crackle` | spark |
+| [VSH-43-fist-kick-short.wav](https://freesound.org/people/newagesoup/sounds/369084/) | newagesoup | `fist_kick_1` | contact, slam, dent, thud, mantle, parry, hurt, body, tackle |
+| [VSH-44-fist-kick-short.wav](https://freesound.org/people/newagesoup/sounds/369104/) | newagesoup | `fist_kick_2` | contact, slam, dent, thud, mantle, parry, hurt, tackle |
+| [Camera Flash_Crackle_Near_Mono.wav](https://freesound.org/people/_stubb/sounds/406614/) | _stubb | `flash_crackle` | arc_on, arc_off, spark |
 | [vivitar 2800d flash - moving parts.wav](https://freesound.org/people/Anthousai/sounds/337230/) | Anthousai | `flash_switches` | switch, lens |
 | [glass-shattering_01.ogg](https://freesound.org/people/C_Rogers/sounds/203375/) | C_Rogers | `glass_shatter_1` | glass |
 | [glass-shattering_02.ogg](https://freesound.org/people/C_Rogers/sounds/203374/) | C_Rogers | `glass_shatter_2` | glass |
 | [glass-shattering_04.ogg](https://freesound.org/people/C_Rogers/sounds/203372/) | C_Rogers | `glass_shatter_4` | glass |
 | [Glass_Smash.wav](https://freesound.org/people/Brokenphono/sounds/343756/) | Brokenphono | `glass_smashes` | glass |
-| [PUNCH-BOXING-02.wav](https://freesound.org/people/newagesoup/sounds/348243/) | newagesoup | `glove_punch` | hurt, plunge |
-| [Thump; close.wav](https://freesound.org/people/TylerAM/sounds/389665/) | TylerAM | `ground_thump` | body |
+| [PUNCH-BOXING-02.wav](https://freesound.org/people/newagesoup/sounds/348243/) | newagesoup | `glove_punch` | clang, seize, slam, hurt, plunge, draw |
+| [Thump; close.wav](https://freesound.org/people/TylerAM/sounds/389665/) | TylerAM | `ground_thump` | slam, body |
 | [Gym Lights Powering Up](https://freesound.org/people/OBXJohn/sounds/262510/) | OBXJohn | `gym_lights` | power, overclock_on, breaker_on, loop_mains, loop_tubes |
 | [Siren ( Carpeted Hallway Direct ).wav](https://freesound.org/people/JohnLaVine333/sounds/405592/) | JohnLaVine333 | `hallway_siren` | alarm |
 | [Hand_Crane_On_Off_1.wav](https://freesound.org/people/mickyman5000/sounds/340709/) | mickyman5000 | `hand_crane_switch` | lift_go |
-| [hand slides- zipper](https://freesound.org/people/morganveilleux/sounds/389995/) | morganveilleux | `hand_slides` | slide, rung, step_duct_soft |
-| [Hose - Coupler remove](https://freesound.org/people/ldezem/sounds/386182/) | ldezem | `hose_coupler` | vector |
+| [hand slides- zipper](https://freesound.org/people/morganveilleux/sounds/389995/) | morganveilleux | `hand_slides` | haul, slide, rung, step_duct_soft |
 | [Power_Hose_Gen_Turn_On_Off.wav](https://freesound.org/people/mickyman5000/sounds/340718/) | mickyman5000 | `hose_generator` | power, overclock_on, overclock_off, breaker_on, breaker_off |
 | [Hydrophone drain sink metal kitchen suck.wav](https://freesound.org/people/JavierZumer/sounds/422655/) | JavierZumer | `hydrophone_drain` | blackout_on |
 | [inhale](https://freesound.org/people/inseedee/sounds/394732/) | inseedee | `inhale` | overclock_on, blackout_off |
@@ -247,7 +244,7 @@ These 143 recordings are by users of [Freesound](https://freesound.org). The fil
 | [Laser_Machine_Lateral_Shift.wav](https://freesound.org/people/mickyman5000/sounds/340645/) | mickyman5000 | `machine_shift_1` | door_open, door_shut |
 | [Laser_Machine_Diagonal_Shift.wav](https://freesound.org/people/mickyman5000/sounds/340697/) | mickyman5000 | `machine_shift_2` | door_open |
 | [Laser_Machine_Diagonal_Shift_2.wav](https://freesound.org/people/mickyman5000/sounds/340696/) | mickyman5000 | `machine_shift_3` | door_shut |
-| [Knife Stab.wav](https://freesound.org/people/neilsher/sounds/411743/) | neilsher | `melon_stabs` | contact |
+| [Knife Stab.wav](https://freesound.org/people/neilsher/sounds/411743/) | neilsher | `melon_stabs` | contact, slam |
 | [door metal big heavy close kinda slam thud echo offmic.wav](https://freesound.org/people/kyles/sounds/406197/) | kyles | `metal_door` | power, door_shut, lift_go, lift_stop, breaker_on, breaker_off |
 | [Metal Object Soft Hits.aif](https://freesound.org/people/RutgerMuller/sounds/104364/) | RutgerMuller | `metal_taps` | lure |
 | [Nail_Gun.wav](https://freesound.org/people/tec%20studios/sounds/362329/) | tec studios | `nail_gun` | vector |
@@ -261,16 +258,13 @@ These 143 recordings are by users of [Freesound](https://freesound.org). The fil
 | [splat.ogg](https://freesound.org/people/gprosser/sounds/360942/) | gprosser | `splat` | contact |
 | [staple gun shooting.wav](https://freesound.org/people/aerror/sounds/328768/) | aerror | `staple_gun` | vector |
 | [Bathtub Submerge.wav](https://freesound.org/people/Glitchedtones/sounds/322391/) | Glitchedtones | `submerge` | blackout_on, blackout_off |
-| [Sword_Clash (12).wav](https://freesound.org/people/JohnBuhr/sounds/326782/) | JohnBuhr | `sword_clash_12` | parry |
-| [Sword_Clash (22).wav](https://freesound.org/people/JohnBuhr/sounds/326838/) | JohnBuhr | `sword_clash_22` | parry |
-| [Sword_Clash (38).wav](https://freesound.org/people/JohnBuhr/sounds/326851/) | JohnBuhr | `sword_clash_38` | parry |
-| [Sword_Clash (46).wav](https://freesound.org/people/JohnBuhr/sounds/326795/) | JohnBuhr | `sword_clash_46` | parry |
-| [Sword Movement Single 3](https://freesound.org/people/deleted_user_6479820/sounds/395264/) | deleted_user_6479820 | `sword_move_1` | razor |
-| [Sword Movement Single 2](https://freesound.org/people/deleted_user_6479820/sounds/395265/) | deleted_user_6479820 | `sword_move_2` | razor |
-| [Sword Movement Single 1](https://freesound.org/people/deleted_user_6479820/sounds/395266/) | deleted_user_6479820 | `sword_move_3` | razor |
+| [Sword_Clash (12).wav](https://freesound.org/people/JohnBuhr/sounds/326782/) | JohnBuhr | `sword_clash_12` | clang, parry |
+| [Sword_Clash (22).wav](https://freesound.org/people/JohnBuhr/sounds/326838/) | JohnBuhr | `sword_clash_22` | clang, parry |
+| [Sword_Clash (38).wav](https://freesound.org/people/JohnBuhr/sounds/326851/) | JohnBuhr | `sword_clash_38` | clang, parry |
+| [Sword_Clash (46).wav](https://freesound.org/people/JohnBuhr/sounds/326795/) | JohnBuhr | `sword_clash_46` | clang, parry |
 | [train door open 1a](https://freesound.org/people/Yoyodaman234/sounds/341198/) | Yoyodaman234 | `train_door` | door_open, door_shut |
 | [Ventilation shut down.wav](https://freesound.org/people/jokallset/sounds/395881/) | jokallset | `ventilation_off` | overclock_on, breaker_off |
-| [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/) | weaveofkev | `welding_sparks` | blink, breaker_on, spark |
+| [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/) | weaveofkev | `welding_sparks` | blink, arc_on, arc_off, breaker_on, spark, loop_arc |
 | [Wing Flap (Flag Flapping) 4a](https://freesound.org/people/ani_music/sounds/244976/) | ani_music | `wing_flap` | blink |
 | [ratSqueak.wav](https://freesound.org/people/Zabuhailo/sounds/143125/) | Zabuhailo | `rat_squeak` | squeak |
 | [Chuột07.wav](https://freesound.org/people/SieuAmThanh/sounds/397651/) | SieuAmThanh | `rat_angry` | squeak |
@@ -281,25 +275,22 @@ These 143 recordings are by users of [Freesound](https://freesound.org). The fil
 | [Angry Growl](https://freesound.org/people/Matvej/sounds/157890/) | Matvej | `robot_growl` | howl, snarl |
 | [Slowmo Voice Growl.wav](https://freesound.org/people/Stereo%20Surgeon/sounds/261336/) | Stereo Surgeon | `slow_growl` | snarl |
 | [splat.ogg](https://freesound.org/people/gprosser/sounds/360942/) | gprosser | `wet_splat` | glue |
-| [Rip quickly](https://freesound.org/people/baryy/sounds/409142/) | baryy | `quick_rip` | unglue |
+| [Rip quickly](https://freesound.org/people/baryy/sounds/409142/) | baryy | `quick_rip` | contact, unglue |
 | [toy ratchet.wav](https://freesound.org/people/monotraum/sounds/376195/) | monotraum | `toy_ratchet` | reel |
 | [bottle break.wav](https://freesound.org/people/DeezSoundzTho/sounds/407431/) | DeezSoundzTho | `bottle_break` | bottle |
 | [breaking_glass.wav](https://freesound.org/people/Mystikuum/sounds/376462/) | Mystikuum | `breaking_glass` | bottle |
 | [Smash.wav](https://freesound.org/people/Yin_Yang_Jake007/sounds/406112/) | Yin_Yang_Jake007 | `bottle_smash` | bottle |
 | [Bottle hitting a table](https://freesound.org/people/Mikirog/sounds/331646/) | Mikirog | `bottle_on_table` | clink |
 | [Small_Glass_Bottle_Wood_Floor.wav](https://freesound.org/people/tcrocker68/sounds/235602/) | tcrocker68 | `bottle_on_wood` | clink |
-| [24 - Coger botella.wav](https://freesound.org/people/MichaelGillighan/sounds/429234/) | MichaelGillighan | `bottle_picked_up` |  |
 | [pbr_can 12 woodblock.wav](https://freesound.org/people/Ayavaron/sounds/126481/) | Ayavaron | `can_hit` | can, douse, powder, burst |
 | [20131119_Tapping Beer Can_ZoomH6XY.wav](https://freesound.org/people/Soundscape_Leuphana/sounds/210083/) | Soundscape_Leuphana | `can_taps` | can |
 | [Aluminum Can 3.wav](https://freesound.org/people/ingudios/sounds/119462/) | ingudios | `can_crinkle` | can |
-| [emptycanrattle.wav](https://freesound.org/people/ipears1/sounds/118073/) | ipears1 | `can_rattle` |  |
 | [Steam](https://freesound.org/people/altfuture/sounds/174628/) | altfuture | `steam_leak` | loop_steam |
-| [Hissing Sound.wav](https://freesound.org/people/Yin_Yang_Jake007/sounds/406089/) | Yin_Yang_Jake007 | `gas_hiss` |  |
-| [Air Hiss](https://freesound.org/people/josepharaoh99/sounds/367125/) | josepharaoh99 | `air_hiss` | burst, boost |
+| [Air Hiss](https://freesound.org/people/josepharaoh99/sounds/367125/) | josepharaoh99 | `air_hiss` | vector, burst, boost |
 | [fire_crackling_oven.WAV](https://freesound.org/people/Fasolt/sounds/91114/) | Fasolt | `fire_oven` | kindle, loop_fire |
 | [sizzle1-water-into-hot-pan.wav](https://freesound.org/people/davidh4976/sounds/405756/) | davidh4976 | `water_on_hot_pan` | douse |
-| [DSV1_SuspensfulRhodes05_G_77bpm.wav](https://freesound.org/people/Djeuphoria/sounds/428299/) | Djeuphoria | `rhodes_1` |  |
-| [DSV1_SuspensfulRhodes06_G_77bpm.wav](https://freesound.org/people/Djeuphoria/sounds/428300/) | Djeuphoria | `rhodes_2` |  |
+| [DSV1_SuspensfulRhodes05_G_77bpm.wav](https://freesound.org/people/Djeuphoria/sounds/428299/) | Djeuphoria | `rhodes_1` | loop_tape |
+| [DSV1_SuspensfulRhodes06_G_77bpm.wav](https://freesound.org/people/Djeuphoria/sounds/428300/) | Djeuphoria | `rhodes_2` | loop_tape |
 | [Car Alarm in Parking Structure.wav](https://freesound.org/people/erkanozan/sounds/51747/) | erkanozan | `car_alarm` | honk, chirp |
 | [alarm bell.mp3](https://freesound.org/people/Mrtenant/sounds/418705/) | Mrtenant | `ship_bell` | loop_bell |
 | [Shower running.mp3](https://freesound.org/people/Caitlin_100/sounds/365657/) | Caitlin_100 | `shower_running` | loop_shower |
@@ -319,7 +310,7 @@ These 143 recordings are by users of [Freesound](https://freesound.org). The fil
 | [Four_Voices_Whispering_6.wav](https://freesound.org/people/geoneo0/sounds/193812/) | geoneo0 | `whispers` | glitch |
 | [voice_male_radio_who_to_engage_2.flac](https://freesound.org/people/qubodup/sounds/67669/) | qubodup | `radio_man` | glitch |
 | [gasp.wav](https://freesound.org/people/iokera/sounds/414213/) | iokera | `gasp` | glitch |
-| [Male Gasp 4.wav](https://freesound.org/people/jawbutch/sounds/344415/) | jawbutch | `gasp_male` | plunge |
+| [Male Gasp 4.wav](https://freesound.org/people/jawbutch/sounds/344415/) | jawbutch | `gasp_male` | seize, plunge |
 | [Scared Breathing 2.flac](https://freesound.org/people/TheCurlyOne/sounds/434548/) | TheCurlyOne | `breathing` | glitch, rift |
 | [Ice Crack 1](https://freesound.org/people/j_p_higgins/sounds/262635/) | j_p_higgins | `ice_crack_1` | rift, well_push, well_pull |
 | [Ice Crack 2](https://freesound.org/people/j_p_higgins/sounds/262634/) | j_p_higgins | `ice_crack_2` | rift, well_push, well_pull |
@@ -328,7 +319,7 @@ These 143 recordings are by users of [Freesound](https://freesound.org). The fil
 | [Creaking Metal - With Metallic Reverb](https://freesound.org/people/EagleStealthTeam/sounds/172407/) | EagleStealthTeam | `metal_creak` | well_push, well_pull, groan |
 | [Glass Bowed 04.wav](https://freesound.org/people/SinewaveLab/sounds/396536/) | SinewaveLab | `bowed_glass` | well_push, well_pull |
 | [Knife Stab.wav](https://freesound.org/people/neilsher/sounds/411743/) | neilsher | `knife_stab` | plunge |
-| [Metal sound 9 (knife unsheathed)](https://freesound.org/people/giddster/sounds/387957/) | giddster | `knife_drawn` | plunge |
+| [Metal sound 9 (knife unsheathed)](https://freesound.org/people/giddster/sounds/387957/) | giddster | `knife_drawn` | plunge, draw |
 | [Spring loaded release](https://freesound.org/people/KieranKeegan/sounds/418229/) | KieranKeegan | `coil_release` | boost |
 | [VSH-30-hand-slap-metal pipe-short.wav](https://freesound.org/people/newagesoup/sounds/369088/) | newagesoup | `pipe_slap_1` | rung |
 | [VSH-32-hand-slap-metal pipe-short.wav](https://freesound.org/people/newagesoup/sounds/369132/) | newagesoup | `pipe_slap_2` | rung |
@@ -340,7 +331,33 @@ These 143 recordings are by users of [Freesound](https://freesound.org). The fil
 | [0129_Walking on Metal 1.wav](https://freesound.org/people/hello_flowers/sounds/39473/) | hello_flowers | `metal_walkway` | step_duct, step_duct_soft |
 | [Boom_01.wav](https://freesound.org/people/Faulkin/sounds/336487/) | Faulkin | `hollow_boom` | step_duct, step_duct_soft |
 | [CameraFocusing.wav](https://freesound.org/people/Tony01726/sounds/362818/) | Tony01726 | `lens_focus` | lens |
-| [electrified crickets](https://freesound.org/people/aerror/sounds/362443/) | aerror | `sizzling_transformer` | loop_sizzle |
+| [electrified crickets](https://freesound.org/people/aerror/sounds/362443/) | aerror | `sizzling_transformer` | arc_pop, loop_sizzle |
+| [Jet Plane Wind Noise Loop of a KC-135 Stratotanker 1.flac](https://freesound.org/people/qubodup/sounds/162417/) | qubodup | `airflow` | loop_rush |
+| [barking across street.wav](https://freesound.org/people/Yuval/sounds/196127/) | Yuval | `dog_across_street` | far_dog |
+| [Flashlight clicking.wav](https://freesound.org/people/Marissrar/sounds/366897/) | Marissrar | `flashlight_clicks` | flick |
+| [Flat Button Clicks](https://freesound.org/people/Phil25/sounds/202909/) | Phil25 | `flat_button` | flick |
+| [human grunts 3](https://freesound.org/people/Halgrimm/sounds/218895/) | Halgrimm | `grunts` | heave |
+| [Jet Plane 6 (cleanest recording)](https://freesound.org/people/cliftonmcarlson/sounds/251962/) | cliftonmcarlson | `jet_overhead` | far_jet |
+| [metal-knife-scrape-01.wav](https://freesound.org/people/Vehicle/sounds/319531/) | Vehicle | `knife_scrape` | clang |
+| [8_Knife_Slash_H.wav](https://freesound.org/people/lmbubec/sounds/118799/) | lmbubec | `knives_hit` | clang |
+| [Breathless Panting_2](https://freesound.org/people/Drkvixn91/sounds/317478/) | Drkvixn91 | `panting` | haul, heave |
+| [pentax me - shutter 02.wav](https://freesound.org/people/Anthousai/sounds/337231/) | Anthousai | `shutter` | flick |
+| [city_street_distant_siren.wav](https://freesound.org/people/Tgruber/sounds/93110/) | Tgruber | `siren_city` | siren_far |
+| [Fire Truck Siren](https://freesound.org/people/contramundum/sounds/315758/) | contramundum | `siren_fire_truck` | siren_far |
+| [City Street Ambience Daytime w/ Ambulance Siren Doppler [Florence - Italy] 02](https://freesound.org/people/Skjor1/sounds/321753/) | Skjor1 | `siren_florence` | siren_far |
+| [Ambulence - WARNING LOUD](https://freesound.org/people/eaglechopper/sounds/238228/) | eaglechopper | `siren_passing` | siren_far |
+| [Ambulance.aif](https://freesound.org/people/bwav/sounds/203720/) | bwav | `siren_two_tone` | siren_far |
+| [13GVomackovaK_ambulance.wav](https://freesound.org/people/kristynavom98/sounds/380664/) | kristynavom98 | `siren_wail` | siren_far |
+| [Woosh (stick swung in the air)](https://freesound.org/people/Dalesome/sounds/352719/) | Dalesome | `stick_swing` | razor |
+| [Sword Swipes](https://freesound.org/people/Pinball_Wiz/sounds/380488/) | Pinball_Wiz | `sword_swipes` | razor, heave |
+| [distant_train.wav](https://freesound.org/people/goinon/sounds/434714/) | goinon | `train_horn_far` | far_horn |
+| [Tram going over a bridge (recorded from below)](https://freesound.org/people/Dominik_W/sounds/398683/) | Dominik_W | `tram_bridge` | far_train |
+| [swish twig.wav](https://freesound.org/people/blukotek/sounds/254866/) | blukotek | `twig_swish` | razor |
+| [swish whip.wav](https://freesound.org/people/blukotek/sounds/254871/) | blukotek | `whip_swish` | razor |
+| [Vårjacka.wav](https://freesound.org/people/Ryding/sounds/97171/) | Ryding | `jacket_on` | razor, seize, haul, heave, slam |
+| [Skinnjacka.wav](https://freesound.org/people/Ryding/sounds/97167/) | Ryding | `leather_jacket` | seize, haul, heave |
+| [Fabric Flap.wav](https://freesound.org/people/akennedybrewer/sounds/389170/) | akennedybrewer | `fabric_flap` | razor, heave |
+| [flapping cloth.wav](https://freesound.org/people/memuse/sounds/280205/) | memuse | `cloth_flapping` | loop_flap |
 
 ### OpenGameArt
 

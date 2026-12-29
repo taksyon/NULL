@@ -87,6 +87,9 @@ pub const ACTIONS: [Action; 33] = [
 /// The crouch that stays until the key is pressed again. As a held key the game
 /// takes the same number for an ordinary crouch.
 pub const SNEAK: i32 = 6;
+/// Where [`Keys::held`] tells that the key for [`SNEAK`] is down. Only somebody who
+/// flies (cheats.rs) wants to know: it takes them down.
+pub const DUCK: usize = 500;
 /// From here on the list holds second inputs for the powers. They take only
 /// thumb buttons, and may be left without one.
 const SPARE: usize = 27;
@@ -182,8 +185,8 @@ impl Keys {
     pub fn held(&self, keyboard: &[u8], mouse: u32) -> [u8; 512] {
         let mut out = [0; 512];
         for (now, action) in self.now.iter().zip(&ACTIONS) {
-            // Powers and the lasting crouch act once, when they are pressed.
-            if *now == 0 || action.1 == SNEAK || power(action.1) {
+            // Powers act once, when they are pressed.
+            if *now == 0 || power(action.1) {
                 continue;
             }
             let down = if *now > MOUSE {
@@ -191,7 +194,8 @@ impl Keys {
             } else {
                 keyboard.get(*now as usize).is_some_and(|k| *k != 0)
             };
-            out[action.1 as usize] |= down as u8;
+            // The lasting crouch also acts once. As a held key it only leaves a note.
+            out[if action.1 == SNEAK { DUCK } else { action.1 as usize }] |= down as u8;
         }
         out
     }

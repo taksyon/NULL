@@ -38,6 +38,7 @@ pub(super) struct Litter {
     stretch: i32,
     tilt: i32,
     bulk: i32,
+    rim: i32,
     shapes: Vec<Mesh>,
     /// A square on the ground, one metre wide.
     shade: Mesh,
@@ -144,6 +145,7 @@ impl Litter {
             stretch: find(b"stretch\0"),
             tilt: find(b"tilt\0"),
             bulk: find(b"bulk\0"),
+            rim: find(b"rim\0"),
             shapes,
             shade: Mesh::build(legacy, |b| {
                 b.normal(0., 1., 0.);
@@ -183,6 +185,13 @@ impl Litter {
         glUniform3f(self.tilt, 0., 0., 0.);
         glUseProgram(0);
         glTexCoord3f(0., 0., 0.);
+    }
+
+    /// Light on the edges of whatever `show` draws next, until it is set back to O.
+    pub unsafe fn rim(&self, light: V) {
+        glUseProgram(self.program);
+        glUniform3f(self.rim, light.0, light.1, light.2);
+        glUseProgram(0);
     }
 
     pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera) {

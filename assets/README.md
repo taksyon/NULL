@@ -32,7 +32,7 @@ The dedicated rig packer expects the Cesium Man GLB identified in [rig.json](rig
 
 ## Sound effects
 
-The same fetcher verifies 208 CC0 recordings listed in `sounds.json`. The [credits](licenses/README.md) name each author and page. Rebuild the sound bank with FFmpeg on PATH.
+The same fetcher verifies 225 CC0 recordings listed in `sounds.json`. The [credits](licenses/README.md) name each author and page. Rebuild the sound bank with FFmpeg on PATH.
 
     python3 -B tools/fetch_assets.py --check
     python3 -B tools/pack_sounds.py

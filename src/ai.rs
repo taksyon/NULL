@@ -64,6 +64,12 @@ impl Game {
     /// Update every character. `scene` holds all solids including crates.
     pub fn minds(&mut self, dt: f32, scene: &[Block]) {
         let mut noise = std::mem::take(&mut self.noise);
+        if self.cheats.unseen {
+            // Test function: what comes from the player themselves makes no sound. Lures
+            // and thrown bottles still do.
+            let p = self.b.p;
+            noise.retain(|n| (n.0 - p).len() > 2.5);
+        }
         // Thunder covers other sounds, except deep down in the station.
         let din = storm::din(self.clock);
         for (_, radius) in noise.iter_mut().filter(|n| n.0.1 > -3.) {
@@ -116,6 +122,9 @@ impl Game {
     /// How quickly this character recognises the player, in meter per second.
     /// 0 means not visible at all.
     pub fn notice(&self, i: usize, scene: &[Block]) -> f32 {
+        if self.cheats.unseen {
+            return 0.;
+        }
         let g = &self.guards[i];
         let head = g.head();
         // A hologram left by Glitch is as convincing as the real thing.
@@ -222,6 +231,14 @@ impl Game {
             g.lost += dt;
             return;
         }
+        if self.cheats.unseen {
+            // Test function: a blow, a shot or a trail tells nobody about the player either.
+            if g.mind == Mind::Combat {
+                self.think(i, Mind::Routine);
+            }
+            self.guards[i].alert = 0.;
+        }
+        let g = &self.guards[i];
         let dist = (self.b.p - g.b.p).len();
         // Ordinary people only panic about someone who is openly dangerous, or
         // who has no business in the closed floors.

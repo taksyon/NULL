@@ -40,7 +40,7 @@ impl Game {
                 self.rouse(i);
             }
             let g = &mut self.guards[i];
-            if known && !g.sleep {
+            if known && !g.sleep && !self.cheats.unseen {
                 g.alert = 1.;
                 g.known = self.b.p;
                 g.lost = 0.;
@@ -101,12 +101,15 @@ impl Game {
     /// Hurt the player. `from` is the attacker's position for things that can
     /// be blocked, and `None` for fire, falls and the like.
     pub fn wounded(&mut self, mut damage: f32, from: Option<V>) {
+        if self.cheats.god {
+            return;
+        }
         if let Some(from) = from {
             let facing = self.dir().flat().unit().dot((from - self.b.p).flat().unit());
             if self.block && facing > 0.3 && self.energy > 4. {
                 self.energy -= 6.;
                 damage *= 0.25;
-                self.sounds.push(Cue::Contact);
+                self.sounds.push(Cue::Clang);
             }
         }
         // Reflex: time slows down just before a hit that would kill.
@@ -545,7 +548,8 @@ impl Game {
             && front
             && g.stun <= 0.
             && !(self.b.v.1 < -3. && self.has(Upgrade::Terminal));
-        self.sounds.push(Cue::Contact);
+        // Steel on steel, or steel in flesh.
+        self.sounds.push(if plated || self.guards[i].machine() { Cue::Clang } else { Cue::Contact });
         if plated {
             self.guards[i].alert = 1.;
             self.guards[i].known = self.b.p;
@@ -680,7 +684,7 @@ impl Game {
                 let heavy = matches!(self.guards[i].role, Role::Enforcer | Role::Warden | Role::Protector);
                 self.grab = Some((i, if heavy { 2.4 } else { 1.5 }));
                 self.guards[i].path.clear();
-                self.sounds.push(Cue::Contact);
+                self.sounds.push(Cue::Seize);
             }
             None => self.say("GET BEHIND SOMEONE TO SUBDUE THEM"),
         }

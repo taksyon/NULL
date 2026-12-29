@@ -1397,6 +1397,11 @@ impl Cast {
     ///
     /// For the main pass the GL matrices must hold the camera. The shadow pass
     /// ignores them. Changes the current program and restores texture bindings.
+    /// The next people drawn carry this number in the picture's fourth channel (steady.rs).
+    pub(super) unsafe fn number(&self, number: f32) {
+        glUseProgram(self.main.id);
+        glUniform3f(glGetUniformLocation(self.main.id, b"number\0".as_ptr()), number - 1., 0., 0.);
+    }
     pub(super) unsafe fn draw(
         &self,
         look: Look,

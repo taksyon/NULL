@@ -6,6 +6,9 @@
 //! light, so whatever is behind them stays visible. Without the picture the signs fall
 //! back to letters made of dots.
 use super::*;
+extern "C" {
+    fn glColorMask(r: u8, g: u8, b: u8, a: u8);
+}
 use std::sync::OnceLock;
 
 extern "C" {
@@ -157,8 +160,9 @@ impl Neon {
         assert_eq!(glGetError(), 0, "signs failed to upload");
         Self { program, mesh: Some(Mesh::build(legacy, |b| build(b, signs))) }
     }
-    /// Add the light of all signs to what has been drawn so far.
-    pub unsafe fn draw(&self, g: &Game, eye: V) {
+    /// Add the light of all signs to what has been drawn so far. `deep`: also note how far
+    /// away the tubes are.
+    pub unsafe fn draw(&self, g: &Game, eye: V, deep: bool) {
         let Some(mesh) = &self.mesh else { return };
         glUseProgram(self.program);
         let find = |name: &[u8]| glGetUniformLocation(self.program, name.as_ptr());
@@ -171,6 +175,16 @@ impl Neon {
         glDepthMask(0);
         mesh.draw();
         glDepthMask(1);
+        // Once more without colour: where a tube glows, its own distance counts and not
+        // that of the wall behind it, or steady.frag would smear the letters.
+        if deep {
+            let cut = find(b"cut\0");
+            glUniform3f(cut, 1., 0., 0.);
+            glColorMask(0, 0, 0, 0);
+            mesh.draw();
+            glColorMask(1, 1, 1, 0);
+            glUniform3f(cut, 0., 0., 0.);
+        }
         glBlendFunc(770, 771);
         glDisable(3042);
         glUseProgram(0);

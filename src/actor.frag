@@ -13,6 +13,7 @@ uniform sampler2D finish;  // R roughness, G normal Y, A normal X.
 uniform sampler2D wear;    // The engine's tiling grunge map.
 uniform vec3 eye;
 uniform vec3 torn;         // See actor.vert.
+uniform vec3 number;       // x: tells steady.frag who this is, 0 for nobody
 varying float slice;
 uniform vec4 lantern;      // Middle of a glowing umbrella shaft, and its strength.
 uniform vec3 lanternColor;
@@ -325,5 +326,5 @@ void main(){
         rgb+=own*lanternColor*lantern.w*max(0.,.25+.75*dot(N,to)/sqrt(d))/(1.+14.*d);
     }
     rgb+=vec3(1.,.72,.34)*gone*2.2;
-    gl_FragColor=vec4(outputLight(throughAir(rgb,v,length(eye-p),room.a)),1.);
+    gl_FragColor=vec4(outputLight(throughAir(rgb,v,length(eye-p),room.a)),1.+number.x);
 }

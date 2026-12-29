@@ -52,6 +52,17 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | F9, F10, F11 | Quieter, louder, fullscreen |
 | Esc | Pause. R restarts from the pause menu or after the end |
 
+### Test functions
+
+| Key | What it does |
+| --- | --- |
+| F1 | God mode. Nothing hurts, and a fall out of the world puts you back. Guards still see you |
+| F2 | Noclip. WASD flies where you look, Space up, C or Ctrl down, Shift fast, the wheel changes the speed. Switched off inside a wall, it puts you in the nearest free place |
+| F3 | Refill health, Flux, rounds and car batteries. Also brings you back after death |
+| F4 | Guards, cameras and machines ignore you |
+
+TESTING in the pause menu has these and more: endless Flux and rounds, the speed of time, all upgrades, credits, killing or waking the guards around you, and 28 places to jump to. A small label in the upper right corner names what is on. A quicksave keeps the switches, and a load never turns one off. A new game ends them, unless KEEP FOR A NEW GAME is on. The code is in `src/cheats.rs`. F1 to F4 cannot be moved to other keys.
+
 **Powers**
 
 | Power | Key | Mouse |
@@ -93,7 +104,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 - The card between the candles in front of the tower. With it you are a customer, as long as you walk and stay out of staff areas.
 - Standing in a crowd while nobody is looking for you.
-- Hijacking a camera. Until the hijack runs out it shows you everybody it sees, through walls. A second Ghostwire opens its picture.
+- Hijacking a camera. One that Ghostwire can reach from where you stand has a faint cyan halo around its lens, the one it would take right now a brighter one. Until the hijack runs out it shows you everybody it sees, through walls. A second Ghostwire opens its picture.
 - Listening. Conversations mark things on the map. Sleeping people remember things.
 - The Retriever in the lab. He follows where you walked. Water breaks the trail.
 - The Protector at Voss's side. He jumps the way you do.
@@ -146,6 +157,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/shades.rs`, `src/shades.glsl` | Shadows of people and moving things in lamp light |
 | `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
 | `src/hall.rs`, `src/post.rs` | Drawing the tower, glow and smooth edges |
+| `src/steady.rs`, `src/steady.frag` | Averages each picture with the ones before it, so that cables, fences and railings stay calm while you move |
 | `src/actor.rs`, `src/motion.rs` | Animated people |
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
@@ -154,7 +166,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 
 | Command (inside `nix-shell`) | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 288 tests, including walks from the street to the roof with real key presses. Eight more are switched off: demos and measurements |
+| `cargo test --release --offline` | 309 tests, including walks from the street to the roof with real key presses. Eight more are switched off: demos and measurements |
 | `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
 | `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `cargo run --release --offline -- --sound-check` | Plays the main sounds |
@@ -166,7 +178,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 - In third person the launcher always glows cyan, whatever is loaded, and the gloves are the old ones.
 - Hands don't close all the way around pipes and ropes.
 - Looking straight down with a wide field of view shows two pale strips of the hood.
-- LOW has a simpler Glitch and no bent space around Impulse.
+- LOW has a simpler Glitch, no bent space around Impulse, and its thin lines still flicker while you move.
 - Up to eight moving bodies cast shadows on one piece of scenery. Bodies do not shade themselves, and turrets and doors cast none.
 - Floors show an approximate reflection. Only the wet street and the nearest mirror have a real one.
 - Explosions and muzzle flashes light up a room, but cast no shadows, and only one at a time.

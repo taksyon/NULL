@@ -14,7 +14,7 @@ use super::{Ambience, Hum, Listener};
 use std::f32::consts::TAU;
 
 /// A playhead going round a looped recording.
-struct Looper {
+pub struct Looper {
     clip: Clip,
     position: f32,
 }
@@ -22,7 +22,7 @@ struct Looper {
 impl Looper {
     /// `phase` 0..1 is where to begin. Two loopers on one clip with different
     /// starts and speeds sound like two separate recordings.
-    fn new(name: &str, phase: f32) -> Self {
+    pub fn new(name: &str, phase: f32) -> Self {
         let clip = bank().clip(name);
         Self {
             position: clip.data.len() as f32 * phase,
@@ -31,7 +31,7 @@ impl Looper {
     }
     /// Move on and read one sample. `speed` 1 is normal pitch.
     #[inline]
-    fn next(&mut self, speed: f32) -> f32 {
+    pub fn next(&mut self, speed: f32) -> f32 {
         let length = self.clip.data.len() as f32 - 1.;
         self.position += speed * self.clip.speed;
         if self.position >= length {
@@ -99,7 +99,6 @@ pub struct Beds {
     city_wall: Glide,
     vents: Glide,
     rumble: Glide,
-    siren: Glide,
 
     // Filters that shape each layer, one per ear where the layer is stereo.
     roof_filter: [OnePole; 2],
@@ -107,7 +106,6 @@ pub struct Beds {
     city_filter: [OnePole; 2],
     vent_filter: OnePole,
     rumble_filter: [OnePole; 2],
-    siren_filter: OnePole,
 
     /// Slow random drift, 0..1, that makes wind and rain swell and fade.
     gust: f32,
@@ -117,24 +115,20 @@ pub struct Beds {
     gust_wait: f32,
     /// Thunderclaps played or skipped so far.
     claps: Option<i32>,
-    siren_wait: f32,
     speech_wait: f32,
     train_wait: f32,
     drip_wait: f32,
-    /// Seconds into the present siren or train, if one is passing.
-    siren_time: Option<f32>,
-    /// Position in the siren's wave, 0..1. `drip_phase` is the same for a drop.
-    siren_phase: f32,
+    /// Seconds into the present train, if one is passing.
     train_time: Option<f32>,
-    /// A falling water drop: seconds since impact, pitch in Hz, side -1..1.
+    /// A falling water drop: seconds since impact, pitch in Hz, side -1..1. Then the
+    /// position in its wave, 0..1.
     drip: (f32, f32, f32),
     drip_phase: f32,
 
     hums: [HumBus; KINDS.len()],
 }
 
-/// Seconds a distant siren takes to pass, and an undercity train.
-const SIREN: f32 = 21.;
+/// Seconds an undercity train takes to pass.
 const TRAIN: f32 = 13.;
 
 impl Default for Beds {
@@ -163,23 +157,18 @@ impl Default for Beds {
             city_wall: Glide::default(),
             vents: Glide::default(),
             rumble: Glide::default(),
-            siren: Glide::default(),
             roof_filter: Default::default(),
             wind_filter: Default::default(),
             city_filter: Default::default(),
             vent_filter: OnePole::default(),
             rumble_filter: Default::default(),
-            siren_filter: OnePole::default(),
             gust: 0.5,
             gust_goal: 0.6,
             gust_wait: 2.,
             claps: None,
-            siren_wait: 33.,
             speech_wait: 20.,
             train_wait: 25.,
             drip_wait: 1.,
-            siren_time: None,
-            siren_phase: 0.,
             train_time: None,
             drip: (9., 900., 0.),
             drip_phase: 0.,
@@ -209,9 +198,6 @@ impl Beds {
             self.gust_goal = self.dice.range(0.1, 1.);
         }
         self.gust += (self.gust_goal - self.gust) * (dt * 0.7).min(1.);
-        if due(&mut self.siren_wait, dt, &mut self.dice, 45., 110.) {
-            self.siren_time = Some(0.);
-        }
         if due(&mut self.train_wait, dt, &mut self.dice, 35., 80.) {
             self.train_time = Some(0.);
         }
@@ -293,19 +279,7 @@ impl Beds {
         self.rumble.aim(below * (0.55 + 1.1 * train), 0.4, frames);
 
         let dt = frames as f32 / RATE;
-        let siren_level = self.siren_time.map_or(0., |t| {
-            let swell = (std::f32::consts::PI * t / SIREN).sin();
-            swell * swell
-        });
-        self.siren
-            .aim(0.035 * siren_level * open.max(0.12), 0.3, frames);
-        for (time, end) in [(&mut self.siren_time, SIREN), (&mut self.train_time, TRAIN)] {
-            *time = time.map(|t| t + dt).filter(|&t| t < end);
-        }
-        // The wail itself, falling slightly in pitch as it drives away.
-        let wail = self.siren_time.map_or(0., |t| {
-            (640. + 210. * (TAU * t / 4.4).sin()) * (1.03 - 0.06 * t / SIREN)
-        });
+        self.train_time = self.train_time.map(|t| t + dt).filter(|&t| t < TRAIN);
 
         // Filters for this block. A gust is brighter as well as louder.
         let roof = cutoff(420.);
@@ -314,7 +288,6 @@ impl Beds {
         let street = cutoff(190. + (1310. - 900. * high) * bare);
         let vent = cutoff(280.);
         let deep = cutoff(75. + 45. * train);
-        let siren_tone = cutoff(800.);
         let breeze = [
             Tune::new(210. + 330. * gust, 1.5),
             Tune::new(250. + 380. * gust, 1.7),
@@ -335,13 +308,6 @@ impl Beds {
             let traffic = self.traffic.next(0.9 * pace);
             let rumble_level = self.rumble.next();
             let vents = self.vent_filter.low(self.vent.next(0.62 * pace), vent) * self.vents.next();
-
-            self.siren_phase = (self.siren_phase + wail * pace / RATE).fract();
-            // A triangle wave: soft enough for something kilometres away.
-            let siren = self
-                .siren_filter
-                .low(4. * (self.siren_phase - 0.5).abs() - 1., siren_tone)
-                * self.siren.next();
 
             let drip = if drip_on {
                 // A drop rings because it traps a bubble, whose pitch climbs as
@@ -367,9 +333,8 @@ impl Beds {
                     + road * (city + city_wall)
                     + quake
                     + vents
-                    + drip * lean * 0.35
-                    + siren;
-                echo[i] += drip * lean + siren * 0.8 + quake * 0.1;
+                    + drip * lean * 0.35;
+                echo[i] += drip * lean + quake * 0.1;
             }
         }
         self.machines(out, echo, scene, pace);

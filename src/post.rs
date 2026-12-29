@@ -20,6 +20,7 @@ extern "C" {
     );
     fn glActiveTexture(unit: u32);
     fn glUniform1f(at: i32, value: f32);
+    fn glColorMask(r: u8, g: u8, b: u8, a: u8);
     fn glGetTexImage(t: u32, level: i32, format: u32, kind: u32, data: *mut f32);
 }
 const FBO: u32 = 0x8d40;
@@ -37,7 +38,7 @@ const EYE: u32 = PICTURE + 1;
 const EYE_UNIT: u32 = 20;
 /// Gloom in corners, and the same picture halfway through calming it.
 const NOOKS: u32 = EYE + 1;
-const NOOKS_UNIT: u32 = 40;
+pub(super) const NOOKS_UNIT: u32 = 40;
 /// The widest part of the glow alone: how much strong light falls into the lens.
 const VEIL_UNIT: u32 = 41;
 const VEIL: usize = 4;
@@ -156,6 +157,9 @@ impl Post {
         self.pass(self.nooks, (depth, w, h), (NOOKS, tw, th), slope);
         self.pass(self.soothe, (NOOKS, tw, th), (NOOKS + 1, tw, th), 0.);
         self.pass(self.soothe, (NOOKS + 1, tw, th), (NOOKS, tw, th), 1.);
+        glActiveTexture(33984 + NOOKS_UNIT);
+        glBindTexture(3553, NOOKS);
+        glActiveTexture(33984);
     }
     /// Blur `frame`. Leaves the glow on its own unit for
     /// lens.frag, and the picture target bound to draw into.
@@ -179,7 +183,7 @@ impl Post {
             from = (FIRST + i as u32, tw, th);
         }
         glDisable(3042);
-        for (unit, texture) in [(UNIT, FIRST), (VEIL_UNIT, FIRST + VEIL as u32), (NOOKS_UNIT, NOOKS)] {
+        for (unit, texture) in [(UNIT, FIRST), (VEIL_UNIT, FIRST + VEIL as u32)] {
             glActiveTexture(33984 + unit);
             glBindTexture(3553, texture);
         }
@@ -203,12 +207,12 @@ impl Post {
     pub unsafe fn sampler(program: u32) {
         surface::sampler(program, "glow", UNIT as i32);
         surface::sampler(program, "eye", EYE_UNIT as i32);
-        surface::sampler(program, "nooks", NOOKS_UNIT as i32);
         surface::sampler(program, "veil", VEIL_UNIT as i32);
     }
     /// Copy a finished picture to the window, softening jagged edges.
-    pub unsafe fn present(&self, picture: u32, size: (i32, i32), window: (i32, i32), clock: f32) {
+    pub unsafe fn present(&self, picture: u32, size: (i32, i32), window: (i32, i32), clock: f32, averaged: bool) {
         glBindFramebuffer(FBO, 0);
+        glColorMask(1, 1, 1, 1);
         glDisable(2929);
         glViewport(0, 0, window.0, window.1);
         glBindTexture(3553, picture);
@@ -223,6 +227,7 @@ impl Post {
         // The grain of the film changes with every picture.
         let moment = (clock * 47.).floor().rem_euclid(97.);
         glUniform1f(glGetUniformLocation(self.smooth, b"moment\0".as_ptr()), moment);
+        glUniform1f(glGetUniformLocation(self.smooth, b"averaged\0".as_ptr()), averaged as u8 as f32);
         cover();
         glUseProgram(0);
     }

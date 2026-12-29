@@ -1,9 +1,12 @@
 //! Brings every source together and shapes the final output.
+use super::arcing::Arcing;
 use super::bank::{bank, Clip};
 use super::beds::Beds;
 use super::cues::{groan, shots, Shot};
 use super::dsp::{cutoff, soften, Dice, Glide, OnePole, BLOCK, RATE};
+use super::far::Far;
 use super::reverb::Reverb;
+use super::rush::Rush;
 use super::score::Score;
 use super::voice::{Placement, Voice};
 use super::{Ambience, Cue, Floor, Listener};
@@ -34,6 +37,10 @@ pub struct Mixer {
     families: BTreeMap<&'static str, (Vec<Clip>, usize)>,
     dice: Dice,
     beds: Beds,
+    /// The city streets away, the arc of the launcher, and the wind of a fall.
+    far: Far,
+    arcing: Arcing,
+    rush: Rush,
     reverb: Reverb,
     score: Score,
 
@@ -72,6 +79,9 @@ impl Default for Mixer {
             families: BTreeMap::new(),
             dice: Dice::new(0x0bad_cafe),
             beds: Beds::default(),
+            far: Far::default(),
+            arcing: Arcing::default(),
+            rush: Rush::default(),
             reverb: Reverb::default(),
             score: Score::default(),
             speech: 1.,
@@ -228,6 +238,9 @@ impl Mixer {
             self.start(shot, None, &listener, muffle);
         }
         self.beds.mix(world, echo, scene, pace);
+        self.far.mix(world, echo, scene, pace);
+        self.arcing.mix(world, echo, scene);
+        self.rush.mix(world, scene, pace);
         self.voices
             .retain_mut(|voice| voice.mix(world, echo, &listener, pace));
         let open = (1. - scene.indoors.clamp(0., 1.)) * (1. - scene.underground.clamp(0., 1.));

@@ -206,7 +206,7 @@ pub(super) unsafe fn reflect(
         glTexCoord3f(0., 0., 0.);
         props::draw(scene.props.as_ref(), g, V(e.0, -e.1, e.2));
         scene.outside.draw(g, V(e.0, -e.1, e.2));
-        scene.neon.draw(g, V(e.0, -e.1, e.2));
+        scene.neon.draw(g, V(e.0, -e.1, e.2), false);
         glUseProgram(id);
         glPopMatrix();
         glActiveTexture(33986);

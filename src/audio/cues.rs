@@ -117,15 +117,21 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Draw => one(shot("draw", 0.6, 1.).send(0.25).vary(0.03)),
         Cue::Boost => one(shot("boost", 0.42, 1.).send(0.25).vary(0.05)),
         Cue::Rung => one(shot("rung", 0.3, 1.).send(0.35).vary(0.06)),
-        Cue::Haul => one(shot("mantle", 0.4, 1.).send(0.25).vary(0.05)),
-        Cue::Heave => one(shot("toss", 0.5, 1.).pitch(0.7)),
-        Cue::Flick => one(shot("switch", 0.16, 1.).pitch(1.2).vary(0.05)),
-        Cue::Arc(on) => one(shot("spark", if on { 0.5 } else { 0.25 }, 1.).vary(0.08)),
+        Cue::Haul => one(shot("haul", 0.4, 1.).send(0.25).vary(0.04)),
+        Cue::Heave => one(shot("heave", 0.55, 1.).send(0.2).vary(0.04)),
+        Cue::Flick => one(shot("flick", 0.36, 1.).send(0.06).vary(0.05)),
+        // Only the moment it strikes or tears off. arcing.rs has the time in between.
+        Cue::Arc(true) => one(shot("arc_on", 0.5, 1.).send(0.4).vary(0.05)),
+        Cue::Arc(false) => one(shot("arc_off", 0.36, 1.).send(0.3).vary(0.06)),
         Cue::Power => one(shot("power", 0.26, 1.).send(0.3).vary(0.02)),
         Cue::Switch => one(shot("switch", 0.22, 1.).send(0.1).vary(0.02)),
-        Cue::Vector => one(shot("vector", 0.53, 1.)),
-        Cue::Razor => one(shot("razor", 0.44, 1.).send(0.2)),
+        Cue::Vector => one(shot("vector", 0.77, 1.)),
+        // The gains of razor and vector make up for recordings with sharper peaks,
+        // which are stored a little quieter so that nothing gets squashed.
+        Cue::Razor => one(shot("razor", 0.62, 1.).send(0.2).vary(0.06)),
         Cue::Contact => one(shot("contact", 0.48, 1.).send(0.25)),
+        Cue::Clang => one(shot("clang", 0.5, 1.).send(0.4)),
+        Cue::Seize => one(shot("seize", 0.5, 1.).send(0.15)),
         Cue::Parry => one(shot("parry", 0.8, 1.)),
         Cue::Hurt => one(shot("hurt", 0.85, 1.).send(0.1)),
         Cue::Pickup => one(shot("pickup", 0.4, 1.).send(0.15).vary(0.)),
@@ -176,6 +182,10 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
             let mut s = shot("crash", 0.35 + 0.65 * strength, 6. + 8. * strength).send(0.7);
             s.variant = Some((strength * 2.99) as usize);
             one(s)
+        }
+        Cue::Slam(_, strength) => {
+            let strength = strength.clamp(0., 1.);
+            one(shot("slam", 0.4 + 0.45 * strength, 6. + 6. * strength).pitch(1.08 - 0.12 * strength).send(0.55).vary(0.05))
         }
         Cue::Glass(_) => one(shot("glass", 0.95, 12.).send(0.7)),
         Cue::Smash(_) => one(shot("bottle", 0.9, 11.).send(0.6).vary(0.05)),

@@ -19,6 +19,8 @@
 //! | `glitch.rs`    | where a Glitch may end, and the jump itself                |
 //! | `combat.rs`    | blade, launcher, enemy fire, parries, takedowns            |
 //! | `mission.rs`   | objectives, documents, endings                             |
+//! | `cheats.rs`    | test functions: god mode, noclip and the like              |
+//! | `glimmer.rs`   | what Ghostwire could take from here, and how it glows      |
 //! | `settings.rs`  | options and files in the user's config folder              |
 //! | `gait.rs`, `motion.rs` | animation state derived from movement              |
 //! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
@@ -77,6 +79,9 @@ mod assets;
 mod audio;
 use audio::{Bark, Cue, Floor};
 mod chatter;
+// Test functions: god mode, noclip and the like.
+mod cheats;
+use cheats::Cheats;
 mod vermin;
 use chatter::{Chat, Hint};
 mod clutter;
@@ -85,6 +90,8 @@ mod combat;
 mod crowd;
 mod game;
 mod glitch;
+// What glows because Ghostwire could take it.
+mod glimmer;
 mod hunter;
 // People on chairs.
 mod seats;
@@ -474,6 +481,8 @@ data! {
         tuned: f32,
         /// Where the player looked before that, to look there again afterwards.
         gaze: Option<(f32, f32)>,
+        /// Things that glow because Ghostwire could take them (glimmer.rs). Only for the eye.
+        glimmer: glimmer::Glimmer,
         /// Camera whose picture the player is watching.
         remote: Option<usize>,
         /// Holding the blade up, and seconds left to parry perfectly.
@@ -548,6 +557,8 @@ data! {
         /// Voss has been found, by sight or by intel.
         located: bool,
         tally: Tally,
+        /// Test functions that are on (cheats.rs). All off in a normal game.
+        cheats: Cheats,
         /// Regular update counter for work that need not happen every tick.
         beat: u32,
     }

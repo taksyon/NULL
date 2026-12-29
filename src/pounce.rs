@@ -178,7 +178,7 @@ impl Game {
         } else if g.b.ground && since > 0.15 || since > 1.6 {
             self.haul = None;
             self.stage(i, if lethal { Blow::Blade } else { Blow::Choke }, None);
-            self.sounds.push(Cue::Contact);
+            self.sounds.push(if lethal { Cue::Contact } else { Cue::Seize });
             if lethal {
                 self.menace = 8.;
                 self.sounds.push(Cue::Razor);
@@ -212,7 +212,7 @@ impl Game {
             self.guards[j].stun = 1.5;
         }
         self.stage(i, blow, second);
-        self.sounds.push(Cue::Contact);
+        self.sounds.push(if plated { Cue::Clang } else { Cue::Contact });
         if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {
             self.cloak = self.cloak.min(1.5);
         }

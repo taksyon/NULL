@@ -172,6 +172,7 @@ impl Game {
             turn: 0,
             tuned: 0.,
             gaze: None,
+            glimmer: glimmer::Glimmer::default(),
             remote: None,
             block: false,
             parry: 0.,
@@ -216,6 +217,7 @@ impl Game {
             forgiven: false,
             located: false,
             tally: Tally::default(),
+            cheats: Cheats::default(),
             beat: 0,
         }
     }
@@ -266,9 +268,12 @@ impl Game {
     /// carried over, so results do not depend on the frame rate.
     pub fn advance(&mut self, remainder: &mut f64, elapsed: f64, keys: &[u8]) {
         const STEP: f64 = 1. / 120.;
-        *remainder += elapsed.min(0.1);
+        // A test function changes the speed of time. Slower means smaller steps, which
+        // stays smooth, and faster means more of them. Normally the rate is 1.
+        let rate = self.cheats.rate();
+        *remainder += elapsed.min(0.1) * rate.max(1.);
         while *remainder >= STEP {
-            self.tick(STEP as f32, keys);
+            self.tick((STEP * rate.min(1.)) as f32, keys);
             *remainder -= STEP;
         }
     }
@@ -322,16 +327,25 @@ impl Game {
                 self.startle(at, 0.7);
             }
         }
+        self.cheating(dt);
+        let flying = self.cheats.fly.then_some(self.b.p);
         self.machines(delta);
         // Doors and lifts moved, so rebuild the list the bodies collide with.
         let w = self.scene();
-        self.walk(dt, keys, &w);
+        if let Some(p) = flying {
+            // Lifts and hanging loads push nobody who flies through walls.
+            self.b.p = p;
+            self.soar(dt, keys, &w);
+        } else {
+            self.walk(dt, keys, &w);
+        }
         self.swing(dt);
         self.lure_pulses(delta);
         self.hold(dt);
         self.hauling(dt);
         self.watch(delta, &w);
         self.overwatch(delta, &w);
+        self.glimmer(dt, &w);
         self.vermin(delta);
         self.scent();
         self.release();
@@ -572,7 +586,11 @@ impl Game {
         self.footsteps(moved, sprint, wet);
         // Anything below the undercity is the open drop between towers.
         if self.b.p.1 < -14. {
-            self.hp = 0.
+            if self.cheats.god {
+                self.catch_fall();
+            } else {
+                self.hp = 0.
+            }
         }
         // Light changes slowly. Ten updates a second are plenty.
         if self.beat.is_multiple_of(12) {
@@ -717,7 +735,9 @@ impl Game {
     pub fn key(&mut self, k: i32) {
         // 21 (R) restarts, but only from the pause menu or after the mission ended.
         if k == 21 && (self.menu || self.won || self.hp <= 0.) {
+            let cheats = self.cheats.after_restart();
             *self = Self::new();
+            self.cheats = cheats;
             self.menu = false;
             return;
         }

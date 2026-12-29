@@ -2,6 +2,7 @@
 //!
 //! All powers draw on Flux (`energy`, 0..100), which refills on its own.
 use super::*;
+use crate::glimmer::Catch;
 
 data! {
     /// Order matters: `UPGRADES` below lists the same entries in the same order,
@@ -213,57 +214,11 @@ impl Game {
 
     /// Hack the device or enemy closest to the crosshair.
     fn ghostwire(&mut self) -> bool {
-        let e = self.eye();
-        let d = self.shot();
         let w = self.scene();
         let long = self.has(Upgrade::WireLong);
-        // Candidates: how centred they are, and what they are.
-        enum Prey {
-            Cam(usize),
-            Guard(usize),
-            Door(usize),
-            Device(usize),
-        }
-        let mut best: Option<(f32, Prey)> = None;
-        let mut offer = |at: V, prey: Prey, reach: f32, solid: bool| {
-            let to = at - e;
-            let score = to.unit().dot(d);
-            // A door or wall panel is itself solid, so test just in front of it.
-            let seen = if solid {
-                wall(&w, e, to.unit()) > to.len() - 0.45
-            } else {
-                visible(&w, e, at)
-            };
-            if to.len() < reach && score > 0.965 && seen && best.as_ref().is_none_or(|b| score > b.0)
-            {
-                best = Some((score, prey));
-            }
-        };
-        for (i, c) in self.cams.iter().enumerate() {
-            if !c.dead {
-                offer(c.p, Prey::Cam(i), 45., false);
-            }
-        }
-        for (i, g) in self.guards.iter().enumerate() {
-            let puppet = self.has(Upgrade::Puppet)
-                && g.hostile()
-                && !matches!(g.role, Role::Warden | Role::Technician | Role::Protector);
-            if g.up() && (g.machine() || puppet) {
-                offer(g.b.p + Y * (g.size().1), Prey::Guard(i), 30., false);
-            }
-        }
-        for (i, door) in self.doors.iter().enumerate() {
-            if door.lock != Lock::Free && door.lock != Lock::Shaft {
-                offer(door.shut.p, Prey::Door(i), 20., true);
-            }
-        }
-        for (i, dev) in level().devices.iter().enumerate() {
-            if matches!(dev.kind, Gadget::Breaker | Gadget::Generator) {
-                offer(dev.p, Prey::Device(i), 20., true);
-            }
-        }
-        match best {
-            Some((_, Prey::Cam(i))) => {
+        // What it can take and from where is in glimmer.rs, which also lets it glow.
+        match self.under_wire(&w) {
+            Some(Catch::Cam(i)) => {
                 if self.cams[i].mine > 0. {
                     // Already ours: look through it, free of charge.
                     self.enter_feed(i);
@@ -286,7 +241,7 @@ impl Game {
                 }
                 self.say("CAMERA HIJACKED   /   IT WATCHES FOR YOU   /   [GHOSTWIRE] AGAIN FOR ITS PICTURE");
             }
-            Some((_, Prey::Guard(i))) => {
+            Some(Catch::Guard(i)) => {
                 let g = &mut self.guards[i];
                 g.turned = if g.machine() && long { 9999. } else { 18. };
                 g.alert = 0.;
@@ -294,11 +249,11 @@ impl Game {
                 g.path.clear();
                 self.say("PUPPET   /   FIGHTING FOR YOU");
             }
-            Some((_, Prey::Door(i))) => {
+            Some(Catch::Door(i)) => {
                 self.doors[i].hold = if long { 9999. } else { 8. };
                 self.say("LOCK OVERRIDDEN");
             }
-            Some((_, Prey::Device(i))) => {
+            Some(Catch::Device(i)) => {
                 let dev = level().devices[i];
                 if dev.kind == Gadget::Generator {
                     self.generator = !self.generator;

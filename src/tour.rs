@@ -258,6 +258,14 @@ fn lobby_feed(g: &mut Game) {
     g.remote = (0..g.cams.len()).find(|&i| (g.cams[i].p - V(0., 2.75, -44.3)).len() < 1.);
 }
 
+/// The camera at a place, for the pictures of what glows.
+fn cam_at(g: &Game, p: V) -> usize {
+    (0..g.cams.len()).find(|&i| (g.cams[i].p - p).len() < 0.5).unwrap_or(0)
+}
+/// Above the desk of the lobby, in the approach, and above the front doors.
+const CAM_LOBBY: V = V(0., 2.75, -44.3);
+const CAM_DECK: V = V(-5., 5., 8.);
+
 fn stops() -> Vec<Stop> {
     let stop = |name, eye, look_at| Stop { name, eye, look_at, setup: |_| {} };
     vec![
@@ -287,6 +295,30 @@ fn stops() -> Vec<Stop> {
         stop("pipe-switch", V(2.50, -4.38, -41.30), V(1.60, -4.34, -38.70)),
         stop("pipe-store", V(9.2, 1.92, -67.2), V(11.9, 1.9, -65.6)),
         stop("spawn", V(0., 1.6, 19.), V(0., 4., 0.)),
+        // Cameras that could be hacked (glow.rs): aimed at, seen at the side, far away, too
+        // little Flux, ours, dead, behind a wall. Then other things.
+        stop("camglow-near", V(2.4, 1.92, -40.4), V(-0.6, 2.4, -44.3)),
+        stop("camglow-aimed", V(2.4, 1.92, -40.4), CAM_LOBBY),
+        stop("camglow-close", V(0.8, 2.3, -42.9), V(0.1, 2.8, -44.2)),
+        stop("camglow-aside", V(2.4, 1.92, -40.4), V(-6.6, 1.8, -44.3)),
+        stop("camglow-behind", V(1.2, 1.92, -46.6), V(-0.2, 2.6, -44.)),
+        stop("camglow-far", V(-6., 1.92, -34.8), V(4., 2.2, -44.3)),
+        stop("camglow-street", V(2., 1.62, 19.), V(-3., 4.6, 8.)),
+        stop("camglow-front", V(-1., 1.62, -25.2), V(-3., 4.2, -33.6)),
+        Stop { setup: |g| g.energy = 0., ..stop("camglow-poor", V(2.4, 1.92, -40.4), CAM_LOBBY) },
+        Stop { setup: |g| our_eyes(g, CAM_LOBBY), ..stop("camglow-ours", V(2.4, 1.92, -40.4), CAM_LOBBY) },
+        Stop { setup: |g| { let i = cam_at(g, CAM_LOBBY); g.cams[i].dead = true; }, ..stop("camglow-dead", V(2.4, 1.92, -40.4), CAM_LOBBY) },
+        stop("camglow-aimed-low", V(2.4, 1.92, -40.4), CAM_LOBBY),
+        stop("camglow-street-low", V(2., 1.62, 19.), CAM_DECK),
+        Stop { setup: |g| our_eyes(g, CAM_LOBBY), ..stop("camglow-ours-low", V(2.4, 1.92, -40.4), V(-0.6, 2.4, -44.3)) },
+        stop("camglow-door", V(-11.2, 1.92, -43.2), V(-12., 1.5, -46.)),
+        stop("camglow-breaker", V(4., 11.62, -64.6), V(5.7, 11.3, -66.)),
+        Stop { setup: |g| { scanned_machines(g); g.cams.iter_mut().for_each(|c| c.mine = 0.); }, ..stop("camglow-machines", V(-9.4, 1.6, -31.6), V(-9.6, 1.1, -36.)) },
+        stop("player-camglow", V(2.4, 1.92, -40.4), CAM_LOBBY),
+        // Test functions: the page in the menu, the way there, and the label.
+        Stop { setup: |g| { g.menu = true; g.toggle_god(); g.change_pace(-1); }, ..stop("player-cheat-page", V(0., 1.6, 19.), V(0., 4., 0.)) },
+        Stop { setup: |g| g.menu = true, ..stop("player-cheat-menu", V(0., 1.6, 19.), V(0., 4., 0.)) },
+        Stop { setup: |g| { g.no_radio(); g.toggle_god(); g.toggle_fly(); g.toggle_unseen(); }, ..stop("player-cheat-label", V(3., 14., -20.), V(0., 9., -40.)) },
         // The same with weapons and HUD, exactly as the player sees it.
         stop("player-view", V(0., 1.6, 19.), V(0., 4., 0.)),
         // The card with the keys, a few seconds after the start.
@@ -1229,6 +1261,9 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
             stand(&mut g, stop.eye, stop.look_at);
             g.cloak = 9.;
             g.hp = 100.;
+            if stop.name == "camglow-poor" {
+                g.energy = 0.;
+            }
             g.tick(1. / 120., &[0; 512]);
         }
         stand(&mut g, stop.eye, stop.look_at);
@@ -1249,6 +1284,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         view.ui.page = match stop.name {
             "player-menu-options" => hud::Page::Options,
             "player-menu-controls" | "player-menu-asking" => hud::Page::Controls,
+            "player-cheat-page" => hud::Page::Testing,
             _ => hud::Page::Main,
         };
         match stop.name {

@@ -14,13 +14,17 @@ struct Strokes {
     plain: bool,
     lines: Vec<(V, V, f32, V, V)>,
 }
+/// A colour of light at some strength, ready to be added to the picture.
+pub(super) fn developed(c: u32, a: f32, plain: bool) -> V {
+    let [r, g, b] = [16, 8, 0].map(|s| {
+        let v = ((c >> s & 255) as f32 / 255.).powf(2.2) * a.max(0.);
+        if plain { (v / (1. + 0.55 * v)).powf(1. / 2.2) * 0.7 } else { v }
+    });
+    V(r, g, b)
+}
 impl Strokes {
     fn light(&self, c: u32, a: f32) -> V {
-        let [r, g, b] = [16, 8, 0].map(|s| {
-            let v = ((c >> s & 255) as f32 / 255.).powf(2.2) * a.max(0.);
-            if self.plain { (v / (1. + 0.55 * v)).powf(1. / 2.2) * 0.7 } else { v }
-        });
-        V(r, g, b)
+        developed(c, a, self.plain)
     }
     /// From `a` to `b`, `wide` metres across, with a strength at either end.
     fn add(&mut self, a: V, b: V, wide: f32, c: u32, from: f32, to: f32) {
@@ -154,25 +158,8 @@ pub(super) unsafe fn over(g: &Game, cast: Option<&actor::Cast>, camera: &hall::C
         if (lens - e).len() > 50. {
             continue;
         }
-        // It goes out softly in the last seconds, with a flutter as a warning.
-        let left = g.cams[i].mine;
-        let flutter = if left < 4. { 0.55 + 0.45 * (g.clock * 9.).sin() } else { 1. };
-        cone(&ink, lens, g.cam_dir(i), flutter);
-        // The glow around the lens.
-        let up = cross(camera.right, camera.forward);
-        let middle = ink.light(ICE, 0.5 * flutter);
-        let at = lens - camera.forward * 0.12;
-        for k in 0..16 {
-            let edge = |k: i32| {
-                let (s, c) = (k as f32 * std::f32::consts::TAU / 16.).sin_cos();
-                at + camera.right * (0.2 * c) + up * (0.2 * s)
-            };
-            glColor4f(middle.0, middle.1, middle.2, 1.);
-            vertex(at);
-            glColor4f(0., 0., 0., 1.);
-            vertex(edge(k));
-            vertex(edge(k + 1));
-        }
+        // The glow around the lens itself is in glow.rs.
+        cone(&ink, lens, g.cam_dir(i), flutter(g, i));
     }
     glEnd();
     // One bright line runs up and down through the cone.
@@ -198,10 +185,17 @@ pub(super) unsafe fn over(g: &Game, cast: Option<&actor::Cast>, camera: &hall::C
     glDisable(3042);
 }
 
+/// A hijacked camera goes out softly in its last seconds, with a flutter as a warning.
+pub(super) fn flutter(g: &Game, i: usize) -> f32 {
+    if g.cams[i].mine < 4. { 0.55 + 0.45 * (g.clock * 9.).sin() } else { 1. }
+}
 /// The front of a camera, where its ring of light is (see render.rs).
-fn lens_of(c: &Cam) -> V {
+pub(super) fn lens_of(c: &Cam) -> V {
     let ahead = c.face.flat().unit();
-    c.p + Y * 0.10 + ahead * 0.36 - Y * 0.08
+    let tilt = -c.face.unit().1.asin() * 0.6 + 0.12;
+    let along = ahead * tilt.cos() - Y * tilt.sin();
+    let up = ahead * tilt.sin() + Y * tilt.cos();
+    c.p + Y * 0.10 - ahead * 0.2 + along * 0.56 + up * 0.03
 }
 /// What a camera covers, as a wedge of dusty light. Nested shells, each fainter than
 /// the one inside it, so that it has no hard edge.
