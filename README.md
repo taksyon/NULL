@@ -3,6 +3,16 @@
 **Mission 01 · A Debt of Memory · 2189**
 Director Elias Voss sold the district's memories. Get into his tower, stop him, get out.
 
+![Market Row in the rain: stalls under neon signs, people with umbrellas, an armoured guard on patrol](screenshots/hero-market.jpg)
+
+| | |
+| --- | --- |
+| ![The street where the mission starts](screenshots/hero-street.jpg) The street where the mission starts | ![The alley behind the pump works](screenshots/hero-alley.jpg) The alley behind the pump works |
+| ![People living in the closed Meridian station](screenshots/hero-station.jpg) People living in the closed Meridian station | ![The gates in the lobby of the tower](screenshots/hero-lobby.jpg) The lobby of the tower |
+| ![A laboratory with a memory chair](screenshots/hero-laboratory.jpg) Where memories are taken out | ![Director Voss in his study](screenshots/hero-study.jpg) Director Voss in his study |
+
+These seven show the coming fifth build, straight from the engine and without the display. It is still being worked on. What you can play from here today is the fourth build:
+
 ![The start between the pump works and Market Row, the ARC, Impulse, a moment inside Glitch, the noodle kitchen, and the player as a hologram](screenshots/playtest-4.jpg)
 
 ## Play
