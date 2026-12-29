@@ -4,6 +4,7 @@
 //! windows come from photographs of real office blocks, projected onto the
 //! towers. Everything a camera on the platform could never see is left out.
 use super::*;
+use std::cell::RefCell;
 use crate::outskirts::{self, Span, Tower, DECK_EDGE, DEPTHS};
 
 extern "C" {
@@ -49,9 +50,15 @@ pub(super) struct City {
     program: u32,
     eye: i32,
     weather: i32,
-    still: Mesh,
+    /// The towers in blocks, so that those out of sight can be left out.
+    still: geometry::Depot,
+    bounds: Vec<(V, V)>,
+    hidden: hidden::Hidden,
+    watches: [RefCell<hidden::Watch>; 2],
     traffic: Mesh,
 }
+/// Width of such a block in metres.
+const BLOCK: f32 = 34.;
 impl City {
     /// `looks` describes the materials that hall.rs has loaded. The signs on the
     /// towers are added to `signs`.
@@ -68,22 +75,52 @@ impl City {
         glUniform4fv(find(b"pattern\0"), 8, pattern.as_ptr());
         glUseProgram(0);
         fronts(imported);
+        let mut all = Batch::default();
+        still(&mut all, signs);
+        // Nobody ever stands behind the towers. The camera below the road counts too.
+        let solid = level().w.iter().filter(|b| b.kind != Kind::City);
+        let (low, high) = solid.fold((O, O), |(a, z), b| {
+            let (p, q) = (b.p - b.h, b.p + b.h);
+            (V(a.0.min(p.0), a.1.min(p.1), a.2.min(p.2)), V(z.0.max(q.0), z.1.max(q.1), z.2.max(q.2)))
+        });
+        let more = V(6., 6., 6.);
+        all.face(V(low.0, low.1.min(-high.1), low.2) - more, high + more);
+        let mut depot = geometry::Depot::new(legacy, false);
+        let mut bounds = Vec::new();
+        for part in all.split(BLOCK) {
+            bounds.push(part.bounds());
+            depot.add(part);
+        }
+        depot.finish();
         Self {
             program,
             eye: find(b"eye\0"),
             weather: find(b"weather\0"),
-            still: Mesh::build(legacy, |b| still(b, signs)),
+            still: depot,
+            watches: std::array::from_fn(|_| RefCell::new(hidden::Watch::new(bounds.len()))),
+            hidden: hidden::Hidden::load(legacy, include_str!("hall.vert"), bounds.clone()),
+            bounds,
             traffic: Mesh::build(legacy, traffic),
         }
     }
     pub fn program(&self) -> u32 {
         self.program
     }
-    pub unsafe fn draw(&self, g: &Game, eye: V) {
+    /// `who`: the player's camera, or the one below the road.
+    pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera, who: hall::Eye) {
+        let eye = camera.eye;
         glUseProgram(self.program);
         glUniform3f(self.eye, eye.0, eye.1, eye.2);
         glUniform3f(self.weather, g.clock, 0., 0.);
-        self.still.draw();
+        let mut list: Vec<(f32, usize)> = (self.bounds.iter().enumerate())
+            .map(|(i, (low, high))| ((*low + *high) * 0.5, (*high - *low).len() * 0.5, i))
+            .filter(|(mid, radius, _)| camera.sees(*mid, *radius))
+            .map(|(mid, radius, i)| ((mid - eye).len() - radius, i))
+            .collect();
+        list.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let list: Vec<usize> = list.into_iter().map(|(_, i)| i).collect();
+        let watch = &self.watches[matches!(who, hall::Eye::Road) as usize];
+        self.hidden.all_or_none(&mut watch.borrow_mut(), &list, self.program, &self.still);
         self.traffic.draw();
     }
 }

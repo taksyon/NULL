@@ -1,54 +1,52 @@
-//! Both arms in front of the camera while climbing: ladders, pipes, bundles, ropes.
+//! Both arms in front of the camera while climbing: ladders, pipes, chains, ropes, ledges.
 //!
-//! The clips come from tools/arm_climb.py. While a hand holds on, it belongs to this
-//! file. When it has something better to do, the other hand stays where it is.
+//! The clips come from tools/arm_climb.py and are only about fingers: closed around a
+//! rung, flat on a surface, open on the way to the next hold. Where the hands are is
+//! decided in holds.rs, how the arms get there in grasp.rs. When a hand has something
+//! better to do, it belongs to the other two files again and the other hand holds on.
 use super::*;
+use crate::holds::{Grip, Shape};
 
-/// Order of the clips in null_climb.nac.
+/// Order of the clips in null_climb.nac. The first five are the shapes of holds.rs.
 #[derive(Clone, Copy)]
 pub(super) enum Play {
-    /// Both hands on an edge, from high above the head down to the feet.
-    Reach,
-    /// Only the fingers of these count.
     Rung,
-    #[allow(dead_code)] // Ready to use, nobody asks for them yet.
     Pipe,
-    #[allow(dead_code)]
-    Ledge,
+    Chain,
+    Edge,
+    Flat,
+    /// On the way to the next hold.
+    Open,
 }
-pub(super) const NAMES: [&str; 4] = ["reach", "rung", "pipe", "ledge"];
+pub(super) const NAMES: [&str; 6] = ["rung", "pipe", "chain", "edge", "flat", "open"];
 
 impl Arms {
-    fn climb(&self, p: Play) -> &ClipOf<JOINTS> {
-        &self.climb.clips[p as usize]
+    fn grip_of(&self, s: Shape) -> &PoseOf<JOINTS> {
+        let clip = match s {
+            Shape::Rung => Play::Rung,
+            Shape::Pipe => Play::Pipe,
+            Shape::Chain => Play::Chain,
+            Shape::Edge => Play::Edge,
+            Shape::Flat => Play::Flat,
+        };
+        &self.climb.clips[clip as usize].frames[0]
     }
-    /// How much the left and the right hand hold on to something, 0..1. On a pipe both
-    /// hands show in front of the wall, unless one of them has something better to do or
-    /// the eyes look elsewhere.
-    pub(super) fn holding(&self, g: &Game, d: &Deeds) -> [f32; 2] {
-        let seen = smooth(g.climber.grip) * smooth((1.5 - g.climber.turn.abs()) / 0.6) * (1. - g.poise.grab);
-        let busy = [Arms::left_busy(g, d), d.cut.max(g.poise.guard)];
-        busy.map(|b| seen * (1. - smooth(b)))
+    /// How much the left and the right hand hold on to something, 0..1.
+    pub(super) fn holding(grips: &[[Option<Grip>; 2]; 2]) -> [f32; 2] {
+        grips.map(|hand| hand.iter().flatten().map(|g| g.w).fold(0., f32::max))
     }
-    /// Hand over hand up a pipe or a ladder (pipes.rs). The hands take turns: each stays
-    /// where it is while the body rises past it, then reaches for the next hold. The
-    /// metres climbed drive all of it, so it runs backwards on the way down and stops
-    /// with the player. The body seen from outside does the same in `Hero::scale`.
-    pub(super) fn climbing(&self, g: &Game) -> ArmPose {
-        let clip = self.climb(Play::Reach);
-        let last = (clip.frames.len() - 1) as f32;
-        let frame = |h: f32| clip.at((1. - h / LEDGE).clamp(0., 1.) * last);
-        // On a rope both hands stay up.
-        let rides = g.climber.line.is_some();
-        let hands = if rides { [LEDGE, LEDGE - 0.05] } else { [handhold(g, 0.), handhold(g, 0.5)] };
-        let around = self.climb(Play::Rung).at(0.);
-        let mut pose = frame(hands[1]);
-        pose.lay(&frame(hands[0]), LEFT, 1.);
-        for (arm, inwards) in [(LEFT, -0.15), (RIGHT, 0.15)] {
-            // Closer together than on a ledge.
-            pose.bend(self.parents(), arm + 1, Quat::yaw(inwards));
-            pose.lay_fingers(&around, arm, 1.);
+    /// Close the fingers of one hand around what it holds, each in its own time.
+    pub(super) fn close(&self, pose: &mut ArmPose, grips: &[Option<Grip>; 2], arm: usize) {
+        let open = &self.climb.clips[Play::Open as usize].frames[0];
+        for g in grips.iter().flatten() {
+            let (a, b, t) = g.shape;
+            let (a, b) = (self.grip_of(a), self.grip_of(b));
+            for (finger, wide) in fingers::<JOINTS>(arm).iter().zip(g.open) {
+                for &k in *finger {
+                    let closed = a.turn[k].mix(b.turn[k], t);
+                    pose.turn[k] = pose.turn[k].mix(closed.mix(open.turn[k], wide), g.w);
+                }
+            }
         }
-        pose
     }
 }

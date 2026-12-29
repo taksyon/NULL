@@ -924,10 +924,19 @@ impl Body {
                 pose.turn[i] = pose.turn[i].mix(fist.turn[i], cramp::fists(m));
             }
         }
+        let world = Quat::yaw(facing.0.atan2(facing.2));
+        // A blow throws the chest and then the head (reel.rs).
+        let [chest, head] = m.reeling();
+        let way = world.inverse().rotate(m.blow.flat());
+        if way.len() > 0.01 && (chest != 0. || head != 0.) {
+            let axis = V(way.2, 0., -way.0).unit();
+            for (bone, by) in [(Bone::SPINE, chest * 0.3), (Bone::SPINE1, chest * 0.35), (Bone::CHEST, chest * 0.35), (Bone::HEAD, head)] {
+                pose.bend(&lib.parents, bone, Quat::about(axis, by * way.len()));
+            }
+        }
         let mut bones = self.bones(&lib.parents, &pose);
         cramp::seize(&mut bones, &lib.parents, m, armed);
         let umbrella = (open > 0.).then(|| self.hold_up(lib, &mut bones, open));
-        let world = Quat::yaw(facing.0.atan2(facing.2));
         let floor = p.1;
         let p = p + Y * m.trail;
         if let Some(nav) = nav {
@@ -1557,6 +1566,7 @@ impl Cast {
             }
         }
         glBindVertexArray(model.vao);
+        meter::drew(1, model.count);
         glDrawElements(4, model.count, 0x1405, std::ptr::null());
         glBindVertexArray(0);
         if !shadow {

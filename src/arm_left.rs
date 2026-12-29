@@ -174,7 +174,8 @@ impl Arms {
 
         // A block lets the hand go that shoots or casts.
         pose.lay(&self.left(Play::Guard).at(0.), LEFT, p.guard * (1. - shot.max(cast).max(d.shove)));
-        pose.lay(&self.left(Play::Aside).at(0.), LEFT, d.cut * (1. - deed));
+        // Out of the way of the blade until the series of cuts is over.
+        pose.lay(&self.left(Play::Aside).at(0.), LEFT, p.cuts.opened(p.swing) * Self::left_spare(g, d));
         let busy = p.aim.max(cast).max(shot).max(p.guard);
         pose.lay(&self.left(Play::Low).at(0.), LEFT, d.away * (1. - smooth(busy * g.climber.grip)));
         pose.lay(&self.left(Play::Choke).at(0.), LEFT, p.grab);
@@ -238,7 +239,12 @@ impl Arms {
         let w = smooth(p.cast / 0.09) * fading(p.cast, length, 0.35);
         Some((Pose { turn: std::array::from_fn(|i| over.turn[i]), root: over.root }, w))
     }
-
+    /// How much time the left arm has to keep the balance during a cut: none while it aims,
+    /// shoots, blocks, or shows the round just chosen.
+    pub(super) fn left_spare(g: &Game, d: &Deeds) -> f32 {
+        let p = &g.poise;
+        1. - smooth(p.aim.max(p.look).max(p.guard).max(p.dry).max(d.cast).max(d.shot).max(d.shove).max(g.arc.on))
+    }
     /// How much the left hand has to do that cannot wait, even on a ladder.
     pub(super) fn left_busy(g: &Game, d: &Deeds) -> f32 {
         g.poise.aim.max(d.cast).max(d.shot).max(d.shove).max(g.poise.guard).max(smooth(g.arc.on))

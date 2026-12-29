@@ -165,14 +165,44 @@ pub(super) unsafe fn plug(program: u32) {
     glUniform1i(glGetUniformLocation(program, b"rodMap\0".as_ptr()), UNIT as i32);
 }
 
-/// The bodies whose shadows can fall on a place, for the `crowd` uniform.
-pub(super) fn near(eye: V, light: &lamps::Light) -> [[f32; 4]; CROWD] {
+/// Could a ball around `mid` throw a shadow from the lamp at `lamp` onto something?
+/// `gap` says how far a point is from that. Follow the shadow away from the lamp: it gets
+/// wider in proportion to its way. How far its edge is from the thing first falls and then
+/// rises, so the smallest distance is quickly found by cutting the way into thirds.
+fn shaded(lamp: V, reach: f32, mid: V, ball: f32, gap: impl Fn(V) -> f32) -> bool {
+    let way = mid - lamp;
+    let far = way.len();
+    if far <= ball * 1.05 {
+        return true;
+    }
+    if far - ball > reach {
+        return false;
+    }
+    let edge = |s: f32| gap(lamp + way * s) - ball * s;
+    // From the near side of the ball to where the light ends.
+    let (mut a, mut b) = (1. - ball / far, (reach + ball) / far);
+    for _ in 0..14 {
+        let (p, q) = (a + (b - a) / 3., b - (b - a) / 3.);
+        let (x, y) = (edge(p), edge(q));
+        if x.min(y) <= 0. {
+            return true;
+        }
+        if x < y { b = q } else { a = p }
+    }
+    // A little to be on the safe side, for what the search has not cut away.
+    edge((a + b) * 0.5) < 0.05
+}
+
+/// The bodies whose shadows can fall on a place, for the `crowd` uniform, and for each of
+/// the lamps there whether any of them is in its way.
+pub(super) fn near(eye: V, light: &lamps::Light, lamps: &[usize], shining: impl Fn(usize) -> bool) -> ([[f32; 4]; CROWD], [f32; lamps::LAMPS]) {
     let mut out = [[0f32; 4]; CROWD];
+    let mut busy = [0f32; lamps::LAMPS];
     if light.wide <= 0. {
-        return out;
+        return (out, busy);
     }
     CASTERS.with_borrow(|list| {
-        let mut found: Vec<(f32, &Caster)> = list
+        let mut found: Vec<(f32, &Caster, u32)> = list
             .iter()
             .filter_map(|c| {
                 let d = c.mid - light.mid;
@@ -180,17 +210,34 @@ pub(super) fn near(eye: V, light: &lamps::Light) -> [[f32; 4]; CROWD] {
                 let mine = |p: V| (p - light.mid).flat().len() < 0.5 && (p - light.mid).1.abs() < 1.3;
                 let own = light.wide < 1.4 && (mine(c.mid) || mine(c.root));
                 let gap = (d.len() - light.wide - c.ball).max(0.);
+                if gap >= 5. || own {
+                    return None;
+                }
+                // Which lamps does it stand in front of?
+                let mut ways = 0u32;
+                for (n, &i) in lamps.iter().enumerate().filter(|(n, _)| shining(*n)) {
+                    let l = &level().lamps[i];
+                    // A lamp is as wide as in `pastCrowd`, and a tube is longer.
+                    let wide = 0.2 + lamps::tube(l).map_or(0., |t| t.len());
+                    ways |= (shaded(l.p, l.reach + wide, c.mid, c.ball + wide, |p| light.gap(p)) as u32) << n;
+                }
+                // Without any it still darkens what it touches (`besideCrowd`).
+                let touches = !c.square && light.gap(c.mid) < c.ball + 0.3;
+                if ways == 0 && !touches {
+                    return None;
+                }
                 // Whoever is close to the camera must not lose a place to somebody else.
-                (gap < 5. && !own).then(|| (gap + 0.5 * (c.mid - eye).len(), c))
+                Some((gap + 0.5 * (c.mid - eye).len(), c, ways))
             })
             .collect();
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (slot, (_, c)) in out.iter_mut().zip(found) {
+        for (slot, (_, c, ways)) in out.iter_mut().zip(found) {
+            busy.iter_mut().enumerate().filter(|(n, _)| ways >> n & 1 == 1).for_each(|(_, b)| *b = 1.);
             let w = c.row as f32 * 8. + c.ball;
             *slot = [c.mid.0, c.mid.1, c.mid.2, if c.square { -w } else { w }];
         }
     });
-    out
+    (out, busy)
 }
 
 /// A figure without bones, for when the files with the people are missing.
@@ -243,12 +290,35 @@ mod tests {
     fn nobody_shades_themselves_but_everybody_shades_the_floor() {
         CASTERS.set(vec![Caster { mid: V(0., 0.95, 0.), ball: 1.1, root: O, row: 3, square: false }]);
         let place = |mid, wide| lamps::Light { mid, wide, ..lamps::Light::default() };
-        assert_eq!(near(O, &place(Y * 1.1, 1.06))[0][3], 0.);
-        assert!((near(O, &place(O, 6.))[0][3] - 25.1).abs() < 1e-4);
-        assert_eq!(near(O, &place(X * 20., 6.))[0][3], 0.);
+        let near = |light: &lamps::Light| near(O, light, &[], |_| true).0;
+        assert_eq!(near(&place(Y * 1.1, 1.06))[0][3], 0.);
+        assert!((near(&place(O, 6.))[0][3] - 25.1).abs() < 1e-4);
+        assert_eq!(near(&place(X * 20., 6.))[0][3], 0.);
         // Somebody lying down is their own shadow's owner too, although they reach far.
         CASTERS.set(vec![Caster { mid: V(0.9, 0.1, 0.), ball: 1.1, root: O, row: 3, square: false }]);
-        assert_eq!(near(O, &place(Y * 1.1, 1.06))[0][3], 0.);
+        assert_eq!(near(&place(Y * 1.1, 1.06))[0][3], 0.);
         CASTERS.set(Vec::new());
+    }
+    #[test]
+    fn shadows_fall_away_from_the_lamp() {
+        let lamp = Y * 3.;
+        let floor = |x: f32| move |p: V| lamps::gap(p, V(x, -0.2, -2.), V(x + 4., 0., 2.));
+        let hit = |mid: V, x: f32| shaded(lamp, 12., mid, 0.9, floor(x));
+        assert!(hit(V(2., 1., 0.), 2.));
+        assert!(hit(V(2., 1., 0.), 5.), "a long shadow at the edge of the light");
+        assert!(!hit(V(2., 1., 0.), -8.), "not back past the lamp");
+        assert!(!hit(V(20., 1., 0.), 18.), "too far from the lamp");
+        assert!(hit(V(0.1, 2.8, 0.), 2.), "in the lamp itself");
+        // Compared with trying many places on the way.
+        for n in 0..500 {
+            let r = |k: u32| (((n * 37 + k * 101) as f32 * 0.731).sin() * 997.).fract();
+            let (mid, x) = (V(r(1) * 9., 1.5 + r(2) * 2., r(3) * 9.), r(4) * 12.);
+            let way = mid - lamp;
+            let slow = way.len() > 1. && way.len() < 12. && (0..4000).any(|k| {
+                let s = 1. - 0.9 / way.len() + k as f32 * 0.004;
+                s * way.len() < 12. && floor(x)(lamp + way * s) < 0.9 * s
+            });
+            assert!(!slow || hit(mid, x), "missed one: {mid:?} {x}");
+        }
     }
 }

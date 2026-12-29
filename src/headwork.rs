@@ -22,6 +22,10 @@ pub struct Nod {
 }
 impl Nod {
     pub const NONE: Nod = Nod { up: 0., turn: 0., roll: 0., shift: O };
+    /// The same movement, larger or smaller.
+    pub fn times(self, k: f32) -> Nod {
+        Nod { up: self.up * k, turn: self.turn * k, roll: self.roll * k, shift: self.shift * k }
+    }
 }
 impl std::ops::Add for Nod {
     type Output = Self;
@@ -41,12 +45,14 @@ impl Game {
             return Nod::NONE;
         }
         let (up, back) = self.recoil();
-        Nod { up, shift: Z * -back, ..Nod::NONE }
+        let all = Nod { up, shift: Z * -back, ..Nod::NONE }
             + self.nod_swing()
             + self.nod_shot()
             + self.nod_climb()
             + self.nod_drop()
-            + self.nod_throw()
+            + self.nod_throw();
+        // HEAD MOVEMENT in the options.
+        all.times(self.nodding)
     }
     /// Where the picture is taken from and which way it looks: place, yaw, pitch, roll.
     /// The drawing and the marks on the display both start from here.
@@ -57,9 +63,9 @@ impl Game {
         let e = self.camera() + r * n.shift.0 + up * n.shift.1 + d * n.shift.2;
         (e, self.yaw + n.turn, self.pitch + n.up, n.roll)
     }
-    /// The blade: the head goes along with the cut.
+    /// The blade: the head goes along with the cut, differently for each (cuts.rs).
     fn nod_swing(&self) -> Nod {
-        Nod::NONE
+        self.poise.cuts.nod(self.poise.swing)
     }
     /// The launcher, the ARC and the powers of the left hand. Impulse has its own kick,
     /// see `recoil` in shock.rs.
@@ -97,9 +103,76 @@ impl Game {
         }
         n
     }
-    /// Ladders, pipes and ledges.
+    /// Ladders, pipes and ledges. The hands are in holds.rs, this keeps time with them.
     fn nod_climb(&self) -> Nod {
-        Nod::NONE
+        let (c, l) = (&self.climber, &self.ledge);
+        if c.grip < 0.001 && c.caught > 1. && l.tall <= 0. {
+            return Nod::NONE;
+        }
+        let soft = |t: f32| {
+            let t = t.clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
+        // Whatever moved the body goes on for a moment after the hands have caught it,
+        // and is then pulled back. The arms are springs.
+        let spring = |v: V, t: f32| V(v.0 * 0.5, v.1, v.2 * 0.5) * (t * (-t / 0.055).exp());
+        let mut n = Nod::NONE;
+        // First everything in the world, `off` from where the eyes usually are.
+        let mut off = O;
+        if c.caught < 1. {
+            off = off + spring(c.jolt, c.caught);
+        }
+        let route = if c.line.is_none() { pipes::ROUTES.get(c.last) } else { None };
+        if let Some(r) = route {
+            // Farther from the wall, or the rungs would touch the nose. The head hangs
+            // under the arm that carries, and dips before each pull.
+            let w = c.grip;
+            off = off + (r.out * 0.13 + r.left() * (0.022 * c.sway)) * w;
+            n.roll -= 0.026 * c.sway * w;
+            n.up -= 0.014 * (1. - self.pull()) * w;
+            // Hanging still gets tiring.
+            let tired = soft((c.rest - 0.4) / 2.) * w;
+            let t = self.poise.clock;
+            off.1 -= (0.010 + 0.006 * (t * 1.9).sin()) * tired;
+            n.roll += 0.007 * (t * 1.13).sin() * tired;
+            n.up += 0.005 * (t * 1.9 + 0.8).sin() * tired;
+        } else {
+            // On a rope the whole body swings below the hands. The arms are bent, and the
+            // head is up between them, where the eyes can see both fists.
+            let t = self.poise.clock;
+            n.roll += 0.020 * (t * 3.1).sin() * c.grip;
+            if let Some(way) = self.line_way() {
+                off = off + (Y * (0.18 + 0.008 * (t * 6.2).sin()) - way.flat().unit() * 0.12) * c.grip;
+            }
+        }
+        if l.tall > 0. {
+            let settle = 1. - soft(l.after / 0.34);
+            let hard = if l.high() { 1. } else { 0.75 };
+            off = off + spring(l.jolt, l.t);
+            // Away from the wall at first, to see the hands, then over the edge. That the
+            // eyes stay low meanwhile is `kneeling` in holds.rs.
+            let above = l.edge.1 - self.b.p.1 - 1.5;
+            let hangs = soft(l.t / 0.10) * soft((above + 0.35) / 0.5);
+            off = off + l.ahead * (0.05 * soft((l.up - 0.5) / 0.5) * (1. - soft(l.over)) - 0.11 * hangs) * settle;
+            // The chest slides over the edge before anybody kneels: while the body still
+            // comes up, the eyes slow down half a metre above the hands. They follow once
+            // the hips are over, and the last bit when both feet stand.
+            let above = (self.eye().1 - l.edge.1 - 0.42).max(0.);
+            let stays = above * above / (above + 0.26) * soft(l.t / 0.16) * if l.high() { 1. } else { 0.4 };
+            off.1 -= stays.min(0.44) * (1. - 0.4 * soft((l.over - 0.35) / 0.6)) * settle;
+            // Everybody looks where they put their hands. Only as far as it takes to see
+            // them at the lower edge of the picture.
+            let d = l.edge + l.ahead * 0.20 - self.eye() - Y * off.1;
+            let down = (-d.1).atan2(d.dot(l.ahead).max(0.25)) + self.pitch;
+            let hands = soft(l.w[0].max(l.w[1]));
+            n.up -= (down - 0.45).clamp(0., 0.32) * hands * (1. - 0.3 * soft(l.over));
+            let over = soft((l.up - 0.2) / 0.5) * (1. - soft((l.over - 0.1) / 0.9));
+            n.roll += 0.060 * hard * over * settle;
+        }
+        let (d, r) = (self.dir(), self.right());
+        let up = V(r.1 * d.2 - r.2 * d.1, r.2 * d.0 - r.0 * d.2, r.0 * d.1 - r.1 * d.0);
+        n.shift = V(off.dot(r), off.dot(up), off.dot(d));
+        n
     }
     /// Falling with the blade raised, and landing on somebody.
     fn nod_drop(&self) -> Nod {
@@ -162,6 +235,60 @@ mod tests {
                 last = n;
             }
             assert!(last.up.abs() + last.turn.abs() + last.roll.abs() + last.shift.len() < 0.002, "{key}: {last:?}");
+        }
+    }
+
+    /// HEAD MOVEMENT in the options makes all of it smaller, down to nothing.
+    #[test]
+    fn the_head_can_be_told_to_keep_still() {
+        let mut g = Game::new();
+        g.menu = false;
+        g.attack(true);
+        g.poise.swing = 0.13;
+        let full = g.nod();
+        assert!(full.roll.abs() > 0.02);
+        g.nodding = 0.5;
+        assert!((g.nod().roll - full.roll * 0.5).abs() < 1e-6);
+        g.nodding = 0.;
+        let n = g.nod();
+        assert!(n.up == 0. && n.turn == 0. && n.roll == 0. && n.shift.len() == 0.);
+    }
+    /// Up a ladder, a catch in midair, and over ledges: nothing jumps, and in the end the
+    /// eyes are back where they belong.
+    #[test]
+    fn climbing_moves_the_head_smoothly() {
+        const DT: f32 = 1. / 120.;
+        let r = &pipes::ROUTES[1];
+        for case in 0..5 {
+            let mut g = if case < 2 { Game::new() } else { crate::tests::arena() };
+            g.menu = false;
+            g.guards.truncate(1);
+            g.pitch = 0.;
+            if case < 2 {
+                g.b = body(r.hang(r.foot.1 + 0.02) + r.out * [0.2, 1.6][case]);
+                g.yaw = (-r.out.0).atan2(r.out.2);
+            } else {
+                let top = [1., 1.7, 2.6][case - 2];
+                g.b = body(V(0., 0., 25.));
+                g.yaw = 0.;
+                g.w.push(Block::new(V(0., top * 0.5, 20.), V(4., top * 0.5, 4.)));
+            }
+            g.b.ground = true;
+            let mut last = g.nod();
+            for i in 0..600 {
+                let mut down = [0; 512];
+                down[26] = (i < 200 && !(case > 1 && g.mantle.is_some())) as u8;
+                down[44] = (i < 60 && case > 0) as u8;
+                // Let go of the ladder with the key for crouching.
+                down[224] = (case < 2 && i >= 260) as u8;
+                g.tick(DT, &down);
+                let n = g.nod();
+                assert!(n.up.abs() < 0.36 && n.turn == 0. && n.roll.abs() < 0.12 && n.shift.len() < 0.45, "{case} {i}: {n:?}");
+                let jump = (n.up - last.up).abs().max((n.roll - last.roll).abs());
+                assert!(jump < 0.035 && (n.shift - last.shift).len() < 0.05, "{case} {i}: {last:?} {n:?}");
+                last = n;
+            }
+            assert!(last.up.abs() + last.roll.abs() + last.shift.len() < 0.002, "{case}: {last:?}");
         }
     }
 }

@@ -9,6 +9,9 @@ extern "C" {
     fn glDeleteFramebuffers(n: i32, ids: *const u32);
     fn glGenTextures(n: i32, ids: *mut u32);
     fn glDeleteTextures(n: i32, ids: *const u32);
+    fn glBlitFramebuffer(
+        x0: i32, y0: i32, x1: i32, y1: i32, tx0: i32, ty0: i32, tx1: i32, ty1: i32, what: u32, filter: u32,
+    );
     fn glDrawBuffer(buf: u32);
     fn glReadBuffer(buf: u32);
     fn glDepthRange(min: f64, max: f64);
@@ -35,6 +38,10 @@ pub(super) struct Passes {
     fb: [u32; 2],
     tex: [u32; 3],
     size: (i32, i32),
+    /// The shadows of all that never moves, kept from picture to picture, and the place
+    /// and props they were drawn for.
+    still: (u32, u32),
+    drawn_for: Option<(V, Vec<bool>)>,
     /// Glow and edge smoothing.
     post: Option<post::Post>,
     /// Middle of the area covered by the sun's shadow map.
@@ -83,6 +90,13 @@ impl Passes {
                 glTexParameteri(3553, key, 9729);
             }
             assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "shadow framebuffer");
+            glGenFramebuffers(1, &mut self.still.0);
+            glGenTextures(1, &mut self.still.1);
+            glBindFramebuffer(FBO, self.still.0);
+            glDrawBuffer(0);
+            glReadBuffer(0);
+            attach(self.still.1, MAP, MAP, true);
+            assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "kept shadow framebuffer");
         }
         glBindFramebuffer(FBO, self.fb[1]);
         attach(self.tex[1], w, h, false);
@@ -96,6 +110,7 @@ impl Passes {
         g: &Game,
         actors: &[stage::Actor],
         figure: &actor::hero::Figure,
+        camera: &hall::Camera,
         w: i32,
         h: i32,
         skip: bool,
@@ -107,11 +122,9 @@ impl Passes {
             return;
         }
         glBindTexture(3553, 0);
-        glBindFramebuffer(FBO, self.fb[0]);
         glViewport(0, 0, MAP, MAP);
         glEnable(2929);
         glDisable(3042);
-        glClear(256);
         for program in [Some(scene.shadow), scene.cast.as_ref().map(|c| c.shadow_program())]
             .into_iter()
             .flatten()
@@ -127,11 +140,25 @@ impl Passes {
         );
         glMatrixMode(5888);
         glLoadIdentity();
-        scene.hall.casters(self.focus);
-        glTexCoord3f(0., 0., 0.);
-        if let Some(props) = &scene.props {
-            props.casters(g);
+        // Buildings do not move. Draw them only when the map has moved on, and otherwise
+        // begin with a copy.
+        if self.drawn_for.as_ref().is_none_or(|(focus, props)| *focus != self.focus || *props != g.props) {
+            self.drawn_for = Some((self.focus, g.props.clone()));
+            glBindFramebuffer(FBO, self.still.0);
+            glClear(256);
+            scene.hall.casters(self.focus);
+            glTexCoord3f(0., 0., 0.);
+            if let Some(props) = &scene.props {
+                props.casters(g);
+            }
         }
+        meter::mark("sun copy");
+        const READ: u32 = 0x8ca8;
+        glBindFramebuffer(READ, self.still.0);
+        glBindFramebuffer(0x8ca9, self.fb[0]);
+        glBlitFramebuffer(0, 0, MAP, MAP, 0, 0, MAP, MAP, 256, 9728);
+        glBindFramebuffer(FBO, self.fb[0]);
+        meter::mark("sun movers");
         cargo(scene, g, None);
         for b in &g.guards {
             if scene.cast.is_some() && stage::is_person(b) {
@@ -155,6 +182,7 @@ impl Passes {
             if g.veil.gone() < 0.5 {
                 cast.draw_player(figure, O, true);
             }
+            meter::mark("sun people");
             for a in actors.iter().filter(|a| !a.slung() || g.veil.gone() < 0.5) {
                 // Nobody casts a shadow of the night sky under a roof.
                 if g.zone_at(a.p + Y).is_some_and(|z| z.open < 0.3) {
@@ -162,7 +190,7 @@ impl Passes {
                 }
                 // The map covers 68 m around the focus, seen along the light.
                 let at = a.p.flat() - V(a.p.1 * 0.45, 0., a.p.1 * 0.38) * (1. / 0.92) - self.focus;
-                if at.0.abs() < 36. && at.2.abs() < 36. {
+                if at.0.abs() < 36. && at.2.abs() < 36. && shadow_in_view(camera, a.p) {
                     cast.draw(a.look, &a.motion, a.p, a.facing, O, true);
                 }
             }
@@ -207,7 +235,9 @@ impl Passes {
     /// The result takes the place of the scene and can be drawn on.
     pub(super) unsafe fn settle(&mut self, steady: &mut steady::Steady, beams: &beams::Beams, camera: hall::Camera, shelter: f32) {
         let post = self.post.get_or_insert_with(|| post::Post::load());
+        meter::mark("corners");
         post.corners(self.tex[2], self.size.0, self.size.1, camera.tall);
+        meter::mark("averaging");
         steady.settle(self.tex[1], self.tex[2], self.size, camera, beams, shelter);
         // Where the shaders of the world expect the grain of concrete and the shadows.
         glActiveTexture(33985);
@@ -225,6 +255,7 @@ impl Passes {
         glColorMask(1, 1, 1, 1);
         let post = self.post.get_or_insert_with(|| post::Post::load());
         post.adapt(self.tex[1], clock, still);
+        meter::mark("glow");
         post.glow(self.tex[1], self.size.0, self.size.1);
         glBindTexture(3553, self.tex[1]);
         glActiveTexture(33985);
@@ -254,9 +285,18 @@ impl Drop for Passes {
             unsafe {
                 glDeleteFramebuffers(2, self.fb.as_ptr());
                 glDeleteTextures(3, self.tex.as_ptr());
+                glDeleteFramebuffers(1, &self.still.0);
+                glDeleteTextures(1, &self.still.1);
             }
         }
     }
+}
+/// Could the moon's shadow of somebody at `p` be in the picture? It falls on what is close
+/// behind them, or from a roof down to the street.
+fn shadow_in_view(camera: &hall::Camera, p: V) -> bool {
+    let down = V(-0.45 / 0.92, -1., -0.38 / 0.92);
+    let steps = (p.1.max(0.) / 2.).ceil() as i32;
+    (0..=steps).any(|i| camera.sees(p + Y * 0.6 + down * (i as f32 * 2.), 2.6))
 }
 /// Draw the crates. With `light`, each is lit by the lamps of its own place.
 pub(super) unsafe fn cargo(scene: &Scene, g: &Game, light: Option<&lamps::Slots>) {
@@ -277,12 +317,12 @@ unsafe fn aim(program: u32, focus: V) {
     glUniform3f(slot, focus.0, 0., focus.2);
 }
 /// Where to centre the shadow map for a camera. The square is shifted against
-/// the light with height, just like the projection in shadow.glsl, and snapped
-/// to whole texels.
+/// the light with height, just like the projection in shadow.glsl, and moves on in
+/// steps of 64 whole texels (2 m), so that the shadows of buildings can be kept.
 pub(super) fn focus(eye: V, forward: V) -> V {
     let ahead = eye + forward.flat() * 14.;
-    let texel = 68. / MAP as f32;
-    let snap = |x: f32| (x / texel).round() * texel;
+    let step = 68. / MAP as f32 * 64.;
+    let snap = |x: f32| (x / step).round() * step;
     V(
         snap(ahead.0 - eye.1 * 0.45 / 0.92),
         0.,

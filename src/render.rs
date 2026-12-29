@@ -30,6 +30,9 @@ mod rigging;
 mod bake;
 #[path = "hall.rs"]
 mod hall;
+// Walls behind other walls are not painted.
+#[path = "hidden.rs"]
+mod hidden;
 #[path = "lamps.rs"]
 mod lamps;
 #[path = "shades.rs"]
@@ -39,6 +42,9 @@ mod shades;
 mod contact;
 #[path = "light.rs"]
 mod light;
+// Measures how long the parts of a picture take.
+#[path = "meter.rs"]
+mod meter;
 #[path = "skin.rs"]
 mod skin;
 #[path = "stage.rs"]
@@ -85,6 +91,8 @@ mod marker;
 // The player during Blackout.
 #[path = "hologram.rs"]
 mod hologram;
+#[path = "streak.rs"]
+mod streak;
 #[path = "neon.rs"]
 mod neon;
 #[path = "flames.rs"]
@@ -204,7 +212,8 @@ extern "C" {
     fn glGetProgramInfoLog(id: u32, size: i32, length: *mut i32, log: *mut i8);
     fn glGetProgramiv(id: u32, k: u32, v: *mut i32);
     fn glUseProgram(id: u32);
-    fn glGetUniformLocation(id: u32, s: *const u8) -> i32;
+    #[link_name = "glGetUniformLocation"]
+    fn ask_for_uniform(id: u32, s: *const u8) -> i32;
     fn glUniform2f(i: i32, x: f32, y: f32);
     fn glUniform3f(i: i32, x: f32, y: f32, z: f32);
     fn glReadPixels(x: i32, y: i32, w: i32, h: i32, fmt: u32, ty: u32, ptr: Ptr);
@@ -239,6 +248,16 @@ fn lit(fragment: &str) -> String {
         .replace("// SHARED_FEED", include_str!("feed.glsl"))
         .replace("// SHARED_SCAN", include_str!("scan.glsl"))
         .replace("// SHARED_GRAVITY", include_str!("gravity.glsl"))
+}
+/// Where a program keeps one of its settings. The driver compares names to find out, and
+/// many places ask in every picture, so the answers are remembered. Programs are made
+/// once and never thrown away.
+#[allow(non_snake_case)]
+unsafe fn glGetUniformLocation(id: u32, name: *const u8) -> i32 {
+    thread_local!(static KNOWN: std::cell::RefCell<std::collections::HashMap<u64, i32>> = std::cell::RefCell::default());
+    let mix = |sum: u64, b: &u8| (sum ^ *b as u64).wrapping_mul(0x100_0000_01b3);
+    let key = CStr::from_ptr(name.cast()).to_bytes().iter().fold(0xcbf2_9ce4_8422_2325 ^ ((id as u64) << 32), mix);
+    KNOWN.with_borrow_mut(|k| *k.entry(key).or_insert_with(|| ask_for_uniform(id, name)))
 }
 unsafe fn shader(fragment: &str) -> u32 {
     compile(include_str!("world.vert"), &lit(fragment))
@@ -534,6 +553,7 @@ struct Scene {
     splatter: splatter::Splatter,
     marker: marker::Marker,
     contact: contact::Contact,
+    streak: streak::Streak,
 }
 /// A patch of hardened foam: a heap of lumps that shrinks when it gets old.
 fn foam(batch: &mut Batch, p: V, left: f32) {
@@ -819,6 +839,7 @@ unsafe fn draw(
     model: u32,
     scene: &Scene,
 ) {
+    meter::mark("prepare");
     let aspect = w as f32 / h as f32;
     // The scene can be drawn smaller than the window and stretched at the end.
     let window = (w, h);
@@ -886,9 +907,11 @@ unsafe fn draw(
     let focus = light::focus(e, forward);
     let skip = targets.skip_shadows;
     targets.passes.focus = focus;
+    meter::mark("sun shadows");
     if post != 0 {
-        targets.passes.start(scene, g, &targets.actors, &targets.figure, w, h, skip);
+        targets.passes.start(scene, g, &targets.actors, &targets.figure, &camera, w, h, skip);
     }
+    meter::mark("flashlights");
     // Flashlights: draw their shadow maps, then tell everyone who shades surfaces.
     targets.beams.prepare(g, &camera, &mut targets.effects, scene.legacy);
     for program in [Some(id), Some(model), Some(scene.hall.program()), Some(scene.litter.program), Some(scene.splatter.program)]
@@ -931,6 +954,7 @@ unsafe fn draw(
         0.,
     );
     glUseProgram(id);
+    meter::mark("road mirror");
     surface::reflect(
         &mut targets.reflection,
         id,
@@ -940,7 +964,7 @@ unsafe fn draw(
         w,
         h,
         // Only worth it when the street can be in the picture.
-        post != 0 && pitch < 0.66 && e.1 > 0. && lamps::at(g, e).shelter < 0.5,
+        post != 0 && pitch < 0.66 && e.1 > 0. && lamps::at(g, e).shelter < 0.5 && scene.hall.road_in_view(&camera),
     );
     light::configure(scene.outside.program(), post != 0, skip, focus);
     light::configure(scene.neon.program, post != 0, skip, focus);
@@ -967,6 +991,7 @@ unsafe fn draw(
         roll,
     );
     targets.echo.feed(scene.hall.program(), false);
+    meter::mark("looking glass");
     // The room as the nearest mirror shows it, then on to the real one.
     targets.glass.look(scene, g, &camera, &targets.actors, &targets.figure, &mut targets.effects, model, &mut targets.veil);
     if post != 0 {
@@ -979,7 +1004,9 @@ unsafe fn draw(
     light::configure(id, post != 0, skip, focus);
     // The original street carries its lamps inside its shader.
     scene.road.set(g, &lamps::Light::default());
-    scene.hall.draw(g, &camera, &mut targets.effects);
+    meter::mark("walls");
+    scene.hall.draw(g, &camera, hall::Eye::Player, &mut targets.effects);
+    meter::mark("streets");
     glUseProgram(id);
     if e.1 > -3. {
         // The vault's face travels with the door behind it.
@@ -993,13 +1020,17 @@ unsafe fn draw(
         scene.hall.streets(g, &camera, &scene.road);
         glTexCoord3f(0., 0., 0.);
     }
-    props::draw(scene.props.as_ref(), g, e);
+    meter::mark("props");
+    props::draw(scene.props.as_ref(), g, &camera);
+    meter::mark("litter");
     scene.litter.draw(g, &camera);
     scene.splatter.draw(g, &camera);
-    scene.outside.draw(g, e);
+    meter::mark("city");
+    scene.outside.draw(g, &camera, hall::Eye::Player);
     scene.heaven(g, &camera, post == 0);
     // After everything the signs hang on or stand in front of.
     scene.neon.draw(g, e, post != 0);
+    meter::mark("things");
     light::cargo(scene, g, Some(&scene.metal));
     scene.pickups.draw(g, &camera, &scene.metal);
     scene.trinkets.draw(g, &camera, &scene.metal);
@@ -1014,6 +1045,9 @@ unsafe fn draw(
     let mut housings = Vec::new();
     for (i, cam) in g.cams.iter().enumerate() {
         let p = &cam.p;
+        if !camera.sees(*p, 1.2) {
+            continue;
+        }
         let live = g.cam_live(i);
         // A rod from the ceiling, the housing, and a light that tells its state.
         let ahead = cam.face.flat().unit();
@@ -1122,6 +1156,7 @@ unsafe fn draw(
     if seen && own.is_none() {
         human(scene, g.b.p, g.dir().flat(), ICE, false, g.gait)
     }
+    meter::mark("people");
     glEnable(3042);
     sights::behind(g, scene.cast.as_ref(), &camera, post == 0);
     glDisable(3042);
@@ -1153,6 +1188,7 @@ unsafe fn draw(
         rain(scene, g, e, view);
     }
     glEnable(3042);
+    meter::mark("glass, smoke");
     scene.hall.blended(g, &camera, &mut targets.effects);
     // The electric arc and its sparks. In first person the part near the eye is drawn with
     // the hands. `slim` is their lens.
@@ -1178,9 +1214,11 @@ unsafe fn draw(
         fast(targets, scene, g, &frame, reach.as_ref());
     }
     glDisable(3042);
+    meter::mark("hands");
     // Hands on a victim have to go behind and into them, so for a drop assassination
     // the arms share the depth and, little by little, the lens of the world.
-    let clasp = if targets.photo { 0. } else { g.clasp() };
+    // The same goes for hands on a rung or a ledge.
+    let clasp = if targets.photo { 0. } else { g.clasp().max(g.on_the_wall()) };
     if clasp > 0. {
     } else if post != 0 {
         targets.passes.hands();
@@ -1225,10 +1263,12 @@ unsafe fn draw(
     glDisable(2929);
     glMatrixMode(5889);
     glLoadIdentity();
+    meter::mark("brightness");
     if post != 0 {
         targets.passes.settle(&mut targets.steady, &targets.beams, camera, here.shelter);
         // Every drop is somewhere else in the next picture, so rain cannot be averaged.
         // The same goes for a hologram that flickers.
+        meter::mark("rain, light, hologram");
         world((0., 0.));
         glEnable(2929);
         if itself && late {
@@ -1271,10 +1311,12 @@ unsafe fn draw(
             0.,
             0.,
         );
+        meter::mark("lens");
         glBegin(7);
         quad(V(-1., -1., 0.), X * 2., Y * 2.);
         glEnd();
         glUseProgram(0);
+        meter::mark("echo, edges");
         targets.passes.keep(&mut targets.echo, camera);
         targets.passes.finish(window, g.clock);
     } else if shrink < 100 {
@@ -1284,6 +1326,7 @@ unsafe fn draw(
     if targets.photo {
         return;
     }
+    meter::mark("display");
     // Flat overlay: 720 units high, origin in the top left corner.
     let width = 720. * aspect;
     glOrtho(0., width as f64, 720., 0., -1., 1.);
@@ -1347,6 +1390,10 @@ unsafe fn own_body(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     }
     targets.veil.lay();
 }
+/// Is the blade in the right hand of the first person? Not while that hand is busy.
+fn blade_in_hand(g: &Game) -> bool {
+    g.held.is_none() && g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 && g.poise.hurled > 0.6 && g.blade_out()
+}
 /// The arms in front of the camera with all they hold. Their lens is set already. `here`
 /// is the light at the player's eyes.
 unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, here: &lamps::Light) {
@@ -1363,9 +1410,11 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
     if g.held.is_some() {
         scene.trinkets.in_hand(g, &targets.figure.blade);
         scene.metal.set(g, here);
-    } else if g.carry.is_none() && g.grab.is_none() && g.poise.tossed > 0.4 && g.poise.hurled > 0.6 && g.blade_out() {
+    } else if blade_in_hand(g) {
         glPushMatrix();
         glMultMatrixf(targets.figure.blade.as_ptr());
+        // The option BLOOD hides it here, too.
+        scene.streak.redden(if splatter::shown() { g.poise.cuts.red(g.poise.swing) } else { 0. });
         // Fresh in the hand, its parts are still sliding out.
         for (part, back) in scene.razor.iter().zip(targets.figure.folded()) {
             glTranslatef(0., -back, 0.);
@@ -1373,6 +1422,7 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
             glTranslatef(0., back, 0.);
         }
         glPopMatrix();
+        scene.streak.redden(0.);
     }
     glPushMatrix();
     glMultMatrixf(targets.figure.launcher.as_ptr());
@@ -1419,6 +1469,12 @@ unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     let camera = &f.camera;
     if g.held.is_some_and(|b| b.lit > 0.) {
         scene.hall.wick(g, camera, pickups::rag(&targets.figure.blade), &mut targets.effects);
+    }
+    if blade_in_hand(g) {
+        // The smear behind the edge reflects as much light as falls on the player. The
+        // blade of a hologram leaves hardly any.
+        let light = V(0.62, 0.80, 1.) * ((0.16 + 0.60 * g.light) * (1. - 0.85 * g.veil.gone()));
+        scene.streak.draw(&mut targets.effects, scene.legacy, &targets.figure.streak, light, f.plain);
     }
     if f.arc.is_some() {
         let lens = (f.lens * f.size.0 as f32 / f.size.1 as f32, f.lens);
@@ -1508,12 +1564,21 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
     if post != 0 {
         variants.push(("ROOMS", post));
     }
+    // --only=FULL,ROOMS leaves out the others.
+    if let Some(only) = std::env::args().find_map(|a| a.strip_prefix("--only=").map(str::to_string)) {
+        // Spinning on the spot, a full circle in 48 pictures: finds hiccups that come from
+        // things turning up all at once. Only when asked for by name.
+        variants.push(("TURN", post));
+        variants.retain(|v| only.split(',').any(|o| o == v.0));
+    }
     for (label, mode) in variants {
         if label == "ROOMS" {
             g = Game::new();
             g.menu = false;
         }
         targets.skip_shadows = label == "NO_SHADOWS";
+        let measured = std::env::args().any(|arg| arg == "--profile-passes");
+        meter::switch(measured);
         let mut samples = Vec::new();
         let mut render_ms = 0.;
         let (mut w, mut h) = (0, 0);
@@ -1545,10 +1610,20 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
                 let (eye, look_at) = rooms[(i.max(6) - 6) * rooms.len() / n % rooms.len()];
                 tour::stand(&mut g, eye, look_at);
             }
+            if label == "TURN" {
+                let places = [START, V(-9., 12., 1.), V(0., 20.2, -40.), V(20., 26., -50.), V(0., 1., -20.)];
+                (g.third, g.pitch) = (false, -0.1);
+                g.b.p = places[(i.max(6) - 6) * places.len() / n % places.len()];
+                g.yaw = i as f32 * std::f32::consts::TAU / 48.;
+            }
             let start = Instant::now();
+            if i == 6 {
+                meter::switch(measured);
+            }
             draw(&mut targets, &g, &view, w, h, id, mode, model, scene);
             glFinish();
             assert_eq!(glGetError(), 0, "GL benchmark error");
+            meter::collect();
             // Validate the hidden drawable during warmup, outside all timed samples.
             if i == 1 {
                 let mut rgba = vec![0u8; (w * h * 4) as usize];
@@ -1580,6 +1655,7 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
             }
         }
         samples.sort_by(f32::total_cmp);
+        meter::report(label);
         println!(
             "{}  {w}x{h}  {n} frames  {:.1} FPS  median {:.2} ms  p95 {:.2} ms",
             label,
@@ -1587,6 +1663,9 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
             samples[n / 2],
             samples[n * 95 / 100]
         );
+        if label == "TURN" {
+            println!("{label} slowest pictures {:.2?} ms", &samples[n - 5..]);
+        }
         println!(
             "{} mean draw {:.3} ms swap {:.3} ms",
             label,
@@ -1785,6 +1864,7 @@ pub fn run() {
             marker: marker::Marker::load(),
             arc: arclight::ArcLight::new(),
             contact: contact::Contact::load(),
+            streak: streak::Streak::load(model),
             thighs: [-1., 1.].map(|side| Mesh::build(legacy, |b| thigh(b, side))),
             shin: Mesh::build(legacy, shin),
             boot: Mesh::build(legacy, boot),
@@ -1988,6 +2068,7 @@ pub fn run() {
             let buttons = SDL_GetMouseState(std::ptr::null_mut(), std::ptr::null_mut());
             let keys = view.settings.keys.held(keyboard, buttons);
             g.hushed = !view.settings.wren;
+            g.nodding = view.settings.nodding as f32 / 100.;
             g.boom.length = view.settings.distance;
             let now = Instant::now();
             if active {

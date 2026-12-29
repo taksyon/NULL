@@ -15,6 +15,7 @@
 //! Files come from tools/pack_player.py. Without them [`Hero::load`] returns
 //! nothing and render.rs draws the older simple body.
 use super::*;
+use crate::cuts::Stroke;
 use crate::poise;
 #[path = "shove.rs"]
 mod shove;
@@ -39,6 +40,9 @@ mod raised;
 /// The arms in front of the camera, with five real fingers per hand.
 #[path = "arms.rs"]
 pub(super) mod arms;
+/// Hands and feet on rungs and ledges.
+#[path = "grasp.rs"]
+mod grasp;
 use arms::{arm_bones, Arms, JOINTS, LEFT, RIGHT};
 
 /// Order of the clips in null_clips.nac.
@@ -57,8 +61,12 @@ enum Play {
     Slide,
     Climb,
     Armed,
-    CutA,
-    CutB,
+    /// The five cuts of cuts.rs.
+    Down,
+    Back,
+    Over,
+    Up,
+    Thrust,
     Guard,
     Aim,
     Cast,
@@ -67,15 +75,24 @@ enum Play {
     Carry,
     Flinch,
 }
-const NAMES: [&str; 22] = [
+/// The clip of the whole body for a cut.
+fn swing(s: Stroke) -> Play {
+    match s {
+        Stroke::Down => Play::Down,
+        Stroke::Back => Play::Back,
+        Stroke::Over => Play::Over,
+        Stroke::Up => Play::Up,
+        Stroke::Thrust => Play::Thrust,
+    }
+}
+const NAMES: [&str; 25] = [
     "idle", "walk", "run", "jog", "sprint", "prowl", "lurk", "rise", "drop", "land", "slide",
-    "climb", "armed", "cut_a", "cut_b", "guard", "aim", "cast", "fire", "choke", "carry", "flinch",
+    "climb", "armed", "cut_a", "cut_b", "cut_c", "cut_d", "thrust", "guard", "aim", "cast", "fire", "choke", "carry", "flinch",
 ];
 /// Cloth colour. The maps are stored brighter than they should look, because texture
 /// compression has only a handful of steps close to black.
 const DYE: V = V(0.46, 0.48, 0.50);
 /// Seconds an attack or power keeps the arm busy, including the way back.
-const CUT: f32 = 0.46;
 const FIRE: f32 = 0.60;
 const CAST: f32 = 0.55;
 /// How long the launcher stays level after a shot, so quick shots flow together.
@@ -111,7 +128,7 @@ fn pulse(t: f32, attack: f32, length: f32, release: f32) -> f32 {
 
 impl Quat {
     /// Turn about any axis of length 1.
-    fn about(axis: V, angle: f32) -> Quat {
+    pub(super) fn about(axis: V, angle: f32) -> Quat {
         let (s, c) = (angle * 0.5).sin_cos();
         Quat([axis.0 * s, axis.1 * s, axis.2 * s, c])
     }
@@ -139,7 +156,7 @@ impl<const N: usize> PoseOf<N> {
         q
     }
     /// Turn a bone, and everything hanging from it, about its own joint.
-    fn bend(&mut self, parents: &[usize; N], bone: usize, by: Quat) {
+    pub(super) fn bend(&mut self, parents: &[usize; N], bone: usize, by: Quat) {
         if bone == 0 {
             self.turn[0] = by.then(self.turn[0]);
             return;
@@ -267,16 +284,18 @@ impl Coat {
 // ---------------------------------------------------------------------- sway
 
 /// The weight of the blade: a point on a spring that follows the view, always late and
-/// always a little too far. Also remembers how far the blade has slid out.
+/// always a little too far. Also remembers how far the blade has slid out, and how far
+/// it is put away for a climb.
 struct Sway {
     at: V,
     speed: V,
     clock: f32,
     out: f32,
+    stow: f32,
 }
 impl Default for Sway {
     fn default() -> Self {
-        Self { at: O, speed: O, clock: -1., out: 1. }
+        Self { at: O, speed: O, clock: -1., out: 1., stow: 0. }
     }
 }
 impl Sway {
@@ -288,9 +307,10 @@ impl Sway {
         self.clock = p.clock;
         let free = g.held.is_none() && g.carry.is_none() && g.grab.is_none() && p.tossed > 0.4 && p.hurled > 0.6 && g.blade_out();
         if !(0.0..0.3).contains(&dt) {
-            *self = Self { clock: p.clock, out: free as u8 as f32, ..Self::default() };
+            *self = Self { clock: p.clock, out: free as u8 as f32, stow: g.climber.stow, ..Self::default() };
             return O;
         }
+        self.stow = g.climber.stow;
         self.out = if free { (self.out + dt / 0.24).min(1.) } else { 0. };
         let push = Quat::yaw(g.dir().0.atan2(g.dir().2)).inverse().rotate(p.lean);
         let goal = V(
@@ -323,6 +343,9 @@ pub(in super::super) struct Figure {
     pub(in super::super) launcher: [f32; 16],
     /// The grip of the right hand, for the third person.
     pub(in super::super) hand: [f32; 16],
+    /// Where the edge was during the last few hundredths of a second (streak.rs). Empty
+    /// when the blade is not cutting.
+    pub(in super::super) streak: Vec<streak::Row>,
     /// Whoever the player lands on right now (clinch.rs).
     marks: Option<clinch::Marks>,
     /// When the trial of all fingers began, one after the other. Only for the pictures of
@@ -356,6 +379,7 @@ impl Default for Figure {
             blade: [0.; 16],
             launcher: [0.; 16],
             hand: [0.; 16],
+            streak: Vec::new(),
             marks: None,
             trial: None,
         }
@@ -366,8 +390,10 @@ impl Figure {
     /// How far each of the blade's three parts still has to slide out, in metres. They
     /// snap out one after the other when the hand is free again.
     pub(in super::super) fn folded(&self) -> [f32; 3] {
+        // Folding for a climb takes the first part of putting it away.
+        let out = self.sway.out.min(1. - self.sway.stow / 0.42).max(0.);
         let part = |i: usize| {
-            let t = ((self.sway.out * 1.6 - 0.3 * i as f32).clamp(0., 1.) - 1.).powi(3) + 1.;
+            let t = ((out * 1.6 - 0.3 * i as f32).clamp(0., 1.) - 1.).powi(3) + 1.;
             arsenal::FOLDED[i] * (1. - t)
         };
         [0., part(1), part(2)]
@@ -469,11 +495,19 @@ impl Hero {
                 fall
             }
             Act::Slide => self.clip(Play::Slide).at(0.),
-            Act::Climb if g.holding() => self.scale(g),
+            Act::Climb if g.holding() => self.hanging(g),
             Act::Climb => {
                 // The frame whose hands are at the height of the ledge.
                 let clip = self.clip(Play::Climb);
-                clip.at((1. - p.ledge / LEDGE).clamp(0., 1.) * (clip.frames.len() - 1) as f32)
+                let mut climb = clip.at((1. - p.ledge / LEDGE).clamp(0., 1.) * (clip.frames.len() - 1) as f32);
+                // The chest goes over the edge first, flat behind the hands. It comes up
+                // when the hips are over.
+                let l = &g.ledge;
+                let flat = smooth((l.up - 0.35) / 0.5) * (1. - smooth((l.over - 0.45) / 0.55)) * if l.high() { 1. } else { 0.5 };
+                for (bone, angle) in [(0, 0.22), (Bone::SPINE1, 0.30), (Bone::CHEST, 0.22), (Bone::HEAD, -0.40)] {
+                    climb.bend(&self.clips.parents, bone, Quat::about(X, angle * flat));
+                }
+                climb
             }
             Act::Fall => lib.clips[FALL].seconds(time),
             _ => {
@@ -571,9 +605,10 @@ impl Hero {
         if let Some((over, w)) = &own {
             pose.lay(over, LEFT, *w);
         }
-        let cut = pulse(p.swing, 0.035, CUT, 0.16);
-        let swing = if p.left { Play::CutB } else { Play::CutA };
-        pose.layer(&self.clip(swing).seconds(p.swing.min(CUT)), cut * 0.9, [cut * 0.8, cut]);
+        for (cut, moment, w) in p.cuts.layers(p.swing) {
+            pose.layer(&self.clip(swing(cut.stroke)).seconds(moment), w * 0.9, [w * 0.8, w]);
+        }
+        let cut = p.cuts.weight(p.swing);
         pose.layer(&self.clip(Play::Carry).at(0.), p.carry * 0.5, [p.carry, 0.]);
         pose.layer(&self.clip(Play::Choke).seconds(p.clock), p.grab * 0.8, [p.grab; 2]);
         let hurt = smooth(g.hit / 0.25) * 0.55;
@@ -629,7 +664,8 @@ impl Hero {
     /// Pose the body in the world, and the coat with it.
     fn stand(&self, lib: &Library, g: &Game, out: &mut Figure) {
         let body = &self.body.body;
-        let pose = self.pose(lib, g);
+        let mut pose = self.pose(lib, g);
+        self.clench(g, &mut pose);
         let mut bones = body.bones(&self.clips.parents, &pose);
         let turn = Quat::yaw(self.heading(g));
         let world = Frame { turn, at: g.b.p + Y * g.motion.trail };
@@ -638,6 +674,7 @@ impl Hero {
         if g.b.ground {
             body.plant(&mut bones, &level().nav, &g.motion, world.at, turn, 1., g.b.p.1);
         }
+        self.cling(g, world, &mut bones);
         let gripped = out.marks.map(|m| clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones, true));
         if g.arc.on > 0. {
             // The launcher points at what the arc burns.
@@ -727,11 +764,11 @@ impl Hero {
     fn raise(&self, arms: &Arms, g: &Game, eye: V, out: &mut Figure) {
         let (m, p) = (&g.motion, &g.poise);
         let body = &arms.body;
-        let arms::Raised { pose, holds } = arms.pose(g, out.trial.map(|start| p.clock - start));
+        let arms::Raised { pose, holds, grips } = arms.pose(g, out.trial.map(|start| p.clock - start));
         let [_, climb] = holds;
         let mut bones = body.bones(arms.parents(), &pose);
         let head = arms.head();
-        let cut = pulse(p.swing, 0.03, CUT, 0.12);
+        let cut = p.cuts.weight(p.swing);
         // The arms trail the view, bob with the steps and dip on landing.
         let calm = 1. - 0.75 * p.aim.max(p.guard);
         let step = m.cycle * std::f32::consts::TAU;
@@ -754,7 +791,9 @@ impl Hero {
         let drag = out.sway.follow(g, calm * (1. - cut));
         let heavy = Quat::about(X, (late * 2.).cos() * 0.030 * pace + breath * 2.2 - drag.1)
             .then(Quat::yaw(late.sin() * 0.035 * pace + drag.0))
-            .then(Quat::about(Z, late.sin() * 0.030 * pace + drag.0 * 0.6));
+            .then(Quat::about(Z, late.sin() * 0.030 * pace + drag.0 * 0.6))
+            // A blow against steel rings through the wrist.
+            .then(Quat::about(X, p.cuts.ringing(p.swing) * 0.045));
         // A hand on a rung stays where it is.
         let heavy = Quat::NONE.mix(heavy, 1. - climb);
         let elbow = bones[RIGHT + 2].at;
@@ -762,26 +801,45 @@ impl Hero {
             let b = bones[i];
             bones[i] = Frame { turn: heavy.then(b.turn), at: elbow + heavy.rotate(b.at - elbow) };
         }
-        // Each arm hangs on the eyes, or on the wall if its hand holds on there. The rope
-        // is above the eyes: hands a bit further along it are in the picture.
-        let ahead = if g.climber.line.is_some() { V(0., -0.06, 0.30) } else { O };
+        // Each arm hangs on the eyes, or on the body if its hand holds on to something:
+        // the shoulders face the wall, wherever the eyes look.
+        let square = if g.ledge.tall > 0. { g.ledge.ahead.0.atan2(g.ledge.ahead.2) } else { self.heading(g) };
         let [left, right] = holds.map(|w| {
-            let turn = view.mix(Quat::yaw(self.heading(g)), w);
-            Frame { turn, at: eye + turn.rotate(bob + ahead * w - head) }
+            let turn = view.mix(Quat::yaw(square), w);
+            Frame { turn, at: eye + turn.rotate(bob * (1. - w) - head) }
         });
+        // The left arm keeps the balance during a cut.
+        let left = Frame { at: left.at + view.rotate(p.cuts.balance(p.swing)) * (arms.spare(g) * (1. - holds[0].max(p.grab))), ..left };
+        for (hand, world) in [left, right].into_iter().enumerate() {
+            grasp::hang(&grips[hand], world, &body.bind, &mut bones, [LEFT, RIGHT][hand], 0.24);
+        }
         let grip = arms.grip().then(Frame { turn: Quat::NONE, at: X * Arms::thicker(g) });
         let blade = match out.marks {
             Some(m) => clinch::arms(g, &m, right, clinch::view(g), grip, &body.bind, &mut bones, false),
             None => bones[Bone::R_HAND].then(grip),
         };
+        // The same arm a moment ago, for the smear behind the edge.
+        out.streak = arms.streak(g, |bones| {
+            let fist = bones[Bone::R_HAND];
+            let elbow = bones[RIGHT + 2].at;
+            let fist = Frame { turn: heavy.then(fist.turn), at: elbow + heavy.rotate(fist.at - elbow) };
+            right.then(fist.then(grip))
+        });
         for (slot, bone) in bones.iter().enumerate() {
             let world = if arm_bones::<JOINTS>(LEFT, 0).any(|b| b == slot) { left } else { right };
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
         }
+        // On the way to a rung the folded blade slips along the wrist into the sleeve, and
+        // only there it is gone.
+        let away = ((out.sway.stow - 0.25) / 0.75).clamp(0., 1.);
+        let [elbow, wrist] = [2, 3].map(|k| bones[RIGHT + k].at);
+        let along = (elbow - wrist).unit();
+        let sleeve = Frame { turn: Quat::arc(blade.turn.rotate(Y), along).then(blade.turn), at: wrist + along * 0.13 };
+        let slip = smooth(away);
+        let blade = Frame { turn: blade.turn.mix(sleeve.turn, slip), at: blade.at.mix(sleeve.at, slip) };
         out.blade = matrix(right.then(blade));
-        // The blade folds away while the fingers are around a rung.
         for v in &mut out.blade[..12] {
-            *v *= 1. - 0.999 * climb;
+            *v *= (1. - 0.45 * slip) * if away < 1. { 1. } else { 0.001 };
         }
         let elbow = body.bind[Bone::L_ARM + 2];
         let joints: Vec<V> = body.bind.iter().map(|f| f.at).collect();
@@ -1180,6 +1238,36 @@ mod tests {
         g.held = None;
         hold(&mut g, &[], 0.3, |g| hero.raise(arms, g, g.eye(), &mut figure));
         assert_eq!(figure.folded(), [0.; 3]);
+    }
+
+    #[test]
+    fn a_hand_on_a_rung_is_where_the_rung_is() {
+        let (hero, _) = hero();
+        let arms = hero.arms.as_ref().unwrap();
+        let bind = &arms.body.bind;
+        for id in [0, 1, 8] {
+            let r = &pipes::ROUTES[id];
+            let mut g = street();
+            g.b = body(r.hang(r.foot.1 + 1.) + r.out * 0.1);
+            (g.yaw, g.pitch) = ((-r.out.0).atan2(r.out.2), 0.2);
+            hold(&mut g, &[W], 0.6, |_| {});
+            let mut figure = Figure::default();
+            let mut worst: f32 = 0.;
+            for keys in [&[W][..], &[22], &[]] {
+                hold(&mut g, keys, 1.5, |g| {
+                    hero.raise(arms, g, g.sight().0, &mut figure);
+                    for (hand, arm) in [LEFT, RIGHT].into_iter().enumerate() {
+                        let Some(grip) = g.grips(hand)[0].filter(|grip| grip.w >= 1.) else { continue };
+                        let m = &figure.palette[(arm + 3) * 3..];
+                        let p = bind[arm + 3].at;
+                        let row = |i: usize| m[i][0] * p.0 + m[i][1] * p.1 + m[i][2] * p.2 + m[i][3];
+                        let miss = (V(row(0), row(1), row(2)) - grasp::wrist(bind, arm, &grip).at).len();
+                        worst = worst.max(miss);
+                    }
+                });
+            }
+            assert!(worst < 0.05, "{id}: {worst} m off");
+        }
     }
 
     /// `cargo test --release -- --ignored --nocapture posing_time`

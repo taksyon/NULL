@@ -90,7 +90,7 @@ const DOWN: f32 = 3.0;
 /// How much higher than the feet a surface may be to step onto it.
 const GRAB: f32 = 1.35;
 const LEDGE: f32 = 1.9;
-/// Metres between two sounds, and how far guards hear them.
+/// Metres between two noises, and how far guards hear them.
 const RUNG: f32 = 0.5;
 const LOUD: f32 = 2.2;
 /// Looking down more than this turns forward into down.
@@ -128,6 +128,20 @@ data! {
         turn: f32,
         /// How often the player has taken hold, to stop explaining it.
         times: u8,
+        /// Left hand, right hand, left foot, right foot (holds.rs), and the route they
+        /// are on. They need it a little longer than the player does.
+        limbs: [holds::Limb; 4],
+        last: usize,
+        /// How far the blade is put away to free the right hand, 0..1: first it folds,
+        /// then it slips into the sleeve.
+        stow: f32,
+        /// Seconds since taking hold, how fast the player was before, and seconds of
+        /// hanging still.
+        caught: f32,
+        jolt: V,
+        rest: f32,
+        /// Which arm carries the weight: -1 the right one, 1 the left one.
+        sway: f32,
     }
 }
 
@@ -148,7 +162,10 @@ impl Game {
     /// Take hold of a route.
     fn take_hold(&mut self, id: usize) {
         self.climber.on = Some(id);
+        self.climber.last = id;
+        self.climber.jolt = self.b.v * (6. / self.b.v.len().max(6.));
         self.climber.rung = 0.;
+        self.grab_holds(&ROUTES[id]);
         self.climber.times = self.climber.times.saturating_add(1);
         self.slide = 0.;
         self.sneak = false;
@@ -175,6 +192,7 @@ impl Game {
             return false;
         }
         self.mantle = Some((goal, low));
+        self.grab_ledge(goal, r.out * -1., w);
         self.let_go_of_route();
         self.sounds.push(Cue::Mantle);
         true
@@ -303,7 +321,10 @@ impl Game {
             return false;
         }
         // Hand over hand: faster while an arm pulls, slower while the other reaches.
-        let pull = 1. - 0.38 * (self.climber.climbed / RUNG * std::f32::consts::TAU).cos();
+        let pull = 0.73 + 0.42 * self.pull();
+        // After a jump or a fall the arms first have to catch the weight.
+        let caught = if self.climber.jolt.1.abs() > 1. { (self.climber.caught - 0.08) / 0.14 } else { 1. };
+        let pull = pull * caught.clamp(0., 1.);
         let wish = match way {
             1 => (UP * pull).min((end - self.b.p.1) / dt),
             -1 => -DOWN,
@@ -325,9 +346,10 @@ impl Game {
         let moved = self.b.p.1 - before.1;
         self.climber.climbed += moved;
         self.climber.rung += moved.abs();
+        self.hand_over_hand(r, moved / dt, dt);
         if self.climber.rung > RUNG {
+            // What the player hears is each hand, see holds.rs. This is for the guards.
             self.climber.rung -= RUNG;
-            self.sounds.push(Cue::Rung);
             let quiet = if self.has(Upgrade::SoftStep) { 0.45 } else { 1. };
             self.noise.push((self.b.p, LOUD * quiet));
         }

@@ -156,6 +156,8 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
+| `src/holds.rs`, `src/grasp.rs` | Which rung or edge each hand is on, and how the arm gets there |
+| `src/cuts.rs`, `src/streak.rs`, `src/reel.rs` | The five cuts of the blade, the smear behind it, and how a blow throws somebody |
 | `src/world.rs` | Power grid, doors and devices |
 | `src/blaze.rs`, `src/sprinkle.rs`, `src/steam.rs` | Fire, water and steam |
 | `src/loads.rs`, `src/toss.rs`, `src/vending.rs`, `src/motor.rs` | Hanging loads, bottles, vending machines, cars |
@@ -165,6 +167,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/shades.rs`, `src/shades.glsl`, `src/contact.rs` | Shadows of people and moving things in lamp light, and under their feet |
 | `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
 | `src/hall.rs`, `src/post.rs` | Drawing the tower, glow and smooth edges |
+| `src/hidden.rs`, `src/meter.rs` | Leaves out walls nobody sees, and a stopwatch for the parts of a picture |
 | `src/steady.rs`, `src/steady.frag` | Averages each picture with the ones before it, so that cables, fences and railings stay calm while you move |
 | `src/actor.rs`, `src/motion.rs` | Animated people |
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
@@ -177,7 +180,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 
 | Command (inside `nix-shell`) | What it does |
 | --- | --- |
-| `cargo test --release --offline` | 404 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos and measurements |
+| `cargo test --release --offline` | 428 tests, including walks from the street to the roof with real key presses. Ten more are switched off: demos and measurements |
 | `python3 tools/tour.py FOLDER [NAME ...]` | Photographs the level. `roam=SEED` picks random places. Needs ImageMagick |
 | `python3 benchmark.py` | Tests, then measures both graphics cards. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `cargo run --release --offline -- --sound-check` | Plays the main sounds |
@@ -187,7 +190,6 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 - One mission. Collision uses upright boxes, so crates do not tumble.
 - The coat passes through walls and furniture. In third person the gloves are the old ones.
 - The ARC does not show in mirrors. A veiled player does.
-- Hands don't close all the way around pipes and ropes.
 - Looking straight down with a wide field of view shows two pale strips of the hood.
 - LOW has a simpler Glitch, no bent space around Impulse, and its thin lines still flicker while you move.
 - A thrown body lands where the ring is and then slides on a little.

@@ -7,6 +7,7 @@
 use super::*;
 #[path = "arcshots.rs"]
 mod arcshots;
+use crate::cuts::{self, Met, Stroke};
 
 /// Scancodes of the keys used below.
 const W: usize = 26;
@@ -59,6 +60,8 @@ struct Scenery<'a> {
     down: Vec<usize>,
     /// Leave the veil to the rules, for the shots that are about it.
     honest: bool,
+    /// Press the key of the blade again as soon as the last cut is this many seconds old.
+    mash: Option<f32>,
 }
 
 impl Scenery<'_> {
@@ -73,6 +76,9 @@ impl Scenery<'_> {
             // Nobody sees the player, so nobody interferes.
             if !self.honest {
                 self.g.cloak = 9.;
+            }
+            if self.mash.is_some_and(|pause| self.g.poise.swing >= pause) {
+                self.g.attack(true);
             }
             self.g.tick(1. / 120., &down);
             if let (0, Some(cast)) = (i % 2, &self.scene.cast) {
@@ -158,12 +164,30 @@ impl Scenery<'_> {
             self.hold(&[], after);
         }
     }
-    /// Swing the blade, from the right or from the left, and stop in the middle.
-    fn cut(&mut self, right: bool, seconds: f32) {
-        self.hold(&[], 0.3);
-        self.g.poise.left = right;
+    /// Swing the blade in a certain way and stop some time after the press. It meets
+    /// nothing, a body or a wall.
+    fn cut(&mut self, stroke: Stroke, met: Met, seconds: f32) {
+        self.g.menace = 8.;
+        self.hold(&[], 0.6);
+        if met == Met::Flesh {
+            self.guard(1.5);
+            self.g.guards[1].wait = 99.;
+        }
         self.g.attack(true);
+        self.g.cut_as(stroke);
+        self.g.poise.cuts.age = 99.;
+        self.g.cut_meets(met, 0.);
+        self.g.poise.cuts.wet = met == Met::Flesh;
+        if met == Met::Flesh {
+            self.g.cut_jolts(1);
+        }
         self.hold(&[], seconds);
+    }
+    /// From here on one cut after the other, `pause` seconds apart. The rules allow 0.4.
+    fn combo(&mut self, pause: f32) {
+        self.g.menace = 8.;
+        self.hold(&[], 0.6);
+        self.mash = Some(pause);
     }
     /// Put the first guard in front of the player, looking the same way.
     fn guard(&mut self, ahead: f32) {
@@ -171,6 +195,8 @@ impl Scenery<'_> {
         let f = g.dir().flat().unit();
         g.guards[1].b.p = g.b.p + f * ahead;
         g.guards[1].face = f;
+        // Whoever was in the middle of a fall would die of it here.
+        g.guards[1].b.v = O;
     }
 }
 
@@ -264,6 +290,52 @@ fn climbing(s: &mut Scenery, route: usize, seconds: f32) {
     s.hold(&[W], seconds);
 }
 
+/// On a route: `up` metres above its foot, looking `pitch` up, holding `keys` for a while.
+/// Start here for a film of the hands.
+fn hanging(s: &mut Scenery, route: usize, up: f32, pitch: f32, keys: &[usize], seconds: f32) {
+    let r = &pipes::ROUTES[route];
+    s.g.b.p = r.hang(r.foot.1 + up) + r.out * 0.1;
+    s.g.b.ground = false;
+    s.g.yaw = (-r.out.0).atan2(r.out.2);
+    s.g.pitch = pitch.max(-0.4);
+    s.hold(&[W], 0.35);
+    s.g.pitch = pitch;
+    s.hold(keys, seconds);
+}
+/// Jump onto a route from the ground, up to the moment of the catch.
+fn leaping(s: &mut Scenery, route: usize, pitch: f32) {
+    let r = &pipes::ROUTES[route];
+    s.g.b.p = r.hang(r.foot.1 + 0.02) + r.out * 1.6;
+    s.g.yaw = (-r.out.0).atan2(r.out.2);
+    s.g.pitch = pitch;
+    s.hold(&[], 0.3);
+    for _ in 0..200 {
+        if s.g.climber.on.is_some() {
+            break;
+        }
+        s.hold(&[W, SPACE], 1. / 120.);
+    }
+    s.hold(&[W], 0.);
+}
+/// Run and jump at a crate whose top is `tall` metres up, until the hands are on it.
+fn ledge(s: &mut Scenery, tall: f32, pitch: f32) {
+    s.g.b.p = RUN_UP;
+    // Low ones are out of the way of a good jump. The player comes down on them.
+    let at = RUN_UP - Z * if tall < 1.2 { 4.9 } else { 2.6 };
+    s.g.w.push(Block::new(at + Y * (tall - 1.1 - 0.5), V(0.5, 0.5, 0.5)));
+    s.g.boxes[0].p = at + Y * (tall - 0.55);
+    s.g.pitch = pitch;
+    s.hold(&[], 0.3);
+    s.g.jump_buffer = 0.;
+    for i in 0..200 {
+        if s.g.mantle.is_some() {
+            break;
+        }
+        s.hold(if i < 30 { &[W] } else { &[W, SPACE] }, 1. / 120.);
+    }
+    s.hold(&[W], 0.);
+}
+
 /// Halfway down one of the ropes of lines.rs.
 fn riding(s: &mut Scenery) {
     let (a, b) = lines::LINES[1];
@@ -289,6 +361,14 @@ fn outside() -> Vec<Shot> {
         shot("hero-pipe-3", from(100., 2.7, 1.2, 1.0), |s| climbing(s, 16, 0.9)),
         shot("hero-pipe-4", from(180., 2.9, 1.5, 1.0), |s| climbing(s, 16, 1.0)),
         shot("hero-line", from(110., 3.2, 1.6, 1.2), riding),
+        shot("hero-ladder", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 12, 0.4, 0.1, &[W], 0.4)),
+        shot("hero-ladder-rest", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 12, 1.2, 0.1, &[], 1.5)),
+        shot("hero-ladder-down", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 12, 2.4, 0.1, &[S], 0.2)),
+        shot("hero-scale", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 0, 3., 0.1, &[W], 0.6)),
+        shot("hero-top", from(100., 3.2, 2.2, 1.4), |s| hanging(s, 0, 9.2, 0.1, &[W], 0.5)),
+        shot("hero-ledge-10", from(100., 3.0, 1.5, 0.9), |s| ledge(s, 1.0, 0.)),
+        shot("hero-ledge-15", from(100., 3.0, 1.5, 0.9), |s| ledge(s, 1.5, 0.)),
+        shot("hero-ledge-20", from(100., 3.0, 1.5, 0.9), |s| ledge(s, 2.0, 0.)),
         shot("hero-back", from(180., 2.9, 1.35, 0.95), stand),
         shot("hero-front", from(0., 2.9, 1.35, 0.95), stand),
         shot("hero-left", from(90., 2.9, 1.35, 0.95), stand),
@@ -417,24 +497,20 @@ fn outside() -> Vec<Shot> {
             s.hold(&[], 0.28)
         }),
         shot("hero-cut-a0", from(20., 3., 1.4, 1.0), |s| {
-            s.g.poise.left = true;
-            s.g.attack(true);
-            s.hold(&[], 0.05)
+            s.cut(Stroke::Down, Met::Air, 0.05)
         }),
         shot("hero-cut-a1", from(20., 3., 1.4, 1.0), |s| {
-            s.g.poise.left = true;
-            s.g.attack(true);
-            s.hold(&[], 0.13)
+            s.cut(Stroke::Down, Met::Air, 0.10)
         }),
         shot("hero-cut-a2", from(20., 3., 1.4, 1.0), |s| {
-            s.g.poise.left = true;
-            s.g.attack(true);
-            s.hold(&[], 0.22)
+            s.cut(Stroke::Down, Met::Air, 0.22)
         }),
-        shot("hero-cut-b", from(20., 3., 1.4, 1.0), |s| {
-            s.g.attack(true);
-            s.hold(&[], 0.13)
-        }),
+        // The five cuts: "film hero-cut-a 0.03 16" and so on.
+        shot("hero-cut-a", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Down, Met::Air, 0.)),
+        shot("hero-cut-b", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Back, Met::Air, 0.)),
+        shot("hero-cut-c", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Over, Met::Air, 0.)),
+        shot("hero-cut-d", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Up, Met::Air, 0.)),
+        shot("hero-thrust", from(60., 3., 1.4, 1.0), |s| s.cut(Stroke::Thrust, Met::Air, 0.)),
         shot("hero-block", from(25., 2.8, 1.4, 1.0), |s| {
             s.g.guard_up(true);
             s.hold(&[], 0.4)
@@ -558,6 +634,55 @@ fn inside() -> Vec<Shot> {
             s.hold(&[W], 0.3)
         }),
         shot("hands-line", riding),
+        // Strips for climbing, for example `film climb-ladder 0.0333 24`.
+        shot("climb-ladder", |s| hanging(s, 1, 3., 0.25, &[W], 0.6)),
+        shot("climb-ladder-level", |s| hanging(s, 1, 3., 0., &[W], 0.6)),
+        shot("climb-ladder-high", |s| hanging(s, 1, 3., 0.8, &[W], 0.6)),
+        shot("climb-ladder-low", |s| hanging(s, 1, 3., -0.5, &[W], 0.6)),
+        shot("climb-ladder-down", |s| hanging(s, 1, 9., -0.4, &[S], 0.6)),
+        shot("climb-ladder-feet", |s| hanging(s, 1, 3., -1.1, &[S], 0.6)),
+        shot("climb-ladder-rest", |s| hanging(s, 1, 3., 0.1, &[], 2.)),
+        shot("climb-pipe", |s| hanging(s, 0, 3., 0.25, &[W], 0.6)),
+        shot("climb-pipe-rest", |s| hanging(s, 0, 3., 0.1, &[], 2.)),
+        shot("climb-bundle-rest", |s| hanging(s, 3, 3., 0.1, &[], 2.)),
+        shot("climb-chain-rest", |s| hanging(s, 8, 3., 0.1, &[], 2.)),
+        shot("climb-chain", |s| hanging(s, 8, 3., 0.25, &[W], 0.6)),
+        shot("climb-catch", |s| leaping(s, 1, 0.15)),
+        shot("climb-catch-pipe", |s| leaping(s, 0, 0.15)),
+        shot("climb-top", |s| hanging(s, 1, 13.2, 0.1, &[W], 0.4)),
+        shot("climb-top-pipe", |s| hanging(s, 0, 9.2, -0.2, &[W], 0.4)),
+        shot("climb-aside", |s| {
+            hanging(s, 1, 3., 0., &[], 1.);
+            s.g.yaw += 1.3;
+            s.hold(&[], 0.3)
+        }),
+        shot("climb-behind", |s| {
+            hanging(s, 1, 3., 0., &[], 1.);
+            s.g.yaw += 2.8;
+            s.hold(&[], 0.3)
+        }),
+        shot("climb-aim", |s| {
+            hanging(s, 1, 3., 0.1, &[], 1.);
+            s.g.aim = true;
+            s.hold(&[], 0.)
+        }),
+        shot("climb-blade", |s| {
+            hanging(s, 1, 3., 0.1, &[], 1.);
+            s.g.attack(true);
+            s.hold(&[], 0.)
+        }),
+        shot("climb-shoot", |s| {
+            hanging(s, 1, 3., 0.1, &[], 1.);
+            s.g.attack(false);
+            s.hold(&[], 0.)
+        }),
+        shot("climb-ledge-10", |s| ledge(s, 1.0, 0.)),
+        shot("climb-ledge-15", |s| ledge(s, 1.5, 0.)),
+        shot("climb-ledge-20", |s| ledge(s, 2.0, 0.)),
+        shot("climb-ledge-26", |s| ledge(s, 2.6, 0.2)),
+        shot("climb-ledge-10-low", |s| ledge(s, 1.0, -0.7)),
+        shot("climb-ledge-15-low", |s| ledge(s, 1.5, -0.7)),
+        shot("climb-ledge-20-low", |s| ledge(s, 2.0, -0.7)),
         shot("hands-rest", rest),
         // Flying through the front of the tower (cheats.rs), for a film.
         shot("hands-cheat-fly", |s| {
@@ -725,21 +850,58 @@ fn inside() -> Vec<Shot> {
             s.g.menace = 8.;
             s.hold(&[], 1.)
         }),
-        shot("hands-cut-a", |s| s.cut(true, 0.1)),
-        shot("hands-cut-b", |s| s.cut(false, 0.1)),
-        // The same two cuts as a strip of pictures.
-        shot("hands-cuts-a1", |s| s.cut(true, 0.04)),
-        shot("hands-cuts-a2", |s| s.cut(true, 0.075)),
-        shot("hands-cuts-a3", |s| s.cut(true, 0.13)),
-        shot("hands-cuts-a4", |s| s.cut(true, 0.20)),
-        shot("hands-cuts-a5", |s| s.cut(true, 0.25)),
-        shot("hands-cuts-a6", |s| s.cut(true, 0.32)),
-        shot("hands-cuts-a7", |s| s.cut(true, 0.39)),
-        shot("hands-cuts-b1", |s| s.cut(false, 0.04)),
-        shot("hands-cuts-b2", |s| s.cut(false, 0.075)),
-        shot("hands-cuts-b3", |s| s.cut(false, 0.13)),
-        shot("hands-cuts-b4", |s| s.cut(false, 0.20)),
-        shot("hands-cuts-b5", |s| s.cut(false, 0.32)),
+        // Every cut from the press of the key: "film hands-cut-a 0.0167 24".
+        shot("hands-cut-a", |s| s.cut(Stroke::Down, Met::Air, 0.)),
+        shot("hands-cut-b", |s| s.cut(Stroke::Back, Met::Air, 0.)),
+        shot("hands-cut-c", |s| s.cut(Stroke::Over, Met::Air, 0.)),
+        shot("hands-cut-d", |s| s.cut(Stroke::Up, Met::Air, 0.)),
+        shot("hands-thrust", |s| s.cut(Stroke::Thrust, Met::Air, 0.)),
+        // Into a body, against a wall.
+        shot("hands-cut-flesh", |s| s.cut(Stroke::Down, Met::Flesh, 0.)),
+        shot("hands-blood", |s| s.cut(Stroke::Down, Met::Flesh, 1.4)),
+        shot("hands-cut-steel", |s| s.cut(Stroke::Down, Met::Steel, 0.)),
+        Shot { name: "hands-cut-wide", camera: None, fov: 100., play: |s| s.cut(Stroke::Down, Met::Air, 0.) },
+        Shot { name: "hands-cut-narrow", camera: None, fov: 56., play: |s| s.cut(Stroke::Down, Met::Air, 0.) },
+        // The same with everything the rules do: against a wall, and at a heavy guard who
+        // looks this way.
+        shot("hands-real-wall", |s| {
+            s.g.menace = 8.;
+            s.hold(&[], 0.6);
+            s.g.yaw += 1.57;
+            let ahead = s.g.dir().flat().unit();
+            let far = wall(&s.g.scene(), s.g.eye(), ahead);
+            s.g.b.p = s.g.b.p + ahead * (far - 1.3);
+            s.hold(&[], 0.1);
+            s.g.key(9);
+        }),
+        // Every cut into somebody who looks this way and survives it, and one that kills.
+        shot("hands-reel", |s| {
+            s.g.guards[1].hp = 40;
+            s.combo(0.5);
+            s.guard(2.1);
+            let me = s.g.b.p;
+            let g = &mut s.g.guards[1];
+            (g.wait, g.alert, g.face) = (99., 1., (me - g.b.p).flat().unit());
+        }),
+        shot("hands-real-heavy", |s| {
+            s.g.menace = 8.;
+            s.hold(&[], 0.6);
+            s.guard(1.6);
+            let me = s.g.b.p;
+            let g = &mut s.g.guards[1];
+            (g.role, g.look, g.hp) = (Role::Enforcer, Look::Enforcer, 5);
+            (g.wait, g.alert, g.face) = (99., 1., (me - g.b.p).flat().unit());
+            s.g.key(9);
+        }),
+        // The middle of each, as a single picture.
+        shot("hands-mid-a", |s| s.cut(Stroke::Down, Met::Air, cuts::CROSS)),
+        shot("hands-mid-b", |s| s.cut(Stroke::Back, Met::Air, cuts::CROSS)),
+        shot("hands-mid-c", |s| s.cut(Stroke::Over, Met::Air, cuts::CROSS)),
+        shot("hands-mid-d", |s| s.cut(Stroke::Up, Met::Air, cuts::CROSS)),
+        // One cut after the other: "film hands-combo 0.0333 64".
+        shot("hands-combo", |s| s.combo(0.)),
+        // Somebody who takes their time: "film hands-slow 0.05 48".
+        shot("hands-slow", |s| s.combo(0.65)),
         shot("hands-block", |s| {
             s.g.guard_up(true);
             s.hold(&[], 0.4)
@@ -1545,7 +1707,7 @@ pub(super) unsafe fn capture(
     }
     for (shot, later) in plan {
         let mut targets = Targets { photo: shot.camera.is_some(), ..Targets::default() };
-        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None, down: Vec::new(), honest: shot.name.starts_with("veil") };
+        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None, down: Vec::new(), honest: shot.name.starts_with("veil"), mash: None };
         (shot.play)(&mut set);
         if let Some((seconds, _)) = later {
             let keys = set.down.clone();

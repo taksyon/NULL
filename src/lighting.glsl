@@ -19,6 +19,9 @@ uniform vec3 glareLine;     // an electric arc shines along its whole length: th
 #define MARKS 16
 uniform vec4 markAt[MARKS],markBox[MARKS],markIs[MARKS];
 #endif
+// 1 if somebody could stand between this lamp and what is being drawn, and 1 if any of
+// the lamps in the list is dark at the moment.
+uniform float lampBusy[LAMPS],lampsOut;
 // Light bouncing around the room, and how sheltered the place is from sky and
 // sun: 0 is the open street, 1 a windowless room.
 uniform vec4 room;
@@ -131,6 +134,8 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
     for(int i=0;i<LAMPS;i++){
         float reach=lampAt[i].w;
         if(reach<=0.)break;
+        // Out of sight. It only counts for the bounced light, and only if a lamp is out.
+        if(baked&&seen[i]<=0.&&lampsOut==0.)continue;
         if(!baked&&(any(lessThan(world,lampLow[i]))||any(greaterThan(world,lampHigh[i]))))continue;
         vec3 delta=lampAt[i].xyz-world;
         float d2=dot(delta,delta);
@@ -150,7 +155,7 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
         if(strength<.0002)continue;
         float bright=strength*max(lampColor[i].r,max(lampColor[i].g,lampColor[i].b));
         // A surface that faces away gets nothing from this lamp anyway.
-        float past=crowd[0].w!=0.&&strength>.003&&dot(N,delta)>0.?pastCrowd(world,lampAt[i].xyz,lampColor[i].w):1.;
+        float past=lampBusy[i]>0.&&strength>.003&&dot(N,delta)>0.?pastCrowd(world,lampAt[i].xyz,lampColor[i].w):1.;
         open+=bright;
         kept+=bright*past;
         strength*=past;

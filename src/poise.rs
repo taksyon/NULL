@@ -33,6 +33,8 @@ data! {
         dive: f32,
         /// The latest cut went from left to right. They alternate.
         left: bool,
+        /// Which cut that was, and what it met (cuts.rs).
+        cuts: cuts::Cuts,
         /// How hard the last landing was, 0..1.
         impact: f32,
         /// Weights: blade in hand, blocking, aiming Glitch, body on the shoulder,
@@ -113,6 +115,7 @@ impl Default for Poise {
             heft: 0.,
             dive: 0.,
             left: false,
+            cuts: cuts::Cuts::default(),
             impact: 0.,
             armed: 0.,
             guard: 0.,
@@ -278,8 +281,9 @@ impl Game {
         self.motion.advance(O, facing, dt);
         let p = &mut self.poise;
         p.clock += dt;
-        // The arm does not freeze in the middle of a shot or a power either.
-        for t in [&mut p.shot, &mut p.cast, &mut p.click] {
+        // Neither does the arm freeze in the middle of a shot, a power or a cut. The smear
+        // behind the blade and the head would otherwise stop halfway, too.
+        for t in [&mut p.shot, &mut p.cast, &mut p.click, &mut p.swing] {
             *t = (*t + dt).min(PAST);
         }
         p.velocity = O;

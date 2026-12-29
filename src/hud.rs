@@ -153,7 +153,7 @@ impl Ui {
         // Same places as in `menu` below.
         let (top, step, rows) = match self.page {
             Page::Main => (270., MAIN_STEP, MAIN.len()),
-            Page::Options => (251., 24., LINES),
+            Page::Options => (251., 23., LINES),
             Page::Controls => {
                 let column = ((x - GRID.0 + 12.) / GRID.1).floor();
                 let row = ((y - GRID.2 + 6.) / GRID.3).floor();
@@ -322,7 +322,7 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
         Page::Options => {
             for i in 0..LINES {
                 let (name, value) = set.line(i);
-                let y = 256. + i as f32 * 24.;
+                let y = 256. + i as f32 * 23.;
                 let on = i == ui.cursor;
                 text(57., y, name, 2., if on { ICE } else { WHITE });
                 text(400., y, &value, 2., if on { ICE } else { GOLD });
@@ -590,7 +590,12 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         if g.under_line() {
             plate(x, 405., &set.keys.spell("[JUMP]  /  RIDE THE ROPE DOWN"), 2., ICE);
         }
-        if let Some(what) = g.target_use() {
+        // Nobody thinks of carrying somebody who has not even hit the floor yet.
+        let falling = |i: usize| {
+            let m = &g.guards[i].motion;
+            m.act == crate::motion::Act::Fall && m.time < 0.7
+        };
+        if let Some(what) = g.target_use().filter(|u| !matches!(u, world::Use::Lift(i) if falling(*i))) {
             // With something to throw in the hand, say how.
             let throw = match what {
                 world::Use::Drop if g.held.is_some() => "[BLADE]  /  THROW      ",

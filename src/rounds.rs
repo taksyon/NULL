@@ -162,8 +162,9 @@ impl Game {
         self.jump_buffer = 0.;
         // Straight on over the edge, if this is one.
         self.mantle = mantle_goal(self.b.p, ahead, w);
-        if self.mantle.is_some() {
+        if let Some((goal, _)) = self.mantle {
             self.sounds.push(Cue::Mantle);
+            self.grab_ledge(goal, ahead, w);
         }
     }
 

@@ -1,3 +1,65 @@
+# Round 4, speed with the same picture, 2026-12-29
+
+2560×1600, no visible window, 240 pictures per mode. **The machine was busy the whole time** (load 10 to 37 on 24 threads, other programs on both cards), and single runs differ by up to a third. So the third build and this one ran in turns, four times each, and the table has the median of the four. Compare the rows with each other, not with other sections: on a quiet machine the third build reached 101 / 170 / 112 on the RTX, here only 85 / 127 / 89.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Laptop | third | 85.3 | 126.5 | 88.5 |
+| RTX 5070 Laptop | this one | 111.5 (+31 %) | 161.8 (+28 %) | 120.4 (+36 %) |
+| Radeon 890M | third | 37.6 | 83.8 | 43.9 |
+| Radeon 890M | this one | 49.2 (+31 %) | 100.4 (+20 %) | 54.0 (+23 %) |
+
+The goals were 140 / 220 / 150 on the RTX and 52 at FULL on the 890M. **No run on the RTX reached them.** The best single runs were 119 / 196 / 132. On the 890M single runs were between 47 and 60. Whether a quiet machine gets there has to be measured again.
+
+## Where the time goes
+
+Milliseconds of the graphics card. Every number is the better of two runs, each the median of 240 pictures.
+
+| Part | RTX FULL | RTX LOW | RTX ROOMS | 890M FULL | 890M LOW | 890M ROOMS |
+| --- | --- | --- | --- | --- | --- | --- |
+| shadows of the moon | 0.66 → 0.28 | - | 0.60 → 0.36 | 2.38 → 0.70 | - | 2.60 → 1.27 |
+| image in puddles | 0.94 → 0.81 | - | 0.09 → 0.00 | 2.59 → 1.92 | - | 0.22 → 0.00 |
+| walls and machines | 5.42 → 4.02 | 5.73 → 2.83 | 5.55 → 3.46 | 10.07 → 5.67 | 6.49 → 3.92 | 8.36 → 5.46 |
+| streets | 0.58 → 0.49 | 0.55 → 0.40 | 0.08 → 0.02 | 0.89 → 0.85 | 0.59 → 0.75 | 0.12 → 0.00 |
+| city | 0.35 → 0.34 | 0.61 → 0.32 | 0.35 → 0.25 | 1.02 → 1.06 | 0.92 → 0.98 | 0.90 → 0.72 |
+| hands | 0.42 → 0.47 | 0.34 → 0.42 | 0.61 → 0.48 | 0.80 → 0.88 | 0.63 → 0.93 | 0.94 → 0.78 |
+| glow, corners | 0.71 → 0.65 | - | 0.83 → 0.74 | 1.76 → 1.75 | - | 1.86 → 1.93 |
+| all parts added | 11.9 → 8.9 | 10.0 → 4.7 | 10.4 → 6.9 | 23.5 → 16.6 | 10.1 → 8.1 | 19.1 → 13.9 |
+
+Nothing was changed about the hands, the streets, the glow or the corners. Their differences show how much the measurement itself wavers. At FULL a picture took 1674 draw calls, now 1381. The number of triangles (6.1 million) counts hidden ones that the card skips on its own.
+
+These tables were made before the blood (`splatter.rs`) was merged in.
+
+## What changed
+
+- **Walls behind walls are not painted** (`hidden.rs`). The scenery is drawn twice: first only distances, then in full where it really is in front. Chunks that lie completely behind others are left out. The card decides that in the same picture, so nothing turns up late.
+- **Shadows of buildings are kept.** They are drawn again only when the shadow map has moved on by 2 m. People and crates are added to a copy every time.
+- **Shadows of people** are only worked out for lamps they stand in front of.
+- **All scenery shares one set of buffers** (`Depot` in `geometry.rs`). That saves the processor most of the switching.
+- **Towers of the city** are drawn in blocks, only those in view, and without the faces nobody can see.
+- **The image in puddles** leaves out what no puddle can show, and is skipped when no road is in view.
+- Names of uniforms are looked up once. Lamps are only sent when they change.
+
+Tried and dropped: opening the puddle image only where the road lies (saves about 0.35 ms on the 890M but costs 0.3 on the RTX). Slower or no clear difference: asking the card early for its answers (makes the processor wait), leaving out faces that point away while noting distances (0.05 ms), texture lookups without explicit slopes, baking large chunks first and keeping lamp colours (light at start-up still takes 1.5 to 2 s here), and the threaded mode of the NVIDIA driver.
+
+## Is it the same picture?
+
+42 places were photographed with both builds on both cards (`magick compare`, RMSE from 0 to 1; the same build twice gives up to .0003).
+
+- Against the third build the largest differences are .0084 on the RTX and .0093 on the 890M (`glass-floor`), then `archive` with .0044 and .0051. There, two faces lie in exactly the same place, and chance decides which one shows. One added line in the third build, `invariant gl_Position`, changes them just as much.
+- Against the third build with only that line, nothing is above .0012 on either card. What is left are shadows of people: whoever shades nothing no longer takes one of the eight places in the list, so now and then a shadow shows up that was missing before. Enlarged ten times it can be seen, otherwise not.
+- After merging the blood, once more against `main` with that line (42 places, RTX): at most .0012.
+- LOW, 12 places on the RTX: at most .0010.
+- While turning (7.5 degrees per picture, 48 pictures in five places, RTX): at most .0008. Nothing appears late.
+- `--legacy-geometry` has more of those faces in the same place and differs by up to .007. It differed from the normal way by .008 before.
+
+## Measuring it again
+
+- `--benchmark --profile-passes` prints the table of parts: time of the card, time of the processor, draw calls, triangles. It replaces nothing: `NO_AO` and `NO_SHADOWS` are still measured as well.
+- `--only=FULL,ROOMS` leaves out the other modes.
+- `--only=TURN` spins on the spot and prints the slowest pictures. In two pairs of runs on the RTX the slowest picture took 27.8 and 25.7 ms in the third build, 21.1 and 25.7 in this one. So turning is no worse than before, and the median is lower (17.2 and 13.7 against 11.8 and 9.4 ms), but hiccups of that size are still there. How many of them come from the busy machine is open.
+- `--tour NAME --meter` prints the table for one place.
+
 # Third playtest build, 2026-12-29
 
 2560×1600, no visible window, one short run per row. Both builds were measured right after each other, so compare the rows with each other and not with the tables below. FULL and LOW follow the original camera path, ROOMS visits the interiors at FULL quality.

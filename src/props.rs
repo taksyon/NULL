@@ -20,7 +20,7 @@ pub(super) unsafe fn load(legacy: bool) -> Props {
 }
 
 /// Barrels and generators that still stand. Exploded ones are gone.
-pub(super) unsafe fn draw(props: Option<&Props>, g: &Game, eye: V) {
+pub(super) unsafe fn draw(props: Option<&Props>, g: &Game, camera: &hall::Camera) {
     let Some(props) = props else { return };
     let program = props.program;
     glUseProgram(program);
@@ -31,11 +31,12 @@ pub(super) unsafe fn draw(props: Option<&Props>, g: &Game, eye: V) {
         surface::sampler(program, "paint", slot);
         surface::sampler(program, "finish", slot + 1);
         for (n, &(object, p)) in PROPS.iter().enumerate() {
-            if object != kind || !g.props[n] {
+            // None of them is taller than 2 m.
+            if object != kind || !g.props[n] || !camera.sees(p + Y * 0.9, 1.6) {
                 continue;
             }
             props.slots.set(g, &lamps::at(g, p + Y * 0.6));
-            let e = eye - p;
+            let e = camera.eye - p;
             glUniform3f(origin, p.0, p.1, p.2);
             glUniform3f(view, e.0, e.1, e.2);
             glPushMatrix();

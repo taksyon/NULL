@@ -18,6 +18,7 @@
 //! | `abilities.rs` | Overclock, Ghostwire, Impulse, Blackout, upgrades          |
 //! | `glitch.rs`    | where a Glitch may end, and the jump itself                |
 //! | `combat.rs`    | blade, launcher, enemy fire, parries, takedowns            |
+//! | `cuts.rs`      | which cut comes next, what it met, how the head goes along |
 //! | `mission.rs`   | objectives, documents, endings                             |
 //! | `cheats.rs`    | test functions: god mode, noclip and the like              |
 //! | `glimmer.rs`   | what Ghostwire could take from here, and how it glows      |
@@ -45,6 +46,8 @@ mod physics;
 mod pipes;
 // Ropes to ride down.
 mod lines;
+// Which rung each hand and foot is on, and where a ledge is gripped.
+mod holds;
 // Attacks from above.
 mod plunge;
 mod pounce;
@@ -55,6 +58,9 @@ mod ragdoll;
 mod heave;
 // How the head moves by itself during a swing, a shot, a climb.
 mod headwork;
+mod cuts;
+// What a blow does to the body that takes it.
+mod reel;
 // Where the picture is taken from.
 mod boom;
 use boom::Boom;
@@ -435,6 +441,8 @@ data! {
         mantle: Option<(V, bool)>,
         /// The pipe or ladder in the player's hands (pipes.rs).
         climber: pipes::Climber,
+        /// The ledge the hands are on (holds.rs). Only for the eye.
+        ledge: holds::Ledge,
         jump_grace: f32,
         jump_buffer: f32,
         /// The jump key during the last step, and whether it was pressed for
@@ -466,6 +474,9 @@ data! {
         blinks: u32,
         /// The player does not want to hear from Wren. Set from the options.
         hushed: bool,
+        /// How much of the head's own movement is shown, 0..1: HEAD MOVEMENT in the
+        /// options, see headwork.rs.
+        nodding: f32,
         /// Foam on the floor and listening posts: where, and seconds left.
         foam: Vec<(V, f32)>,
         pings: Vec<(V, f32)>,

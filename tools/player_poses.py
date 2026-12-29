@@ -373,35 +373,60 @@ LEDGE = 1.9
 
 
 def attacks(stand):
-    """Two cuts that mirror each other in direction, the guard, and the carry."""
+    """The blade at the side, five cuts, and the guard. The cuts go the same ways as in
+    front of the player's own eyes, see arm_right.py and src/cuts.rs."""
     low = stand.copy()
     bend(low, 6)
     wield(low, (-0.33, 0.86, 0.22), (-0.22, -0.42, 0.88), (0.1, -0.9, -0.45), (-1, -0.2, -0.9))
 
-    def swing(yaw, pitch, *blade, off=(0.33, 1.12, 0.14), drop=0.0):
+    def swing(yaw, pitch, *blade, off=(0.33, 1.12, 0.14), drop=0.0, pole=(-0.7, -1, -0.35)):
         p = stand.copy()
         p.root = p.root + [0, drop, 0]
         bend(p, pitch, yaw, head=-pitch * 0.7)
         p.rotate("Head", (0, 1, 0), -yaw * 0.8)
         left(p, off, (0.1, -0.3, 1), (-0.6, 1, 0.2), 48, (0.8, -1, -0.5))
-        wield(p, *blade)
+        wield(p, *blade, pole)
         return p
 
     ready = swing(-8, 8, (-0.27, 1.13, 0.30), (-0.05, 0.62, 0.78), (0.1, -0.8, 0.6))
-    a = [swing(-34, 2, (-0.33, 1.56, 0.08), (-0.35, 0.72, -0.60), (0.2, 0.6, 0.75), off=(0.24, 1.22, 0.34)),
-         swing(6, 14, (-0.02, 1.32, 0.53), (0.30, 0.10, 0.95), (0.80, -0.60, -0.1), off=(0.36, 1.10, 0.12)),
-         swing(42, 20, (0.27, 1.02, 0.36), (0.86, -0.45, 0.22), (-0.1, -0.6, -0.8), off=(0.42, 1.04, -0.16))]
-    b = [swing(40, 8, (0.20, 1.30, 0.30), (0.80, 0.28, -0.52), (0.4, 0.1, 0.9), off=(0.36, 1.06, 0.08)),
-         swing(-4, 13, (-0.05, 1.30, 0.54), (-0.05, 0.06, 1.0), (-0.95, 0.15, 0.0), off=(0.30, 1.14, 0.22)),
-         swing(-42, 8, (-0.48, 1.38, 0.20), (-0.86, 0.34, -0.38), (-0.4, 0.2, -0.9), off=(0.26, 1.18, 0.30))]
-    line = lambda k: tween([(0, ready), (0.05, k[0], "out"), (0.14, k[1], "in"), (0.22, k[2], "out"),
-                            (0.28, k[2]), (0.46, ready)], 0.46, 60)
+    # Each one: the arm drawn back, the edge at the enemy, how far it carries on, and
+    # where the arm hangs before it comes home.
+    out = {
+        # From the upper right down to the left hip.
+        "cut_a": [swing(-34, 1, (-0.34, 1.58, 0.06), (-0.35, 0.72, -0.60), (0.2, 0.6, 0.75), off=(0.24, 1.22, 0.34), pole=(-1, 0, -0.4)),
+                  swing(4, 14, (-0.04, 1.36, 0.53), (0.34, 0.22, 0.92), (0.75, -0.65, -0.1), off=(0.36, 1.10, 0.10), pole=(-1, -0.2, 0)),
+                  swing(40, 20, (0.26, 1.02, 0.36), (0.84, -0.50, 0.20), (-0.1, -0.6, -0.8), off=(0.44, 1.06, -0.20)),
+                  swing(30, 15, (0.18, 0.98, 0.36), (0.88, -0.20, 0.42), (0.1, -0.9, 0.3), off=(0.40, 1.06, -0.06))],
+        # Back from the left at the height of the throat.
+        "cut_b": [swing(42, 8, (0.20, 1.26, 0.30), (0.80, 0.24, -0.55), (0.4, 0.1, 0.9), off=(0.38, 1.06, 0.02)),
+                  swing(-2, 12, (-0.07, 1.36, 0.54), (0.02, 0.14, 0.99), (-0.95, 0.15, 0.0), off=(0.30, 1.14, 0.22)),
+                  swing(-44, 6, (-0.48, 1.42, 0.18), (-0.86, 0.34, -0.38), (-0.4, 0.2, -0.9), off=(0.22, 1.20, 0.34)),
+                  swing(-30, 7, (-0.44, 1.26, 0.22), (-0.60, 0.76, 0.05), (-0.5, 0.2, 0.8), off=(0.28, 1.16, 0.26))],
+        # Over the head and down in front, the knees giving way a little.
+        "cut_c": [swing(-18, -7, (-0.20, 1.84, 0.02), (-0.06, 0.20, -0.98), (0.05, 0.98, 0.2), off=(0.24, 1.36, 0.32), pole=(-1, 0.4, 0.4)),
+                  swing(2, 14, (-0.10, 1.48, 0.54), (0.08, 0.40, 0.91), (0.1, -0.9, 0.4), off=(0.34, 1.14, 0.12), drop=-0.02, pole=(-1, 0, 0)),
+                  swing(16, 30, (0.06, 0.92, 0.46), (0.30, -0.76, 0.56), (0.0, -0.6, -0.8), off=(0.42, 1.00, -0.14), drop=-0.06),
+                  swing(14, 20, (0.02, 0.94, 0.42), (0.62, -0.20, 0.76), (0.1, -0.95, 0.0), off=(0.38, 1.04, -0.02), drop=-0.03)],
+        # From the left hip up past the right ear.
+        "cut_d": [swing(40, 18, (0.22, 0.96, 0.32), (0.80, -0.55, -0.22), (0.3, 0.2, 0.9), off=(0.40, 1.02, -0.06), drop=-0.04),
+                  swing(-2, 10, (-0.07, 1.26, 0.54), (0.16, 0.10, 0.98), (-0.75, 0.65, 0.0), off=(0.30, 1.12, 0.20)),
+                  swing(-38, -4, (-0.40, 1.68, 0.18), (-0.56, 0.74, -0.38), (-0.5, 0.0, -0.85), off=(0.22, 1.16, 0.32), pole=(-1, -0.3, 0)),
+                  swing(-26, 2, (-0.40, 1.42, 0.20), (-0.44, 0.88, -0.16), (0.1, 0.2, 0.97), off=(0.28, 1.14, 0.24))],
+        # Straight ahead with the whole shoulder behind it.
+        "thrust": [swing(-36, 6, (-0.36, 1.24, 0.08), (0.10, 0.10, 0.99), (0.9, -0.3, 0.0), off=(0.20, 1.24, 0.36), pole=(-1, 0, -0.6)),
+                   swing(26, 16, (-0.04, 1.36, 0.70), (0.02, 0.06, 1.0), (0.95, -0.2, 0.0), off=(0.40, 1.08, -0.16), drop=-0.03, pole=(-1, -0.2, 0)),
+                   swing(26, 16, (-0.05, 1.35, 0.68), (0.03, 0.05, 1.0), (0.95, -0.2, 0.0), off=(0.40, 1.08, -0.16), drop=-0.03, pole=(-1, -0.2, 0)),
+                   swing(-4, 10, (-0.24, 1.18, 0.36), (0.10, 0.30, 0.95), (0.6, -0.7, 0.2), off=(0.34, 1.12, 0.10))],
+    }
+    # The edge is at the enemy after 0.09 seconds, as CROSS in src/cuts.rs says.
+    cuts = [tween([(0, ready), (0.045, a, "out"), (0.090, b, "in"), (0.160, c, "out"), (0.24, c),
+                   (0.44, d), (0.70, ready)], 0.70, 60) for a, b, c, d in out.values()]
     guard = stand.copy()
     bend(guard, 9, -12, head=-4)
     guard.rotate("Head", (0, 1, 0), 10)
     wield(guard, (-0.20, 1.24, 0.38), (0.82, 0.56, 0.05), (0.0, 0.1, 1), (-1, -0.8, 0))
     left(guard, (0.20, 1.36, 0.34), (-0.5, 0.75, 0.3), (-0.6, -0.4, 0.6), 24, (0.9, -1, 0))
-    return hold(low), line(a), line(b), hold(guard)
+    return hold(low), *cuts, hold(guard)
 
 
 def hold(p):
@@ -513,7 +538,8 @@ def library(source, scale):
     out |= {"rise": hold(rise), "drop": hold(drop), "land": hold(landed(stand, feet)),
             "slide": hold(slide(stand)), "climb": climb(stand, feet)}
     base = ready[0]
-    out["armed"], out["cut_a"], out["cut_b"], out["guard"] = attacks(base)
+    (out["armed"], out["cut_a"], out["cut_b"], out["cut_c"], out["cut_d"], out["thrust"],
+     out["guard"]) = attacks(base)
     out["aim"], out["cast"], out["fire"] = powers(base)
     out["choke"], out["carry"], out["flinch"] = handling(base, feet)
     # Measured once. wield() makes it the same in every clip.

@@ -373,6 +373,7 @@ void main(){
             float best=0.;
             int lamp=0;
             for(int k=0;k<LAMPS;k++){
+                if(lampAt[k].w<=0.)break;
                 vec3 to=lampAt[k].xyz-p;
                 float far=dot(to,to);
                 float power_=far<lampAt[k].w*lampAt[k].w?seen[k]*dot(lampColor[k].rgb,vec3(1.))*max(dot(to,N),0.)/(far*sqrt(far)+.1):0.;

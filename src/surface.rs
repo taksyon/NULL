@@ -14,6 +14,7 @@ extern "C" {
     fn glGenerateMipmap(k: u32);
     fn glUniform1i(loc: i32, i: i32);
     fn glActiveTexture(k: u32);
+    fn glScissor(x: i32, y: i32, w: i32, h: i32);
     fn glScalef(x: f32, y: f32, z: f32);
 }
 // Periodic value noise keeps all mip levels seamless.
@@ -193,6 +194,11 @@ pub(super) unsafe fn reflect(
     let eye = glGetUniformLocation(id, b"eye\0".as_ptr());
     if on {
         glViewport(0, 0, w / 2, h / 2);
+        // The road lies below the horizon, and wet.frag looks at most a sixth of the
+        // picture's height away from it. Nobody will ever see what is above that.
+        let high = ((camera.horizon() + 0.17).min(1.) * (h / 2) as f32).ceil() as i32;
+        glScissor(0, 0, w / 2, high);
+        glEnable(3089);
         glUseProgram(scene.reflection);
         glUniform3f(
             glGetUniformLocation(scene.reflection, b"eye\0".as_ptr()),
@@ -202,13 +208,19 @@ pub(super) unsafe fn reflect(
         );
         glPushMatrix();
         glScalef(1., -1., 1.);
-        scene.hall.mirrored(camera);
+        let below = camera.below();
+        scene.hall.mirrored(&below, scene.reflection);
         glTexCoord3f(0., 0., 0.);
-        props::draw(scene.props.as_ref(), g, V(e.0, -e.1, e.2));
-        scene.outside.draw(g, V(e.0, -e.1, e.2));
-        scene.neon.draw(g, V(e.0, -e.1, e.2), false);
+        meter::mark("mirror props");
+        props::draw(scene.props.as_ref(), g, &below);
+        meter::mark("mirror city");
+        scene.outside.draw(g, &below, hall::Eye::Road);
+        meter::mark("mirror neon");
+        scene.neon.draw(g, below.eye, false);
+        meter::mark("mirror copy");
         glUseProgram(id);
         glPopMatrix();
+        glDisable(3089);
         glActiveTexture(33986);
         copy_frame(size, w / 2, h / 2);
         glActiveTexture(33984);

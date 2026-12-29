@@ -224,8 +224,8 @@ impl Game {
         bit.from = Some(self.b.p);
         self.bits.push(bit);
         self.cool = 0.35;
-        self.poise.swing = 0.;
-        self.poise.left = false;
+        // The arm throws the way it cuts from above.
+        self.cut_as(cuts::Stroke::Over);
         self.poise.tossed = 0.;
         self.block = false;
         self.sounds.push(Cue::Whoosh);

@@ -332,8 +332,7 @@ impl Game {
         let mut who = None;
         if blade {
             self.slash = 0.34;
-            self.poise.swing = 0.;
-            self.poise.left = !self.poise.left;
+            self.next_cut();
         } else {
             if self.ammo[self.round] <= 0 {
                 self.say("EMPTY   /   [NEXT ROUND] TO CYCLE");
@@ -391,7 +390,12 @@ impl Game {
         let p = e + d * (t - 0.07);
         if blade {
             match who {
-                Some(i) => self.blade_hit(i, d),
+                Some(i) => {
+                    self.cut_meets(cuts::Met::Flesh, t);
+                    self.poise.cuts.wet = !matches!(self.guards[i].role, Role::Drone | Role::Turret);
+                    self.blade_hit(i, d);
+                    self.cut_jolts(i)
+                }
                 None => self.cut_scenery(&w, e, d, t),
             }
             return;
@@ -560,6 +564,7 @@ impl Game {
     pub fn blade_hit(&mut self, i: usize, d: V) {
         let silent = self.unaware(i);
         if self.warded(i) {
+            self.cut_meets(cuts::Met::Steel, 0.);
             return;
         }
         let g = &self.guards[i];
@@ -573,6 +578,7 @@ impl Game {
         // Steel on steel, or steel in flesh.
         self.sounds.push(if plated || self.guards[i].machine() { Cue::Clang } else { Cue::Contact });
         if plated {
+            self.cut_meets(cuts::Met::Steel, 0.);
             self.guards[i].alert = 1.;
             self.guards[i].known = self.b.p;
             self.say("ARMORED   /   PARRY OR GET BEHIND");
@@ -596,6 +602,8 @@ impl Game {
         if let Some(i) = hit.filter(|&i| i < self.w.len()) {
             if matches!(self.w[i].kind, Kind::Glass | Kind::Vent) {
                 self.shatter(i);
+            } else {
+                self.cut_meets(cuts::Met::Steel, t);
             }
             if self.has(Upgrade::Monofilament) {
                 self.cut_bolts(i, e + d * t);

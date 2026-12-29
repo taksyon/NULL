@@ -1,64 +1,58 @@
-"""Both arms in front of the camera while climbing: ladders, pipes, ropes and ledges.
+"""How the fingers hold on to things while climbing: ladders, pipes, chains, ropes, ledges.
 
 pack_player.py writes these clips to null_climb.nac, src/arm_climb.rs plays them. Both
-sides list the names in the same order. The body seen from outside has its own climbing
-clip, climb() in player_poses.py. Its hands go to the same places.
+sides list the names in the same order.
 
     blender -b --factory-startup --disable-autoexec -P tools/pack_player.py -- SOURCE climb
 
-Places are in metres on the rig, feet near the origin, +x to the left and +z towards the
-wall. The camera is at EYE.
+Only the fingers count here. Where the hands are is not a clip: src/holds.rs knows every
+rung and every ledge, and src/grasp.rs bends the arms until the hands are there.
+
+The place of the thing in the hand is printed while this runs. SEATS in src/grasp.rs has
+the same numbers.
 """
 
-from actor_poses import hand
-from actor_rig import tween
-from hand_rig import ALONG, PALM, Edge
-from player_poses import LEDGE, hold
+from hand_rig import ALONG, PALM, SIDE, Edge, cascade
+from player_poses import hold
 
-NAMES = ["reach", "rung", "pipe", "ledge"]
+NAMES = ["rung", "pipe", "chain", "edge", "flat", "open"]
 # Half the thickness of what there is to hold on to, in metres.
-RUNG, PIPE = 0.0175, 0.05
+RUNG, PIPE, CHAIN = 0.0155, 0.060, 0.026
 
 
 def shapes(arms):
     """Everything there is to climb, and where it lies in the hand."""
     # The top of the ledge is under the fingers, the wall in front of the palm.
-    ledge = Edge(ALONG * 0.108 + PALM * 0.022, ALONG, -PALM)
-    return {"rung": arms.bar(RUNG, at=0.084), "pipe": arms.bar(PIPE, at=0.080), "ledge": ledge}
+    edge = Edge(ALONG * 0.108 + PALM * 0.022, ALONG, -PALM)
+    return {"rung": arms.bar(RUNG, at=0.084), "pipe": arms.bar(PIPE, at=0.080),
+            "chain": arms.bar(CHAIN, at=0.080), "edge": edge}
 
 
 def grips(arms):
-    """Both hands around all of that."""
-    out = {name: arms.wrap(shape) for name, shape in shapes(arms).items() if name != "ledge"}
+    """The hand around all of that, pressed on a surface, and on its way to the next hold."""
+    out = {}
+    for name, shape in shapes(arms).items():
+        if name != "edge":
+            print(f"  {name}: {shape.at.round(4)} from the wrist")
+            # Around a pipe the thumb goes the other way, straight across the front of it.
+            # Pointing up along the pipe it would look like a thumbs up.
+            goal = ALONG * 0.002 + SIDE * 0.022 + PALM * 0.100 if name == "pipe" else None
+            out[name] = arms.wrap(shape, goal=goal)
     # On a ledge the finger tips lie flat on the top. No search finds that.
-    out["ledge"] = arms.fingers([(22, 72, -4), (18, 76, -4), (22, 72, -4), (28, 62, 0)], 3, (-6, 6, 4, 8))
+    out["edge"] = arms.fingers([(22, 72, -4), (18, 76, -4), (22, 72, -4), (28, 62, 0)], 3, (-6, 6, 4, 8))
+    # The whole weight on the palm: fingers long and apart, the thumb to the side.
+    out["flat"] = arms.fingers(cascade((-4, 0), (7, 12), 0.5), 6, (-2, 22, 0, 4))
+    # Reaching: the hand is open but already has the shape of what it is about to grab.
+    out["open"] = arms.fingers(cascade((4, 12), (24, 34), 0.6), 5, (14, 20, 4, 8))
     return out
-
-
-def reach(stand, held):
-    """Hands on an edge in front of the player. Frame i shows it at the height
-    LEDGE * (1 - i / 19) above the feet, as in the clip of the whole body. The game picks
-    a frame for each hand by how high its hold is."""
-    keys = []
-    # Height of the hold, and how far ahead the hands are.
-    for h, ahead in ((LEDGE, 0.32), (1.45, 0.29), (1.00, 0.28), (0.55, 0.34), (0.22, 0.34), (0.0, 0.32)):
-        p = stand.copy()
-        for s, x in (("L", 1), ("R", -1)):
-            p.arm(s, (x * 0.25, min(h + 0.05, 1.93), ahead), (x * 1.0, -0.5, -0.7))
-            hand(p, s, (-x * 0.1, 0.05, 1), (-x, 0, 0.1))
-            p.fingers(s, held)
-        keys.append(((LEDGE - h) / LEDGE, p))
-    return tween(keys, 1.0, 19)
 
 
 def clips(arms, stand):
     held = grips(arms)
-    # Only the fingers of the other three are used, on both hands.
-    out = {"reach": reach(stand, held["rung"])}
-    for name in NAMES[1:]:
+    out = {}
+    for name in NAMES:
         p = stand.copy()
         for s in "LR":
             p.fingers(s, held[name])
         out[name] = hold(p)
-    assert list(out) == NAMES
     return out

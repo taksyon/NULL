@@ -137,6 +137,7 @@ impl Game {
             lean: 0.,
             mantle: None,
             climber: pipes::Climber::default(),
+            ledge: holds::Ledge::default(),
             jump_grace: 0.,
             jump_buffer: 0.,
             jumping: false,
@@ -156,6 +157,7 @@ impl Game {
             ammo: [12, 6, 4, 3, 4, 4, 3, 3, 4, 100],
             picked: 0.,
             hushed: false,
+            nodding: 1.,
             blinks: 0,
             foam: Vec::new(),
             pings: Vec::new(),
@@ -311,6 +313,10 @@ impl Game {
             *t = (*t - dt).max(0.)
         }
         self.veil.follow(self.cloak, self.poise.swing <= self.poise.shot, dt);
+        if self.poise.cuts.asked && self.cool <= 0. {
+            self.poise.cuts.asked = false;
+            self.attack(true);
+        }
         self.tally.time += dt;
         if self.rift.step(dt) {
             self.sounds.push(Cue::Rift);
@@ -429,8 +435,11 @@ impl Game {
         // Stand up only where there is headroom.
         let was = self.crouch;
         self.crouch = low || (self.crouch || self.slide > 0.) && !room;
-        self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(self.kneel()) - self.low)
-            * (dt * 14.).min(1.);
+        // With a knee on a ledge (holds.rs) the eyes have to be quick, or they would run
+        // ahead of the hands. Over somebody on the floor (plunge.rs) there is time.
+        let kneels = self.kneeling();
+        self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(kneels).max(self.kneel()) - self.low)
+            * (dt * if kneels > self.low { 28. } else { 14. }).min(1.);
 
         let f = self.dir().flat().unit();
         let side = V(-f.2, 0., f.0);
@@ -536,11 +545,15 @@ impl Game {
             && !self.crouch
             && !self.b.ground
             && self.carry.is_none()
-            && (-9.0..=3.5).contains(&self.b.v.1)
+            && self.b.v.1 >= -9.
         {
-            self.mantle = mantle_goal(self.b.p, f, w);
-            if self.mantle.is_some() {
+            // A jump that will clear the edge by itself is left alone.
+            self.mantle = mantle_goal(self.b.p, f, w).filter(|(goal, _)| self.needs_hands(goal.1 - self.b.p.1));
+            if let Some((goal, _)) = self.mantle {
                 self.sounds.push(Cue::Mantle);
+                self.grab_ledge(goal, f, w);
+            } else {
+                self.reach_ahead(f, w);
             }
         }
         match self.mantle {
@@ -578,17 +591,12 @@ impl Game {
             let d = goal - self.b.p;
             // Use ordinary axis collision even during the climb. A moving crate
             // can interrupt the animation, and a lost support leads to a fall.
-            let lifting = d.1 > 0.001;
-            let velocity = if lifting {
-                Y * (d.1 / dt).min(5.)
-            } else {
-                d.flat().unit() * (d.flat().len() / dt).min(4.)
-            };
-            self.b.v = velocity + Y * (22. * dt);
+            self.b.v = self.pull_up(d, dt) + Y * (22. * dt);
             let impact = step(&mut self.b, size, w, dt);
             if impact.is_some() || (goal - self.b.p).len() < 0.002 {
                 self.mantle = None;
-                self.b.v = O;
+                // Up there it goes straight on for those who keep running.
+                self.b.v = if forward && impact.is_none() { f * 2.6 } else { O };
                 self.jump_buffer = 0.;
             }
         } else {
@@ -598,6 +606,7 @@ impl Game {
         let moved = self.b.p - before.p;
         self.gait.advance(moved, f, self.b.ground, self.crouch, dt);
         self.perform(moved, dt);
+        self.mind_the_hands(dt);
         self.landing(before);
         self.touchdown(dt);
         self.weigh(before);
@@ -808,7 +817,11 @@ impl Game {
             25 => self.third = !self.third,
             5 => self.swap_shoulder(),
             8 => self.interact(),
-            9 => self.attack(true),
+            9 => {
+                // A moment too early: the next cut begins as soon as the rules allow it.
+                self.poise.cuts.asked = self.cool > 0. && self.cool <= cuts::EAGER;
+                self.attack(true)
+            }
             10 => self.choke(),
             13 => self.journal = !self.journal,
             _ => {}

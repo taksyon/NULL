@@ -6,11 +6,13 @@
 //! keeps its candidates for good. Whether they shine is asked every frame, so
 //! cutting a breaker darkens the room at once.
 use super::*;
-use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
+use std::{cell::{Cell, RefCell}, collections::HashMap, sync::OnceLock};
 
 extern "C" {
     fn glUniform4fv(loc: i32, count: i32, data: *const [f32; 4]);
     fn glUniform3fv(loc: i32, count: i32, data: *const [f32; 3]);
+    fn glUniform1fv(loc: i32, count: i32, data: *const f32);
+    fn glUniform1f(loc: i32, x: f32);
     fn glUniform4f(loc: i32, x: f32, y: f32, z: f32, w: f32);
 }
 
@@ -86,10 +88,29 @@ pub(super) struct Light {
     /// Middle and radius of what is lit, to find out whose shadow falls on it.
     pub mid: V,
     pub wide: f32,
+    /// The box around it, if that is known: a tighter fit than the ball.
+    pub block: Option<(V, V)>,
+}
+impl Light {
+    /// How far a point is from what is lit.
+    pub(super) fn gap(&self, p: V) -> f32 {
+        match self.block {
+            Some((low, high)) => gap(p, low, high),
+            None => ((p - self.mid).len() - self.wide).max(0.),
+        }
+    }
 }
 
-/// Brightness of one lamp in linear light, black when it is off.
+thread_local!(static BURNING: RefCell<(usize, u32, Vec<V>)> = const { RefCell::new((0, 0, Vec::new())) });
+/// Brightness of one lamp in linear light, black when it is off. For the game that is on
+/// the screen, `flash` has worked it out for all lamps of this picture.
 fn shine(g: &Game, i: usize) -> V {
+    BURNING.with_borrow(|(who, clock, all)| {
+        let same = *who == g as *const Game as usize && *clock == g.clock.to_bits();
+        all.get(i).filter(|_| same).copied().unwrap_or_else(|| burn(g, i))
+    })
+}
+fn burn(g: &Game, i: usize) -> V {
     if !g.lit(i) {
         return O;
     }
@@ -176,6 +197,7 @@ impl Spot {
             wide: self.wide,
             seen: self.seen.clone(),
             lamps: self.lamps.clone(),
+            block: None,
         }
     }
 }
@@ -205,7 +227,7 @@ pub(super) fn at(g: &Game, p: V) -> Light {
     }
     let lamps = candidates(p - reach, p + reach);
     let shelter = 1. - g.zone_at(p).map_or(1., |z| z.open);
-    Light { glow: glow(g, p, &lamps), shelter, seen: Vec::new(), lamps, mid: p, wide: reach.len() }
+    Light { glow: glow(g, p, &lamps), shelter, lamps, mid: p, wide: reach.len(), ..Light::default() }
 }
 
 /// How brightly a puff of steam at `p` shines, lit from all sides. `light` belongs to
@@ -221,10 +243,12 @@ pub(super) fn scatter(g: &Game, light: &Light, p: V) -> V {
 
 thread_local!(static GLARE: std::cell::Cell<shock::Glare> = const { std::cell::Cell::new(shock::Glare::NONE) });
 // Flashes are switched off in the options.
-thread_local!(static CALM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+thread_local!(static CALM: Cell<bool> = const { Cell::new(false) });
 pub(super) fn calm() -> bool {
     CALM.get()
 }
+// Counts the pictures, from 1.
+thread_local!(static PICTURE: Cell<u32> = const { Cell::new(0) });
 // Where the camera is.
 thread_local!(static EYE: std::cell::Cell<V> = const { std::cell::Cell::new(O) });
 thread_local!(static MARKED: std::cell::RefCell<(flames::Marks, usize)> = const { std::cell::RefCell::new(([[[0.; 4]; flames::MARKS]; 3], 0)) });
@@ -232,6 +256,12 @@ thread_local!(static MARKED: std::cell::RefCell<(flames::Marks, usize)> = const 
 /// picture, before anything is drawn.
 pub(super) fn flash(g: &Game, eye: V, calm: bool) {
     CALM.set(calm);
+    PICTURE.set(PICTURE.get().wrapping_add(1).max(1));
+    BURNING.with_borrow_mut(|(who, clock, all)| {
+        (*who, *clock) = (g as *const Game as usize, g.clock.to_bits());
+        all.clear();
+        all.extend((0..level().lamps.len()).map(|i| burn(g, i)));
+    });
     MARKED.set(flames::marks(g, eye));
     EYE.set(eye);
     let mut glare = g.glare(eye).unwrap_or(shock::Glare::NONE);
@@ -249,6 +279,8 @@ pub(super) fn arc_from(p: V) {
     if glare.line != O {
         glare.line = p - glare.p;
         GLARE.set(glare);
+        // Programs that have heard about the old place have to be told again.
+        PICTURE.set(PICTURE.get().wrapping_add(1).max(1));
     }
 }
 
@@ -262,8 +294,39 @@ pub(super) struct Slots {
     high: i32,
     room: i32,
     crowd: i32,
+    busy: i32,
+    out: i32,
     glare: [i32; 5],
     marks: [i32; 3],
+    /// The picture this program was last told about flashes and marks for.
+    told: Cell<u32>,
+    /// The lamps it knows the places of, and whether that includes their rooms.
+    known: RefCell<(Vec<usize>, bool)>,
+}
+/// What never changes about a lamp, in the form the shader wants.
+struct Fixed {
+    at: [f32; 4],
+    form: f32,
+    low: [f32; 3],
+    high: [f32; 3],
+}
+fn fixed() -> &'static [Fixed] {
+    static ALL: OnceLock<Vec<Fixed>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let one = |l: &level::Lamp| Fixed {
+            at: [l.p.0, l.p.1, l.p.2, l.reach],
+            // The last number tells the shader about the shape of the lamp.
+            form: match (l.form, tube(l)) {
+                _ if l.flicker == level::SIGNAL => -1.,
+                (Form::Bulb | Form::Glow, _) => 0.,
+                (_, None) => 1.,
+                (_, Some(along)) => if along.0 > 0. { 2. } else { 3. },
+            },
+            low: [l.min.0, l.min.1, l.min.2],
+            high: [l.max.0, l.max.1, l.max.2],
+        };
+        level().lamps.iter().map(one).collect()
+    })
 }
 impl Slots {
     pub(super) unsafe fn find(program: u32) -> Self {
@@ -278,41 +341,73 @@ impl Slots {
             high: find(b"lampHigh\0"),
             room: find(b"room\0"),
             crowd: find(b"crowd\0"),
+            busy: find(b"lampBusy\0"),
+            out: find(b"lampsOut\0"),
             marks: [find(b"markAt\0"), find(b"markBox\0"), find(b"markIs\0")],
+            told: Cell::new(0),
+            known: RefCell::default(),
             glare: [find(b"glareAt\0"), find(b"glareColor\0"), find(b"glareLow\0"), find(b"glareHigh\0"), find(b"glareLine\0")],
         }
     }
     /// Make this program current and light everything drawn next.
     pub(super) unsafe fn set(&self, g: &Game, light: &Light) {
+        self.hand_over(g, light, &light.lamps, true);
+    }
+    /// The same for a chunk of baked scenery with its own list of lamps. It does not need
+    /// to know which rooms they are in.
+    pub(super) unsafe fn set_baked(&self, g: &Game, light: &Light, lamps: &[usize]) {
+        self.hand_over(g, light, lamps, false);
+    }
+    /// This runs hundreds of times per picture, so nothing is sent that the program knows.
+    unsafe fn hand_over(&self, g: &Game, light: &Light, lamps: &[usize], rooms: bool) {
         glUseProgram(self.program);
-        let mut at = [[0f32; 4]; LAMPS];
-        let mut color = [[0f32; 4]; LAMPS];
-        let mut low = [[0f32; 3]; LAMPS];
-        let mut high = [[0f32; 3]; LAMPS];
+        let lamps = &lamps[..lamps.len().min(LAMPS)];
+        // The shader stops at the first entry without reach, so one more than there are.
+        let count = (lamps.len() + 1).min(LAMPS) as i32;
+        let mut known = self.known.borrow_mut();
+        if known.0 != lamps || (rooms && !known.1) {
+            let mut at = [[0f32; 4]; LAMPS];
+            let mut low = [[0f32; 3]; LAMPS];
+            let mut high = [[0f32; 3]; LAMPS];
+            for (n, &i) in lamps.iter().enumerate() {
+                let l = &fixed()[i];
+                (at[n], low[n], high[n]) = (l.at, l.low, l.high);
+            }
+            glUniform4fv(self.at, count, at.as_ptr());
+            if rooms {
+                glUniform3fv(self.low, count, low.as_ptr());
+                glUniform3fv(self.high, count, high.as_ptr());
+            }
+            known.0.clear();
+            known.0.extend_from_slice(lamps);
+            known.1 = rooms;
+        }
         // Lamps that are off keep their place, because the lightmap refers to
         // them by number.
-        for (n, &i) in light.lamps.iter().enumerate() {
+        let mut color = [[0f32; 4]; LAMPS];
+        let mut out = false;
+        for (n, &i) in lamps.iter().enumerate() {
             let c = shine(g, i) * light.seen.get(n).copied().unwrap_or(1.);
-            let l = &level().lamps[i];
-            at[n] = [l.p.0, l.p.1, l.p.2, l.reach];
-            // The last number tells the shader about the shape of the lamp.
-            let form = match (l.form, tube(l)) {
-                _ if l.flicker == level::SIGNAL => -1.,
-                (Form::Bulb | Form::Glow, _) => 0.,
-                (_, None) => 1.,
-                (_, Some(along)) => if along.0 > 0. { 2. } else { 3. },
-            };
-            color[n] = [c.0, c.1, c.2, form];
-            low[n] = [l.min.0, l.min.1, l.min.2];
-            high[n] = [l.max.0, l.max.1, l.max.2];
+            color[n] = [c.0, c.1, c.2, fixed()[i].form];
+            // The signals of a car are not part of the bounced light, dark or not.
+            out |= c == O && fixed()[i].form >= 0.;
         }
-        // The shader stops at the first entry without reach.
-        let count = LAMPS as i32;
-        glUniform4fv(self.at, count, at.as_ptr());
         glUniform4fv(self.color, count, color.as_ptr());
-        glUniform3fv(self.low, count, low.as_ptr());
-        glUniform3fv(self.high, count, high.as_ptr());
-        glUniform4fv(self.crowd, shades::CROWD as i32, shades::near(EYE.get(), light).as_ptr());
+        let shining = |n: usize| color[n][..3] != [0.; 3];
+        let (crowd, busy) = shades::near(EYE.get(), light, lamps, shining);
+        // As with the lamps, the first empty place ends the list.
+        let bodies = crowd.iter().position(|c| c[3] == 0.).map_or(shades::CROWD, |n| n + 1);
+        glUniform4fv(self.crowd, bodies as i32, crowd.as_ptr());
+        glUniform1fv(self.busy, count, busy.as_ptr());
+        glUniform1f(self.out, out as u8 as f32);
+        // Flashes and marks are the same for everything in a picture.
+        if self.told.replace(PICTURE.get()) != PICTURE.get() {
+            self.tell();
+        }
+        let glow = light.glow;
+        glUniform4f(self.room, glow.0, glow.1, glow.2, light.shelter);
+    }
+    unsafe fn tell(&self) {
         let f = GLARE.get();
         let row = |v: V| [v.0, v.1, v.2];
         glUniform4f(self.glare[0], f.p.0, f.p.1, f.p.2, f.reach);
@@ -329,8 +424,6 @@ impl Slots {
                 glUniform4fv(*slot, count, values.as_ptr());
             }
         });
-        let glow = light.glow;
-        glUniform4f(self.room, glow.0, glow.1, glow.2, light.shelter);
     }
 }
 

@@ -192,6 +192,10 @@ pub struct Motion {
     pub supine: i8,
     /// The joints of somebody limp, see heave.rs. Only for the picture, and not saved.
     pub limp: Option<heave::Droop>,
+    /// The latest blow: which way it pushes in the world, and the seconds since it landed.
+    /// Below zero it is still on its way. See reel.rs. Not saved.
+    pub blow: V,
+    pub blown: f32,
 }
 
 impl Motion {
@@ -217,6 +221,7 @@ impl Motion {
     pub fn advance(&mut self, displacement: V, facing: V, dt: f32) {
         self.time += dt;
         self.last_time += dt;
+        self.blown += dt;
         self.blend = (self.blend + dt / self.act.fade()).min(1.);
 
         let step = displacement.flat();

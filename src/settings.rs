@@ -17,6 +17,8 @@ pub struct Settings {
     pub fov: f32,
     /// Size of the player's own hands and weapons on the screen, in percent.
     pub hands: i32,
+    /// How much the head goes along with cuts, shots and falls, in percent.
+    pub nodding: i32,
     /// How far behind the player the third-person camera hangs, in metres.
     pub distance: f32,
     /// Volumes, 0..10.
@@ -46,6 +48,7 @@ impl Default for Settings {
             invert: false,
             fov: upright(105.),
             hands: 100,
+            nodding: 100,
             distance: boom::LENGTHS.2,
             effects: 8,
             voices: 8,
@@ -62,7 +65,7 @@ impl Default for Settings {
     }
 }
 /// Number of lines in the options screen.
-pub const LINES: usize = 15;
+pub const LINES: usize = 16;
 
 /// The horizontal field of view, in degrees, that a vertical one gives on a screen
 /// of 16 to 9. Wider screens show more at the sides, narrower ones less.
@@ -94,7 +97,8 @@ impl Settings {
             10 => ("OBJECTIVE MARKER", switch(self.marker)),
             11 => ("LIGHTNING", if self.flashes { "FLASHES" } else { "SOFT" }.to_string()),
             12 => ("BLOOD", switch(self.blood)),
-            13 => ("HIGH QUALITY", switch(self.quality)),
+            13 => ("HEAD MOVEMENT", format!("{} %", self.nodding)),
+            14 => ("HIGH QUALITY", switch(self.quality)),
             _ => ("RESOLUTION", format!("{} %", self.scale)),
         }
     }
@@ -130,17 +134,19 @@ impl Settings {
             10 => self.marker = !self.marker,
             11 => self.flashes = !self.flashes,
             12 => self.blood = !self.blood,
-            13 => self.quality = !self.quality,
+            13 => self.nodding = (self.nodding + by * 10).clamp(0, 100),
+            14 => self.quality = !self.quality,
             _ => self.scale = (self.scale + by * 10).clamp(50, 100),
         }
     }
     fn write(&self) -> String {
         format!(
-            "mouse {}\ninvert {}\nfov {}\nhands {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nblood {}\nquality {}\n{}",
+            "mouse {}\ninvert {}\nfov {}\nhands {}\nnodding {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nblood {}\nquality {}\n{}",
             self.mouse,
             self.invert,
             self.fov,
             self.hands,
+            self.nodding,
             self.distance,
             self.scale,
             self.effects,
@@ -168,6 +174,7 @@ impl Settings {
                 ("mouse", Some(n)) => s.mouse = n.clamp(0.1, 4.),
                 ("fov", Some(n)) => s.fov = n.clamp(upright(VIEW.0), upright(VIEW.1)),
                 ("hands", Some(n)) => s.hands = (n as i32).clamp(70, 130),
+                ("nodding", Some(n)) => s.nodding = (n as i32).clamp(0, 100),
                 ("distance", Some(n)) => s.distance = n.clamp(boom::LENGTHS.0, boom::LENGTHS.1),
                 ("scale", Some(n)) => s.scale = (n as i32).clamp(50, 100),
                 ("effects", Some(n)) => s.effects = (n as i32).clamp(0, 10),

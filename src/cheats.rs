@@ -316,6 +316,7 @@ impl Game {
         (self.jumping, self.stale, self.jump_buffer, self.jump_grace) = (keys[44] != 0, false, 0., 0.);
         (self.pounce, self.haul, self.reel, self.mantle) = (None, None, None, None);
         self.plunge = plunge::Plunge::default();
+        (self.climber.on, self.climber.line) = (None, None);
         (self.crouch, self.sneak, self.slide) = (false, false, 0.);
         self.low += -self.low * (dt * 14.).min(1.);
         self.lean += -self.lean * (dt * 11.).min(1.);
@@ -324,6 +325,7 @@ impl Game {
         let f = self.dir().flat().unit();
         self.gait.advance(O, f, true, false, dt);
         self.perform(O, dt);
+        self.mind_the_hands(dt);
         self.b.ground = false;
         if self.beat.is_multiple_of(12) {
             self.light = self.light_at(self.b.p + Y, w);
@@ -341,6 +343,7 @@ impl Game {
         }
         (self.pounce, self.haul, self.reel, self.mantle, self.finish, self.grab) = (None, None, None, None, None, None);
         self.climber = pipes::Climber::default();
+        self.ledge = holds::Ledge::default();
         (self.slide, self.sneak, self.crouch, self.aim, self.remote) = (0., false, false, false, None);
         self.windup = None;
         self.plunge = plunge::Plunge::default();

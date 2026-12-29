@@ -12,6 +12,9 @@
 //! * arm_left.rs    at rest, launcher, powers       tools/arm_left.py    null_left.nac
 //! * arm_climb.rs   both hands on ladders and pipes tools/arm_climb.py   null_climb.nac
 //!
+//! The last one only closes the fingers. Where a hand holds on is decided in holds.rs,
+//! and grasp.rs bends the arm to get there.
+//!
 //! `Hero::raise` in hero.rs puts them together and hangs them in front of the eyes.
 use super::*;
 
@@ -93,7 +96,7 @@ impl Deeds {
             dash: smooth((m.speed - 5.6) / 1.6) * p.footing,
             sneak: prowl(m.last) + (prowl(m.act) - prowl(m.last)) * smooth(m.blend),
             away: p.carry.max(matches!(m.act, Act::Climb) as u8 as f32 * smooth(m.blend)),
-            cut: pulse(p.swing, 0.03, CUT, 0.12),
+            cut: p.cuts.weight(p.swing),
             shot,
             cast,
             shove: if shoves { pulse(p.cast, 0.06, shove::SHOVE, 0.24) } else { 0. },
@@ -119,6 +122,8 @@ pub(super) struct Arms {
 pub(super) struct Raised {
     pub(super) pose: ArmPose,
     pub(super) holds: [f32; 2],
+    /// What that is (holds.rs).
+    pub(super) grips: [[Option<crate::holds::Grip>; 2]; 2],
 }
 
 impl Arms {
@@ -171,18 +176,23 @@ impl Arms {
         }
         [left, right]
     }
+    /// How much time the left arm has to keep the balance during a cut, 0..1.
+    pub(super) fn spare(&self, g: &Game) -> f32 {
+        Self::left_spare(g, &Deeds::of(g))
+    }
     /// Everything the player's hands are doing, as one pose. +Z is the view direction.
     pub(super) fn pose(&self, g: &Game, trial: Option<f32>) -> Raised {
         let deeds = Deeds::of(g);
-        let mut pose = self.right_arm(g, &deeds);
+        let mut pose = self.right_arm(g, &deeds, 0.);
         pose.lay(&self.left_arm(g, &deeds), LEFT, 1.);
-        let holds = self.holding(g, &deeds);
-        if holds != [0.; 2] {
-            let climb = self.climbing(g);
-            for (arm, w) in [(LEFT, holds[0]), (RIGHT, holds[1])] {
-                pose.lay(&climb, arm, w);
-            }
+        let mut grips = [g.grips(0), g.grips(1)];
+        // A shot cannot wait until the hand has let go properly.
+        let busy = smooth(Arms::left_busy(g, &deeds));
+        grips[0].iter_mut().flatten().for_each(|g| g.w *= 1. - busy);
+        for (arm, held) in [(LEFT, &grips[0]), (RIGHT, &grips[1])] {
+            self.close(&mut pose, held, arm);
         }
+        let holds = Arms::holding(&grips);
         // A body over the shoulder: the left hand holds on to it, and FIRE throws it.
         let held = heft::holds(&g.poise) * (1. - holds[0]);
         if heft::weight(&g.poise).max(held) > 0.001 {
@@ -193,7 +203,7 @@ impl Arms {
             pose.lay_fingers(&self.right.clips[right::Play::Wave as usize].seconds(t), RIGHT, 1.);
             pose.lay(&self.left.clips[left::Play::Wave as usize].seconds(t), LEFT, 1.);
         }
-        Raised { pose, holds }
+        Raised { pose, holds, grips }
     }
 }
 

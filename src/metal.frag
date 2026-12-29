@@ -8,6 +8,7 @@ varying vec4 col;
 varying vec2 meshUV;
 uniform sampler2D wear,hideColor,hideSurface;
 uniform bool imported;
+uniform float blood;     // on the steel of the player's blade, 0..1
 // Project in model space. Blend at curved seams, flipping the image V
 // direction when converting OpenGL normal maps from top-down rows.
 void leather(inout vec3 base, inout vec3 N, inout float rough){
@@ -75,6 +76,15 @@ void steel(inout vec3 base,inout vec3 N,inout float rough,inout float metal,floa
     base=mix(base,vec3(.060,.026,.020),dried*.62);
     rough=mix(rough,.72,dried*.8);
     metal=mix(.96,.25,dried*.7);
+    if(blood>0.){
+        // Fresh blood: a wet film along the edge, drawn out across the steel in streaks.
+        float high=clamp((z+.015)/.031,0.,1.);
+        float runs=texture2D(wear,at*vec2(7.,.9)+.61).b*.55+wide.g*.65+.25*(fine.r-.5);
+        float red=smoothstep(.0,.10,blood*(.42+.50*high)+runs-1.12)*smoothstep(.12,.42,t+.25*(wide.b-.5));
+        base=mix(base,vec3(.150,.006,.008),red*.93);
+        rough=mix(rough,.17,red);
+        metal=mix(metal,.05,red);
+    }
     // Grinding marks run across the blade and break the reflection into streaks.
     vec3 across=normalize(gl_NormalMatrix*vec3(0.,1.,0.));
     N=normalize(N+across*((fine.b-.5)*.10+(texture2D(wear,at*vec2(23.,1.1)).g-.5)*.13*ground));

@@ -8,6 +8,7 @@
 //! Every three metres are one piece with its own light.
 use super::*;
 use crate::lines::LINES;
+use crate::holds::{sag, LINK, PEG, RUNG};
 use crate::pipes::{Make, Route, OFF, ROUTES};
 use fittings::{skin::*, Builder, Paint};
 use mesh::tube;
@@ -22,9 +23,9 @@ const YELLOW: u32 = 0xa87a1e;
 /// Length of one piece, and the distance between two brackets.
 const PIECE: f32 = 3.;
 const BRACKET: f32 = 1.5;
-/// Half the width of a ladder, and the distance between its rungs.
+/// Half the width of a ladder. How far apart rungs, pegs and links are says holds.rs,
+/// because the hands have to find them.
 const HALF: f32 = 0.215;
-const RUNG: f32 = 0.3;
 
 /// A repeatable random number for a place on a route.
 fn chance(id: usize, y: f32, k: i32) -> f32 {
@@ -138,7 +139,7 @@ fn clamp(batch: &mut Batch, w: &Work, y: f32, r: f32) {
 }
 /// Steps on alternating sides: pegs with an upturned end.
 fn pegs(batch: &mut Batch, w: &Work, y0: f32, y1: f32, r: f32) {
-    for (i, y) in marks(w, y0, y1, 0.45, 0.32) {
+    for (i, y) in marks(w, y0, y1, PEG.0, PEG.1) {
         let s = if i % 2 == 0 { 1. } else { -1. };
         let droop = (chance(w.id, y, 1) - 0.6) * 0.018;
         let (a, b) = (w.at(s * r * 0.8, y, OFF), w.at(s * (r + 0.135), y + droop, OFF));
@@ -203,9 +204,9 @@ fn ladder(batch: &mut Batch, w: &Work, y0: f32, y1: f32) {
     for s in [-1., 1.] {
         tube(batch, w.at(s * HALF, y0, OFF), w.at(s * HALF, y1 + 0.004, OFF), 0.024, 0.024, RUST, 10);
     }
-    for (_, y) in marks(w, y0, y1, 0.32, RUNG) {
+    for (_, y) in marks(w, y0, y1, RUNG.0, RUNG.1) {
         // Worn in the middle, rusty where it meets the rails. One in a while is bent.
-        let sag = if chance(w.id, y, 3) > 0.86 { 0.022 } else { 0. };
+        let sag = sag(w.id, y);
         let mid = w.at(0., y - sag, OFF);
         for s in [-1., 1.] {
             let (a, c) = (w.at(s * HALF, y, OFF), w.at(s * HALF * 0.72, y - sag * 0.4, OFF));
@@ -224,7 +225,6 @@ fn ladder(batch: &mut Batch, w: &Work, y0: f32, y1: f32) {
 }
 
 fn chain(batch: &mut Batch, w: &Work, y0: f32, y1: f32) {
-    const LINK: f32 = 0.16;
     for (i, y) in marks(w, y0, y1, 0.02, LINK) {
         let across = if i % 2 == 0 { w.side } else { w.r.out };
         // Every third link has been stood on more than the others.

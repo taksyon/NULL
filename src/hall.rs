@@ -8,7 +8,7 @@
 use super::fittings::{self, skin, storey, Paint};
 use super::lamps::{self, Light, Slots};
 use super::*;
-use std::sync::OnceLock;
+use std::{cell::RefCell, sync::OnceLock};
 
 extern "C" {
     fn glActiveTexture(unit: u32);
@@ -78,6 +78,21 @@ impl Camera {
         self.right = self.right * c - self.up() * s;
         self
     }
+    /// The camera on the other side of the wet road, which sees the world upside down.
+    pub fn below(&self) -> Self {
+        let flip = |v: V| V(v.0, -v.1, v.2);
+        Self { eye: flip(self.eye), forward: flip(self.forward), right: flip(self.right), ..*self }
+    }
+    /// How much of the picture lies below the horizon, from 0 to 1. The road is never above.
+    pub fn horizon(&self) -> f32 {
+        let up = self.up().1 * self.tall;
+        if up < 0.05 {
+            return 1.;
+        }
+        // With a tilted head it is higher on one side.
+        let top = (self.right.1.abs() * self.wide - self.forward.1) / up;
+        (top * 0.5 + 0.5).clamp(0., 1.)
+    }
     /// Up in the picture.
     pub fn up(&self) -> V {
         armor::cross(self.right, self.forward)
@@ -101,10 +116,12 @@ impl Camera {
 const FINE_REACH: f32 = 24.;
 
 struct Chunk {
-    mesh: Mesh,
+    bounds: (V, V),
     mid: V,
     radius: f32,
     lamps: Vec<usize>,
+    /// Everything in it has a place on the lightmap.
+    baked: bool,
     circuit: Circuit,
     storey: i32,
     /// Only small things (wiring.rs, scraps.rs), not worth drawing from afar.
@@ -118,6 +135,15 @@ struct Pavement {
     lamps: Vec<usize>,
 }
 
+/// The cameras that look at the scenery: the player's, the one behind the wet road,
+/// and the one behind a mirror on the wall.
+#[derive(Clone, Copy)]
+pub(super) enum Eye {
+    Player,
+    Road,
+    Glass,
+}
+
 pub(super) struct Hall {
     legacy: bool,
     /// Scale, colour and brightness of the materials, also used by city.rs.
@@ -129,6 +155,11 @@ pub(super) struct Hall {
     power: i32,
     place: i32,
     chunks: Vec<Chunk>,
+    /// The shapes of the chunks, in the same order.
+    depot: geometry::Depot,
+    hidden: hidden::Hidden,
+    /// What was hidden the last time, for each of the three cameras.
+    watches: [RefCell<hidden::Watch>; 3],
     pavement: Vec<Pavement>,
     /// The big fans of the approach, each with the lamps around it, and their
     /// blades.
@@ -185,7 +216,8 @@ impl Hall {
         let mut scenery = fittings::scenery(l);
         let mut light = bake::run(&mut scenery);
         lightmap(&light);
-        let (mut chunks, mut pavement) = (Vec::new(), Vec::new());
+        let (mut chunks, mut around, mut pavement) = (Vec::new(), Vec::new(), Vec::new());
+        let mut depot = geometry::Depot::new(legacy, true);
         let fans = std::mem::take(&mut scenery.fans)
             .into_iter()
             .map(|f| {
@@ -200,8 +232,9 @@ impl Hall {
             let mid = (low + high) * 0.5;
             let radius = (high - low).len() * 0.5;
             let lamps = light.lamps.remove(&key).unwrap_or_default();
-            let mesh = Mesh::build(legacy, |b| *b = cell.batch);
+            let (bounds, baked) = (cell.batch.bounds(), !cell.batch.unbaked());
             if key.1 == fittings::STREET {
+                let mesh = Mesh::build(legacy, |b| *b = cell.batch);
                 pavement.push(Pavement { mesh, mid, radius, lamps });
                 continue;
             }
@@ -212,10 +245,14 @@ impl Hall {
             let shelter = 1. - l.zones.iter().find(|z| z.holds(mid)).map_or(1., |z| z.open);
             let floor = if key.1 < 0 { UNDER } else { FLOOR[key.1 as usize] };
             let circuit = circuit(V(mid.0, floor + 1., mid.2), shelter);
-            chunks.push(Chunk { mesh, mid, radius, lamps, circuit, storey: key.1, fine });
+            around.push(bounds);
+            depot.add(cell.batch);
+            chunks.push(Chunk { bounds, mid, radius, lamps, baked, circuit, storey: key.1, fine });
         }
+        depot.finish();
         let slots = Slots::find(program);
         Self {
+            depot,
             signs,
             legacy,
             looks,
@@ -225,6 +262,8 @@ impl Hall {
             power: find(b"power\0"),
             place: find(b"place\0"),
             program,
+            watches: std::array::from_fn(|_| RefCell::new(hidden::Watch::new(chunks.len()))),
+            hidden: hidden::Hidden::load(legacy, include_str!("hall.vert"), around),
             chunks,
             pavement,
             fans,
@@ -245,23 +284,34 @@ impl Hall {
 
     /// Depth only, for the sun's shadow map.
     pub unsafe fn casters(&self, focus: V) {
-        for c in &self.chunks {
-            // Nothing below the street can shade it.
-            if c.storey >= 0 && !c.fine && (c.mid - focus).flat().len() < 52. + c.radius {
-                c.mesh.draw();
-            }
-        }
+        // Nothing below the street can shade it.
+        let near = |c: &Chunk| c.storey >= 0 && !c.fine && (c.mid - focus).flat().len() < 52. + c.radius;
+        let list: Vec<usize> = (0..self.chunks.len()).filter(|i| near(&self.chunks[*i])).collect();
+        self.depot.open(true);
+        self.depot.draw_all(&list);
+        self.depot.close();
     }
 
-    /// Mirror image for the wet road. Any simple shader will do.
-    pub unsafe fn mirrored(&self, camera: &Camera) {
-        for c in &self.chunks {
-            if (0..3).contains(&c.storey) && !c.fine && camera.sees(c.mid, c.radius) {
-                c.mesh.draw();
-            }
-        }
+    /// Mirror image for the wet road, drawn with `program`. Any simple shader will do.
+    /// `camera` is the one below the road.
+    pub unsafe fn mirrored(&self, camera: &Camera, program: u32) {
+        let list = self.sorted(camera, |c| (0..3).contains(&c.storey) && !c.fine);
+        self.hidden.sift(&mut self.watches[Eye::Road as usize].borrow_mut(), camera.eye, &list, program, false, &self.depot);
+    }
+    /// Numbers of all chunks in the picture that fit, nearest first.
+    fn sorted(&self, camera: &Camera, fits: impl Fn(&Chunk) -> bool) -> Vec<usize> {
+        let mut seen: Vec<(f32, usize)> = (self.chunks.iter().enumerate())
+            .filter(|(_, c)| camera.sees(c.mid, c.radius) && fits(c))
+            .map(|(i, c)| ((c.mid - camera.eye).len() - c.radius, i))
+            .collect();
+        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+        seen.into_iter().map(|(_, i)| i).collect()
     }
 
+    /// Could any part of the wet road be in the picture?
+    pub fn road_in_view(&self, camera: &Camera) -> bool {
+        self.pavement.iter().any(|c| camera.sees(c.mid, c.radius))
+    }
     /// The new streets, with the program and textures of the original road.
     pub unsafe fn streets(&self, g: &Game, camera: &Camera, road: &Slots) {
         for c in &self.pavement {
@@ -284,34 +334,41 @@ impl Hall {
         self.begin(g, &light, c);
     }
 
-    /// Everything solid.
-    pub unsafe fn draw(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
+    /// Everything solid. `who` is looking: what was hidden is remembered for each.
+    pub unsafe fn draw(&self, g: &Game, camera: &Camera, who: Eye, stream: &mut geometry::Stream) {
+        // Nearest first, so that as much as possible is hidden behind what is there.
+        let below = camera.eye.1 < -1.;
+        let list = self.sorted(camera, |c| {
+            let far = (c.mid - camera.eye).len();
+            // The ground hides one world from the other, except near stairs.
+            (!c.fine || far < FINE_REACH + c.radius) && ((c.storey < 0) == below || far < 22.)
+        });
+        meter::mark("walls, distance");
+        let sorted = self.hidden.lay(&mut self.watches[who as usize].borrow_mut(), camera.eye, &list, &self.depot);
+        meter::mark("walls");
         glUseProgram(self.program);
         glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
         glUniform3f(self.weather, g.clock, 0., 0.);
         glUniform4f(self.place, 0., 0., 0., 0.);
-        // Nearest first, so that hidden pixels are rejected before shading.
-        let below = camera.eye.1 < -1.;
-        let mut seen: Vec<(f32, &Chunk)> = self
-            .chunks
-            .iter()
-            .filter(|c| camera.sees(c.mid, c.radius) && (!c.fine || (c.mid - camera.eye).len() < FINE_REACH + c.radius))
-            // The ground hides one world from the other, except near stairs.
-            .filter(|c| (c.storey < 0) == below || (c.mid - camera.eye).len() < 22.)
-            .map(|c| ((c.mid - camera.eye).len() - c.radius, c))
-            .collect();
-        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, c) in seen {
-            let light = Light {
-                glow: lamps::glow(g, c.mid, &c.lamps),
-                lamps: c.lamps.clone(),
-                mid: c.mid,
-                wide: c.radius,
-                ..Light::default()
-            };
-            self.begin(g, &light, c.circuit);
-            c.mesh.draw();
-        }
+        let paint = |i: usize| {
+            let c = &self.chunks[i];
+            let mut light = Light { glow: lamps::glow(g, c.mid, &c.lamps), mid: c.mid, wide: c.radius, block: Some(c.bounds), ..Light::default() };
+            if c.baked {
+                self.slots.set_baked(g, &light, &c.lamps);
+            } else {
+                light.lamps = c.lamps.clone();
+                self.slots.set(g, &light);
+            }
+            glUniform3f(self.power, g.live(c.circuit) as u8 as f32, 0., 0.);
+            self.depot.draw(i);
+        };
+        self.depot.open(false);
+        sorted.unsure(paint);
+        // From far to near. Where two walls share a place, the nearer chunk wins.
+        sorted.sure.iter().rev().for_each(|i| paint(*i));
+        self.depot.close();
+        self.hidden.done();
+        meter::mark("walls, moving");
         self.moving(g, camera, stream);
         self.loads(g, camera);
         self.fans(g, camera);
@@ -961,6 +1018,21 @@ mod tests {
         assert!(!c.sees(V(0., 0., 10.), 1.));
         assert!(c.sees(V(13., 0., -10.), 1.5));
         assert!(!c.sees(V(30., 0., -10.), 1.5));
+    }
+    #[test]
+    fn the_horizon_divides_the_picture() {
+        let at = |pitch: f32, roll: f32| Camera::new(Y, 0.3, pitch, 1.6, 0.76).rolled(roll).horizon();
+        assert!((at(0., 0.) - 0.5).abs() < 1e-3);
+        assert!(at(0.3, 0.) < 0.4 && at(-0.3, 0.) > 0.6);
+        assert!(at(0., 0.2) > 0.55 && at(-1.5, 0.) == 1. && at(0.9, 0.) == 0.);
+    }
+    #[test]
+    fn the_camera_below_the_road_sees_what_puddles_show() {
+        // Looking down at the road: the lamp overhead is not in view, its image is.
+        let c = Camera::new(Y * 1.6, 0., -0.6, 1.6, 0.76);
+        let lamp = V(0., 6., -8.);
+        assert!(!c.sees(lamp, 0.2) && c.below().sees(lamp, 0.2));
+        assert!(!c.below().sees(V(0., 6., 8.), 0.2));
     }
     #[test]
     fn scenery_is_complete_and_inside_the_level() {

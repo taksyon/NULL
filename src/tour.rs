@@ -1321,12 +1321,15 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         let frames = std::env::args().find_map(|a| a.strip_prefix("--stare=")?.parse().ok()).unwrap_or(1);
         let start = Instant::now();
         let mut processor = 0.;
+        meter::switch(std::env::args().any(|a| a == "--meter"));
         for _ in 0..frames {
             let begin = Instant::now();
             draw(&mut targets, &g, &view, w, h, id, post, model, scene);
             processor += begin.elapsed().as_secs_f32() * 1000.;
             glFinish();
+            meter::collect();
         }
+        meter::report(stop.name);
         println!(
             "{:14} {:6.2} ms   brightness {:.3}   processor {:.2} ms",
             stop.name,

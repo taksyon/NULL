@@ -121,7 +121,7 @@ SAMPLES = {
     "spread": lambda arms: (arms.fingers([(0, 4, 2)] * 4, 11, (0, 22, -5, 0)), None, "L"),
     "fist": lambda arms: (arms.fingers(cascade((68, 80), (100, 100), 0.6), 0, (46, -24, 28, 46)), None, "L"),
     **{n: from_file(arm_right, n, "R") for n in ("sword", "bottle", "can")},
-    **{n: from_file(arm_climb, n, "R") for n in ("rung", "pipe", "ledge")},
+    **{n: from_file(arm_climb, n, "R") for n in ("rung", "pipe", "chain", "edge", "flat", "open")},
 }
 
 

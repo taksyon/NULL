@@ -56,6 +56,8 @@ impl Echo {
             for (key, value) in [(10240, 9729), (10241, 9987), (10242, 33071), (10243, 33071)] {
                 glTexParameteri(3553, key, value);
             }
+            // echo.glsl never asks for a copy smaller than the sixth.
+            glTexParameteri(3553, 33085, 6);
             glTexImage2D(3553, 0, 0x881a, half.0, half.1, 0, 6408, 5126, std::ptr::null());
             glFramebufferTexture2D(FBO, 0x8ce0, 3553, IMAGE, 0);
             assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "echo target");
