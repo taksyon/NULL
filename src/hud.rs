@@ -181,20 +181,9 @@ struct Lens {
 }
 impl Lens {
     fn new(g: &Game, width: f32, slope: f32) -> Self {
-        let forward = g.dir();
-        let right = g.right();
-        Self {
-            eye: g.camera(),
-            forward,
-            right,
-            up: V(
-                -forward.1 * right.2,
-                forward.0 * right.2 - forward.2 * right.0,
-                forward.1 * right.0,
-            ),
-            width,
-            slope,
-        }
+        let (eye, yaw, pitch, roll) = g.sight();
+        let c = hall::Camera::new(eye, yaw, pitch, 1., slope).rolled(roll);
+        Self { eye, forward: c.forward, right: c.right, up: c.up(), width, slope }
     }
     /// Screen position, and whether the point is in front of the camera.
     fn at(&self, p: V) -> (f32, f32, bool) {

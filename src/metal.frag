@@ -111,6 +111,8 @@ void main(){
     if(blade) steel(base,N,rough,metal,1.-room.a);
     vec3 right=vec3(cos(cameraAngles.x),0.,sin(cameraAngles.x));
     vec3 forward=vec3(right.z*cos(cameraAngles.y),sin(cameraAngles.y),-right.x*cos(cameraAngles.y));
+    // The head can be tilted, see headwork.rs.
+    right=right*cos(cameraAngles.z)-cross(right,forward)*sin(cameraAngles.z);
     mat3 toWorld=mat3(right,cross(right,forward),-forward);
     vec3 normal=toWorld*N;
     vec3 rgb=surfaceLight(cameraPos+toWorld*vp,normal,toWorld*V,vec4(base,1.),rough,metal);

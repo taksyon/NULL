@@ -53,11 +53,14 @@ struct Scenery<'a> {
     /// What the player saw just before a Glitch. Drawn first, because the effect
     /// keeps pieces of the last picture.
     before: Option<Game>,
+    /// The keys held last.
+    down: Vec<usize>,
 }
 
 impl Scenery<'_> {
     /// Hold some keys for a while.
     fn hold(&mut self, keys: &[usize], seconds: f32) {
+        self.down = keys.to_vec();
         let mut down = [0; 512];
         for &k in keys {
             down[k] = 1;
@@ -793,6 +796,9 @@ fn dash(s: &mut Scenery, seconds: f32) {
 }
 
 /// Take every picture whose name contains one of `wanted`, or all of them.
+///
+/// `film=hands-cut-a,0.0167,12` takes one shot twelve times, each 0.0167 seconds later
+/// than the one before, to judge a movement. The keys held last stay down meanwhile.
 pub(super) unsafe fn capture(
     win: Ptr,
     id: u32,
@@ -810,13 +816,30 @@ pub(super) unsafe fn capture(
     calm.guards[1].b.p = SPOT + V(-30., 0., 0.);
     let (mut w, mut h) = (0, 0);
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
+    // One picture per shot, or one shot many times.
+    let mut plan: Vec<(Shot, Option<(f32, usize)>)> = Vec::new();
     for shot in outside().into_iter().chain(inside()).chain(jumps()) {
-        if !wanted.is_empty() && !wanted.iter().any(|w| shot.name.contains(w.as_str())) {
+        let film = wanted.iter().find_map(|w| {
+            let mut parts = w.strip_prefix("film=")?.split(',');
+            let (name, step, count) = (parts.next()?, parts.next()?.parse::<f32>().ok()?, parts.next()?.parse::<usize>().ok()?);
+            (name == shot.name).then_some((step, count))
+        });
+        if film.is_none() && !wanted.is_empty() && !wanted.iter().any(|w| tour::fits(shot.name, w)) {
             continue;
         }
+        match film {
+            Some((step, count)) => plan.extend((0..count).map(|i| (Shot { ..shot }, Some((step * i as f32, i))))),
+            None => plan.push((shot, None)),
+        }
+    }
+    for (shot, later) in plan {
         let mut targets = Targets { photo: shot.camera.is_some(), ..Targets::default() };
-        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None };
+        let mut set = Scenery { g: calm.clone(), scene, targets: &mut targets, before: None, down: Vec::new() };
         (shot.play)(&mut set);
+        if let Some((seconds, _)) = later {
+            let keys = set.down.clone();
+            set.hold(&keys, seconds);
+        }
         let (mut g, before) = (set.g, set.before);
         g.cloak = 0.;
         g.timer = 0.;
@@ -841,11 +864,15 @@ pub(super) unsafe fn capture(
         let start = Instant::now();
         draw(&mut targets, &g, &view, w, h, id, post, model, scene);
         glFinish();
-        println!("{:18} {:6.2} ms", shot.name, start.elapsed().as_secs_f32() * 1000.);
-        assert_eq!(glGetError(), 0, "GL error at {}", shot.name);
+        let name = match later {
+            Some((_, i)) => format!("{}+{i:02}", shot.name),
+            None => shot.name.to_string(),
+        };
+        println!("{name:18} {:6.2} ms", start.elapsed().as_secs_f32() * 1000.);
+        assert_eq!(glGetError(), 0, "GL error at {name}");
         let mut pixels = vec![0u8; (w * h * 4) as usize];
         glReadPixels(0, 0, w, h, 6408, 5121, pixels.as_mut_ptr() as Ptr);
-        std::fs::write(format!("tour-{}.rgba", shot.name), pixels).unwrap();
+        std::fs::write(format!("tour-{name}.rgba"), pixels).unwrap();
         SDL_GL_SwapWindow(win);
     }
 }

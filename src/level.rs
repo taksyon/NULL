@@ -28,6 +28,11 @@ use std::sync::OnceLock;
 
 #[path = "homes.rs"]
 pub mod homes;
+/// The buildings left and right of the approach.
+#[path = "westside.rs"]
+pub mod westside;
+#[path = "eastside.rs"]
+pub mod eastside;
 
 /// Walking height of each HQ storey. Index 5 is the roof with the penthouse.
 pub const FLOOR: [f32; 6] = [0.3, 5., 10., 15., 20., 25.];
@@ -583,6 +588,26 @@ impl Level {
             dead: false,
         });
     }
+    /// One box of the approach: middle, upper side, middle, then its full size. Returns
+    /// its number.
+    fn stack(&mut self, x: f32, top: f32, z: f32, wide: f32, tall: f32, deep: f32) -> usize {
+        self.w.push(Block { p: V(x, top - tall / 2., z), h: V(wide, tall, deep) * 0.5, kind: Kind::Stack });
+        self.w.len() - 1
+    }
+    /// Lamps under the open sky of the approach: place, colour, reach, power, flicker.
+    fn street_lamps(&mut self, lamps: &[(f32, f32, f32, u32, f32, f32, f32)]) {
+        self.lamps.extend(lamps.iter().map(|&(x, y, z, color, reach, power, flicker)| Lamp {
+            p: V(x, y, z),
+            color,
+            reach,
+            power,
+            circuit: Circuit::Street,
+            min: V(-32., -1., -24.),
+            max: V(32., 40., 25.),
+            form: Form::Bulb,
+            flicker,
+        }));
+    }
     /// A straight flight of stairs climbing towards `dir` (a unit axis).
     /// `from` is the middle of the front edge of the lowest tread.
     fn stairs(&mut self, kind: Kind, from: V, dir: V, width: f32, n: usize, rise: f32, run: f32) {
@@ -603,54 +628,30 @@ impl Level {
 // The original approach: street, cooling stacks and terrace
 // ---------------------------------------------------------------------------
 
+/// The middle: the street, the hanging decks and the terrace with the vault. What stands
+/// left and right of it is in westside.rs and eastside.rs.
 fn approach(l: &mut Level) {
     use Kind::*;
-    // Centre x, top y, centre z, then full size.
-    let mut add = |x: f32, y: f32, z: f32, a: f32, b: f32, c: f32| {
-        l.w.push(Block {
-            p: V(x, y - b / 2., z),
-            h: V(a, b, c) * 0.5,
-            kind: Stack,
-        })
-    };
-    add(0., 0., 0., 42., 2., 48.);
-    // West market and east cooling stacks. Each step is within base Glitch range.
-    for s in [-1., 1.] {
-        for (i, (x, z)) in [(10., 14.), (15., 7.), (10., 0.), (15., -7.), (10., -14.)]
-            .into_iter()
-            .enumerate()
-        {
-            add(s * x, 4. * (i + 1) as f32, z, 7., 26., 6.);
-        }
-        add(s * 6., 12., 0., 3., 0.45, 3.);
-        add(s * 18., 8., 0., 1.8, 0.45, 9.);
-        add(s * 6., 20., -14., 3., 0.5, 3.);
-        add(s * 12., 5., 15., 2., 1., 2.);
-        add(s * 3., 2.5, 6., 2., 2.5, 2.);
-    }
-    add(0., 20., -16., 11., 28., 10.);
-    // The vault: a whole wall that sinks into the terrace when it opens.
-    add(0., 26., -20.8, 11., 6., 0.4);
-    for s in [-1., 1.] {
-        add(s * 5., 26., -19., 0.55, 6., 3.);
-        add(s * 3., 22., -16., 1.1, 2., 1.1);
-    }
-    add(0., 26., -17., 11., 0.45, 8.);
-    // Suspended express route
-    add(0., 4., 10., 5., 0.5, 4.);
-    add(0., 8., 4., 5., 0.5, 4.);
-    add(0., 12., 0., 10., 0.5, 3.);
-    add(-2., 16., -6., 5., 0.5, 4.);
-    add(3., 18., -9., 4., 0.5, 3.);
-    add(10., 16., -9., 4., 0.5, 3.);
-    add(0., 3., -6., 9., 3., 2.);
+    l.stack(0., 0., 0., 42., 2., 48.);
     l.w[0].kind = Ground;
-    let vault = l
-        .w
-        .iter()
-        .position(|b| b.p.2 == -20.8)
-        .expect("vault wall");
+    l.stack(0., 20., -16., 11., 28., 10.);
+    // The vault: a whole wall that sinks into the terrace when it opens.
+    let vault = l.stack(0., 26., -20.8, 11., 6., 0.4);
     l.w[vault].kind = Vault;
+    for s in [-1., 1.] {
+        l.stack(s * 5., 26., -19., 0.55, 6., 3.);
+        l.stack(s * 3., 22., -16., 1.1, 2., 1.1);
+        l.stack(s * 3., 2.5, 6., 2., 2.5, 2.);
+    }
+    l.stack(0., 26., -17., 11., 0.45, 8.);
+    // Suspended express route
+    l.stack(0., 4., 10., 5., 0.5, 4.);
+    l.stack(0., 8., 4., 5., 0.5, 4.);
+    l.stack(0., 12., 0., 10., 0.5, 3.);
+    l.stack(-2., 16., -6., 5., 0.5, 4.);
+    l.stack(3., 18., -9., 4., 0.5, 3.);
+    l.stack(10., 16., -9., 4., 0.5, 3.);
+    l.stack(0., 3., -6., 9., 3., 2.);
     l.doors.push(self::Door {
         block: vault,
         shut: l.w[vault],
@@ -681,50 +682,23 @@ fn approach(l: &mut Level) {
     for (x, y, z, item, id) in [
         (-2., 0., 17., Item::Credits, 0),
         (0., 4., 11., Item::Credits, 0),
-        (-9., 4., 14., Item::Intel, 0),
-        (10., 4., 14., Item::Credits, 0),
-        (15., 8., 6., Item::Intel, 0),
-        (-15., 8., 7., Item::Shard, 0),
         (0., 8., 4., Item::Supplies, 0),
-        (10., 12., 0., Item::Credits, 0),
         (-2., 16., -5., Item::Intel, 0),
-        (-10., 20., -14., Item::Supplies, 0),
         (0., 0., -3., Item::Shard, 0),
     ] {
         l.item(item, x, y, z, id);
     }
     l.zone("MERIDIAN APPROACH", [-21., 21., -24., 24.], (-0.5, 60.), 0.35, 1.);
-    // Pools of light with darkness in between: neon on the stacks, work lamps
-    // below the decks, a bulkhead light here and there.
-    for (x, y, z, color, reach, power, flicker) in [
-        (-6.2, 2.9, 14., 0xff2f70, 9., 0.6, 0.),
-        (6.2, 2.9, 14., 0x38d8ff, 9., 0.6, 0.),
+    // Pools of light with darkness in between: work lamps below the decks.
+    l.street_lamps(&[
         (0., 3.25, 10., 0xffa04a, 8.5, 0.75, 0.),
         (0., 7.3, 4., 0xffa04a, 7., 0.5, 0.),
-        (-6.2, 2.9, -1.5, 0xff2f70, 8., 0.5, 0.7),
-        (6.2, 2.9, 1.5, 0x38d8ff, 8., 0.45, 0.),
-        (-11.2, 3., 7., 0xff2f70, 8., 0.4, 0.),
-        (11.2, 3., -7., 0x38d8ff, 8., 0.45, 0.4),
         (0., 3.3, -10.6, 0xffb45e, 8., 0.7, 0.),
         (0., 11.3, 0., 0xffa04a, 7., 0.45, 0.),
-        (-18.8, 3., -4., 0xffa04a, 7., 0.45, 0.),
-        (18.8, 3., 9., 0x9fd6ff, 7., 0.45, 0.9),
-        (-10., 6.8, 3.4, 0xff2f70, 7., 0.5, 0.),
-        (10., 6.8, 3.4, 0x38d8ff, 7., 0.5, 0.),
         (0., 22.6, -12.3, 0xff2a62, 9., 0.6, 0.),
-    ] {
-        l.lamps.push(Lamp {
-            p: V(x, y, z),
-            color,
-            reach,
-            power,
-            circuit: Circuit::Street,
-            min: V(-32., -1., -24.),
-            max: V(32., 40., 25.),
-            form: Form::Bulb,
-            flicker,
-        });
-    }
+    ]);
+    westside::build(l);
+    eastside::build(l);
 }
 
 // ---------------------------------------------------------------------------

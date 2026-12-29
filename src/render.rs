@@ -56,6 +56,10 @@ mod district;
 mod stacks;
 #[path = "tenement.rs"]
 mod tenement;
+#[path = "westfront.rs"]
+mod westfront;
+#[path = "eastfront.rs"]
+mod eastfront;
 #[path = "city.rs"]
 mod city;
 #[path = "beams.rs"]
@@ -547,8 +551,7 @@ impl Scene {
         glUniform3f(find(b"eye\0"), eye.0, eye.1, eye.2);
         glUniform3f(find(b"weather\0"), g.clock, plain as u8 as f32, 0.);
         glDepthMask(0);
-        let (f, r) = (camera.forward, camera.right);
-        let up = V(-f.1 * r.2, f.0 * r.2 - f.2 * r.0, f.1 * r.0);
+        let (f, r, up) = (camera.forward, camera.right, camera.up());
         let (u, v) = (r * (camera.wide * 490.), up * (camera.tall * 490.));
         glBegin(7);
         quad(eye + f * 240. - u * 0.5 - v * 0.5, u, v);
@@ -771,13 +774,10 @@ unsafe fn draw(
     if scene.cast.is_some() && !targets.staged {
         targets.actors = stage::people(g, seen);
     }
-    let (e, yaw, pitch) = targets.lens.unwrap_or_else(|| {
-        let (up, back) = g.recoil();
-        (g.camera() - g.dir() * back, g.yaw, g.pitch + up)
-    });
+    let (e, yaw, pitch, roll) = targets.lens.map_or_else(|| g.sight(), |(e, yaw, pitch)| (e, yaw, pitch, 0.));
     lamps::flash(g, e);
     blasts::bent(post != 0);
-    let camera = hall::Camera::new(e, yaw, pitch, aspect, slope);
+    let camera = hall::Camera::new(e, yaw, pitch, aspect, slope).rolled(roll);
     // The player's own body: skinned if its files are there. One pose serves the
     // shadow and the main pass.
     let own = scene.cast.as_ref().filter(|c| c.has_player());
@@ -819,6 +819,7 @@ unsafe fn draw(
     glFrustum(-a, a, -b, b, 0.05, 250.);
     glMatrixMode(5888);
     glLoadIdentity();
+    glRotatef(roll.to_degrees(), 0., 0., 1.);
     glRotatef(-pitch.to_degrees(), 1., 0., 0.);
     glRotatef(yaw.to_degrees(), 0., 1., 0.);
     glTranslatef(-e.0, -e.1, -e.2);
@@ -872,7 +873,7 @@ unsafe fn draw(
         glGetUniformLocation(model, b"cameraAngles\0".as_ptr()),
         yaw,
         pitch,
-        0.,
+        roll,
     );
     targets.echo.feed(scene.hall.program(), false);
     // The room as the nearest mirror shows it, then on to the real one.
@@ -1108,6 +1109,7 @@ unsafe fn draw(
         let wide = tall * aspect as f64;
         glFrustum(-wide, wide, -tall, tall, near, far);
         glMatrixMode(5888);
+        glRotatef(roll.to_degrees(), 0., 0., 1.);
         glRotatef(-pitch.to_degrees(), 1., 0., 0.);
         glRotatef(yaw.to_degrees(), 0., 1., 0.);
         glTranslatef(-e.0, -e.1, -e.2);
@@ -1455,7 +1457,14 @@ pub fn run() {
             audio::Speaker::new(device)
         });
         let mut g = Game::new();
-        let imported = !std::env::args().any(|s| s == "--procedural");
+        let imported = !std::env::args().any(|s| s == "--procedural") && {
+            let there = assets::complete();
+            if !there {
+                println!("The packed models and textures are missing (assets/packed).");
+                println!("NULL starts in its plain look. README.md says how to get the full one.");
+            }
+            there
+        };
         let legacy = std::env::args().any(|s| s == "--legacy-geometry");
         let id = shader(include_str!("wet.frag"));
         // Uniforms can only be set while their program is current.

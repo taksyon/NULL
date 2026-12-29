@@ -71,6 +71,16 @@ impl Camera {
             tall: slope,
         }
     }
+    /// The same camera with its head tilted to the right, in radians.
+    pub fn rolled(mut self, roll: f32) -> Self {
+        let (s, c) = roll.sin_cos();
+        self.right = self.right * c - self.up() * s;
+        self
+    }
+    /// Up in the picture.
+    pub fn up(&self) -> V {
+        armor::cross(self.right, self.forward)
+    }
     /// Could any part of this sphere be in the picture?
     pub fn sees(&self, p: V, radius: f32) -> bool {
         let to = p - self.eye;
@@ -78,8 +88,7 @@ impl Camera {
         if depth < -radius {
             return false;
         }
-        let (f, r) = (self.forward, self.right);
-        let up = V(-f.1 * r.2, f.0 * r.2 - f.2 * r.0, f.1 * r.0);
+        let (r, up) = (self.right, self.up());
         let inside = |axis: V, slope: f32| {
             to.dot(axis).abs() <= depth * slope + radius * (1. + slope * slope).sqrt()
         };

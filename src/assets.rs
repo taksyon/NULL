@@ -22,6 +22,13 @@ pub fn read(name: &str) -> Vec<u8> {
         )
     })
 }
+/// Are the big packed files there? They are too large for git, so a fresh copy of the
+/// project comes without them and starts in its plain look, as with --procedural.
+pub fn complete() -> bool {
+    ["clips.nac", "null.nac", "clutter.ncl", "facade_009.nfc", "concrete_panels.nmt"]
+        .iter()
+        .all(|name| root().join(name).is_file())
+}
 /// Like [`read`], for files the game can do without.
 pub fn find(name: &str) -> Option<Vec<u8>> {
     std::fs::read(root().join(name)).ok()

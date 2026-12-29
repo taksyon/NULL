@@ -165,6 +165,7 @@ impl Game {
             chain: 0.,
             warp: (O, 0.),
             rift: Rift::default(),
+            arc: Arc::default(),
             waves: Vec::new(),
             decoy: None,
             sights: Vec::new(),

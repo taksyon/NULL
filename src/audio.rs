@@ -101,6 +101,15 @@ pub enum Cue {
     Boost,
     /// A hand or a boot on a rung, a pipe or the inside of a duct.
     Rung,
+    /// Pulling up onto a ledge or over the end of a ladder: cloth, boots, breath.
+    Haul,
+    /// Heaving a body off the shoulder.
+    Heave,
+    /// A small switch on the launcher.
+    Flick,
+    /// The ARC: true when it strikes, false when it breaks off. While it burns, the
+    /// sound of it follows `Game::arc`.
+    Arc(bool),
     /// Player footstep. Loudness runs from 0 (creeping) to 1 (sprinting).
     Step(Floor, f32),
     /// Player landing. Loudness 0..1 with fall speed.

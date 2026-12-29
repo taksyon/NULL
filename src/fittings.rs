@@ -432,6 +432,8 @@ pub(super) fn scenery(l: &Level) -> Builder {
     stacks::gates(&mut b);
     stacks::flanks(&mut b, l);
     tenement::build(&mut b, l);
+    westfront::build(&mut b, l);
+    eastfront::build(&mut b, l);
     fixtures(&mut b, l);
     stairwell(&mut b);
     kennel(&mut b);

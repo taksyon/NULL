@@ -209,8 +209,7 @@ impl Beams {
         self.feed(program);
         let haze = 0.0046 - 0.0032 * shelter;
         glUniform3f(glGetUniformLocation(program, b"haze\0".as_ptr()), haze, 0., 0.);
-        let (f, r) = (camera.forward, camera.right);
-        let up = V(-f.1 * r.2, f.0 * r.2 - f.2 * r.0, f.1 * r.0);
+        let (f, r, up) = (camera.forward, camera.right, camera.up());
         for (name, v) in [("eyeAt", camera.eye), ("eyeRight", r), ("eyeUp", up), ("eyeAhead", f)] {
             let key = CString::new(name).unwrap();
             glUniform3f(glGetUniformLocation(program, key.as_ptr().cast()), v.0, v.1, v.2);

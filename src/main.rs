@@ -45,6 +45,8 @@ mod lines;
 mod pounce;
 // What a drop assassination looks like.
 mod finisher;
+// How the head moves by itself during a swing, a shot, a climb.
+mod headwork;
 // Where the picture is taken from.
 mod boom;
 use boom::Boom;
@@ -92,6 +94,9 @@ mod mission;
 use mission::*;
 mod render;
 mod rounds;
+// The electric arc of the launcher.
+mod arc;
+use arc::Arc;
 // What hijacked cameras see for the player.
 mod scan;
 mod settings;
@@ -453,6 +458,8 @@ data! {
         warp: (V, f32),
         /// What the whole screen shows during a Glitch (rift.rs). Only for the eye.
         rift: Rift,
+        /// The electric arc from the launcher (arc.rs).
+        arc: Arc,
         /// Shock waves on their way (shock.rs). Also only for the eye.
         waves: Vec<shock::Wave>,
         /// Hologram left behind by Glitch: position and seconds left.

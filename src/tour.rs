@@ -16,6 +16,15 @@ struct Stop {
     setup: fn(&mut Game),
 }
 
+/// Is this one of the pictures that were asked for? `hands` means every name with that
+/// in it, `hands-rest.` with a dot at the end only that one.
+pub(super) fn fits(name: &str, wanted: &str) -> bool {
+    match wanted.strip_suffix('.') {
+        Some(whole) => name == whole,
+        None => name.contains(wanted),
+    }
+}
+
 /// Two guards on the forecourt. One noticed something, the other is in the light.
 fn patrol_light(g: &mut Game) {
     let mut watch = (0..g.guards.len()).filter(|&i| g.guards[i].role == Role::Guard).collect::<Vec<_>>();
@@ -1210,7 +1219,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
     }
     let random = wanted.iter().find_map(|w| w.strip_prefix("roam=")?.parse().ok());
     for stop in random.map_or_else(|| stops().into_iter().chain(impulses()).collect(), roam) {
-        if random.is_none() && !wanted.is_empty() && !wanted.iter().any(|w| stop.name.contains(w.as_str())) {
+        if random.is_none() && !wanted.is_empty() && !wanted.iter().any(|w| fits(stop.name, w)) {
             continue;
         }
         let mut g = calm.clone();

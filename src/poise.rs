@@ -24,8 +24,11 @@ data! {
         /// Which power was cast last (0 Glitch, 3 Impulse), and whether it pulled.
         power: usize,
         inward: bool,
-        /// Seconds since a bottle or a can left the hand.
+        /// Seconds since a bottle or a can left the hand, and since a body was thrown.
         tossed: f32,
+        hurled: f32,
+        /// Falling with the blade raised, ready to land on somebody: 0..1.
+        dive: f32,
         /// The latest cut went from left to right. They alternate.
         left: bool,
         /// How hard the last landing was, 0..1.
@@ -78,6 +81,8 @@ impl Default for Poise {
             inward: false,
             landed: PAST,
             tossed: PAST,
+            hurled: PAST,
+            dive: 0.,
             left: false,
             impact: 0.,
             armed: 0.,
@@ -155,7 +160,7 @@ impl Game {
         self.motion.set(act);
         self.motion.advance(moved, facing, dt);
 
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.landed, &mut p.tossed, &mut p.tuck] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
             *t = (*t + dt).min(PAST);
         }
         p.clock += dt;

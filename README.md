@@ -21,6 +21,10 @@ On other distributions: Rust 1.85 or newer, a C linker, SDL2 and libGL, then `ca
 
 Quicksaves of older builds no longer load. Options carry over.
 
+### A fresh copy from GitHub
+
+The packed models and textures (`assets/packed`, about 670 MB) are too big for git. Without them the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how the files are made from free sources.
+
 ## Controls
 
 Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade screen also work with the mouse. FIELD OF VIEW is the first line of the options.

@@ -90,8 +90,7 @@ impl Echo {
             glUniform4f(slot(b"echoEye\0"), 0., 0., 0., 0.);
             return;
         };
-        let (f, r) = (c.forward, c.right);
-        let up = V(-f.1 * r.2, f.0 * r.2 - f.2 * r.0, f.1 * r.0);
+        let (f, r, up) = (c.forward, c.right, c.up());
         glUniform4f(slot(b"echoEye\0"), c.eye.0, c.eye.1, c.eye.2, self.size.1 as f32);
         glUniform4f(slot(b"echoAhead\0"), f.0, f.1, f.2, 0.);
         // Divided by the field of view, these lead straight to places in the picture.
