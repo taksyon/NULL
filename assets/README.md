@@ -1,6 +1,6 @@
 # NULL asset pipeline
 
-The game uses the files in `packed/`. These are already built. No network or import tools are needed to play. The engine checks `NULL_ASSETS` for an explicit packed directory, then `assets/packed` beside the executable, then the development checkout. For distribution, copy the packed folder and credits with the binary. Use `--procedural` to bypass file loading and render simple collision proxies for the imported equipment.
+The game uses the files in `packed/`. They are too big for git: `./get-assets.sh` in the main folder fetches them ready to use, and `packed.sha256` lists them with their checksums. No import tools are needed to play. The engine checks `NULL_ASSETS` for an explicit packed directory, then `assets/packed` beside the executable, then the development checkout. For distribution, copy the packed folder and credits with the binary. Use `--procedural` to bypass file loading and render simple collision proxies for the imported equipment.
 
 ## Rebuild from source
 

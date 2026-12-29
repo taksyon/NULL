@@ -1836,7 +1836,7 @@ pub fn run() {
             let there = assets::complete();
             if !there {
                 println!("The packed models and textures are missing (assets/packed).");
-                println!("NULL starts in its plain look. README.md says how to get the full one.");
+                println!("NULL starts in its plain look. ./get-assets.sh fetches the full one.");
             }
             there
         };

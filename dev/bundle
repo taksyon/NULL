@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# bundle NAME: all models and textures of assets/packed in one archive for a release on GitHub.
+# Also writes into get-assets.sh and assets/packed.sha256 which archive belongs to this version
+# of the game, so commit those two. Uploads nothing. What comes next: skill ship-a-build.
+#   dev/bundle playtest-5      a new name each time, older versions of the game keep theirs
+set -euo pipefail
+cd "$(dirname "$0")/.."
+name=${1:?a name for the release, for example playtest-5}
+[[ $name =~ ^[a-z0-9.-]+$ ]] || { echo "only small letters, digits, dots and dashes"; exit 1; }
+out=$PWD/target/null-assets-$name.tar.xz
+mkdir -p target
+cd assets
+files=$(find -L packed -maxdepth 1 -type f -printf '%P\n' | LC_ALL=C sort)
+[ -n "$files" ] || { echo "assets/packed is empty"; exit 1; }
+# Names, paths and addresses of whoever packed them have no business in there.
+words=$(git rev-parse --path-format=absolute --git-common-dir)/private-words
+[ -s "$words" ] || { echo "STOP: write down what must not become public, one pattern a line, in $words"; exit 1; }
+if (cd packed && LC_ALL=C grep -a -i -l -E -f "$words" $files); then echo "STOP: private words in these files"; exit 1; fi
+(cd packed && sha256sum $files) > packed.sha256
+# Always the same order, date and owner: the same files make the same archive. The licences ask
+# to travel with the files.
+tar --dereference --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+  --mtime='2026-01-01 UTC' --transform='s,^licenses,packed/licenses,' \
+  -cf - $(printf 'packed/%s ' $files) licenses | nice xz -T0 -6 > "$out"
+sum=$(sha256sum < "$out" | cut -d' ' -f1)
+down=$(($(stat -c %s "$out") / 1000000)) disk=$(($(cd packed && cat $files | wc -c) / 1000000))
+sed -i -E "s/^release=.*/release=$name/; s/^sum=.*/sum=$sum/; s/[0-9]+ MB to download, [0-9]+ MB on the/$down MB to download, $disk MB on the/" ../get-assets.sh
+echo "$out: $(wc -w <<< "$files") files, $disk MB, packed $down MB"
+echo "$sum"

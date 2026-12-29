@@ -4,6 +4,8 @@
 # for git and can be made again: see assets/README.md.
 /assets/source/
 /assets/packed/
+/assets/null-assets-*
+/assets/unpacked.*
 __pycache__/
 # Pictures and measurements from visual checks.
 *.rgba

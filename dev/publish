@@ -36,6 +36,8 @@ new=$(git commit-tree "$tree" -p origin/main -F "$msg")
 if [ "$home" = "$here" ]; then git reset -q --soft "$new"; else git -C "$home" merge -q --ff-only "$new"; fi
 git push -q origin main
 echo "published: $(git log --oneline -1 "$new")"
+# Models and textures travel in a release, not in git.
+./get-assets.sh --check || echo "A fresh copy gets other ones: skill ship-a-build, Big files."
 [ "$home" != "$here" ] || exit 0
 
 git merge -q -m "Published" main

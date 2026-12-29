@@ -57,8 +57,9 @@ begin a new task with a fresh agent instead of a full one.
 - Rules send a `Cue`, `src/audio/cues.rs` says what it sounds like.
 - Metres. x is east, y up, z south, so north is -z. `yaw` 0 looks north, 90 east. The street
   starts at (0, 0, 19), the storeys of the tower are at 0.3, 5, 10, 15, 20 and 25.
-- `tools/` turns free assets into `assets/packed/`, 670 MB that are not in git. Without them the game
-  runs with a plain look, and the tests that examine them are skipped.
+- `tools/` turns free assets into `assets/packed/`, 706 MB that are not in git. `./get-assets.sh`
+  fetches them from a release. Without them the game runs with a plain look, and the tests that
+  examine them are skipped.
 
 ## Rules
 

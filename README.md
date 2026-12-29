@@ -23,7 +23,11 @@ Quicksaves of older builds no longer load. Options carry over.
 
 ### A fresh copy from GitHub
 
-The packed models and textures (`assets/packed`, about 670 MB) are too big for git. Without them the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how the files are made from free sources.
+    ./get-assets.sh
+
+The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-4) that belongs to this version (287 MB), checks them and unpacks them into `assets/packed` (706 MB). Once is enough. After an update run it again: it only downloads what has changed.
+
+Without these files the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how they are made from free sources.
 
 ## Controls
 
@@ -199,6 +203,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | `dev/compare OLD_PROGRAM spawn lobby` | Shows what a change did to the picture |
 | `dev/bench`, `dev/slow bench` | Frame rates, on either graphics card. See [PERFORMANCE.md](PERFORMANCE.md) |
 | `dev/lane NAME`, `dev/publish MESSAGE_FILE` | A second working folder, and one commit on GitHub after all checks |
+| `dev/bundle NAME` | Packs the models and textures for a release |
 
 ### Working on it with an AI agent
 

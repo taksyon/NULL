@@ -17,7 +17,7 @@ pub fn read(name: &str) -> Vec<u8> {
     let path = root().join(name);
     std::fs::read(&path).unwrap_or_else(|err| {
         panic!(
-            "{}: {err}. Run python3 -B tools/pack_assets.py or use --procedural",
+            "{}: {err}. Run ./get-assets.sh or use --procedural",
             path.display()
         )
     })

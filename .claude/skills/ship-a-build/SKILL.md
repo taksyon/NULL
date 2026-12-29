@@ -45,6 +45,20 @@ with force, never push another branch.
 The repository is public. `private-words` in the `.git` folder lists what must not get out, and the script
 refuses to work without it.
 
+## Big files
+
+Models and textures are not in git. `./get-assets.sh` fetches them from a release, and
+`assets/packed.sha256` says which ones belong to this version. When a packed file has changed,
+`dev/publish` names it at the end: a fresh copy would still get the old one, and clips that do not
+fit the code are left out. Then a new release is due. It is public, so ask the user first.
+
+1. `dev/bundle playtest-5` (25 s): packs `target/null-assets-playtest-5.tar.xz` and writes name and
+   checksum into `get-assets.sh`. A new name each time, older versions of the game keep theirs.
+2. `gh release create playtest-5 target/null-assets-playtest-5.tar.xz --draft --target main
+   --title "..." --notes-file ...`. Nobody sees a draft.
+3. Commit, `dev/publish`, then at once `gh release edit playtest-5 --draft=false`.
+4. A fresh clone, `./get-assets.sh`, `dev/test`: the same number of tests as here.
+
 ## Hand over a playtest
 
 A person will spend an hour with this build, so nothing in it may be half done.
