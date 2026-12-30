@@ -251,6 +251,8 @@ mod freight;
 mod hud;
 // Text of the overlay.
 // From the start of the program to its first picture.
+#[path = "doorbell.rs"]
+mod doorbell;
 #[path = "loading.rs"]
 mod loading;
 #[path = "letters.rs"]
@@ -2059,6 +2061,7 @@ pub fn run() {
         let mut locked = false;
         let mut full = false;
         let mut frame = 0;
+        let mut doorbell = doorbell::Doorbell::wanted();
         loop {
             let mut ev = [0u64; 8];
             while SDL_PollEvent(ev.as_mut_ptr()) != 0 {
@@ -2263,6 +2266,9 @@ pub fn run() {
             if w < 2 || h < 2 {
                 std::thread::sleep(std::time::Duration::from_millis(60));
                 continue;
+            }
+            if doorbell.as_mut().is_some_and(|d| d.ring((w, h), &g, view.ui.started)) {
+                return;
             }
             if preview {
                 g.menu = frame == 0;

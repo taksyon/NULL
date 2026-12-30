@@ -38,7 +38,8 @@ and `PERFORMANCE.md` unless the job is speed.
 | A shader | the same once more on the slower kind of card: `dev/slow shot spawn` |
 | Only the inside, not the look | `dev/compare OLD_PROGRAM spawn lobby` |
 | Speed | `dev/bench`, with nothing else running |
-| Before every commit | `dev/test` (50 s): all tests, prints only what failed |
+| Loading, menus, order of set-up | `dev/start` (10 s): the only one that opens the game as a player does |
+| Before every commit | `dev/test` (60 s): all tests, prints only what failed |
 
 A page of pictures costs about 1,500 tokens whether it holds one or sixteen. So collect what you
 want to see on one page and enlarge a detail with `dev/crop`. `dev/play` without pictures costs

@@ -30,7 +30,9 @@ same time. Only `dev/bench` needs the machine for itself.
 4. Every lane writes `docs/agents/MAP.md`, so it is in conflict each time. Never solve that by hand:
    `dev/peek -m && git add docs/agents/MAP.md`.
 5. Packed files are not in git. Take the ones that belong to the code of that lane.
-6. `dev/test`, then `dev/compare` with the build before, then films of the two things together.
+6. `dev/test`, then `dev/start`, then `dev/compare` with the build before, then films of the two things together.
+   Tests, photographs and measurements all skip the loading picture and the title. After the merge of the fifth
+   build every one of them passed, and the game stopped while loading.
 
 ## Publish
 

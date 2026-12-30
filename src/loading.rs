@@ -19,12 +19,15 @@ extern "C" {
     fn SDL_GL_GetProcAddress(name: *const u8) -> *const c_void;
     fn SDL_GL_ExtensionSupported(name: *const u8) -> i32;
     fn SDL_PumpEvents();
+    fn glActiveTexture(unit: u32);
     fn glBindAttribLocation(program: u32, slot: u32, name: *const u8);
     /// Microseconds that all threads of the program have worked so far.
     fn clock() -> i64;
 }
 /// Has the driver finished a program? Asking anything else would wait for it.
 const COMPLETION: u32 = 0x91B1;
+const CURRENT_PROGRAM: u32 = 0x8B8D;
+const ACTIVE_TEXTURE: u32 = 0x84E0;
 /// Vertex shader of everything that covers the whole picture.
 pub(super) const COVER: &str = "#version 120\nvoid main(){gl_Position=vec4(gl_Vertex.xy,0.,1.);}";
 
@@ -214,9 +217,17 @@ fn progress() -> f32 {
 unsafe fn show() {
     // Taken out while it draws: the letters have a shader of their own to wait for.
     let Some(window) = WINDOW.take() else { return };
+    // Whoever is interrupted by this picture goes on as if nothing had happened, for example
+    // with telling a program where its textures are. That went wrong once: the values went to
+    // the wrong program, and the game stopped before it had begun.
+    let (mut program, mut unit) = (0, 0);
+    glGetIntegerv(CURRENT_PROGRAM, &mut program);
+    glGetIntegerv(ACTIVE_TEXTURE, &mut unit);
     let (mut w, mut h) = (0, 0);
     SDL_GL_GetDrawableSize(window, &mut w, &mut h);
     paint(w, h, progress(), LINE.get());
+    glUseProgram(program as u32);
+    glActiveTexture(unit as u32);
     SDL_GL_SwapWindow(window);
     SDL_PumpEvents();
     WINDOW.set(Some(window));

@@ -187,7 +187,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Drawing a picture
 
-- `render.rs` 2388: The window, what the keys and the mouse do, and the order in which a picture is drawn
+- `render.rs` 2394: The window, what the keys and the mouse do, and the order in which a picture is drawn
 - `light.rs` 350: Full-quality scene targets
 - `hall.rs` 1306: Draws the headquarters, the streets around it and the undercity
 - `city.rs` 519: Puts the city around the platform together and draws it: towers, low roofs, bridges, struts, cables, and the motorways far below
@@ -330,7 +330,8 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Not sorted yet (add them to AREAS in dev/peek)
 
-- `loading.rs` 248: From the start of the program to its first picture: the shaders go to the graphics driver all at once, and a quiet picture says how far everything is
+- `doorbell.rs` 75: Starts the game the way a player does, and says whether it opens: --start, for dev/start
+- `loading.rs` 259: From the start of the program to its first picture: the shaders go to the graphics driver all at once, and a quiet picture says how far everything is
 - `slots.rs` 155: Which picture sits where on the graphics card: the only place that gives out the numbers
 
 ## Shaders (GLSL 1.20)

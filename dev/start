@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# start: does the game open for a player? Starts it exactly as play.sh does, with the picture
+# that says how far it is and with the title, but without a window. Then it presses RETURN, F5
+# and F8. Build first. Takes 10 seconds. src/doorbell.rs says what is looked at.
+#   dev/start              dev/start --low              dev/slow start
+#   SAVES=~/.config/null dev/start     with copies of real options and a real quicksave
+cd "$(dirname "$0")/.." || exit 1
+dev/fresh || exit 1
+# Never with the player's own files.
+own=$(mktemp -d); trap 'rm -rf "$own"' EXIT
+mkdir "$own/null"
+if [ -n "${SAVES:-}" ]; then cp "$SAVES"/* "$own/null/"; fi
+export XDG_CONFIG_HOME=$own SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
+said=$(dev/slot gpu 3 dev/inside "timeout 120 target/release/null --start $* 2>&1")
+echo "$said" | grep -v "^start \|^Light"
+[[ $said == *STARTED* ]] || { echo "THE GAME DOES NOT START"; exit 1; }

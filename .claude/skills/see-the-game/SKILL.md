@@ -11,6 +11,7 @@ shows the old game. Then take the cheapest way that answers the question:
 | Question | Way | Time, tokens |
 | --- | --- | --- |
 | What happens? Rules, movement, guards, sounds | `dev/play "STEPS"` | 0.2 s, 40 a step |
+| Does it open for a player? Loading, title, new game, save, load | `dev/start` | 10 s, 60 |
 | What does it look like? | `dev/shot NAME...`, look at `shots/sheet.jpg` | 5 s, 1,500 a page |
 | How does it move? | `dev/film SHOT STEP COUNT`, look at `shots/film.jpg` | 8 s, 1,500 a page |
 | What stands where? | `dev/plan` | 1 s, 900 as letters |

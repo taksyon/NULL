@@ -4,7 +4,7 @@
 # folder up to date: sources, packed files that changed, a fresh build, one picture to prove
 # that it starts. Stops, and changes nothing, when
 #   * something is not committed, or main has moved on (git merge main first),
-#   * a test fails,
+#   * a test fails, or the game does not open for a player (dev/start),
 #   * a private word would become public. Patterns, one per line, are in private-words in the
 #     .git folder, which is never pushed: names, mail addresses, home folders.
 set -euo pipefail
@@ -20,6 +20,9 @@ home=$(git worktree list --porcelain | awk '/^worktree /{w = substr($0, 10)} $0 
 
 result=$(dev/test || true); echo "$result"
 [[ $result == *"test result: ok"* && $result != *FAILED* ]] || stop "tests"
+# Tests never open the game. Once all of them passed and it stopped while loading.
+dev/build > /dev/null 2>&1 || stop "it does not build"
+dev/start || stop "the game does not start"
 [ -z "$(git status --porcelain)" ] || { git status --short | head; stop "not everything is committed"; }
 [ -z "$(git -C "$home" status --porcelain)" ] || stop "$home has open changes"
 git fetch -q origin
