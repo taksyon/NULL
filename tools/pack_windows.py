@@ -970,12 +970,12 @@ def gate(x, y, color, kind, r):
     if r.random() < 0.55:
         for q in (x - 0.17, x + w + 0.10 if r.random() < 0.3 else x - 0.17):
             box((q - 0.055, y - 0.004, 0.95), (q + 0.055, y, 1.95), red)
-            for k, c in enumerate("\u51fa\u5165\u5e73\u5b89"):
+            for k, c in enumerate("LUCK"):
                 writing(c, (q, y - 0.006, 1.84 - 0.22 * k), 0.085, gold)
     if r.random() < 0.6:
         o = box((-0.10, -0.002, -0.10), (0.10, 0.002, 0.10), red)
         o.rotation_euler, o.location = (0, math.radians(45 + r.uniform(-4, 4)), 0), (x + w / 2, y - 0.045, 1.62)
-        writing("\u798f", (x + w / 2, y - 0.05, 1.62), 0.13, gold, 180 if r.random() < 0.5 else 0)
+        writing("7", (x + w / 2, y - 0.05, 1.62), 0.13, gold, 180 if r.random() < 0.5 else 0)
 
 
 def kitchen_window(x0, x1, y, r):

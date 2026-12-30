@@ -64,7 +64,8 @@ impl Game {
             return e;
         }
         let (d, length) = self.reach_back();
-        e + d * length.min(self.boom.room).min(self.room_behind(d))
+        // The lens is in front of the eye, so that is where one has to be.
+        e + d * (length.min(self.boom.room).min(self.room_behind(d)) * (1. - self.optic))
     }
     /// Is there enough distance to show the player's own body?
     pub fn body_in_view(&self) -> bool {

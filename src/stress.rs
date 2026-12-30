@@ -47,7 +47,8 @@ fn wrong(g: &Game) -> Option<String> {
     if !g.cheats.fly && g.b.p.1 < -15. {
         return Some(format!("below the world, and nothing happens: {:?}", g.b.p));
     }
-    if g.b.p.0.abs() > 400. || g.b.p.2.abs() > 400. || g.b.p.1 > 400. {
+    // Whoever flies through walls for a test may go where they like, and the wheel makes them fast.
+    if !g.cheats.fly && (g.b.p.0.abs() > 400. || g.b.p.2.abs() > 400. || g.b.p.1 > 400.) {
         return Some(format!("the player left the world: {:?}", g.b.p));
     }
     if g.guards.len() != level().cast.len() {
@@ -60,6 +61,9 @@ fn wrong(g: &Game) -> Option<String> {
         if b.b.p.1 < -130. && b.hp > 0 && !b.dormant {
             return Some(format!("{i} {:?} {:?} fell out of the world: {:?}", b.role, b.mind, b.b.p));
         }
+    }
+    if !(0. ..=1.).contains(&g.optic) || !(1. ..=8.01).contains(&g.oculus.power()) {
+        return Some(format!("the lens is {} out and {:?}", g.optic, g.oculus));
     }
     if g.ammo.iter().any(|n| *n < 0) || g.credits < 0 || g.shards < 0 || g.plans < 0 {
         return Some(format!("rounds {:?} credits {} shards {} plans {}", g.ammo, g.credits, g.shards, g.plans));
@@ -76,15 +80,17 @@ fn busy(g: &Game) -> Vec<String> {
     say(g.haul.is_some(), "haul");
     say(g.finish.is_some(), "finish");
     say(g.assassin.now.is_some(), "assassination");
-    say(g.reel.is_some(), "reel");
+    say(g.grapple.out() && g.grapple.phase != grapple::Phase::Hang, "line");
+    say(g.at_piano(), "piano");
     say(g.windup.is_some(), "windup");
     say(g.grab.is_some(), "grab");
     say(g.climber.line.is_some(), "rope");
     say(g.slide > 0., "slide");
     say(g.aim, "aim");
+    say(g.optic > 0. || g.oculus.down.is_some(), "lens");
     say(g.arc.lit, "arc");
     say(g.block, "block");
-    say(!g.b.ground && g.climber.on.is_none() && g.remote.is_none(), "air");
+    say(!g.b.ground && g.climber.on.is_none() && !g.grapple.pulls() && g.remote.is_none(), "air");
     out
 }
 
@@ -269,6 +275,25 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             plan.extend([(0.1, vec![[key('V'), LMB, 33][luck.next(3)]]), (long, vec![]), (long * 2., vec![key('W')]), (0.1, vec![[key('V'), key('G'), LMB, SPACE, 33][luck.next(5)]]), (1., vec![])]);
             format!("glass {i}")
         }
+        24..=27 => {
+            // The line, at people, at things and at whatever is up there. Then anything at all.
+            if g.carry.is_some() || g.grab.is_some() {
+                return "hands full".into();
+            }
+            (g.round, g.ammo[HOOK]) = (HOOK, g.ammo[HOOK].max(3));
+            let target = match luck.next(6) {
+                0 => close(g, &|_| true).map(|i| g.guards[i].b.p + Y),
+                1 => g.boxes.iter().map(|b| b.p + Y * 0.5).min_by(|a, b| (*a - here).len().total_cmp(&(*b - here).len())),
+                _ => None,
+            };
+            let (turn, up) = (luck.share() * 6.28, luck.share() * 1.6 - 0.25);
+            look_at(g, target.unwrap_or(g.eye() + V(turn.sin(), up, turn.cos())));
+            let words = g.prospect().words();
+            let next = [vec![SPACE], vec![key('V')], vec![key('G')], vec![CTRL], vec![key('W')], vec![key('S')], vec![key('A'), key('W')], vec![key('F')], vec![30], vec![LMB]];
+            let (one, two) = (next[luck.next(10)].clone(), next[luck.next(10)].clone());
+            plan.extend([(0.1, vec![LMB]), (long, vec![]), (long, one), (long, two), (0.8, vec![])]);
+            format!("line: {words}")
+        }
         _ => {
             // Down onto somebody, with the blade up or with bare hands.
             let Some(i) = close(g, &|b| b.up() && b.b.ground) else { return "nobody".into() };
@@ -358,7 +383,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 held.retain(|k| !(*k == LMB || *k == RMB || *k == MMB));
             }
             let mut said = String::new();
-            match luck.next(64) {
+            match luck.next(68) {
                 k @ 40.. => {
                     held.clear();
                     said = prepare(&mut r.g, k - 40, &mut luck, &mut plan);
@@ -463,6 +488,19 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                     said = "alarm".into();
                 }
                 _ => {}
+            }
+            if quiet < 0. && luck.next(6) == 0 {
+                // The wheel, often with USE down: a round, or the lens in the mask.
+                if luck.next(4) != 0 {
+                    held.push(key('F'));
+                }
+                r.hands(&held);
+                let up = if luck.next(4) == 0 { -1 } else { 1 };
+                for _ in 0..luck.next(9) {
+                    if !r.g.frozen() {
+                        r.g.wheel(up);
+                    }
+                }
             }
             spin = ((luck.share() - 0.5) * 6., (luck.share() - 0.5) * 2.);
             if said.is_empty() {

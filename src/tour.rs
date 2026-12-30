@@ -648,6 +648,8 @@ fn stops() -> Vec<Stop> {
         stop("bridge", V(0., 21.6, -22.5), V(0., 21.4, -34.)),
         stop("vault", V(0., 21.6, -13.), V(0., 22., -21.)),
         stop("penthouse", V(-9.5, 26.6, -43.), V(4., 25.4, -56.)),
+        stop("piano", V(-5.2, 26.7, -43.2), V(-7.4, 25.8, -44.4)),
+        stop("piano-inside", V(-7.0, 26.55, -45.35), V(-7.75, 25.9, -44.3)),
         stop("glass-floor", V(0., 26.8, -57.), V(0., 20., -51.)),
         stop("study", V(4., 26.6, -58.9), V(-1., 25.6, -63.)),
         stop("bedroom", V(-3.8, 26.6, -58.8), V(-9., 25.4, -63.5)),
@@ -1025,6 +1027,11 @@ fn stops() -> Vec<Stop> {
         Stop { setup: |g| { solved(g); lid(g); }, ..stop("marker-whole-crouch", V(0., 1.6, 19.), V(0., 3.7, 12.)) },
         Stop { setup: |g| solved(g), ..stop("marker-whole-air", V(0., 5.6, 11.), V(-6., 6.2, 4.)) },
         Stop { setup: |g| solved(g), ..stop("marker-whole-pipe", V(-23., 1.6, -30.4), V(-18.87, 2.60, -33.03)) },
+        // The first pictures of a jump: the marker flies apart. And too little Flux in midair and
+        // on a pipe.
+        Stop { setup: |g| flung(g), ..stop("marker-flung", V(0., 1.6, 19.), V(1.2, 0., 13.)) },
+        Stop { setup: |g| { g.aim = true; g.energy = 0.; }, ..stop("marker-poor-air", V(0., 5.6, 11.), V(-6., 6.2, 4.)) },
+        Stop { setup: |g| { g.aim = true; g.energy = 0.; }, ..stop("marker-poor-pipe", V(-23.20, 1.6, 7.70), V(-20.60, 2.60, 8.60)) },
         // Straight ahead and as far as possible, the most common aim of all: the crosshair is
         // in the middle of a small figure.
         Stop { setup: |g| calm(g, 1), ..stop("marker-level-a", V(-0.7, 1.6, -11.6), V(-0.7, 1.08, -21.6)) },
@@ -1322,6 +1329,14 @@ fn broken(g: &mut Game, n: usize) {
     g.aim = true;
     // Half a second passes before the picture.
     g.cipher.seek(n + 2, 0.5, |b| !b.whole);
+}
+
+/// A Glitch has just begun and has not carried the eye anywhere yet.
+fn flung(g: &mut Game) {
+    g.rift.open(3, V(1.2, 0., 13.), rift::Deed::default());
+    (g.rift.tear, g.rift.join, g.rift.world) = (0, 0, 0);
+    // Half a second passes before the picture.
+    g.rift.age = -0.47;
 }
 
 /// The same between two interrupts.

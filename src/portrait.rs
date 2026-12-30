@@ -7,6 +7,8 @@
 use super::*;
 #[path = "arcshots.rs"]
 mod arcshots;
+#[path = "gearshots.rs"]
+mod gearshots;
 use crate::cuts::{self, Met, Stroke};
 
 /// Both hands at once.
@@ -408,6 +410,13 @@ fn ledge(s: &mut Scenery, tall: f32, pitch: f32) {
     s.hold(&[W], 0.);
 }
 
+/// Standing in the white light of the lobby, facing the street.
+fn indoors(s: &mut Scenery) {
+    s.g.b.p = V(0., 0.3, -40.);
+    s.g.yaw = std::f32::consts::PI;
+    s.hold(&[], 1.)
+}
+
 /// Halfway down one of the ropes of lines.rs.
 fn riding(s: &mut Scenery) {
     let (a, b) = lines::LINES[1];
@@ -447,6 +456,15 @@ fn outside() -> Vec<Shot> {
         shot("hero-right", from(-90., 2.9, 1.35, 0.95), stand),
         shot("hero-quarter", from(145., 2.6, 1.7, 1.0), stand),
         shot("hero-face", from(22., 0.95, 1.62, 1.56), stand),
+        // The mask from close by, from both sides, across a street and in white light.
+        shot("hero-mask-near", from(4., 0.62, 1.62, 1.60), stand),
+        shot("hero-mask-right", from(-52., 0.70, 1.62, 1.58), stand),
+        shot("hero-mask-left", from(62., 0.70, 1.62, 1.58), stand),
+        shot("hero-mask-four", from(-14., 4., 1.55, 1.15), stand),
+        shot("hero-mask-fifteen", from(8., 15., 1.6, 1.1), stand),
+        shot("hero-lobby", from(-18., 2.6, 1.45, 1.0), indoors),
+        shot("hero-lobby-near", from(-10., 0.85, 1.62, 1.52), indoors),
+        shot("hero-lobby-back", from(158., 2.6, 1.7, 1.0), indoors),
         shot("hero-shoulders", from(200., 1.25, 1.75, 1.35), stand),
         shot("hero-armed", from(-35., 2.7, 1.3, 0.95), armed),
         shot("hero-fist", from(-50., 1.1, 1.15, 0.90), armed),
@@ -1827,7 +1845,7 @@ pub(super) unsafe fn capture(
     // One picture per shot, or one shot many times.
     let mut plan: Vec<(Shot, Option<(f32, usize)>)> = Vec::new();
     let extra = breakage::shots().into_iter().chain(folk::shots());
-    for shot in outside().into_iter().chain(inside()).chain(duet::shots()).chain(ambush::shots()).chain(jumps()).chain(veils()).chain(arcshots::all()).chain(extra) {
+    for shot in outside().into_iter().chain(inside()).chain(duet::shots()).chain(ambush::shots()).chain(jumps()).chain(veils()).chain(arcshots::all()).chain(gearshots::all()).chain(gearshots::lenses()).chain(extra) {
         let film = wanted.iter().find_map(|w| {
             let mut parts = w.strip_prefix("film=")?.split(',');
             let (name, step, count) = (parts.next()?, parts.next()?.parse::<f32>().ok()?, parts.next()?.parse::<usize>().ok()?);

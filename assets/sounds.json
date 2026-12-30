@@ -2047,5 +2047,50 @@
     "license": "CC0-1.0",
     "size": 854326,
     "sha256": "bbab3d0cd90a80775b369da6f8357c9d5ea2b231141d637c41813c2c5a345d4b"
+  },
+  "freesound/drill_run.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/147019.wav",
+    "page": "https://freesound.org/people/xxqmanxx/sounds/147019/",
+    "title": "Power Drill.wav",
+    "author": "xxqmanxx",
+    "license": "CC0-1.0",
+    "size": 604238,
+    "sha256": "9b4487fb760ffd2a31b36bff31432237c9ee9f546121945a8caa0a31917f9754"
+  },
+  "freesound/zoom_motor.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/154795.wav",
+    "page": "https://freesound.org/people/sheepfilms/sounds/154795/",
+    "title": "Zoom Camera",
+    "author": "sheepfilms",
+    "license": "CC0-1.0",
+    "size": 332298,
+    "sha256": "098c155f5d51c815a7dba5ab73b6d142e62f3b2c979a0294d693c69e665cc7e9"
+  },
+  "freesound/autofocus.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/116608.wav",
+    "page": "https://freesound.org/people/mrmccormack/sounds/116608/",
+    "title": "MrM_OldAutoFocus_Nikon2020.wav",
+    "author": "mrmccormack",
+    "license": "CC0-1.0",
+    "size": 2290234,
+    "sha256": "ff772c0a873c5fcfc84b56d568881dc14dec1c880bf70bac7002108db371dab7"
+  },
+  "freesound/wire_spool.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/329356.wav",
+    "page": "https://freesound.org/people/bassoonrckr/sounds/329356/",
+    "title": "Constant Wire spool.wav",
+    "author": "bassoonrckr",
+    "license": "CC0-1.0",
+    "size": 282046,
+    "sha256": "efbb0781160e73100075c040513ae8096c640f127353956169222fb334531209"
+  },
+  "freesound/ruler_snap.wav": {
+    "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/82801.wav",
+    "page": "https://freesound.org/people/payattention/sounds/82801/",
+    "title": "snapping ruler vibration.aif",
+    "author": "payattention",
+    "license": "CC0-1.0",
+    "size": 713302,
+    "sha256": "9afd6c9aba2fb1d477eaf51b428cb53c68a2255c5c2f12d3f197eca7789634a7"
   }
 }

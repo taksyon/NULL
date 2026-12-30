@@ -96,7 +96,7 @@ impl Splatter {
         for s in others.into_iter().chain(pools) {
             let Some(last) = s.marks.last() else { continue };
             let wide = if s.kind == Spill::Pool { last.wide * 1.5 } else { WIDE };
-            if s.age <= 0. || (s.p - camera.eye).len() > FAR || !camera.sees(s.p, wide) {
+            if s.age <= 0. || camera.away(s.p) > FAR || !camera.sees(s.p, wide) {
                 continue;
             }
             let shape = (s.marks.len(), [s.p.0, s.p.1, s.p.2, last.wide].map(f32::to_bits), half);
@@ -213,7 +213,7 @@ fn lay(s: &Stain, half: bool, b: &mut Batch) {
 pub(super) fn mist(g: &Game, camera: &hall::Camera, puffs: &mut Vec<Puff>) {
     const LONG: f32 = 0.30;
     for s in g.stains.iter().filter(|s| shown() && s.kind != Spill::Pool && s.age < LONG) {
-        if (s.p - camera.eye).len() > FAR || !camera.sees(s.p, 1.) {
+        if camera.away(s.p) > FAR || !camera.sees(s.p, 1.) {
             continue;
         }
         let light = lamps::at(g, s.p);

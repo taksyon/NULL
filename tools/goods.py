@@ -53,8 +53,8 @@ if bpy:
 SIZE = 1024
 SIGNS = ROOT / "assets" / "source" / "signs"
 FONTS = {
-    "kana": SIGNS / "MPLUSRounded1c-Regular.ttf",
-    "thin": SIGNS / "MPLUSRounded1c-Light.ttf",
+    "round": SIGNS / "TiltNeon.ttf",
+    "pen": SIGNS / "Sacramento-Regular.ttf",
     "fat": SIGNS / "DelaGothicOne-Regular.ttf",
     "bold": ROOT / "assets" / "source" / "fonts" / "BarlowCondensed-Bold.ttf",
     "plain": ROOT / "assets" / "source" / "fonts" / "BarlowCondensed-Medium.ttf",
@@ -339,6 +339,7 @@ def sheet(w, h, material, bend=lambda s, t: (0, 0, 0), n=(1, 1), thick=0.0):
     return solid("sheet", points, faces, material, uv)
 
 
+WIDTHS = {}  # how wide a line of text is at size 1
 PRINTS = {}
 
 
@@ -366,12 +367,26 @@ def text(font, size, colour, x, y, words, gravity="NorthWest", turn=0):
     return ["-font", str(FONTS[font]), "-pointsize", str(size), "-fill", colour, "-stroke", "none", "-gravity", gravity, "-annotate", at, words]
 
 
-def down(font, size, colour, x, y, words, step=1.02):
-    """Japanese from top to bottom."""
-    out = []
-    for i, c in enumerate(words):
-        out += text(font, size, colour, x, int(y + i * size * step), c)
-    return out
+def wide(font, size, words):
+    """How many dots a line of text is wide."""
+    key = (font, words)
+    if key not in WIDTHS:
+        run = subprocess.run(["magick", "-font", str(FONTS[font]), "-pointsize", "100", f"label:{words}", "-format", "%w", "info:"], capture_output=True, text=True, check=True)
+        WIDTHS[key] = float(run.stdout) / 100
+    return WIDTHS[key] * size
+
+
+def fitted(font, size, room, colour, x, y, words, gravity="North", turn=0):
+    """The same as `text`, but smaller where it would be wider than `room`, and then lower, so
+    that it stays on its line."""
+    real = min(size, size * room / max(wide(font, size, words), 1))
+    return text(font, round(real, 1), colour, x, int(y + (size - real) * 0.62), words, gravity, turn)
+
+
+def climbing(font, size, room, colour, x, y, words):
+    """Words that run downwards. `x` is the middle of the line, `y` where it begins."""
+    real = min(size, size * room / max(wide(font, size, words), 1))
+    return ["-font", str(FONTS[font]), "-pointsize", f"{real:.1f}", "-fill", colour, "-stroke", "none", "-draw", f"translate {x - real * 0.33:.1f},{y} rotate 90 text 0,0 '{words}'"]
 
 
 # ---- gravity ------------------------------------------------------------------------------------
@@ -846,10 +861,10 @@ def bottle(x, y, z, r, h, colour, cap, label=None, turn=0):
     return out
 
 
-def label(name, back, ink, words, small="N7 QUARTER BOTTLING"):
+def label(name, back, ink, words, face="fat", small="N7 QUARTER BOTTLING"):
     w, h = 256, 160
     return printed(f"label-{name}", w, h, ["-fill", "none", "-stroke", ink, "-strokewidth", 3, "-draw", f"rectangle 8,8 {w - 9},{h - 9}",
-                                           *text("fat", 58, ink, 0, 34, words, "North"), *text("plain", 20, ink, 0, 118, small, "North")], 0.6, back, 0.3)
+                                           *fitted(face, 58, w - 34, ink, 0, 34, words), *text("plain", 20, ink, 0, 118, small, "North")], 0.6, back, 0.3)
 
 
 @page("kitchen", "counter")
@@ -873,8 +888,8 @@ def sauces():
     tray = skin("lacquer", (0.17, 0.05, 0.04), 0.28, 0, 0.3, 12)
     out = [board((0.36, 0.17, 0.012), tray, 0.003), place(board((0.36, 0.008, 0.026), tray), 0, -0.081), place(board((0.36, 0.008, 0.026), tray), 0, 0.081),
            place(board((0.008, 0.17, 0.026), tray), -0.176), place(board((0.008, 0.17, 0.026), tray), 0.176)]
-    out += bottle(-0.130, 0.025, 0.012, 0.030, 0.185, (0.07, 0.035, 0.025), (0.55, 0.08, 0.06), label("soy", "#b9a36a", "#5a1410", "醤油"))
-    out += bottle(-0.060, 0.035, 0.012, 0.026, 0.165, (0.26, 0.17, 0.07), (0.12, 0.25, 0.14), label("vinegar", "#c9c3ae", "#1f3a28", "酢"), 14)
+    out += bottle(-0.130, 0.025, 0.012, 0.030, 0.185, (0.07, 0.035, 0.025), (0.55, 0.08, 0.06), label("soy", "#b9a36a", "#5a1410", "SOY"))
+    out += bottle(-0.060, 0.035, 0.012, 0.026, 0.165, (0.26, 0.17, 0.07), (0.12, 0.25, 0.14), label("vinegar", "#c9c3ae", "#1f3a28", "SOUR"), 14)
     chilli = skin("chilli", (0.42, 0.07, 0.03), 0.25, 0, 0.5, 60)
     out.append(place(lathe([(0.026, 0), (0.030, 0.008), (0.031, 0.052), (0.028, 0.055), (0.026, 0.050), (0, 0.048)], chilli, 14), 0.010, 0.02, 0.012))
     out.append(tube([(0.012, 0.022, 0.06), (0.040, 0.030, 0.10), (0.055, 0.034, 0.108)], 0.0022, steel(), 5))
@@ -975,8 +990,8 @@ def pantry():
                    put("cleaner_tin_01", 0.30 + (i - 3) * 0.10, -0.12 + r.uniform(-0.02, 0.02), low, r.uniform(0, 360), triangles=260, dye=[(0.7, 0.9, 0.6), (0.8, 0.7, 0.4), (0.6, 0.5, 0.5)][i - 3]))
     out.append(put("vintage_electric_kettle", 0.66, -0.13, low, 28, triangles=1100, dye=(0.75, 0.72, 0.68)))
     x = -0.74
-    kinds = [((0.10, 0.05, 0.03), (0.55, 0.08, 0.06), label("sake", "#c7bfa6", "#23201c", "酒")), ((0.06, 0.11, 0.06), (0.75, 0.68, 0.40), label("oil", "#a8862f", "#2a1808", "胡麻油")),
-             ((0.09, 0.045, 0.03), (0.10, 0.10, 0.10), label("soy", "#b9a36a", "#5a1410", "醤油"))]
+    kinds = [((0.10, 0.05, 0.03), (0.55, 0.08, 0.06), label("sake", "#c7bfa6", "#23201c", "No. 7")), ((0.06, 0.11, 0.06), (0.75, 0.68, 0.40), label("oil", "#a8862f", "#2a1808", "SESAME")),
+             ((0.09, 0.045, 0.03), (0.10, 0.10, 0.10), label("soy", "#b9a36a", "#5a1410", "SOY"))]
     for i in range(7):
         c, cap, l = kinds[i % 3 if i != 4 else 0]
         out += bottle(x, -0.13 + r.uniform(-0.03, 0.03), high, 0.038 + 0.004 * (i % 2), 0.29 + 0.03 * (i % 3), c, cap, l, r.uniform(-60, 60))
@@ -987,8 +1002,8 @@ def pantry():
     out.append(put("jug_01", 0.53, -0.12, high, 215, triangles=500, dye=(0.75, 0.72, 0.68)))
     out.append(put("wooden_bowl_02", 0.70, -0.13, high, 40, size=1.1, triangles=260))
     # Slips of paper with what is in there.
-    for i, words in enumerate(("塩", "鰹節", "唐辛子")):
-        slip = printed(f"slip-{i}", 100, 60, text("kana", 34, "#2a2622", 0, 6, words, "North"), 0.8, "#c9bf9c")
+    for i, words in enumerate(("SALT", "DRIED FISH", "CHILLI")):
+        slip = printed(f"slip-{i}", 100, 60, fitted("round", 34, 88, "#2a2622", 0, 6, words), 0.8, "#c9bf9c")
         out.append(place(sheet(0.06, 0.036, slip), -0.70 + i * 0.36, -0.262, -0.006 + 0.0, r.uniform(-3, 3)))
     return out
 
@@ -1073,7 +1088,7 @@ def old_wood():
 
 def tag(words, price, x, y, z, turn=0, lean=-12, ink="#7a1c12"):
     """A price, written by hand on a piece of cardboard."""
-    paper = printed(f"tag {words} {price}", 160, 112, [*text("kana", 44, "#26221d", 0, 4, words, "North"), *text("fat", 50, ink, 0, 50, price, "North")], 0.85, "#c8b583", 0.3)
+    paper = printed(f"tag {words} {price}", 160, 112, [*fitted("round", 44, 146, "#26221d", 0, 4, words), *fitted("fat", 50, 146, ink, 0, 50, price)], 0.85, "#c8b583", 0.3)
     return place(sheet(0.115, 0.080, paper, lambda s, t: (0, 0.006 * math.sin(s * 3), 0), (3, 1), 0.0015), x, y, z, turn, (lean, 0))
 
 
@@ -1135,9 +1150,9 @@ def fruit():
     out += heap(some("lychee", r), 52, (-0.21, -0.34, 0.05, -0.13, 0.04, 0.25), trays, 7, 0.055)
     out += heap(some("potato", r), 13, (0.24, -0.34, 0.50, -0.13, 0.04, 0.25), trays, 8, 0.09)
     out += heap(some("onion", r), 20, (0.69, -0.34, 0.95, -0.13, 0.04, 0.25), trays, 9, 0.08)
-    for i, (words, price) in enumerate((("林檎", "800"), ("檸檬", "350"), ("ライム", "300"), ("石榴", "950"))):
+    for i, (words, price) in enumerate((("APPLES", "800"), ("LEMONS", "350"), ("LIMES", "300"), ("POMEGRANATES", "950"))):
         out.append(tag(words, price, (-0.86, -0.28, 0.30, 0.88)[i] + 0.12, back - 0.20, 0.19, r.uniform(-9, 9)))
-    for i, (words, price) in enumerate((("梨", "700"), ("アボカド", "450"), ("茘枝", "600"), ("甘藷", "280"), ("玉葱", "150"))):
+    for i, (words, price) in enumerate((("PEARS", "700"), ("AVOCADOS", "450"), ("LYCHEES", "600"), ("SWEET POTATO", "280"), ("ONIONS", "150"))):
         out.append(tag(words, price, (-0.95, -0.52, -0.08, 0.37, 0.82)[i] - 0.08, front - 0.165, 0.045, r.uniform(-9, 9)))
     return out
 
@@ -1148,7 +1163,7 @@ def empties():
     r = random.Random(5)
     out = [put("plastic_crate_02", -0.27, 0, z, r.uniform(-4, 4), triangles=800, dye=d) for z, d in ((0, (0.55, 0.20, 0.25)), (0.215, (0.30, 0.36, 0.60)), (0.43, (0.55, 0.20, 0.25)))]
     out += [put("plastic_crate_02", 0.27, 0.02, z, 90 + r.uniform(-6, 6), triangles=800, dye=d) for z, d in ((0, (0.30, 0.36, 0.60)), (0.215, (0.60, 0.55, 0.65)))]
-    kinds = [((0.12, 0.06, 0.03), (0.50, 0.08, 0.06), label("beer", "#b9ad8c", "#5a1410", "麦酒")), ((0.05, 0.10, 0.05), (0.55, 0.50, 0.32), label("sake", "#c7bfa6", "#23201c", "酒")),
+    kinds = [((0.12, 0.06, 0.03), (0.50, 0.08, 0.06), label("beer", "#b9ad8c", "#5a1410", "Rust Ale", "pen")), ((0.05, 0.10, 0.05), (0.55, 0.50, 0.32), label("sake", "#c7bfa6", "#23201c", "No. 7")),
              ((0.10, 0.05, 0.03), (0.08, 0.08, 0.08), None)]
     for x0, y0, z, wide, deep in ((-0.27, 0.0, 0.445, 5, 4), (0.27, 0.02, 0.23, 4, 5)):
         for i in range(wide * deep):
@@ -1172,7 +1187,7 @@ def gas():
     grey = skin("cylinder", (0.42, 0.42, 0.40), 0.5, 0.25, 0.55, 5)
     foot = skin("foot ring", (0.30, 0.16, 0.10), 0.8, 0.3, 0.5, 9)
     brass, copper = skin("brass", (0.52, 0.40, 0.18), 0.4, 0.9, 0.4, 30), skin("copper", (0.42, 0.24, 0.15), 0.45, 0.8, 0.5, 20)
-    notice = printed("lpg", 128, 320, [*down("fat", 50, "#8a1a12", 38, 12, "液化石油", 1.0), *text("bold", 44, "#8a1a12", 0, 236, "LPG 50", "North")], 0.6, "#86847b", 0.45)
+    notice = printed("lpg", 128, 320, [*climbing("fat", 46, 205, "#8a1a12", 64, 14, "NO SMOKING"), *text("bold", 44, "#8a1a12", 0, 236, "LPG 50", "North")], 0.6, "#86847b", 0.45)
     out = []
     for x, h, a in ((-0.19, 1.16, 12), (0.19, 1.10, -20)):
         out += [place(lathe([(0.150, 0), (0.156, 0.03), (0.150, 0.075)], foot, 22), x, -0.19),
@@ -1221,8 +1236,8 @@ def bin():
            put("trashbag", 0.47, -0.10, 0, 200, size=(0.92, 0.95, 0.72), triangles=900, dye=(1, 1, 1)),
            put("trashbag", 0.40, 0.26, 0, 20, size=0.62, triangles=600, dye=(1.6, 1.7, 2.2))]
     green, brown = ((0.05, 0.10, 0.05), (0.42, 0.38, 0.28)), ((0.12, 0.06, 0.03), (0.50, 0.08, 0.06))
-    out.append(place(join(bottle(0, 0, 0, 0.036, 0.29, *green, label("oil", "#a8862f", "#2a1808", "胡麻油"))), 0.17, -0.36, 0.037, 30, (90, 0)))
-    out += bottle(0.27, -0.33, 0, 0.034, 0.24, *brown, label("beer", "#b9ad8c", "#5a1410", "麦酒"), 25)
+    out.append(place(join(bottle(0, 0, 0, 0.036, 0.29, *green, label("oil", "#a8862f", "#2a1808", "SESAME"))), 0.17, -0.36, 0.037, 30, (90, 0)))
+    out += bottle(0.27, -0.33, 0, 0.034, 0.24, *brown, label("beer", "#b9ad8c", "#5a1410", "Rust Ale", "pen"), 25)
     out.append(put("plastic_bottle_gallon", -0.39, -0.12, 0, 40, triangles=500, dye=(0.6, 0.56, 0.5)))
     # A flattened box between can and wall.
     # Soaked, and trodden on: far from the colour it had in the shop.
@@ -1256,11 +1271,11 @@ def brooms():
 def menuboard():
     """Chalk on black: what there is tonight."""
     ink, red, dim = "#cfcabb", "#c9785a", "#8f8b80"
-    lines = [("醤油ラーメン", "900"), ("味噌ラーメン", "950"), ("ワンタン麺", "1100"), ("餃子 六個", "450"), ("炒飯", "800"), ("燗酒", "500")]
-    draw = [*text("fat", 74, red, 0, 26, "本日", "North"), "-stroke", dim, "-strokewidth", 3, "-draw", "line 60,118 452,122"]
+    lines = [("Noodles, black", "900"), ("Noodles, red", "950"), ("Wonton soup", "1100"), ("Dumplings, 6", "450"), ("Fried rice", "800"), ("Hot rice wine", "500")]
+    draw = [*fitted("fat", 74, 400, red, 0, 26, "TONIGHT"), "-stroke", dim, "-strokewidth", 3, "-draw", "line 60,118 452,122"]
     for i, (what, price) in enumerate(lines):
-        draw += text("kana", 47, ink, 40 + i % 2 * 5, 142 + i * 73, what) + text("kana", 47, ink, 42, 142 + i * 73, price, "NorthEast")
-    draw += [*text("kana", 44, red, 0, 596, "売切レ御免", "North"), "-fill", "none", "-stroke", red, "-strokewidth", 4, "-draw", "line 44,470 330,464",
+        draw += fitted("round", 47, 320, ink, 40 + i % 2 * 5, 142 + i * 73, what, "NorthWest") + text("round", 47, ink, 42, 142 + i * 73, price, "NorthEast")
+    draw += [*fitted("round", 44, 420, red, 0, 596, "gone is gone"), "-fill", "none", "-stroke", red, "-strokewidth", 4, "-draw", "line 44,470 330,464",
              "-stroke", ink, "-strokewidth", 5, "-draw", "arc 200,662 312,730 0,180", "-draw", "line 200,696 312,696", "-draw", "line 296,650 262,694", "-draw", "line 312,656 276,694"]
     # Chalk is never even: rubbed out words below, dust above.
     chalk = printed("chalkboard", 512, 760, [*draw, "-blur", "0x0.6", "(", "-size", "512x760", "plasma:grey30-grey62", "-blur", "0x14", "-colorspace", "gray", ")", "-compose", "softlight", "-composite"], 0.75, "#1d1f1e", 0.25)
@@ -1355,7 +1370,7 @@ def flat_box(name, w, h, r, words):
     x = int(pw * r.uniform(0.44, 0.56))
     draw += ["-stroke", "#3d301f", "-strokewidth", 3, "-draw", f"line {x},0 {x},{int(ph * 0.24)}", "-draw", f"line {x},{int(ph * 0.77)} {x},{ph}"]
     draw += ["-stroke", "none", "-fill", "#a3875a99", "-draw", f"rectangle {x - 20},{int(ph * 0.24)} {x + 20},{int(ph * 0.36)}"]
-    draw += text("fat", 44, "#3a2a1dcc", int(pw * 0.08), int(ph * 0.34), words) + text("bold", 30, "#3a2a1dcc", int(pw * 0.08), int(ph * 0.34) + 56, "N7 FREIGHT  KEEP DRY")
+    draw += fitted("fat", 44, int(pw * 0.62), "#3a2a1dcc", int(pw * 0.08), int(ph * 0.34), words, "NorthWest") + text("bold", 30, "#3a2a1dcc", int(pw * 0.08), int(ph * 0.34) + 56, "N7 FREIGHT  KEEP DRY")
     cx, cy = int(pw * 0.80), int(ph * 0.42)
     draw += ["-fill", "none", "-stroke", "#3a2a1dcc", "-strokewidth", 5, "-draw", f"line {cx - 16},{cy + 34} {cx - 16},{cy - 20}", "-draw", f"polyline {cx - 28},{cy - 6} {cx - 16},{cy - 24} {cx - 4},{cy - 6}",
              "-draw", f"line {cx + 18},{cy + 34} {cx + 18},{cy - 20}", "-draw", f"polyline {cx + 6},{cy - 6} {cx + 18},{cy - 24} {cx + 30},{cy - 6}", "-draw", f"line {cx - 36},{cy + 42} {cx + 38},{cy + 42}"]
@@ -1381,7 +1396,7 @@ def bundle():
         x, a = r.uniform(-0.06, 0.06), r.uniform(-1.8, 1.8)
         o = place(board((w, 0.0055, h), rim, 0), 0, 0)
         if i > 6:  # only the last ones show more than a rim
-            o = join([o, place(sheet(w - 0.001, h - 0.001, flat_box(f"box {i}", w, h, r, r.choice(("天地無用", "取扱注意", "水濡厳禁")))), 0, -0.0034, 0.0005)])
+            o = join([o, place(sheet(w - 0.001, h - 0.001, flat_box(f"box {i}", w, h, r, r.choice(("THIS WAY UP", "HANDLE LIKE EGGS", "NO RAIN")))), 0, -0.0034, 0.0005)])
         for p in o.data.vertices:
             p.co.y += bend * math.sin(p.co.z / h * 3.0)
         out.append(place(dyed(o, shade(r, 0.80, 1.02)), x, y - 0.012, 0, 0, (lean, a)))
@@ -1469,7 +1484,7 @@ def electronics():
         for i in range(6):
             q = 0.085 + r.uniform(-0.009, 0.009)
             out.append(tube([(x + q * math.cos(t), y + q * math.sin(t) * 0.9, 0.006 + i * 0.0085 + 0.003 * math.sin(t * 3 + i)) for t in (math.tau * k / 13 for k in range(14))], 0.0048, m, 4))
-    out += [tag("無線機", "4500", -0.92, -0.03, 0.02, 5), tag("動作品", "1200", 0.42, -0.36, 0.0, -8), tag("基板", "50", -0.38, -0.38, 0.035, 4)]
+    out += [tag("RADIO", "4500", -0.92, -0.03, 0.02, 5), tag("IT RUNS", "1200", 0.42, -0.36, 0.0, -8), tag("BOARDS", "50", -0.38, -0.38, 0.035, 4)]
     return out
 
 
@@ -1493,7 +1508,7 @@ def repairs():
         out.append(place(lathe([(0, 0), (0.062, 0), (0.068, 0.028), (0.064, 0.028), (0.058, 0.004), (0, 0.004)], tin, 14), cx, cy))
         heap_ = skin(f"screws {i % 3}", [(0.45, 0.42, 0.36), (0.30, 0.29, 0.28), (0.42, 0.32, 0.14)][i % 3], 0.4, 0.8, 0.8, 160)
         out.append(place(lathe([(0.058, 0.006), (0.040, 0.016), (0.015, 0.022), (0, 0.023)], heap_, 14), cx, cy))
-    out += [tag("時計修理", "即日", 0.24, 0.06, 0.0, 6), tag("研ギマス", "600", -0.52, -0.38, 0.0, -10)]
+    out += [tag("WATCHES", "today", 0.24, 0.06, 0.0, 6), tag("SHARPENING", "600", -0.52, -0.38, 0.0, -10)]
     return out
 
 
@@ -1502,14 +1517,14 @@ def tea():
     """Tins of tea, a pot that is always warm, cups for whoever stands in the rain."""
     r = random.Random(37)
     out = []
-    tins = [((0.16, 0.23, 0.17), "煎茶"), ((0.30, 0.10, 0.07), "紅茶"), ((0.32, 0.25, 0.10), "玄米"), ((0.12, 0.12, 0.13), "烏龍"), ((0.14, 0.20, 0.28), "茉莉")]
+    tins = [((0.16, 0.23, 0.17), "GREEN"), ((0.30, 0.10, 0.07), "BLACK"), ((0.32, 0.25, 0.10), "ROASTED"), ((0.12, 0.12, 0.13), "SMOKED"), ((0.14, 0.20, 0.28), "JASMINE")]
     for i in range(12):
         row = i // 6
         c, words = tins[(i * 2 + row) % 5]
         x, y = -1.10 + i % 6 * 0.125, 0.33 - row * 0.13
         body = skin(f"tin {words}", c, 0.35, 0.4, 0.3, 12)
         out.append(place(lathe([(0.050, 0), (0.052, 0.004), (0.052, 0.125), (0.0535, 0.126), (0.0535, 0.158), (0.050, 0.163), (0, 0.163)], body, 14), x, y))
-        front = printed(f"tea {words}", 100, 130, [*down("fat", 46, "#27211a", 27, 14, words, 1.05)], 0.6, "#bfae7c", 0.25)
+        front = printed(f"tea {words}", 100, 130, [*climbing("fat", 40, 108, "#27211a", 50, 11, words)], 0.6, "#bfae7c", 0.25)
         out.append(place(sheet(0.060, 0.082, front, lambda s, t: (0, -math.sqrt(0.0532 ** 2 - ((s - 0.5) * 0.060) ** 2), 0), (4, 1)), x, y, 0.024, r.uniform(-24, 24)))
     out += [put("vintage_electric_kettle", 0.02, 0.26, 0, 30, size=1.1, triangles=1300, dye=(0.8, 0.78, 0.74)), put("tea_set_01", 0.44, 0.22, 0, 20, part="teapot_01 teapot_01_lid", triangles=1100, dye=(0.75, 0.72, 0.66)),
             put("modified_thermos", 0.70, 0.30, 0, 200, triangles=600), put("plastic_thermos", 0.86, 0.31, 0, 40, triangles=600), put("wicker_basket_01", 0.98, -0.02, 0, 4, triangles=1100, dye=(0.8, 0.75, 0.7))]
@@ -1520,7 +1535,7 @@ def tea():
         n, m = 14, 10
         points = [((a / n - 0.5) * 0.31, (b / m - 0.5) * 0.245, 0.078 + 0.045 * math.exp(-6 * ((a / n - 0.5) ** 2 + (b / m - 0.5) ** 2)) + r.uniform(-0.004, 0.004)) for b in range(m + 1) for a in range(n + 1)]
         out.append(place(solid("leaves", points, [(b * (n + 1) + a, b * (n + 1) + a + 1, (b + 1) * (n + 1) + a + 1, (b + 1) * (n + 1) + a) for b in range(m) for a in range(n)], leaves, round_=20), x, -0.24))
-        out.append(tag(("煎茶", "紅茶", "玄米")[i], ("450", "600", "380")[i], x + 0.05, -0.405, 0.03, r.uniform(-8, 8)))
+        out.append(tag(("GREEN", "BLACK", "ROASTED")[i], ("450", "600", "380")[i], x + 0.05, -0.405, 0.03, r.uniform(-8, 8)))
         out.append(place(lathe([(0, 0), (0.020, 0.002), (0.030, 0.014), (0.027, 0.014), (0.018, 0.005), (0, 0.004)], skin("scoop", (0.45, 0.33, 0.18), 0.6), 10), x + 0.05, -0.20, 0.105, 0, (12, 8)))
     white = skin("porcelain", (0.80, 0.77, 0.70), 0.20, 0, 0.12, 24)
     for i in range(9):  # cups, upside down
@@ -1539,7 +1554,7 @@ def books():
     out = []
     cloth = [(0.24, 0.07, 0.05), (0.07, 0.10, 0.16), (0.09, 0.13, 0.08), (0.26, 0.20, 0.11), (0.08, 0.075, 0.07), (0.32, 0.29, 0.22), (0.20, 0.11, 0.14), (0.14, 0.18, 0.19)]
     paper = skin("pages", (0.52, 0.46, 0.34), 0.9, 0, 0.3, 90)
-    gold = printed("spine", 40, 200, ["-fill", "#a08a52", "-draw", "rectangle 4,14 36,17", "-draw", "rectangle 4,170 36,173", *down("kana", 22, "#a08a52", 9, 40, "夜之書記")], 0.5, "#ffffff", 0.2)
+    gold = printed("spine", 40, 200, ["-fill", "#a08a52", "-draw", "rectangle 4,14 36,17", "-draw", "rectangle 4,170 36,173", *climbing("fat", 24, 122, "#a08a52", 20, 26, "NIGHT CLERK")], 0.5, "#ffffff", 0.2)
 
     def book(w, h, d, c, words=False):
         """Standing, its spine to the front."""
@@ -1567,7 +1582,7 @@ def books():
             place(out[-1], -cx, -cy, 0)
             place(out[-1], cx, cy, 0, 90 + r.uniform(-14, 14))
             z += t + 0.001
-    out += [put("binder_notebook", 0.24, -0.02, 0, 20, part="closed", triangles=300), tag("古本", "一冊 200", -0.40, 0.03, 0.10, 0), tag("地図", "850", 0.80, 0.03, 0.10, 5)]
+    out += [put("binder_notebook", 0.24, -0.02, 0, 20, part="closed", triangles=300), tag("ANY BOOK", "200", -0.40, 0.03, 0.10, 0), tag("OLD MAPS", "850", 0.80, 0.03, 0.10, 5)]
     # One lies open, under a stone, so that the wind reads as well.
     page_ = printed("open book", 260, 190, sum([["-fill", "#4a4438", "-stroke", "none", "-draw", f"rectangle {x},{18 + k * 9} {x + 96 - (k * 37) % 40},{20 + k * 9}"] for x in (18, 146) for k in range(17)], []), 0.9, "#b8ab88", 0.3)
     out.append(place(sheet(0.30, 0.22, page_, lambda s, t: (0, -0.020 * math.sin(abs(s - 0.5) * 2 * math.pi) ** 1 - 0.004, 0), (14, 1)), 0.62, -0.02, 0.0, 12, (-90, 0)))
@@ -1628,17 +1643,17 @@ def papers():
     g = lambda *a: text(*a)
     lines = lambda x0, x1, y0, n, step, ink="#55504a": sum([["-fill", ink, "-stroke", "none", "-draw", f"rectangle {x0},{y0 + k * step} {x1 - (k * 53) % 60},{y0 + k * step + 2}"] for k in range(n)], [])
     return {
-        "room": (0.21, 0.297, 300, 424, "#b9b19c", [*g("fat", 74, "#221f1b", 0, 22, "貸室", "North"), *g("bold", 42, "#221f1b", 0, 128, "ROOM, 4.5 MATS", "North"), *g("plain", 27, "#221f1b", 0, 184, "NO WINDOW  NO QUESTIONS", "North"), *lines(40, 270, 238, 5, 13),
+        "room": (0.21, 0.297, 300, 424, "#b9b19c", [*fitted("fat", 74, 270, "#221f1b", 0, 22, "TO LET"), *g("bold", 42, "#221f1b", 0, 128, "ROOM, NEARLY DRY", "North"), *g("plain", 27, "#221f1b", 0, 184, "NO WINDOW  NO QUESTIONS", "North"), *lines(40, 270, 238, 5, 13),
                                  *sum([["-fill", "none", "-stroke", "#777", "-strokewidth", 1, "-draw", f"line {k * 37 + 2},322 {k * 37 + 2},424"] + text("plain", 20, "#222", k * 37 + 12, 336, "N7-4471", "NorthWest", 90) for k in range(8)], [])]),
-        "work": (0.21, 0.297, 300, 424, "#c2b88a", [*g("bold", 62, "#7c1d14", 0, 24, "NIGHT WORK", "North"), *g("fat", 46, "#1f1c19", 0, 112, "洗い場募集", "North"), *g("plain", 26, "#1f1c19", 0, 196, "TWO HANDS, NO MEMORY", "North"), *lines(36, 262, 252, 9, 14)]),
+        "work": (0.21, 0.297, 300, 424, "#c2b88a", [*g("bold", 62, "#7c1d14", 0, 24, "NIGHT WORK", "North"), *fitted("fat", 46, 270, "#1f1c19", 0, 112, "DISHES"), *g("plain", 26, "#1f1c19", 0, 196, "TWO HANDS, NO MEMORY", "North"), *lines(36, 262, 252, 9, 14)]),
         "lost": (0.21, 0.297, 300, 424, "#b5b0a2", [*g("bold", 40, "#1e1b18", 0, 26, "HAVE YOU SEEN HIM", "North"), "-fill", "#4a4640", "-draw", "rectangle 70,96 230,290", "-fill", "#6d675c", "-draw", "ellipse 150,170 36,46 0,360", "-draw", "ellipse 150,284 66,56 180,360", *lines(40, 262, 314, 6, 15)]),
         "show": (0.42, 0.594, 420, 594, "#8c1f1a", ["-fill", "#c8b98a", "-draw", "circle 210,250 210,110", "-fill", "#17130f", "-draw", "circle 210,250 210,178", "-fill", "#c8b98a", *sum([["-draw", f"rectangle 0,{160 + k * 22} 420,{164 + k * 22}"] for k in range(9)], []),
-                                 *g("fat", 84, "#17130f", 0, 398, "零度", "North"), *g("bold", 58, "#17130f", 0, 24, "NULL SIGNAL", "North"), *g("bold", 36, "#17130f", 0, 526, "ONE NIGHT  LOWER DECK", "North")]),
-        "doctor": (0.297, 0.42, 380, 537, "#aeb0a4", ["-fill", "#1d3a45", "-draw", "rectangle 0,0 380,150", *g("fat", 62, "#c9c3b0", 0, 34, "忘却相談", "North"), *g("bold", 40, "#1d3a45", 0, 174, "FORGOTTEN SOMETHING?", "North"), *g("plain", 32, "#1d3a45", 0, 236, "WE BUY WHAT IS LEFT", "North"), *lines(40, 330, 300, 9, 16, "#3d5058"), *g("bold", 56, "#7c1d14", 0, 458, "N7-0600", "North")]),
-        "permit": (0.21, 0.297, 300, 424, "#c4bda9", [*g("kana", 40, "#24211d", 0, 22, "許可証", "North"), *lines(30, 276, 84, 17, 13), "-fill", "none", "-stroke", "#9a2a1c", "-strokewidth", 5, "-draw", "circle 226,350 226,308", *g("fat", 34, "#9a2a1c", 209, 330, "済")]),
-        "closed": (0.297, 0.21, 424, 300, "#bdb390", [*g("bold", 78, "#1f1c19", 0, 34, "CLOSED 22-06", "North"), *g("fat", 66, "#1f1c19", 0, 160, "夜間閉鎖", "North")]),
-        "noise": (0.148, 0.21, 210, 297, "#c9c4b4", [*g("fat", 50, "#7c1d14", 0, 24, "静カニ", "North"), *g("plain", 29, "#1f1c19", 0, 112, "PEOPLE SLEEP", "North"), *g("plain", 29, "#1f1c19", 0, 146, "BEHIND THIS WALL", "North"), *lines(24, 190, 206, 4, 14)]),
-        "cat": (0.148, 0.21, 210, 297, "#c2b88a", [*g("kana", 48, "#24211d", 0, 14, "子猫", "North"), "-fill", "#3a352e", "-draw", "ellipse 105,150 46,38 0,360", "-draw", "polygon 64,132 70,88 98,116", "-draw", "polygon 146,132 140,88 112,116", *lines(24, 190, 214, 4, 14)]),
+                                 *fitted("fat", 84, 380, "#17130f", 0, 398, "BELOW 0"), *g("bold", 58, "#17130f", 0, 24, "NULL SIGNAL", "North"), *g("bold", 36, "#17130f", 0, 526, "ONE NIGHT  LOWER DECK", "North")]),
+        "doctor": (0.297, 0.42, 380, 537, "#aeb0a4", ["-fill", "#1d3a45", "-draw", "rectangle 0,0 380,150", *fitted("fat", 62, 340, "#c9c3b0", 0, 34, "LOST & FOUND"), *g("bold", 40, "#1d3a45", 0, 174, "FORGOTTEN SOMETHING?", "North"), *g("plain", 32, "#1d3a45", 0, 236, "WE BUY WHAT IS LEFT", "North"), *lines(40, 330, 300, 9, 16, "#3d5058"), *g("bold", 56, "#7c1d14", 0, 458, "N7-0600", "North")]),
+        "permit": (0.21, 0.297, 300, 424, "#c4bda9", [*g("bold", 48, "#24211d", 0, 18, "PERMIT", "North"), *lines(30, 276, 84, 17, 13), "-fill", "none", "-stroke", "#9a2a1c", "-strokewidth", 5, "-draw", "circle 226,350 226,308", *fitted("bold", 32, 66, "#9a2a1c", 226 - 150, 332, "PAID")]),
+        "closed": (0.297, 0.21, 424, 300, "#bdb390", [*g("bold", 78, "#1f1c19", 0, 34, "CLOSED 22-06", "North"), *fitted("fat", 66, 390, "#1f1c19", 0, 160, "GO HOME")]),
+        "noise": (0.148, 0.21, 210, 297, "#c9c4b4", [*fitted("fat", 50, 190, "#7c1d14", 0, 24, "QUIET"), *g("plain", 29, "#1f1c19", 0, 112, "PEOPLE SLEEP", "North"), *g("plain", 29, "#1f1c19", 0, 146, "BEHIND THIS WALL", "North"), *lines(24, 190, 206, 4, 14)]),
+        "cat": (0.148, 0.21, 210, 297, "#c2b88a", [*fitted("round", 44, 190, "#24211d", 0, 14, "KITTENS"), "-fill", "#3a352e", "-draw", "ellipse 105,150 46,38 0,360", "-draw", "polygon 64,132 70,88 98,116", "-draw", "polygon 146,132 140,88 112,116", *lines(24, 190, 214, 4, 14)]),
         "plain": (0.21, 0.297, 300, 424, "#a69d86", lines(34, 270, 40, 24, 14, "#8d8674")),
     }
 
@@ -1696,7 +1711,7 @@ def slats():
     r = random.Random(43)
     rail = skin("lacquer", (0.17, 0.05, 0.04), 0.28, 0, 0.3, 12)
     out = [place(board((1.32, 0.022, 0.035), rail), 0, -0.012, 0.92), place(board((1.32, 0.022, 0.030), rail), 0, -0.012, 0.44)]
-    menu = [("醤油ラーメン", "九百"), ("味噌ラーメン", "九五"), ("塩ラーメン", "八五"), ("ワンタン麺", "千百"), ("チャーシュー", "千二"), ("餃子", "四五"), ("炒飯", "八百"), ("冷奴", "三百"), ("替玉", "百五"), ("燗酒", "五百"), ("麦酒", "六百")]
+    menu = [("NOODLES, BLACK", "900"), ("NOODLES, RED", "950"), ("NOODLES, SALT", "850"), ("WONTON SOUP", "1100"), ("PORK, SLOW", "1200"), ("DUMPLINGS", "450"), ("FRIED RICE", "800"), ("COLD TOFU", "300"), ("MORE NOODLES", "150"), ("RICE WINE", "500"), ("RUST ALE", "600")]
     for row, z in ((0, 0.505), (1, 0.025)):
         for i in range(11):
             words, price = menu[(i + row * 4) % 11]
@@ -1705,8 +1720,7 @@ def slats():
                 continue
             turned = row == 0 and i == 6
             back = "#a5865a" if (i + row) % 3 else "#957447"
-            size = min(44, int(300 / len(words)))
-            m = printed(f"slat {row} {i}", 100, 400, [] if turned else [*down("kana", size, "#1c1713", 50 - size // 2, 16, words, 0.98), *down("fat", 28, "#7a1c12", 36, 336, price, 1.0)], 0.7, back, 0.35)
+            m = printed(f"slat {row} {i}", 100, 400, [] if turned else [*climbing(("round", "fat", "bold")[(i * 5 + row) % 3], 52, 290, "#1c1713", 50, 18, words), *fitted("fat", 34, 86, "#7a1c12", 0, 340, price)], 0.7, back, 0.35)
             slat = join([board((0.100, 0.010, 0.40), skin("slat wood", (0.52, 0.38, 0.22), 0.7, 0, 0.4, 30), 0.002), place(sheet(0.097, 0.395, m), 0, -0.0054, 0.0025)])
             out.append(dyed(place(slat, x, -0.030, z + r.uniform(-0.002, 0.002), 0, (r.uniform(0, 1.5), r.uniform(-1.4, 1.4))), shade(r, 0.70, 0.98)))
             out.append(tube([(x, -0.030, z + 0.398), (x, -0.024, z + 0.425)], 0.0016, black_iron(), 4))
@@ -1733,7 +1747,7 @@ def letterboxes():
         out.append(place(door, x - 0.093, y - 0.0025, z + 0.030, -34 if i == 7 else 0))
         if i == 7:
             out.append(place(board((0.176, 0.003, 0.195), skin("slot", (0.02, 0.02, 0.02), 0.9), 0), x, y, z + 0.035))
-        name = printed(f"name {i}", 120, 44, text("kana", 26, "#2a2622", 0, 6, ["41 森", "42", "43 LIN", "44 岡", "45", "46 VEGA", "47 陳", "48", "49 田中", "50"][i], "North"), 0.8, "#b9b29c" if i % 3 else "#8f8a7c", 0.3)
+        name = printed(f"name {i}", 120, 44, text("round", 27, "#2a2622", 0, 6, ["41 WOOD", "42", "43 LIN", "44 HILL", "45", "46 VEGA", "47 CHAN", "48", "49 FIELD", "50"][i], "North"), 0.8, "#b9b29c" if i % 3 else "#8f8a7c", 0.3)
         out.append(place(sheet(0.066, 0.024, name), x - 0.045, y - 0.0065, z + 0.196))
     for i, (x, z, a, c) in enumerate(((-0.224, 0.650, 8, "work"), (0.0, 0.655, -5, "plain"), (0.224, 0.305, 11, "room"), (-0.448, 0.310, 3, "doctor"))):  # post that nobody takes
         w, h, m = paper(c, r)
@@ -1777,7 +1791,7 @@ def bells():
     for i in range(7):
         z = 0.034 + i * 0.034
         out.append(place(lathe([(0.008, 0), (0.008, 0.005), (0.006, 0.007), (0, 0.007)], brass, 10), 0.052, -0.012, z, 0, (90, 0)))
-        m = printed(f"bell {i}", 160, 48, text("kana", 28, "#26221d", 0, 6, ["森", "LIN", "", "岡", "VEGA 2F", "田中", ""][i], "North"), 0.7, ["#b8b19a", "#aaa28a", "#8d8877"][i % 3], 0.3)
+        m = printed(f"bell {i}", 160, 48, text(("round", "pen", "round", "bold", "round", "fat", "round")[i], 28, "#26221d", 0, 6, ["WOOD", "Lin", "", "HILL", "VEGA 2F", "FIELD", ""][i], "North"), 0.7, ["#b8b19a", "#aaa28a", "#8d8877"][i % 3], 0.3)
         out.append(place(sheet(0.080, 0.022, m), -0.022, -0.0126, z - 0.011))
     for k in range(5):  # where the voice comes out
         out.append(place(board((0.085, 0.003, 0.0035), skin("slot", (0.02, 0.02, 0.02), 0.9), 0), -0.010, -0.0125, 0.280 + k * 0.009))

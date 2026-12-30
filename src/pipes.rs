@@ -280,7 +280,7 @@ impl Game {
             || self.grab.is_some()
             || self.pounce.is_some()
             || self.haul.is_some()
-            || self.reel.is_some()
+            || self.grapple.pulls()
             || self.mantle.is_some();
         if self.ride_line(dt, busy, jump, (low, drop), w) {
             return true;

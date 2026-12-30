@@ -42,6 +42,10 @@ pub enum Use {
     Extract,
     /// Pry off the grille of a crawlspace.
     Vent(usize),
+    /// Put a shoulder to a crate that stands in the way (latch.rs).
+    Shove(usize),
+    /// Sit down at the grand piano (piano.rs).
+    Play,
 }
 
 impl Game {
@@ -155,6 +159,7 @@ impl Game {
 
     fn move_lift(&mut self, i: usize, dt: f32) {
         if !self.live(self.lifts[i].circuit) {
+            self.settle_cab(i, dt);
             return;
         }
         let lift = &mut self.lifts[i];
@@ -176,7 +181,13 @@ impl Game {
         if (gap - dy).abs() < 0.001 && !lift.auto {
             self.sounds.push(Cue::Lift(slab.p, false));
         }
-        // Whatever stands on the platform travels with it.
+        self.carry_cab(i, dy);
+    }
+
+    /// Move the platform, and whatever stands on it.
+    pub fn carry_cab(&mut self, i: usize, dy: f32) {
+        let lift = &self.lifts[i];
+        let slab = self.w[lift.block];
         let rides = |b: &Body| {
             (b.p.1 - slab.top()).abs() < 0.12
                 && (b.p.0 - slab.p.0).abs() < slab.h.0 + 0.2
@@ -212,7 +223,7 @@ impl Game {
         }
     }
 
-    fn move_door(&mut self, i: usize, dt: f32) {
+    pub fn move_door(&mut self, i: usize, dt: f32) {
         let door = &self.doors[i];
         let shut = door.shut;
         let floor = shut.p.1 - shut.h.1;
@@ -220,13 +231,12 @@ impl Game {
         let mut wanted = door.lock == Lock::Shaft && self.cab_here(door);
         wanted |= self.guards.iter().any(|g| {
             let d = g.b.p - shut.p;
-            // `Lock::Cell` doors stay shut for a freed subject only until the
-            // player opened them, so clearance is all that matters here.
+            // From inside everybody gets out (latch.rs), from outside clearance counts.
             g.up()
                 && !g.machine()
                 && d.flat().len() < 1.5 + shut.h.0.max(shut.h.2) * 0.5
                 && (g.b.p.1 - floor).abs() < 1.2
-                && Self::cleared(g.role, door.lock)
+                && (Self::cleared(g.role, door.lock) || door.lets_out(g))
                 && (!g.path.is_empty() || door.open > 0.)
         });
         let live = self.live(door.circuit);
@@ -287,7 +297,7 @@ impl Game {
             Lock::Staff => self.card || !live,
             Lock::Cell | Lock::Sealed => !live,
             Lock::Shaft => false,
-        };
+        } || self.unlatched(door);
         if door.open > 0.5 {
             self.doors[i].hold = 0.;
         } else if allowed || door.hold > 0. {
@@ -427,7 +437,7 @@ impl Game {
     /// breaks ties. Items within reach work even without aiming at them.
     pub fn target_use(&self) -> Option<Use> {
         // Both hands are full (finisher.rs).
-        if self.staged() || self.slays() || self.pounce.is_some() {
+        if self.at_piano() || self.staged() || self.slays() || self.pounce.is_some() {
             return None;
         }
         if self.fate != Fate::Active && (self.b.p - EXIT).len() < 2.6 {
@@ -444,9 +454,13 @@ impl Game {
             if feet.min(to.len()) > reach || to.unit().dot(dir) < aimed {
                 return;
             }
-            // An empty bottle never gets in the way of anything that matters.
-            let trifle = matches!(what, Use::Grasp(_)) as u8 as f32;
-            let s = (1. - to.unit().dot(dir)) * 2. + feet * 0.15 + trifle * 0.4;
+            // An empty bottle or a crate never gets in the way of anything that matters.
+            let trifle = match what {
+                Use::Grasp(_) => 0.4,
+                Use::Shove(i) => if self.jams(i) { -1. } else { 0.4 },
+                _ => 0.,
+            };
+            let s = (1. - to.unit().dot(dir)) * 2. + feet * 0.15 + trifle;
             if s < score {
                 score = s;
                 best = Some(what);
@@ -489,6 +503,9 @@ impl Game {
                 offer(Use::Ring(n), things[i].bounds().p, 1.8, 0.93);
             }
         }
+        if self.playable() {
+            offer(Use::Play, piano::FOOT + V(-0.1, piano::HEIGHT, 0.), 1.9, 0.72);
+        }
         for (i, p) in self.offers() {
             offer(Use::Grasp(i), p, 1.7, 0.95);
         }
@@ -510,6 +527,11 @@ impl Game {
         for (i, b) in self.w.iter().enumerate() {
             if b.kind == Kind::Vent {
                 offer(Use::Vent(i), b.p, 1.8, 0.6);
+            }
+        }
+        for (i, b) in self.boxes.iter().enumerate() {
+            if (b.p - self.b.p).flat().len() < latch::ARM {
+                offer(Use::Shove(i), b.p + Y * BOX.1, 1.8, 0.86);
             }
         }
         for (i, g) in self.guards.iter().enumerate() {
@@ -544,6 +566,7 @@ impl Game {
                 Item::Blueprint => "BLUEPRINT",
             }
             .into(),
+            Use::Door(i) if self.doors[i].open <= 0.5 && self.behind_lock(i) => "EMERGENCY RELEASE".into(),
             Use::Door(i) => if self.doors[i].open > 0.5 { "CLOSE" } else { "OPEN" }.into(),
             Use::Device(i) => {
                 let d = &l.devices[i];
@@ -586,6 +609,8 @@ impl Game {
             Use::Sever => "SEVER NEURAL LINK".into(),
             Use::Extract => "EXTRACT".into(),
             Use::Vent(_) => "PRY OPEN".into(),
+            Use::Shove(_) => "SHOVE".into(),
+            Use::Play => "PLAY THE PIANO".into(),
         }
     }
     /// Is the player standing in the main lift?
@@ -645,6 +670,8 @@ impl Game {
                 self.sounds.push(Cue::Objective);
             }
             Use::Vent(i) => self.shatter(i, shards::Blow::new(self.w[i].p, O, 0.)),
+            Use::Shove(i) => self.shove(i),
+            Use::Play => self.sit_down(),
         }
     }
     /// Carry a body along, and finish a sleeper hold.
@@ -670,7 +697,7 @@ impl Game {
         }
     }
 
-    fn take(&mut self, i: usize) {
+    pub fn take(&mut self, i: usize) {
         let l = self.loot.remove(i);
         self.sounds.push(Cue::Pickup);
         match l.item {
@@ -781,7 +808,8 @@ impl Game {
             Gadget::Cells => {
                 for door in &mut self.doors {
                     if door.lock == Lock::Cell {
-                        (door.hold, door.ours) = (60., true);
+                        // For good. They stand open, and whoever closes one opens it again.
+                        (door.lock, door.hold, door.ours) = (Lock::Free, latch::FOR_GOOD, true);
                     }
                 }
                 self.sounds.push(Cue::Switch);

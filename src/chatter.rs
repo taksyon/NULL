@@ -327,6 +327,13 @@ impl Game {
 
     // --- Wren -------------------------------------------------------------
 
+    /// Voss has something to say about who plays his piano (piano.rs).
+    pub fn remark(&mut self, name: &str) {
+        if self.guards[0].hush <= 0. {
+            self.guards[0].hush = 5.;
+            self.say_line(scene(name), 0, Some(self.guards[0].head()));
+        }
+    }
     /// Wren comments on what happens, each thing once.
     fn radio(&mut self, dt: f32) {
         if let Some((n, line, left)) = self.on_air {
@@ -366,11 +373,13 @@ impl Game {
             ("call.hunter", self.heat >= 3 && loose, true),
             ("call.blink", self.blinks > 0, true),
             ("call.hurt", self.hp < 30., true),
+            ("call.tune", self.remembers(), true),
             ("call.start", self.clock > 2.5, true),
             ("call.exposed", self.exposed, true),
             ("pa.sorry", self.exposed && p.2 < -34. && p.1 > -1., false),
             ("call.null", self.notes.contains(&NOTE_NULL), false),
             ("call.voss", voss, false),
+            ("call.piano", self.piano.notes >= 14, false),
             ("call.pass", self.pass == guest::Pass::Valid, true),
             ("call.protector", shadow, false),
             ("call.pod", pod, false),

@@ -32,11 +32,6 @@ pub(super) fn scarf(avatar: &mut Avatar) {
     const AROUND: usize = 48;
     const ROWS: usize = 14;
     let neck = avatar.bind[Bone::NECK].at;
-    // Cut from the same cloth as the front of the coat, right below it.
-    let front = neck + V(0., -0.13, 0.12);
-    let far = |v: &Vertex| (V(v.position[0], v.position[1], v.position[2]) - front).len();
-    let cloth = avatar.vertices.iter().filter(|v| v.tint[3] == 0).min_by(|a, b| far(a).total_cmp(&far(b)));
-    let Some(uv) = cloth.map(|v| v.uv) else { return };
     // `t` runs from the middle to the rim, `a` once around.
     let at = |t: f32, a: f32| {
         let part = (a.sin().atan2(a.cos()).abs() / std::f32::consts::PI * 6.).min(5.999);
@@ -56,14 +51,15 @@ pub(super) fn scarf(avatar: &mut Avatar) {
             let t = t.max(0.02);
             let n = armor::cross(at(t + 0.01, a) - at(t - 0.01, a), at(t, a + 0.02) - at(t, a - 0.02)).unit();
             let n = if n.1 < 0. { n * -1. } else { n };
-            let d = p - neck;
             avatar.vertices.push(Vertex {
                 position: [p.0, p.1, p.2],
                 normal: [n.0, n.1, n.2],
-                uv: [uv[0] + d.0 * 0.25, uv[1] + d.2 * 0.25],
+                // In the shade of the hood, more so towards the middle.
+                uv: [0.45 + 0.45 * t, 0.],
                 joints: [Bone::CHEST as u8, 0, 0, 0],
                 weights: [255, 0, 0, 0],
-                tint: [0; 4],
+                // The coated cloth of the hood, see suit.glsl.
+                tint: [0x1a, 0x1d, 0x22, 10],
             });
         }
     }
@@ -114,6 +110,8 @@ fn own(hero: &Hero, posed: &[[f32; 4]; HERO_SLOTS * 3], eye: V, ahead: V, floor:
             fold(&mut out, slot, body.bind[slot].at, sunk);
         }
     }
+    // The turret goes with the head.
+    fold(&mut out, TURRET, TURRET_SEAT.0, sunk);
     // The blade is in the hand, and that is drawn with the arms.
     fold(&mut out, WEAPON, O, sunk);
 
@@ -130,6 +128,7 @@ fn own(hero: &Hero, posed: &[[f32; 4]; HERO_SLOTS * 3], eye: V, ahead: V, floor:
         let top = match slot {
             0..BONES => joint(slot),
             WEAPON => sunk,
+            TURRET => sunk,
             _ => place(posed, slot, hero.chains[(slot - SLOTS) / LINKS][(slot - SLOTS) % LINKS]),
         };
         let start = ((top.1 - floor) / tall).clamp(0., 1.);
@@ -160,7 +159,7 @@ impl Game {
     /// in front of the eyes is the body always there.
     pub(in super::super::super) fn sees_own_body(&self) -> bool {
         let legs_up = self.slide > 0. || self.mantle.is_some() || self.staged() || self.holding();
-        (self.pitch < LEVEL || legs_up) && !self.third && !self.menu && self.remote.is_none() && self.warping() <= 0. && self.hp > 0.
+        (self.pitch < LEVEL || legs_up) && !self.third && !self.menu && self.remote.is_none() && !self.at_piano() && self.warping() <= 0. && self.hp > 0.
     }
 }
 

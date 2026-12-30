@@ -15,6 +15,7 @@ bool nightmareBare(){return false;}
 vec3 nightmareLight(vec2 uv,vec3 rgb){return rgb;}
 vec3 nightmareInk(vec2 uv,vec3 shown){return shown;}
 #else
+// SHARED_INK
 uniform vec4 rift;          // x: seconds since the press, below 0 = nothing going on,
                             // y: seed 0..1, z: 1 = calm version, w: who shows up
 uniform vec4 riftMood;      // x: way to fall apart, y: way to come together,
@@ -490,7 +491,7 @@ vec3 nmText(vec2 uv,vec3 tone){
     // It keeps the colours of the place, only stronger.
     float most=max(c.r,max(c.g,c.b));
     vec3 dye=mix(tone,pow(c/max(most,.0001),vec3(1.5)),smoothstep(.0,.008,most)*.88);
-    if(lane>.86)dye=vec3(1.,.12,.46);
+    if(lane>.86)dye=GLITCH_HOT;
     return dye*(ink*(.34+1.25*l)+.13*l*l);
 }
 vec3 nmWorld(vec2 uv,vec3 shown){
@@ -557,7 +558,7 @@ vec3 nmWorld(vec2 uv,vec3 shown){
         if(kind<.55)ink=nmLetter(floor(nmHash(cell)*10.),f)*entry;
         else if(kind<.80)ink=step(nmHash(vec2(floor(c.x*5.),line)),.5)*step(.18,fract(c.y))*.55*entry;
         else ink=nmWord(nmMod(cell.x,riftSize.x+2.),f);
-        vec3 dye=kind<.80?tone:vec3(1.,.12,.46);
+        vec3 dye=kind<.80?tone:GLITCH_HOT;
         sum+=dye*ink*step(.30,lane)*(.25+.75*lane)*facing*(kind<.80?.85:.95);
         // Lamps and signs shine through as flat steps of colour.
         sum+=tone*floor(light*5.+.35)*.085;
@@ -681,7 +682,7 @@ vec3 nightmareInk(vec2 uv,vec3 shown){
         float frame1=smoothstep(2.2,.8,min(rim.x,rim.y));
         c+=vec3(.25,1.,.85)*frame1*fresh*(calm>.5?.2:.6);
     }
-    c=c*nmShade+mix(vec3(.45,1.,.92),vec3(1.,.35,.55),step(.5,riftMood.z)*.8)*nmLine*(calm>.5?.3:.75);
+    c=c*nmShade+mix(GLITCH_ICE,vec3(1.,.35,.55),step(.5,riftMood.z)*.8)*nmLine*(calm>.5?.3:.75);
     // Thin lines over everything, the last thing to go.
     float lines=smoothstep(.0,.03,T)*(1.-smoothstep(.22,.41,T));
     float bar=.5+.5*sin(screen.y*lens.y*2.0944);

@@ -12,6 +12,9 @@ use fittings::Builder;
 
 #[path = "doorways.rs"]
 pub(super) mod doorways;
+mod release;
+/// The grand piano. Its keys move, so hall.rs asks for them in every picture.
+pub(super) mod grand;
 #[path = "look_lobby.rs"]
 mod lobby;
 #[path = "look_offices.rs"]
@@ -111,6 +114,7 @@ pub(super) use vault::{gate, ledge, Side};
 /// Everything without a box of its own.
 pub(super) fn build(b: &mut Builder, l: &Level) {
     doorways::build(b, l);
+    release::build(b, l);
     lobby::build(b, l);
     offices::build(b, l);
     labs::build(b, l);

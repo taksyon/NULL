@@ -48,7 +48,7 @@ impl Contact {
         shades::bodies(|rods, left| {
             // Nobody sees such a thing from far away or behind the camera.
             let Some(r) = rods.first() else { return };
-            let left = left.min((34. - (r[0].0 - camera.eye).len()) / 9.);
+            let left = left.min((34. - camera.away(r[0].0)) / 9.);
             if left > 0. && camera.sees(r[0].0 - Y * 0.5, 1.6) {
                 all.extend(under(g, rods, left));
             }

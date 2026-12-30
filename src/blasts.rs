@@ -65,7 +65,7 @@ pub(super) fn bent(yes: bool) {
 /// Everything that shines.
 pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for w in &g.waves {
-        if (w.p - camera.eye).len() > 80. || !camera.sees(w.p + w.d * 4., 9.) {
+        if camera.away(w.p) > 80. || !camera.sees(w.p + w.d * 4., 9.) {
             continue;
         }
         match w.kind {
@@ -223,7 +223,7 @@ fn streak(b: &mut Batch, eye: V, from: V, to: V, wide: f32, color: u32, alpha: f
 /// Dust and smoke. They are drawn with the steam, from far to near.
 pub(super) fn dust(g: &Game, camera: &hall::Camera, puffs: &mut Vec<Puff>) {
     for (k, w) in g.waves.iter().enumerate() {
-        if (w.p - camera.eye).len() > 60. || w.kind == Blow::Pulse {
+        if camera.away(w.p) > 60. || w.kind == Blow::Pulse {
             continue;
         }
         let light = lamps::at(g, w.p + w.d * 2.);

@@ -310,7 +310,8 @@ BALANCE = {
     "hurt": -21.1, "pickup": -18.4, "objective": -15., "denied": -22.5, "overclock_on": -15.9,
     "overclock_off": -16.2, "blackout_on": -18.6, "blackout_off": -19.4, "body": -21.2,
     "honk": -14., "chirp": -17., "douse": -20., "kindle": -23., "ignite": -17., "powder": -15.5, "puff": -21., "loop_mains": -13., "loop_tubes": -15., "loop_sizzle": -16., "loop_fire": -27., "loop_bell": -18., "loop_shower": -24., "loop_tape": -24., "door_open": -15.8, "door_shut": -17.6, "lift_go": -17.4, "lift_stop": -17.2, "breaker_on": -16.2,
-    "breaker_off": -17.9, "alarm": -14.3, "blast": -20.6, "spark": -15.7,
+    "cast": -17., "bite_metal": -17., "bite_stone": -17., "bite_wood": -17.5, "bite_soft": -19.5, "taut": -18.5, "unhook": -22., "latch": -23.,
+    "optic_on": -25., "optic_off": -26., "optic_step": -28., "loop_winch": -18., "loop_spool": -20., "breaker_off": -17.9, "alarm": -14.3, "blast": -20.6, "spark": -15.7,
 }
 
 # Player footsteps, one set per Floor. The same six stone recordings underlie
@@ -1119,6 +1120,106 @@ CUES |= {
     for i, start in enumerate((320, 1390, 2290))
 }
 
+# --- The grapple -----------------------------------------------------------
+
+# Launch: a charge of compressed air, a bolt that slams back, and the claw ringing as it
+# leaves the port.
+CUES |= {
+    f"cast_{i}": [
+        L("freesound/air_burst", 1, speed, start=52, length=190, high=140, low=7000, fade=150),
+        L("freesound/nail_gun", .75, .82 * speed, length=130, low=6500, fade=90),
+        L("freesound/deep_thumps", .55, 1.7, 0, start=thump, length=240, low=380, fade=190),
+        L(f"sfx100/{ring}", .32, 1.45 * speed, 14, high=900, length=420, fade=380),
+        L("freesound/coil_release", .5, 1.3, 26, start=460, length=130, high=700, fade=60),
+    ]
+    for i, (speed, thump, ring) in enumerate([(1.25, 262, "metal_03"), (1.16, 3127, "metal_01"), (1.32, 6037, "metal_05")])
+}
+# The claw bites. Steel rings, concrete crumbles, wood splits, and a body hardly sounds.
+CUES |= {
+    f"bite_metal_{i}": [
+        L("freesound/crane_bang", .8, 1.7 * speed, start=235, length=260, high=250, fade=220),
+        L("freesound/climbing_gear", .8, 1.1 * speed, start=start, length=230, high=600, fade=160),
+        L("metal100/metal_slam_01", .5, 1.5 * speed, 8, start=55, length=300, high=300, fade=240),
+        L(f"sfx100/{ring}", .3, 1.1 * speed, 10, high=500, length=600, fade=540),
+    ]
+    for i, (speed, start, ring) in enumerate([(1, 4495, "metal_04"), (.92, 6255, "metal_03"), (1.08, 5985, "metal_05")])
+}
+CUES |= {
+    f"bite_stone_{i}": [
+        L("freesound/nail_gun", 1, .7 * speed, length=180, low=5200, fade=130),
+        L(f"break75/{hit}", .7, 1.1 * speed, 2, start=10, length=260, low=6000, fade=200),
+        L("freesound/climbing_gear", .45, 1.25, 12, start=start, length=130, high=1200, fade=90),
+        L("break75/bfh1_rock_falling_01", .4, 1.15, 70, start=100, length=520, high=300, fade=300),
+    ]
+    for i, (speed, hit, start) in enumerate([(1, "bfh1_hit_02", 4495), (.9, "bfh1_hit_07", 6255), (1.1, "bfh1_hit_02", 5985)])
+}
+CUES |= {
+    f"bite_wood_{i}": [
+        L("freesound/plank_chain_smash", 1, 1.5 * speed, start=190, length=300, low=5500, fade=230),
+        L("freesound/staple_gun", .6, .75 * speed, 0, start=118, length=110, low=5000, fade=70),
+        L("freesound/chain_on_wood", .6, 1.1 * speed, 14, start=125, length=260, fade=180),
+    ]
+    for i, speed in enumerate((1, .9))
+}
+CUES |= {
+    f"bite_soft_{i}": [
+        L("freesound/glove_punch", 1, .85 * speed, length=180, low=2600, fade=120),
+        L("freesound/fabric_flap", .5, 1.1 * speed, 10, start=130, length=220, low=5000, fade=160),
+        L("freesound/climbing_gear", .28, 1.2 * speed, 16, start=4495, length=130, high=900, fade=90),
+    ]
+    for i, speed in enumerate((1, .9))
+}
+# The line snaps tight: a steel ruler over the edge of a table is the same thing in small,
+# and a string gives it the note that dies away.
+CUES |= {
+    f"taut_{i}": [
+        L("freesound/ruler_snap", 1, 1.5 * speed, start=918, length=330, high=120, low=5200, fade=230),
+        L("freesound/string_twang", .5, .55 * speed, 0, start=0, length=620, high=90, low=2600, fade=540),
+        L("freesound/jacket_on", .3, .8, 10, start=4250, length=170, low=3000, fade=110),
+    ]
+    for i, speed in enumerate((1, .92, 1.07))
+}
+# The fingers open and let go, and the line whips.
+CUES |= {
+    f"unhook_{i}": [
+        L("freesound/coil_release", 1, speed, 0, start=700, length=170, high=300, fade=110),
+        L("freesound/climbing_gear", .6, 1.3 * speed, 0, start=start, length=140, high=700, fade=90),
+        L("freesound/whip_swish", .3, .8 * speed, 24, start=whip, length=260, high=400, low=7000, fade=170),
+    ]
+    for i, (speed, start, whip) in enumerate([(1, 4495, 985), (.92, 6255, 2540)])
+}
+# The claw comes home: the last turns, and a bolt that holds it.
+CUES |= {
+    f"latch_{i}": [
+        L("freesound/bullet_load", 1, .9 * speed, 0, start=95, length=170, low=8000, fade=90),
+        L("freesound/staple_gun", .35, 1.2 * speed, 8, start=295, length=80, high=300, low=6000, fade=50),
+        L("freesound/climbing_gear", .3, 1.5, 0, start=4495, length=110, high=1000, fade=70),
+    ]
+    for i, speed in enumerate((1, 1.08))
+}
+
+# --- The lens in the mask --------------------------------------------------
+
+# A small turret swings in front of the eye, and glass drops into its seat. The gears are
+# those of real cameras.
+CUES["optic_on_0"] = [
+    L("freesound/zoom_motor", .8, 1.5, 0, start=2030, length=260, high=350, low=7000, rise=10, fade=60),
+    L("freesound/bullet_load", .5, 1.5, 150, start=95, length=110, high=500, low=8000, fade=70),
+    L("freesound/autofocus", .5, 1.35, 156, start=4755, length=140, high=400, low=7000, fade=90),
+]
+CUES["optic_off_0"] = [
+    L("freesound/zoom_motor", .6, 1.75, 0, start=200, length=190, high=350, low=5200, rise=8, fade=70, end=1.3),
+    L("freesound/shutter", .5, 1.2, 105, length=110, high=300, low=5500, fade=80),
+]
+# One step: a tooth of the ring, and glass that slides.
+CUES |= {
+    f"optic_step_{i}": [
+        L("freesound/zoom_motor", 1, 1.9 * speed, 0, start=start, length=46, high=500, low=8000, fade=14),
+        L("freesound/autofocus", .55, 1.7 * speed, 4, start=2300 + i * 55, length=95, high=600, low=7000, rise=6, fade=60),
+    ]
+    for i, (speed, start) in enumerate([(1, 3170), (1.06, 3490), (.95, 3500)])
+}
+
 # --- Voices ----------------------------------------------------------------
 
 # Helmet radio speech. Small speakers have no lows or highs, so the band is
@@ -1167,6 +1268,10 @@ BEDS = {
     # What a falling body hears: air tearing past an aircraft, and clothes flapping.
     "loop_rush": ("freesound/airflow", 22050, 8000, 0, 6, True),
     "loop_flap": ("freesound/cloth_flapping", 22050, 7000, .3, 5, True),
+    # The winch of the grapple: a cordless drill that runs free, and wire that shakes on a
+    # spool. winch.rs makes both as fast as the line really is.
+    "loop_winch": ("freesound/drill_run", 22050, 8000, 1.1, 2.9, True),
+    "loop_spool": ("freesound/wire_spool", 22050, 9500, .1, 2.9, True),
     "loop_servers": ("loops30/machine_11", 22050, 9000, 0, None, True),
     # A real evacuation siren down a corridor. One rising whoop, repeated by the
     # mixer while the alarm lasts. The low-pass keeps it from being shrill.
@@ -1185,6 +1290,8 @@ CLEAN = {
     "loop_arc": "highpass=f=180",
     "loop_flap": "highpass=f=220,highpass=f=220",
     "loop_mains": "highpass=f=75,highpass=f=75",
+    "loop_spool": "highpass=f=250,highpass=f=250",
+    "loop_winch": "highpass=f=70",
     "loop_tubes": "highpass=f=330,highpass=f=330,highpass=f=330",
     "loop_sizzle": "highpass=f=90,highpass=f=90," + ",".join(["bandreject=f=5200:t=h:w=900"] * 4 + ["lowpass=f=5500"] * 2),
 }

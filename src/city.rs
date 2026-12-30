@@ -125,7 +125,7 @@ impl City {
         let mut list: Vec<(f32, usize)> = (self.bounds.iter().enumerate())
             .map(|(i, (low, high))| ((*low + *high) * 0.5, (*high - *low).len() * 0.5, i))
             .filter(|(mid, radius, _)| camera.sees(*mid, *radius))
-            .map(|(mid, radius, i)| ((mid - eye).len() - radius, i))
+            .map(|(mid, radius, i)| (closer::looks(((mid - eye).len() - radius).max(0.)), i))
             // In a puddle nobody makes out a railing on the other side of the gap.
             .filter(|(far, i)| *far < if mirror { self.reach[*i] * 0.2 } else { self.reach[*i] })
             .collect();

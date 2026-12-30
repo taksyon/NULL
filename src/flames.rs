@@ -42,7 +42,7 @@ pub(super) fn wick(b: &mut Batch, right: V, at: V, tall: f32, clock: f32) {
 pub(super) fn tongues(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for (k, f) in g.fires.iter().enumerate() {
         let (mid, vigor) = (f.mid(), f.vigor());
-        if (mid - camera.eye).len() > FAR || !camera.sees(mid, f.h.len() + 1.8) {
+        if camera.away(mid) > FAR || !camera.sees(mid, f.h.len() + 1.8) {
             continue;
         }
         // The more surface, the more flames. A flat puddle and a tall shelf both count.
@@ -70,7 +70,7 @@ pub(super) fn tongues(g: &Game, camera: &hall::Camera, b: &mut Batch) {
         }
     }
     for q in g.strewn().filter(|q| q.lit > 0.) {
-        if (q.p - camera.eye).len() < FAR {
+        if camera.away(q.p) < FAR {
             wick(b, camera.right, q.p + q.up * 0.13, 0.20, g.clock + q.p.0);
         }
     }
@@ -78,7 +78,7 @@ pub(super) fn tongues(g: &Game, camera: &hall::Camera, b: &mut Batch) {
 
 /// Smoke, powder and spray: everything soft. Sorted and drawn with the steam.
 pub(super) fn haze(g: &Game, camera: &hall::Camera, puffs: &mut Vec<Puff>) {
-    let near = |p: V, r: f32| (p - camera.eye).len() < FAR && camera.sees(p, r);
+    let near = |p: V, r: f32| camera.away(p) < FAR && camera.sees(p, r);
     // --- Smoke, up to the ceiling and along it ---
     for (k, f) in g.fires.iter().enumerate() {
         let from = f.mid() + Y * (f.h.1 + 0.4);
@@ -171,7 +171,7 @@ fn running(g: &Game) -> impl Iterator<Item = (usize, &'static sprinkle::Head)> +
 pub(super) fn water(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for (k, h) in running(g) {
         let mid = V(h.p.0, (h.p.1 + h.floor) * 0.5, h.p.2);
-        if (mid - camera.eye).len() > 45. || !camera.sees(mid, 3.6) {
+        if camera.away(mid) > 45. || !camera.sees(mid, 3.6) {
             continue;
         }
         let light = lamps::scatter(g, &lamps::at(g, mid), mid);

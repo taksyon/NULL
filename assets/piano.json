@@ -1,0 +1,470 @@
+{
+ "title": "Grand Piano, Steinway B (Versilian Community Sample Library)",
+ "author": "Versilian Studios LLC",
+ "source": "https://github.com/sgossner/VCSL",
+ "license": "CC0-1.0",
+ "files": {
+  "JHPiano_NoSus_Close_As0_vl2_rr1.wav": {
+   "key": 22,
+   "touch": 0,
+   "size": 4951864,
+   "sha256": "0e87e5689f654e7da903acd8740767f729df81791c361f06c479499de2ba3fcf",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_A%230_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_As0_vl3_rr1.wav": {
+   "key": 22,
+   "touch": 1,
+   "size": 5760388,
+   "sha256": "2e19425000a50cbdf4c693bc41c592940715c7707d7232c5dd0580c4eeff3547",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_A%230_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_As0_vl4_rr1.wav": {
+   "key": 22,
+   "touch": 2,
+   "size": 7429528,
+   "sha256": "4f9ddf5a7d27d98a83d4dd8cd3ab38e7265bc89c924d311e8323e6cdd528b979",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_A%230_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C1_vl2_rr1.wav": {
+   "key": 24,
+   "touch": 0,
+   "size": 3780478,
+   "sha256": "8c59a38845e99ff0bc3a3ed2674191003f281d7a72f2dbcfa773dc169c87dcae",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C1_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C1_vl3_rr1.wav": {
+   "key": 24,
+   "touch": 1,
+   "size": 5486812,
+   "sha256": "98e677aa940a3de595c25d13896f5ff14a5955d34fb647400ae7276851ca7937",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C1_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C1_vl4_rr1.wav": {
+   "key": 24,
+   "touch": 2,
+   "size": 6896170,
+   "sha256": "fb38daa60916413d8e75daf3fbaaad8337aec60a0bc8a0ae1d188381669b164a",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C1_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E1_vl2_rr1.wav": {
+   "key": 28,
+   "touch": 0,
+   "size": 5221828,
+   "sha256": "368adac004968abf593d371b34abbfcf007b0762f78b22092df564b117efb4e5",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E1_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E1_vl3_rr1.wav": {
+   "key": 28,
+   "touch": 1,
+   "size": 6021202,
+   "sha256": "d28de24121d1ec81005365ecd62395a3e22990a3e9f7b632a77945abeab27fe5",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E1_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E1_vl4_rr1.wav": {
+   "key": 28,
+   "touch": 2,
+   "size": 7781560,
+   "sha256": "1b7a798c0b52dbf0205a643410932fce2753a2219fa3a4e97c14be34200237c7",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E1_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs1_vl2_rr1.wav": {
+   "key": 32,
+   "touch": 0,
+   "size": 4961650,
+   "sha256": "e1a15fed7eb1f748e8f72e05a3df1016928cdae8ceebf22b194d38ff87ff2357",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%231_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs1_vl3_rr1.wav": {
+   "key": 32,
+   "touch": 1,
+   "size": 6415918,
+   "sha256": "79d5536322400b0b3d71b9806c8ae8b8cb5515e75448738d327f66e05664440f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%231_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs1_vl4_rr1.wav": {
+   "key": 32,
+   "touch": 2,
+   "size": 10194496,
+   "sha256": "db7e4b00f8d836d7635d39c7e74309efff6fdedfa67eebf5679d4d0834bbe389",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%231_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C2_vl2_rr1.wav": {
+   "key": 36,
+   "touch": 0,
+   "size": 7368994,
+   "sha256": "8efd86d8a58e6334dea0c34c53872e67baa27e3982b5708b844c937bfb5fd5be",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C2_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C2_vl3_rr1.wav": {
+   "key": 36,
+   "touch": 1,
+   "size": 8402212,
+   "sha256": "49ca04c3bbfac8e7faa49e7968fbb15292669b51c0a4a5eb156057cb7dc115e2",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C2_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C2_vl4_rr1.wav": {
+   "key": 36,
+   "touch": 2,
+   "size": 9405610,
+   "sha256": "7966746eea4af4c232c43235bbf4557824530e4f68d1b76589f9d7f9e689f177",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C2_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E2_vl2_rr1.wav": {
+   "key": 40,
+   "touch": 0,
+   "size": 4884436,
+   "sha256": "b1cb8bf86450371b08c1f7fd39d6fcb2dda6e1a9062157c40d05e785fb661627",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E2_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E2_vl3_rr1.wav": {
+   "key": 40,
+   "touch": 1,
+   "size": 8811856,
+   "sha256": "7850260b76184d63ed8b3b590456a3fd0caec6e4a22d3a8c145712b83ec81c34",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E2_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E2_vl4_rr1.wav": {
+   "key": 40,
+   "touch": 2,
+   "size": 11195536,
+   "sha256": "4e6c215a7b76206dbcc0692e8a590bbb02b9bca72636512bb7eaf89c1a50c8ee",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E2_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs2_vl2_rr1.wav": {
+   "key": 44,
+   "touch": 0,
+   "size": 4499950,
+   "sha256": "795d1fade3adb7ce8b844594a21f7768b769e97f1dfd82392acfca1077917c36",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%232_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs2_vl3_rr1.wav": {
+   "key": 44,
+   "touch": 1,
+   "size": 6943102,
+   "sha256": "9098363fa072da122f7dfe84409a4c88a50c7e41a2794a0a71d9739727c99219",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%232_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs2_vl4_rr1.wav": {
+   "key": 44,
+   "touch": 2,
+   "size": 7572208,
+   "sha256": "910cac0af29b2ef1c16ec99a7517b3f9944b732387a30df4e6d9f68e92aa9f19",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%232_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C3_vl2_rr1.wav": {
+   "key": 48,
+   "touch": 0,
+   "size": 5150932,
+   "sha256": "53c2cf94051119d240c8ccd4b9a91f07aa07333d845515c1ea1276daa775549e",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C3_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C3_vl3_rr1.wav": {
+   "key": 48,
+   "touch": 1,
+   "size": 6240562,
+   "sha256": "3b7a3780b620c8a698b41e52dd1b444ee8f648949663a26bd448fcbe8068e39e",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C3_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C3_vl4_rr1.wav": {
+   "key": 48,
+   "touch": 2,
+   "size": 5856190,
+   "sha256": "96d3944a64f1c1277a621b657d3c1e6d15930ffe83491459a2a37d409217151b",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C3_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E3_vl2_rr1.wav": {
+   "key": 52,
+   "touch": 0,
+   "size": 4417408,
+   "sha256": "3fe1ebfe49e96a33909089284f4d3ca988e9c76578df3c59fb17a6f7e981dabe",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E3_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E3_vl3_rr1.wav": {
+   "key": 52,
+   "touch": 1,
+   "size": 4861138,
+   "sha256": "2b70fb0d25ecceb1310ec97d1b02e95662e5c3031cdf6e5a4ab8fbf505d30720",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E3_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E3_vl4_rr1.wav": {
+   "key": 52,
+   "touch": 2,
+   "size": 6580288,
+   "sha256": "893d9ba95457a3a927d28b08ed224f9d4b59e5c3a7cc84652f6c7d147d6e46a6",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E3_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs3_vl2_rr1.wav": {
+   "key": 56,
+   "touch": 0,
+   "size": 5066104,
+   "sha256": "6b518361c4db76e2ae996e5a3bf93fec3ee861da5f7973271b0fef7ca12edf94",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%233_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs3_vl3_rr1.wav": {
+   "key": 56,
+   "touch": 1,
+   "size": 5840656,
+   "sha256": "6912105cb58a3cd802a8ab4b20d4d44b550375f0467338dfcf0e10cd4faca6ef",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%233_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs3_vl4_rr1.wav": {
+   "key": 56,
+   "touch": 2,
+   "size": 5948758,
+   "sha256": "0fb908fcd4de0ca99177dc7791b36f7b7cc429449c91faff5c36c171b7cc62b8",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%233_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C4_vl2_rr1.wav": {
+   "key": 60,
+   "touch": 0,
+   "size": 2260822,
+   "sha256": "9c2020587943a86dec7a8b7178cdac1c254c4f3dfc016bb27acdef1af292827f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C4_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C4_vl3_rr1.wav": {
+   "key": 60,
+   "touch": 1,
+   "size": 4808380,
+   "sha256": "238d6f0ed77d5696997e8be45e8d157389868cbd7396a59ad272c315fc464e5b",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C4_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C4_vl4_rr1.wav": {
+   "key": 60,
+   "touch": 2,
+   "size": 5748748,
+   "sha256": "04e84b9132bd44c4b4ec36536ed67211d5be138e9280e54123c32381650ebc3f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C4_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E4_vl2_rr1.wav": {
+   "key": 64,
+   "touch": 0,
+   "size": 3023128,
+   "sha256": "df2dcee59e5a5d4f8a816eec041e876eab901ac4aa60c408fe82f873cb292bb5",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E4_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E4_vl3_rr1.wav": {
+   "key": 64,
+   "touch": 1,
+   "size": 5207098,
+   "sha256": "b72f237661b97ed173208001cee95df9841529d980471c13a7eefb87ae8f6af2",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E4_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E4_vl4_rr1.wav": {
+   "key": 64,
+   "touch": 2,
+   "size": 6510652,
+   "sha256": "ec1b8da23a75db230116ff4b3b3289eda4e33f3794bd60f137abe5617627dc44",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E4_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs4_vl2_rr1.wav": {
+   "key": 68,
+   "touch": 0,
+   "size": 3542596,
+   "sha256": "5af09c48cb511796a5c526aa4efdac6257c7525656a673a20c22d2d420fa589f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%234_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs4_vl3_rr1.wav": {
+   "key": 68,
+   "touch": 1,
+   "size": 3993814,
+   "sha256": "ff4f726d2d1a78972cf4b651a66f24309faf37c304b92149edf00234e659ddea",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%234_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs4_vl4_rr1.wav": {
+   "key": 68,
+   "touch": 2,
+   "size": 4126684,
+   "sha256": "9661f35725db22f3cb12ddaa08dfa77007e51be0793d8cd34e2915a85b0d05a0",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%234_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C5_vl2_rr1.wav": {
+   "key": 72,
+   "touch": 0,
+   "size": 3389992,
+   "sha256": "167d625aeb78f0d64491d6cb8b0436302f63bd0dd4c2e21180460ef568e4faea",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C5_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C5_vl3_rr1.wav": {
+   "key": 72,
+   "touch": 1,
+   "size": 3562684,
+   "sha256": "6635c5cfc5fcb95d476e7a6556d3e346b3ed32a85c814e953045e957c7d1217a",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C5_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C5_vl4_rr1.wav": {
+   "key": 72,
+   "touch": 2,
+   "size": 4222816,
+   "sha256": "885e5a31eaca370dd6f94613da0ebc10a0bce761ba1f09a49e0662493cc09b56",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C5_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E5_vl2_rr1.wav": {
+   "key": 76,
+   "touch": 0,
+   "size": 3240688,
+   "sha256": "1c6d4ab5b8298a0b0858dab0d01d08af3cbc580c941fa4b2eff7ba76ff51f947",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E5_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E5_vl3_rr1.wav": {
+   "key": 76,
+   "touch": 1,
+   "size": 3570034,
+   "sha256": "b1dc2962d5c2e46a2788a84a7e2204400278878e87ed5a4b713756a82649ac3f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E5_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E5_vl4_rr1.wav": {
+   "key": 76,
+   "touch": 2,
+   "size": 3981688,
+   "sha256": "8c49eaa30642daae9e398cd2a57d92d6618c6e9faaafc8c1936b2a930e354033",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E5_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs5_vl2_rr1.wav": {
+   "key": 80,
+   "touch": 0,
+   "size": 2476816,
+   "sha256": "a44811e0b228d968557b8bec4ad6ddb1d230333c9bfb22775b385843aef5d13c",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%235_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs5_vl3_rr1.wav": {
+   "key": 80,
+   "touch": 1,
+   "size": 3393238,
+   "sha256": "3da8bb7bb50be92e91af8325184b399cb7e091d9506c1fe66028351e35ec27dc",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%235_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs5_vl4_rr1.wav": {
+   "key": 80,
+   "touch": 2,
+   "size": 3245026,
+   "sha256": "93c0434a2bdb7fa033f3728c93d57bde10826bf5a68f26bf902b8322f0722d5d",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%235_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C6_vl2_rr1.wav": {
+   "key": 84,
+   "touch": 0,
+   "size": 2162200,
+   "sha256": "9feff6271739e80f80b1fdaa450fee2d9c76ccf0c5bbeb89bb73f78fcd8d309f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C6_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C6_vl3_rr1.wav": {
+   "key": 84,
+   "touch": 1,
+   "size": 2307556,
+   "sha256": "6316e80fc8acb3b4f0b844da60d1ed07989e764b5ff3d30b073be0759abd5aa1",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C6_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C6_vl4_rr1.wav": {
+   "key": 84,
+   "touch": 2,
+   "size": 2143660,
+   "sha256": "3b9395697389d10b9b2fc9d3ea569d691a99d2e9aaef9c797afa0e30259f37b7",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C6_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E6_vl2_rr1.wav": {
+   "key": 88,
+   "touch": 0,
+   "size": 1721278,
+   "sha256": "a1e18f919b61e174c84e73f49710033a04ab7e65b39d0e259b508545ca52d73c",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E6_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E6_vl3_rr1.wav": {
+   "key": 88,
+   "touch": 1,
+   "size": 1651444,
+   "sha256": "480f2e11a46647e74a8a71e94bf07a45505f86437cdfe7d3ec810ec09d7dc1ff",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E6_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E6_vl4_rr1.wav": {
+   "key": 88,
+   "touch": 2,
+   "size": 1967038,
+   "sha256": "d3817b4617320227170116a5fa36fa0f2754612dfdbe6f7b09ca4a3f74045417",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E6_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs6_vl2_rr1.wav": {
+   "key": 92,
+   "touch": 0,
+   "size": 1014598,
+   "sha256": "07a6750ddb986331522c1fd2c70489134f6c8cd8008e03ba16f109bc8f87bd3f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%236_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs6_vl3_rr1.wav": {
+   "key": 92,
+   "touch": 1,
+   "size": 1129720,
+   "sha256": "e1c1a7a091fc9ba280ab1ddbeb24588984af6733669d09dbbf81e6a3fd1dfc91",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%236_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs6_vl4_rr1.wav": {
+   "key": 92,
+   "touch": 2,
+   "size": 1421110,
+   "sha256": "f28dc239bc706fe782648bec055840a8cea6ef7b6bddeefe42a2f63a8d4827b8",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%236_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C7_vl2_rr1.wav": {
+   "key": 96,
+   "touch": 0,
+   "size": 949450,
+   "sha256": "23d50d834b7e6780899d5e2a62c4c2ba425ac129ef80a3b3bc066038ba2ee755",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C7_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C7_vl3_rr1.wav": {
+   "key": 96,
+   "touch": 1,
+   "size": 745348,
+   "sha256": "3a46d7d880983af2b950cac6ec87586bce95c94588d48b584669a69571eb4e6f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C7_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_C7_vl4_rr1.wav": {
+   "key": 96,
+   "touch": 2,
+   "size": 844750,
+   "sha256": "f84410b5f35ce44b7cff63bb6c5ecd6c13c015fa994002af780c7ba1062cc669",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_C7_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E7_vl2_rr1.wav": {
+   "key": 100,
+   "touch": 0,
+   "size": 748600,
+   "sha256": "84daca0b58a4e441cfddbdbf7394cbffb1d979a8d0b995adbe513bf3f64e372f",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E7_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E7_vl3_rr1.wav": {
+   "key": 100,
+   "touch": 1,
+   "size": 1043824,
+   "sha256": "4de2c170a9d82e34e7bef3712496c52ad88bd161d34120a829806339ec58759c",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E7_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_E7_vl4_rr1.wav": {
+   "key": 100,
+   "touch": 2,
+   "size": 955438,
+   "sha256": "3e3e2673999d6b3c16dd751f181d0924bdf1df58984cfccdec6f76e7bd016403",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_E7_vl4_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs7_vl2_rr1.wav": {
+   "key": 104,
+   "touch": 0,
+   "size": 390532,
+   "sha256": "8bafd6bb2f82a035577ba1937306bb37201fb51b31ae54b553540aa4af9aef09",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%237_vl2_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs7_vl3_rr1.wav": {
+   "key": 104,
+   "touch": 1,
+   "size": 593788,
+   "sha256": "7a41d6613d4d4b3ded24f43617f343cc30d686a16098cc30e9a8abbfe12bc8ba",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%237_vl3_rr1.wav"
+  },
+  "JHPiano_NoSus_Close_Gs7_vl4_rr1.wav": {
+   "key": 104,
+   "touch": 2,
+   "size": 654622,
+   "sha256": "2f900530128a88542e00029f4d211c5ef71cf41bc333d3c834a2b94bbab22973",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano,%20Steinway%20B/NoSus/JHPiano_NoSus_Close_G%237_vl4_rr1.wav"
+  }
+ }
+}

@@ -68,7 +68,7 @@ guess. The first four guesses about black spots on a rug were all wrong.
 
 The world is a dark, wet, dirty night with neon. Black is never fully black, and white only where
 a lamp is. New things get wear, rain and the light of the place. Glitch effects use cyan, acid green
-and hot pink, move in steps and are over fast. The player must still see where to aim.
+and hot pink (`src/glitchink.glsl`), move in steps (`src/fault.rs`) and are over fast. The player must still see where to aim.
 
 Blood has one colour everywhere, `crimson` in `src/crimson.glsl`: it stays red in the dark and
 under a grey sky, and only bright things shine in it. Where it lies is `src/stains.rs`, how it is drawn

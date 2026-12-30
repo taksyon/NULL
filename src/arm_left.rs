@@ -203,9 +203,14 @@ impl Arms {
         if g.arc.on > 0. {
             pose.lay(&self.current(p.clock), LEFT, smooth(g.arc.on));
         }
+        // On the line of the grapple the arm is held out, and pushed back by its load.
+        let line = smooth(g.grapple.arm);
+        if line > 0. {
+            pose.lay(&self.left(Play::Arc).at(0.35 + 0.5 * g.grapple.load.min(1.)), LEFT, line);
+        }
 
         // The arm keeps hanging from the shoulder while it is held up after a shot.
-        let deed = shot.max(cast).max(d.shove).max(p.aim).max(p.guard).max(smooth(p.dry)).max(smooth(g.arc.on));
+        let deed = shot.max(cast).max(d.shove).max(p.aim).max(p.guard).max(smooth(p.dry)).max(smooth(g.arc.on)).max(line);
         // While the blade needs the room, only a little of that is left.
         let aside = p.cuts.opened(p.swing) * Self::left_spare(g);
         self.sway(g, d, &mut pose, (1. - deed) * (1. - 0.8 * aside));
@@ -274,7 +279,7 @@ impl Arms {
     /// not while it aims, blocks, clicks, burns, or shows the round just chosen.
     fn unhurried(g: &Game) -> f32 {
         let p = &g.poise;
-        1. - smooth(p.aim.max(p.look).max(p.guard).max(p.dry).max(g.arc.on))
+        1. - smooth(p.aim.max(p.look).max(p.guard).max(p.dry).max(g.arc.on).max(g.grapple.arm))
     }
     /// How much time the left arm has to keep the balance during a cut, 0..1. A new shot or
     /// power takes it away as softly as it takes over the arm.
@@ -295,7 +300,7 @@ impl Arms {
 
     /// How much the left hand has to do that cannot wait, even on a ladder.
     pub(super) fn left_busy(g: &Game, d: &Deeds) -> f32 {
-        g.poise.aim.max(d.cast).max(d.shot).max(d.shove).max(g.poise.guard).max(smooth(g.arc.on))
+        g.poise.aim.max(d.cast).max(d.shot).max(d.shove).max(g.poise.guard).max(smooth(g.arc.on.max(g.grapple.arm)))
     }
 }
 

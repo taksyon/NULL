@@ -60,11 +60,11 @@ pub const ACTIONS: [Action; 33] = [
     Action("CROUCH, HOLD", 224, 224, "CROUCHED FOR AS LONG AS YOU HOLD IT"),
     Action("LEAN LEFT", 29, 20, "LOOK AROUND A CORNER"),
     Action("LEAN RIGHT", 27, 8, "LOOK AROUND A CORNER"),
-    Action("USE", 8, 9, "DOORS, SWITCHES, LOOT. PICKS UP CRATES AND PEOPLE"),
+    Action("USE", 8, 9, "DOORS, SWITCHES, LOOT, PEOPLE. HOLD IT AND TURN THE WHEEL TO LOOK CLOSER"),
     Action("BLADE", 9, 25, "STRIKE. FROM BEHIND OR ABOVE IT KILLS AT ONCE"),
     Action("SUBDUE", 10, 10, "FROM BEHIND: CHOKE. FROM ABOVE: KNOCK OUT"),
     Action("FIRE", FIRE, FIRE, "THE LAUNCHER ON YOUR WRIST"),
-    Action("NEXT ROUND", 20, 21, "THE MOUSE WHEEL DOES THIS IN BOTH DIRECTIONS"),
+    Action("NEXT ROUND", 20, 21, "THE MOUSE WHEEL DOES THIS IN BOTH DIRECTIONS, UNLESS USE IS HELD"),
     Action("AIM GLITCH", AIM, AIM, "HOLD TO CHOOSE A PLACE, LET GO TO BE THERE"),
     Action("BLOCK", BLOCK, BLOCK, "HOLD TO BLOCK. TAP JUST BEFORE A BLOW TO PARRY"),
     Action("BLOCK, TOO", BLOCK_TOO, BLOCK_TOO, "A SECOND KEY FOR THE SAME THING"),
@@ -172,6 +172,10 @@ impl Keys {
         if g.reading.is_some() {
             // E, Enter, Escape and Space close a document, and so does USE.
             return if matches!(input, 8 | 40 | 41 | 44) { input } else { code };
+        }
+        // Every key belongs to the piano, by its place (piano.rs).
+        if g.piano.seated && !g.shop {
+            return super::piano::OWN + input;
         }
         // Arrows, WASD, Enter, Space and the numbers in the upgrade screen.
         let fixed = matches!(input, 79..=82 | 4 | 7 | 22 | 26 | 30..=34 | 40 | 44);
@@ -335,7 +339,7 @@ extern "C" {
 }
 
 /// What is printed on a key, in capitals, on the player's own keyboard layout.
-fn name(input: i32) -> String {
+pub fn name(input: i32) -> String {
     if input == 0 {
         return "-".into();
     }

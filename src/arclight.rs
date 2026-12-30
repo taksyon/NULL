@@ -400,7 +400,7 @@ impl Strokes {
             pen.stroke(tail, s.p, (0.5, 0.25 * heat), (1., heat), Ink { thick: 0.0016, power: 0.55, halo: 0.012, haze: 0., warm: 1. - 0.35 * heat });
         }
         // Burnt places glow for a while, in cracks that run away from the middle.
-        for burn in g.burns.iter().filter(|b| b.hot > 0.03 && (b.p - camera.eye).len() < 18.) {
+        for burn in g.burns.iter().filter(|b| b.hot > 0.03 && camera.away(b.p) < 18.) {
             let seed = (burn.p.0 * 911. + burn.p.1 * 577. + burn.p.2 * 313.) as i32;
             let (u, v) = sides(burn.n);
             let on = |angle: f32, far: f32| burn.p + burn.n * 0.004 + (u * angle.cos() + v * angle.sin()) * far;
@@ -656,7 +656,7 @@ pub(super) fn smoke(g: &Game, camera: &Camera, puffs: &mut Vec<plumes::Puff>) {
         from.push((a.at + Y * 0.05, (a.dwell - 0.25).clamp(0., 1.) * a.on));
     }
     for (n, (p, hot)) in from.into_iter().enumerate() {
-        if (p - camera.eye).len() > 25. {
+        if camera.away(p) > 25. {
             continue;
         }
         let light = lamps::at(g, p);
@@ -707,7 +707,7 @@ fn live_water(pen: &mut Pen, g: &Game, beat: Beat) {
     for (n, (low, high)) in level().pools.iter().enumerate() {
         let left = g.charged.get(n).copied().unwrap_or(0.);
         let mid = low.mix(*high, 0.5);
-        if left <= 0. || (mid - pen.camera.eye).len() > 40. {
+        if left <= 0. || pen.camera.away(mid) > 40. {
             continue;
         }
         let force = (left * 0.8).min(1.) * flicker(g.clock + n as f32, beat.calm) * if beat.calm { 0.55 } else { 1. };

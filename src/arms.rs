@@ -141,8 +141,8 @@ impl Arms {
     /// Read the four files. Nothing if one is missing, damaged or from another version:
     /// render.rs then shows the simple hands without fingers.
     pub(super) unsafe fn load() -> Option<Arms> {
-        let bytes = assets::find("null_arms.nac")?;
-        let avatar = AvatarOf::<JOINTS>::read(&bytes).map_err(|e| eprintln!("null_arms.nac: {e}")).ok()?;
+        let bytes = assets::find("suit_arms.nac")?;
+        let avatar = AvatarOf::<JOINTS>::read(&bytes).map_err(|e| eprintln!("suit_arms.nac: {e}")).ok()?;
         let clips = |name: &str, clips: &[&str]| {
             ArmClips::parse(&assets::find(name)?, clips).map_err(|e| eprintln!("{name}: {e}")).ok()
         };
@@ -156,7 +156,7 @@ impl Arms {
         let AvatarOf { bind, offset, hip, lift, .. } = avatar;
         let everybody = Body { bind: std::array::from_fn(|i| bind[i]), offset: std::array::from_fn(|i| offset[i]), hip, lift };
         Arms {
-            model: Model { vao, count: avatar.indices.len() as i32, maps, clothes: 1., lantern: None, body: everybody },
+            model: Model { vao, count: avatar.indices.len() as i32, maps, clothes: hero::SUIT, lantern: None, body: everybody },
             body: BodyOf { bind, offset, hip, lift },
             right,
             left,
@@ -224,7 +224,7 @@ pub(super) mod tests {
 
     /// The arms without a graphics card, and the vertices of their mesh.
     pub(in super::super) fn arms() -> (Arms, Vec<Vertex>) {
-        let bytes = assets::read("null_arms.nac");
+        let bytes = assets::read("suit_arms.nac");
         let mut avatar = AvatarOf::<JOINTS>::read(&bytes).unwrap();
         assert!(avatar.chains.is_empty());
         let skin = std::mem::take(&mut avatar.vertices);
@@ -237,10 +237,10 @@ pub(super) mod tests {
     #[test]
     #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn damaged_arms_are_rejected() {
-        let file = assets::read("null_arms.nac");
+        let file = assets::read("suit_arms.nac");
         assert!(AvatarOf::<JOINTS>::read(&file[..file.len() - 1]).is_err());
         // The body has fewer bones, and nobody else can use the arms.
-        assert!(AvatarOf::<JOINTS>::read(&assets::read("null.nac")).is_err());
+        assert!(AvatarOf::<JOINTS>::read(&assets::read("suit.nac")).is_err());
         assert!(Avatar::read(&file).is_err());
         let clips = assets::read("null_left.nac");
         assert!(ArmClips::parse(&clips[..clips.len() - 1], &left::NAMES).is_err());

@@ -170,7 +170,7 @@ impl LookingGlass {
     ) {
         let facing = |m: &Mirror| {
             let to = camera.eye - m.mid;
-            to.dot(m.out) > 0.04 && to.len() < FAR && camera.sees(m.mid, m.half.0.max(m.half.1))
+            to.dot(m.out) > 0.04 && closer::looks(to.len()) < FAR && camera.sees(m.mid, m.half.0.max(m.half.1))
                 // The one in the capsule hotel: first the quick question.
                 && !(level::eastside::inside(m.mid) && level::eastside::hides(camera.eye, m.mid, 0.6))
                 && clear(g, camera.eye, m)

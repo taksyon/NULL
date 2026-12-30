@@ -14,8 +14,17 @@ pub(super) mod feed;
 // The card with the keys, shown when a mission begins.
 #[path = "briefing.rs"]
 mod briefing;
+// At the grand piano.
+#[path = "concert.rs"]
+mod concert;
 #[path = "callout.rs"]
 mod callout;
+// What the grapple would do, beside the crosshair.
+#[path = "hooksign.rs"]
+mod hook;
+// The numbers beside the lens in the mask.
+#[path = "magnified.rs"]
+mod magnified;
 // The page with the test functions, and the label while one is on.
 #[path = "testing.rs"]
 mod testing;
@@ -390,6 +399,10 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
                     text(key, y, set.keys.name(i), 1.7, if on { ICE } else { GOLD });
                 }
             }
+            // Not a key of its own, so it cannot be moved. It goes where USE goes.
+            let (x, y) = (GRID.0 + GRID.1, GRID.2 + (COLUMNS[2] - COLUMNS[1]) as f32 * GRID.3);
+            text(x, y, "LOOK CLOSER", 1.7, DIM);
+            text(x + 138., y, &set.keys.spell("[USE] + WHEEL"), 1.7, DIM);
             let help = match (ui.asking, ACTIONS.get(ui.cursor)) {
                 (Some(_), _) if ui.can_wait() => "TAP A THUMB BUTTON, OR HOLD IT DOWN TO USE THE HOLD.  ESC LEAVES IT AS IT WAS",
                 (Some(_), _) => "ANY KEY OR MOUSE BUTTON.  ESC LEAVES IT AS IT WAS",
@@ -553,6 +566,16 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         return;
     }
 
+    // At the piano there are only the keys, and whatever comes up behind the player.
+    if g.at_piano() {
+        awareness(g, lens);
+        concert::draw(g, set, lens);
+        if g.timer > 0. {
+            plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
+        }
+        return;
+    }
+
     // Objective marker, clamped to the screen edges.
     // Between two places there is nothing to point at: the arrow and the distance are
     // gone until a Glitch has landed.
@@ -566,7 +589,8 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         }
         let mx = mx.clamp(60., width - 60.);
         let my = my.clamp(98., 520.);
-        if landed {
+        // Whoever looks through the lens wants to see what is there.
+        if landed && g.optic < 0.5 {
             goal = Some((mx, my));
             let label = format!("{} M", (place - g.b.p).len() as i32);
             centered(mx, my, &label, 2., GOLD);
@@ -600,6 +624,10 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     }
 
     crosshair(g, x, reach);
+    if g.optic < 0.5 {
+        hook::sign(g, set, lens);
+    }
+    magnified::dial(g, lens);
     callout::draw(g, lens, &reach, goal);
     if g.windup.is_some_and(|t| t > heave::LEAST) {
         // How much force is behind the throw. Gold when there is no more to gain.
@@ -610,7 +638,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     if let Some((_, left)) = g.grab {
         rect(x - 60., 420., 120., 6., INK, 0.9);
         rect(x - 60., 420., 120. * (1. - left / 2.4).clamp(0.05, 1.), 6., ICE, 1.);
-    } else if g.remote.is_none() {
+    } else if g.remote.is_none() && g.optic < 0.5 {
         if g.prey().is_some() {
             plate(x, 405., &set.keys.spell("[BLADE]  /  DROP KILL      [SUBDUE]  /  KNOCK OUT"), 2., RED);
         } else if g.unsuspecting().is_some() {
@@ -998,7 +1026,8 @@ unsafe fn awareness(g: &Game, lens: &Lens) {
 }
 
 unsafe fn crosshair(g: &Game, x: f32, reach: Option<Reach>) {
-    if g.engrossed() {
+    // Nor where the claw of the grapple is, which would only be hidden behind it.
+    if g.engrossed() || matches!(g.grapple.phase, crate::grapple::Phase::Flight | crate::grapple::Phase::Pull) {
         return;
     }
     let c = if g.aim { aim_tint(g, &reach) } else { WHITE };

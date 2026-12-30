@@ -209,7 +209,7 @@ Photographs published by the [Metropolitan Museum of Art](https://www.metmuseum.
 
 Posters, graffiti and neon signs are our own drawings, and so are the papers, screens and signs of the lobby and the offices (`tools/shape_ground.py`). The typefaces in them, and Barlow Condensed on the screen displays, are open:
 
-- [SIL Open Font License 1.1](fonts-OFL.txt): Barlow Condensed, Anton, Bebas Neue, Rubik Wet Paint, Sedgwick Ave Display, Tilt Neon, M PLUS Rounded 1c, Monoton, Sacramento, Dela Gothic One, Michroma. Ship the licence with `packed/font.nfn`.
+- [SIL Open Font License 1.1](fonts-OFL.txt): Barlow Condensed, Anton, Bebas Neue, Rubik Wet Paint, Sedgwick Ave Display, Tilt Neon, Monoton, Sacramento, Dela Gothic One, Michroma. Ship the licence with `packed/font.nfn`.
 - [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0): Permanent Marker and Rock Salt by Font Diner, Special Elite by Astigmatic.
 - [Bitstream Vera licence](https://dejavu-fonts.github.io/License.html): DejaVu Sans Mono, on screens and labels of the laboratories and the archive. The game contains only pictures of it.
 
@@ -220,6 +220,10 @@ Conversations are spoken by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-8
 ## Sound effects
 
 Every recording listed here is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), so no credit is owed. The people who made them are listed anyway. NULL trims, retimes, filters and layers the recordings. The [audio manifest](../sounds.json) holds the page, download address, size and checksum of each file. The checksums prove that a file is the one listed here. They are not signatures by the authors.
+
+### The grand piano
+
+66 notes of [Grand Piano, Steinway B](https://github.com/sgossner/VCSL/tree/master/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B) from the Versilian Community Sample Library by Versilian Studios, [CC0 1.0](https://github.com/sgossner/VCSL/blob/master/LICENSE). `tools/pack_piano.py` packs them into `sfx/piano.bin`. The [list](../piano.json) holds addresses, sizes and checksums. The instrument in the game has a maker of its own, who never existed.
 
 ### Freesound
 
@@ -359,6 +363,11 @@ These 160 recordings are by users of [Freesound](https://freesound.org). The fil
 | [Steel_Sheet_Hitting.wav](https://freesound.org/people/mickyman5000/sounds/340494/) | mickyman5000 | `steel_sheet_2` | step_duct |
 | [0129_Walking on Metal 1.wav](https://freesound.org/people/hello_flowers/sounds/39473/) | hello_flowers | `metal_walkway` | step_duct, step_duct_soft |
 | [Boom_01.wav](https://freesound.org/people/Faulkin/sounds/336487/) | Faulkin | `hollow_boom` | step_duct, step_duct_soft |
+| [Power Drill.wav](https://freesound.org/people/xxqmanxx/sounds/147019/) | xxqmanxx | `drill_run` | loop_winch |
+| [Zoom Camera](https://freesound.org/people/sheepfilms/sounds/154795/) | sheepfilms | `zoom_motor` | optic_on, optic_off, optic_step |
+| [MrM_OldAutoFocus_Nikon2020.wav](https://freesound.org/people/mrmccormack/sounds/116608/) | mrmccormack | `autofocus` | optic_on, optic_step |
+| [Constant Wire spool.wav](https://freesound.org/people/bassoonrckr/sounds/329356/) | bassoonrckr | `wire_spool` | loop_spool |
+| [snapping ruler vibration.aif](https://freesound.org/people/payattention/sounds/82801/) | payattention | `ruler_snap` | taut |
 | [CameraFocusing.wav](https://freesound.org/people/Tony01726/sounds/362818/) | Tony01726 | `lens_focus` | lens |
 | [electrified crickets](https://freesound.org/people/aerror/sounds/362443/) | aerror | `sizzling_transformer` | arc_pop, loop_sizzle |
 | [Jet Plane Wind Noise Loop of a KC-135 Stratotanker 1.flac](https://freesound.org/people/qubodup/sounds/162417/) | qubodup | `airflow` | loop_rush |
@@ -424,7 +433,7 @@ NULL repacks the skin and samples the walk animation. The game scales and poses 
 
 [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft, under the [MIT License](rocketbox-MIT.txt). Ship that notice with every copy of `packed/*.nac`.
 
-NULL uses fifteen avatars and part of the motion capture. It reduces the skeleton to 34 bones, recolors some clothing, rounds off heads and collars, lays the hair closer to the skull, and derives roughness from the original specular maps. Aiming, striking, staggering, cowering, sneaking and falling are NULL's own poses built on that skeleton. The guards wear the uniforms, vests, boots and helmets of `Police_Male_02` and `Police_Female_01` with the original marks painted over. Their armor, masks, packs and weapons, the telephones, and the cameras, sentry guns and drones in `machines.nac` are NULL's own geometry and paint. The player combines the hooded jacket of `Male_Adult_18` with the trousers, boots and gloves of `Police_Male_02`, both dyed and dirtied. The player's mask, plates, belt, coat, blade and launcher are NULL's own geometry. The [actor manifest](../actors.json) pins the source commit, byte counts and SHA-256 hashes.
+NULL uses fifteen avatars and part of the motion capture. It reduces the skeleton to 34 bones, recolors some clothing, rounds off heads and collars, lays the hair closer to the skull, and derives roughness from the original specular maps. Aiming, striking, staggering, cowering, sneaking and falling are NULL's own poses built on that skeleton. The guards wear the uniforms, vests, boots and helmets of `Police_Male_02` and `Police_Female_01` with the original marks painted over. Their armor, masks, packs and weapons, the telephones, and the cameras, sentry guns and drones in `machines.nac` are NULL's own geometry and paint. Of the player only the figure under the suit comes from there: torso and arms of `Male_Adult_18`, legs, boots and gloves of `Police_Male_02`, pulled tight and painted anew. The player's mask, hood, plates, hoses, belt, coat, blade and launcher are NULL's own geometry and paint. The [actor manifest](../actors.json) pins the source commit, byte counts and SHA-256 hashes.
 
 The faces on the big screens of the city (`assets/screens.bin`) are pictures of these avatars, taken inside the game and reduced to 160 by 240 points by `tools/screens.py`.
 

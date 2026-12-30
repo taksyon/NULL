@@ -5,6 +5,7 @@
 //   parts     plates, straps and weapons of the guards, painted by tools/guard_paint.py (.24),
 //             the glass of their visors (.35) and their status lights (.45)
 //   armour    flat colours with procedural wear, matching metal.frag (.5 to 1)
+//   the suit  of the player has a list of its own, see suit.glsl
 varying vec3 p,n,local;
 varying vec2 meshUV;
 varying vec4 col;
@@ -24,7 +25,7 @@ uniform vec4 lantern;      // Middle of a glowing umbrella shaft, and its streng
                            // it is the status light of a guard, a point.
 uniform vec3 lanternColor;
 uniform vec3 rim;          // Light along the edges of machines that can be hacked.
-uniform vec4 dye;          // RGB clothing tint. A is where the body map ends in U.
+uniform vec4 dye;          // RGB clothing tint. A is where the body map ends in U, and 3 for the player.
 #define CLEAN    // people carry no scorch marks (lighting.glsl)
 #define PERSON   // and light falls on them the way illuminate() below says
 // SHARED_LIGHT
@@ -281,6 +282,7 @@ vec3 part(vec3 N,vec3 v){
     }
     return rgb;
 }
+// SHARED_SUIT
 
 void main(){
     vec3 N=normalize(n),v=normalize(eye-p);
@@ -294,7 +296,7 @@ void main(){
         // The player during Blackout. Folds and plates come from the map of the coat.
         vec3 M=N;
         float light=dot(col.rgb,vec3(.33));
-        if(col.a<.5){
+        if(dye.a>2.5?col.a<.01:col.a<.5){
             M=bumped(N,(texture2D(finish,meshUV).ag*2.-1.)*1.2);
             light=dot(texture2D(paint,meshUV).rgb,vec3(.5));
         }
@@ -309,7 +311,7 @@ void main(){
         if(band<torn.x*torn.x*.8)discard;
         gone=smoothstep(torn.x*torn.x*.8+.22*torn.x,torn.x*torn.x*.8,band);
     }
-    if(col.a>.15&&col.a<.21){
+    if(col.a>.15&&col.a<.21&&dye.a<2.5){
         // A rotor: blades while it stands still, a haze while it turns, denser where the
         // blades have just been. It is made of single pixels, others in every picture, and
         // steady.frag turns them into one veil.
@@ -320,7 +322,8 @@ void main(){
         float out_=max(length(q),.05),smear=pow(abs(q.x)/out_,9.);
         if(haze&&grain>(.13+(alive.y>1.5?.50*smear:.05))*(1.15-.5*out_))discard;
     }
-    if(col.a>.15&&col.a<.186)rgb=surfaceLight(p,dot(N,v)<0.?-N:N,v,vec4(vec3(.055),1.),.45,0.);
+    if(dye.a>2.5)rgb=suit(N,v);
+    else if(col.a>.15&&col.a<.186)rgb=surfaceLight(p,dot(N,v)<0.?-N:N,v,vec4(vec3(.055),1.),.45,0.);
     else if(col.a>.15&&col.a<.5)rgb=part(N,v);
     else if(col.a<.5){
         // The map holds the clothes on its left. A head has the next square, and

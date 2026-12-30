@@ -8,14 +8,14 @@
 // makes an elbow bend smoothly rather than break.
 //
 // Each matrix is three vec4 rows. 34 body bones plus the weapon make 105 rows. The
-// player adds 24 bones for the coat, 177 in total. Others send only what they have.
+// player adds 24 bones for the coat, and one for the turret of the mask, 180 in total. Others send only what they have.
 // The arms in front of the camera have no weapon and no coat, but 18 more finger joints:
 // 34 to 42 on the left hand, 43 to 51 on the right one.
 attribute vec3 position,normal;
 attribute vec2 uv;
 attribute vec4 joints,weights; // Up to four bones per vertex.
 attribute vec4 tint;           // Armour colour. Alpha is 0 on textured skin.
-uniform vec4 bones[177];
+uniform vec4 bones[180];
 varying vec3 p,n;     // World position and normal.
 varying vec3 local;   // Unposed position, so scratches stay put on moving armour.
 varying vec2 meshUV;

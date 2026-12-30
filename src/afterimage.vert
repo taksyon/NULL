@@ -4,7 +4,7 @@
 // each at its own pace. It is drawn three times, once per colour, a little apart.
 attribute vec3 position,normal;
 attribute vec4 joints,weights;
-uniform vec4 bones[177];
+uniform vec4 bones[180];
 uniform vec3 feet;   // Where the body stands. This never moves.
 uniform vec3 side;   // To the right as the camera sees it.
 uniform vec3 copy;   // Which colour, size of the pieces, distance between the colours.

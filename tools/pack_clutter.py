@@ -23,6 +23,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import relabel
 from fetch_assets import ROOT, fetch_catalog
 
 SOURCE = ROOT / "source" / "clutter"
@@ -332,7 +333,7 @@ def layer(job):
         if mat.get("relief") is not None:       # 1 as photographed, 0 flat
             normal_file[-1:] = ["-fill", "rgb(128,128,255)", "-colorize", f"{100 * (1 - mat['relief']):.0f}%", ")"]
         if colour:
-            paint = ["(", str(folder / colour), *fit, ")"]
+            paint = ["(", str(relabel.english(folder / colour, work)), *fit, ")"]
         else:
             paint = ["(", *plain(grey(pbr.get("baseColorFactor", [0.5])[0] ** (1 / 2.2))), ")"]
         if mat.get("tint"):

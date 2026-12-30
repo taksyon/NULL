@@ -19,8 +19,4 @@ float jump(float key,float salt){
 // Slices of the body are 5 to 13 cm high. The whole part is the number of the slice at
 // this height, the rest is the place within it.
 float cut(float high){return high*13.+.8*sin(high*6.7);}
-// Cyan, acid green, hot pink. A jump without the Flux for it has only dying red.
-vec3 neon(float n){
-    if(beat.z>.5)return n<.5?vec3(1.,.05,.03):n<1.5?vec3(.34,.03,.03):vec3(.16,.13,.13);
-    return n<.5?vec3(0.,.72,1.):n<1.5?vec3(.42,1.,.04):vec3(1.,.04,.46);
-}
+// SHARED_INK

@@ -90,6 +90,11 @@ mod righthand;
 use righthand::RightHand;
 mod keys;
 mod level;
+#[cfg(test)]
+mod alphabet;
+mod latch;
+// The grand piano in the penthouse, for whoever wants to play.
+mod piano;
 mod airways;
 mod backrooms;
 mod vending;
@@ -121,6 +126,8 @@ mod game;
 #[allow(dead_code)]
 mod glazing;
 mod glitch;
+mod grapple;
+mod optic;
 // Feet on narrow things.
 mod footing;
 // What glows because Ghostwire could take it.
@@ -507,8 +514,11 @@ data! {
         /// Foam on the floor and listening posts: where, and seconds left.
         foam: Vec<(V, f32)>,
         pings: Vec<(V, f32)>,
-        /// Hanging on the grapple: where it holds, and seconds left.
-        reel: Option<(V, f32)>,
+        /// The line of the launcher and the claw on its end (grapple.rs).
+        grapple: grapple::Grapple,
+        /// The lens in the mask (optic.rs), and how far it is in front of the eye, 0..1.
+        oculus: optic::Oculus,
+        optic: f32,
         round: usize,
         slow: f32,
         cloak: f32,
@@ -544,6 +554,8 @@ data! {
         glimmer: glimmer::Glimmer,
         /// Camera whose picture the player is watching.
         remote: Option<usize>,
+        /// At the grand piano (piano.rs).
+        piano: piano::Piano,
         /// Holding the blade up, and seconds left to parry perfectly.
         block: bool,
         parry: f32,

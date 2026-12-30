@@ -712,7 +712,7 @@ impl<'a, const N: usize> AvatarOf<'a, N> {
                 _ => return Err("unexpected number of cloth bones"),
             }
         }
-        let bones = if chains.is_empty() { N } else { SLOTS + hero::CHAINS * hero::LINKS };
+        let bones = if chains.is_empty() { N } else { hero::HERO_SLOTS };
         let mut vertices = Vec::with_capacity(nv);
         for _ in 0..nv {
             let [x, y, z, a, b, c, u, v] = r.floats()?;
@@ -1759,7 +1759,10 @@ impl Cast {
                 },
             });
         }
-        let hero = hero::Hero::load();
+        let hero = hero::Hero::load().map(|(hero, mesh)| {
+            kits.push((hero.vao(), squad::Kit { lamps: Vec::new(), torch: None, mesh, gear: None, phone: None, worklight: None }));
+            hero
+        });
         let machines = machines::Machines::load(FIRST_MAP + 62);
         MODELLED.store(true, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(glGetError(), 0, "character upload failed");
@@ -1989,7 +1992,9 @@ impl Cast {
         }
         // A coarser mesh is enough for shadows and for whoever stands far away.
         let kit = self.kit(model);
-        let away = if shadow { thin::SHADOW } else { (carried(palette, 0, model.body.bind[0].at) - eye).len() };
+        // The player exists only once and may keep all plates for twice as many steps.
+        let share = if model.clothes == hero::SUIT { 0.5 } else { 1. };
+        let away = if shadow { thin::SHADOW } else { closer::looks((carried(palette, 0, model.body.bind[0].at) - eye).len()) * share };
         let mesh = |vao: u32, (first, count): (i32, i32)| {
             glBindVertexArray(vao);
             meter::drew(1, count);

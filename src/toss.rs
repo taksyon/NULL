@@ -101,7 +101,7 @@ const PLACES: &[(f32, &[(Junk, f32, f32)])] = {
             (Bottle, 11.95, -55.75), (Can, 1.35, -67.75),
         ]),
         // The penthouse.
-        (FLOOR[5], &[(Bottle, -7.35, -44.7), (Bottle, 8.45, -44.5), (Bottle, 1.45, -61.8)]),
+        (FLOOR[5], &[(Bottle, -6.3, -43.2), (Bottle, 8.45, -44.5), (Bottle, 1.45, -61.8)]),
         // Lethe House: the bridge, the ground floor, the galleries and the roof.
         (0., &[
             (Bottle, 36.5, -26.3), (Can, 37.65, -26.4), (Bottle, 38.0, -26.3), (Bottle, 48.1, -17.1), (Can, 48.2, -18.3),

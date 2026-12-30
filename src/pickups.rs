@@ -24,7 +24,7 @@ impl Pickups {
     /// Draw everything still lying around near the camera.
     pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera, metal: &lamps::Slots) {
         for l in &g.loot {
-            let far = (l.p - camera.eye).len();
+            let far = camera.away(l.p);
             if far > 45. || !camera.sees(l.p, 0.4) {
                 continue;
             }
@@ -56,7 +56,7 @@ impl Trinkets {
     /// Draw those near the camera. They are small, so far away nobody misses them.
     pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera, metal: &lamps::Slots) {
         for b in g.strewn() {
-            if (b.p - camera.eye).len() > 26. || !camera.sees(b.p, 0.2) {
+            if camera.away(b.p) > 26. || !camera.sees(b.p, 0.2) {
                 continue;
             }
             metal.set(g, &lamps::at(g, b.p + Y * 0.08));
@@ -223,8 +223,8 @@ fn turn(p: V) -> f32 {
 pub(super) fn glints(b: &mut Batch, g: &Game, camera: &hall::Camera) {
     for l in &g.loot {
         let at = l.p + Y * 0.16;
-        let far = (at - camera.eye).len();
-        if far > 20. || far < 0.7 || !camera.sees(at, 0.3) {
+        let far = camera.away(at);
+        if far > 20. || (at - camera.eye).len() < 0.7 || !camera.sees(at, 0.3) {
             continue;
         }
         let phase = (g.clock * 0.38 + chance((l.p.0 * 53. + l.p.2 * 29.) as i32 as u32)).fract();

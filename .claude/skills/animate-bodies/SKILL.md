@@ -114,6 +114,18 @@ format. To change one you need no build:
   (`src/thin.rs`): the full one up to 3.5 m, a middle and a far one. Look at a change from 4 and 9 m, too:
   `dev/shot folk-four. folk-eight.`
 
+## The player's suit
+
+- Mask, hood and lenses: `tools/suit_mask.py`, its opening comment is the design. Plates: `suit_plates.py`. Woven
+  suit: `suit_cloth.py`. Belt and coat: `player_shapes.py`. How each material looks in the light: `src/suit.glsl`.
+- Try it without touching the packed files: `NULL_ASSETS=FOLDER` in front of `tools/pack_player.py` and of every
+  `dev/` script. FOLDER needs all other assets as well, links will do. `-- SOURCE outside hands` takes half a
+  minute, because it keeps the painted maps; `body arms` paints them again.
+- The fourth number of a corner's colour means something else here (list in `tools/suit_shapes.py`), and `dye.a == 3`
+  tells the shader so. Blade and launcher come from `src/armor.rs` and `src/launcher.rs`, not from the file.
+- The lenses hang on a bone of their own, `TURRET` in `src/hero.rs`. `optic()` there turns them, 0 to 1.
+- `dev/shot hero-mask- hero-lobby hero-face. mirror-wash. body-stand. hands-aim. veil-back.`
+
 ## Check
 
 - `dev/test arm_ hands cuts together` includes `no_hand_ever_jumps`: random keys, and no hand may move

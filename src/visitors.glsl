@@ -290,7 +290,7 @@ vec3 nmSelf(vec2 q,vec3 world,float age){
     cloth+=NM_HOT*.20*nmLetter(floor(nmHash(cell+nmTurn(20.))*10.),fract(p.xy*vec2(38.,30.))*1.3-.15)*step(.62,nmHash(vec2(cell.y,3.)))*step(p.y,1.36);
     // What everybody knows who has ever looked at this back: the sheath across it and
     // the lights along the spine. They are the only cold thing in the picture.
-    vec3 ice=vec3(.45,1.,.92);
+    vec3 ice=GLITCH_ICE;
     float sheath=nmLimb(p.xy,vec2(.125,1.375),vec2(-.185,.975),.030,.026);
     cloth=mix(cloth,vec3(.010,.0,.008),smoothstep(dot1,-dot1,sheath));
     cloth+=NM_HOT*.55*smoothstep(dot1*1.8,dot1*.5,abs(sheath));

@@ -23,7 +23,6 @@ const PANIC: Area = [5.15, 10.85, -63.85, -58.2];
 /// Tiles around the tub.
 const WET: Area = [-10.85, -8.45, -61.45, -58.2];
 
-const LACQUER: Paint = plain(0x070708, 0.05);
 const IRON: Paint = metal(0x1b1c1e, 0.85);
 const STEEL: Paint = metal(0x6c6c68, 0.38);
 const CHINA: Paint = plain(0x8f8a7e, 0.16);
@@ -98,7 +97,7 @@ pub fn draws(b: &mut Builder, _l: &Level, s: &Block) -> bool {
         Kind::Desk if is(s, COUNTER) => counter(b, s),
         Kind::Desk if is(s, ISLAND) => island(b, s),
         Kind::Desk if is(s, TABLE) => table(b, s),
-        Kind::Desk if is(s, PIANO) => piano(b, s),
+        Kind::Desk if is(s, PIANO) => grand::build(b, s),
         Kind::Desk if is(s, CHESSBOARD) => chess_table(b, s),
         Kind::Desk if home => desk(b, s),
         Kind::Fitting if is(s, TUB) => tub(b, s),
@@ -864,126 +863,6 @@ fn island(b: &mut Builder, s: &Block) {
 }
 
 // --- The south side ---
-
-/// A grand piano with its lid shut. Nobody plays, but it was the most expensive one.
-fn piano(b: &mut Builder, s: &Block) {
-    let long = s.h.0 * 2.;
-    // Whoever played would sit in the east and look west. `v` runs towards that seat, `u` north.
-    let mut k = Bench::new(b, V(s.p.0 + s.h.0, s.p.1 - s.h.1, s.p.2), 90.);
-    let half = 0.74;
-    // The long side is straight, the other one swings in, because low strings are long and
-    // high ones short.
-    let curve = [
-        (0.74f32, -0.36f32), (0.74, -0.60), (0.715, -0.76), (0.63, -0.90), (0.48, -1.01), (0.33, -1.14), (0.22, -1.32), (0.15, -1.52),
-        (0.07, -1.74), (-0.04, -1.93), (-0.20, -2.06), (-0.40, -2.125), (-0.58, -2.10), (-0.69, -2.02), (-0.74, -1.90),
-    ];
-    let scale = (long - 0.03) / 2.125;
-    let outline: Vec<(f32, f32)> = curve.iter().map(|q| (q.0, q.1 * scale)).collect();
-    let (low, lid) = (0.655, 0.975);
-    let foot = k.at(0., 0., 0.);
-    let (right, front) = (k.way(1., 0., 0.), k.way(0., 0., 1.));
-    let at = |(u, v): (f32, f32), h: f32| foot + right * u + Y * h + front * v;
-    let mid = at((0., -long * 0.5), 0.83);
-    let size = right.abs() * 1.6 + front.abs() * long + Y * 0.4;
-    // The rim, with normals that run smoothly around it.
-    let out: Vec<V> = (0..outline.len())
-        .map(|i| {
-            let (a, c) = (outline[i.saturating_sub(1)], outline[(i + 1).min(outline.len() - 1)]);
-            (right * (a.1 - c.1) * 1. + front * (c.0 - a.0)).unit()
-        })
-        .collect();
-    k.b.round(mid, size, LACQUER.0, |batch| {
-        batch.color(LACQUER.1, LACQUER.2);
-        for i in 0..outline.len() - 1 {
-            for (j, h) in [(i, low), (i + 1, low), (i + 1, lid), (i, lid)] {
-                mesh::emit(batch, at(outline[j], h), out[j]);
-            }
-        }
-        // The straight side.
-        let (p, q) = ((-half, -1.90 * scale), (-half, -0.36 * scale));
-        for (c, h) in [(p, low), (q, low), (q, lid), (p, lid)] {
-            mesh::emit(batch, at(c, h), right * -1.);
-        }
-        // Below, where only somebody who hides will look.
-        batch.color(0x120d0a, 3.9);
-        for i in 0..outline.len() - 1 {
-            for (c, h) in [((-half, outline[i].1), low), (outline[i], low), (outline[i + 1], low), ((-half, outline[i + 1].1), low)] {
-                mesh::emit(batch, at(c, h), Y * -1.);
-            }
-        }
-    });
-    // The lid stands over the rim by a finger and has a thin bright edge.
-    let wider: Vec<(f32, f32)> = outline.iter().zip(&out).map(|(q, n)| (q.0 + n.dot(right) * 0.014, q.1 + n.dot(front) * 0.014)).collect();
-    let lid_at = k.at(0., lid + 0.012, -long * 0.5);
-    k.b.round(lid_at, right.abs() * 1.6 + front.abs() * long + Y * 0.03, LACQUER.0, |batch| {
-        batch.color(LACQUER.1, 3.02);
-        for i in 0..wider.len() - 1 {
-            for (c, n) in [((-half - 0.014, wider[i].1), Y), (wider[i], Y), (wider[i + 1], Y), ((-half - 0.014, wider[i + 1].1), Y)] {
-                mesh::emit(batch, at(c, lid + 0.022), n);
-            }
-            for (j, h) in [(i, lid + 0.001), (i + 1, lid + 0.001), (i + 1, lid + 0.022), (i, lid + 0.022)] {
-                mesh::emit(batch, at(wider[j], h), out[j]);
-            }
-        }
-        let (p, q) = ((-half - 0.014, wider[wider.len() - 1].1), (-half - 0.014, wider[0].1));
-        for (c, h) in [(p, lid + 0.001), (q, lid + 0.001), (q, lid + 0.022), (p, lid + 0.022)] {
-            mesh::emit(batch, at(c, h), right * -1.);
-        }
-    });
-    k.wire(V(half + 0.012, lid - 0.004, -0.62), V(half + 0.018, lid - 0.004, -0.62), 0.012, BRASS);
-    // The end with the keys: two arms, the bed they lie on, the fall behind them.
-    let black = LACQUER;
-    for t in [-1., 1.] {
-        k.board(V(t * (half - 0.03), 0.765, -0.17), V(0.06, 0.25, 0.36), 0.014, black);
-    }
-    k.board(V(0., 0.655, -0.17), V(half * 2. - 0.01, 0.05, 0.36), 0.006, black);
-    k.board(V(0., 0.685, -0.012), V(half * 2. - 0.12, 0.05, 0.022), 0.004, black);
-    k.board(V(0., 0.86, -0.235), V(half * 2. - 0.12, 0.24, 0.022), 0.006, black);
-    k.board(V(0., 0.985, -0.29), V(half * 2. + 0.02, 0.022, 0.16), 0.005, black);
-    let wide = half * 2. - 0.14;
-    let ivory = plain(0x9a917c, 0.28);
-    for i in 0..52 {
-        let u = (i as f32 + 0.5) / 52. * wide - wide * 0.5;
-        // Two of them stay down.
-        let h = if i == 23 || i == 37 { 0.704 } else { 0.710 };
-        k.slip(V(u, h, -0.100), V(wide / 52. - 0.0012, 0.020, 0.150), Paint(ivory.0, toned(ivory.1, 0.92 + 0.12 * dice(i + 800)), ivory.2));
-        if matches!(i % 7, 0 | 2 | 3 | 5 | 6) && i < 51 {
-            k.slip(V(u + wide / 104., 0.727, -0.127), V(0.0105, 0.016, 0.094), plain(0x0a0a0a, 0.25));
-        }
-    }
-    k.slip(V(0., 0.7225, -0.222), V(wide, 0.006, 0.006), Paint(CARPET, 0x4a1210, 1.));
-    // Three legs on brass wheels, and the lyre with the pedals.
-    for (u, v) in [(-0.60, -0.36), (0.60, -0.36), (-0.36, -1.72 * scale)] {
-        k.lathe(V(u, 0.07, v), &[(0.034, 0.), (0.036, 0.03), (0.048, 0.40), (0.060, 0.54), (0.066, 0.585)], black, 8);
-        k.lathe(V(u, 0., v), &[(0.018, 0.012), (0.030, 0.022), (0.030, 0.05), (0.020, 0.072)], BRASS, 12);
-        k.rod(V(u - 0.012, 0.024, v + 0.02), V(u + 0.012, 0.024, v + 0.02), 0.024, BRASS);
-    }
-    for t in [-1., 1.] {
-        k.wire(V(t * 0.07, 0.13, -0.42), V(t * 0.10, 0.655, -0.38), 0.014, black);
-    }
-    k.board(V(0., 0.105, -0.41), V(0.30, 0.07, 0.14), 0.01, black);
-    for u in [-0.075, 0., 0.075] {
-        k.board(V(u, 0.085, -0.30), V(0.032, 0.008, 0.13), 0.003, BRASS);
-    }
-    // The bench in front of it, a little too far away for anybody to have played.
-    let mut p = k.part(V(0.03, 0., 0.46), 7., 0.);
-    p.cushion(V(0., 0.455, 0.), V(0.72, 0.09, 0.35), Paint(LEATHER, 0x141210, 0.7));
-    p.board(V(0., 0.40, 0.), V(0.70, 0.05, 0.33), 0.006, black);
-    for (u, v) in [(-0.31, -0.13), (0.31, -0.13), (-0.31, 0.13), (0.31, 0.13)] {
-        p.board(V(u, 0.19, v), V(0.045, 0.38, 0.045), 0.006, black);
-    }
-    // Sheets of music that slid onto the lid.
-    let mut p = k.part(V(-0.35, lid + 0.0225, -0.55), 24., 0.);
-    for i in 0..3 {
-        let c = V(0.02 * i as f32, 0.0012 * (i + 1) as f32, 0.03 * i as f32);
-        p.slip(c, V(0.23, 0.0008, 0.31), soft(0x8f8872));
-        if i == 2 {
-            for j in 0..7 {
-                p.slip(c + V(0., 0.0007, -0.12 + 0.04 * j as f32), V(0.19, 0.0003, 0.010), plain(0x5e5848, 1.));
-            }
-        }
-    }
-}
 
 /// A trough of black sheet metal for the one plant that grows up here.
 fn trough(b: &mut Builder, s: &Block) {

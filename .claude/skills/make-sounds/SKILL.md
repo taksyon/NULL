@@ -16,7 +16,7 @@ to recordings instead of synthetic beeps, and say in the end what nobody has lis
 3. The mixer does distance, left and right, walls and room.
 
 What lasts (rain, hum, the ARC, wind while falling) is not a cue. `Game::ambience` in `src/listen.rs`
-describes the surroundings once per picture, and `beds.rs`, `far.rs`, `arcing.rs` or `rush.rs` follow it.
+describes the surroundings once per picture, and `beds.rs`, `far.rs`, `arcing.rs`, `winch.rs` or `rush.rs` follow it.
 `dev/peek -i audio` has the whole way as a drawing.
 
 ## Add an effect
@@ -73,6 +73,8 @@ guards are `Bark` in `src/audio.rs`.
   cut, two seconds each. It showed at once that a kick had been louder than the blade.
 - `NULL_DEMO=/tmp/weigh.wav dev/test -v demo_weigh` writes one sound after the other into a file, to
   compare loudness: `ffmpeg -i /tmp/weigh.wav -af astats -f null -`. Similar things should be similar.
+- `NULL_DEMO=/tmp/piano.wav dev/test -v demo_piano` plays a scale, chords and a short piece on the grand piano
+  (`src/audio/piano.rs`). Its notes are real ones, made small by `tools/pack_piano.py`. New ones need no other format.
 - Record it from a real game as well, with rain, walls and distance: `demo_glass` in `src/audio/tests.rs`
   breaks a few windows and walks over them. Single clips had looked fine, and only there it turned out
   that the crumbs were lost in the rain and that a low sill swallowed them.

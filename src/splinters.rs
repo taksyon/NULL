@@ -809,7 +809,7 @@ impl Piles {
             });
             let fall = pile.map(|k| &self.known[k].fall);
             let (low, high) = fall.map_or((b.pane.p - b.pane.h, b.pane.p + b.pane.h), |f| (f.low, f.high));
-            let far = lamps::gap(camera.eye, low, high);
+            let far = closer::looks(lamps::gap(camera.eye, low, high));
             if far > FAR || !camera.sees((low + high) * 0.5, (high - low).len() * 0.5 + 0.8) {
                 continue;
             }
@@ -1032,7 +1032,7 @@ unsafe fn light(look: &Look, g: &Game, camera: &hall::Camera, v: &View, at: V, p
 pub(super) fn dust(g: &Game, camera: &hall::Camera, puffs: &mut Vec<Puff>) {
     for b in g.breaks.iter().rev().take(40) {
         let t = g.clock - b.when - b.blow.late;
-        if !(0. ..2.6).contains(&t) || (b.pane.p - camera.eye).len() > 30. || !camera.sees(b.pane.p, b.pane.h.len() + 2.5) {
+        if !(0. ..2.6).contains(&t) || camera.away(b.pane.p) > 30. || !camera.sees(b.pane.p, b.pane.h.len() + 2.5) {
             continue;
         }
         let pane = Pane::new(b);
@@ -1057,7 +1057,7 @@ pub(super) fn dust(g: &Game, camera: &hall::Camera, puffs: &mut Vec<Puff>) {
                 (q + Y * (0.10 + 0.24 * slow) + side.flat() * slow, 0.16 + 0.42 * slow)
             };
             // Right in front of the eye it would only be a grey veil, and a costly one.
-            let gap = (p - camera.eye).len() - size;
+            let gap = camera.away(p) - size;
             if gap < 0.3 {
                 continue;
             }

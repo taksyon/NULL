@@ -109,16 +109,6 @@ def sides(points, middle=0.0):
     return (("L", points[:, 0] > middle), ("R", points[:, 0] <= middle))
 
 
-def sleeves(pos):
-    """The change of shape for refine() in pack_player.py."""
-    def shape(points, bones, weights):
-        out = points.copy()
-        for s, own in sides(points):
-            out[own] = Sleeve(pos, s).shape(points[own])
-        return out
-    return shape
-
-
 def fingers(pos, tips):
     """The change of shape for the gloves: no hems, a taper, thicker joints.
 
@@ -172,35 +162,3 @@ def fingers(pos, tips):
                 out[rows] = middle + off + side * (r_new / np.maximum(r, 1e-6))[:, None]
         return out
     return shape
-
-
-def cloth(pos, where, known, images):
-    """Paint the sleeves: matt cloth, dark in the valleys of the folds, worn on their
-    backs. `where` says which place on the arm every pixel shows, `images` are colour and
-    surface of the arms' maps."""
-    paint, surface = images
-    height, small = np.zeros(known.shape), np.zeros(known.shape)
-    for s, own in sides(where[known]):
-        sleeve = Sleeve(pos, s)
-        rows, cols = (k[own] for k in np.where(known))
-        p = where[rows, cols]
-        big = sleeve.folds(p) * 1000
-        height[rows, cols] = big
-        small[rows, cols] = sleeve.folds(p, fine=True) * 1000 - big
-        # Threads, uneven like anything that was worn for years.
-        q = p * 1000
-        small[rows, cols] += 0.10 * noise(q / 1.6, 21) + 0.16 * noise(q / 4.5, 22)
-    deep = 0.50 + 0.50 * step(height, -2.0, 0.8)
-    worn = step(height, 1.0, 3.4)
-    old = paint[..., :3][known]
-    # The scan's own light and shadow would lie across our folds. Keep only a little.
-    grey = old.mean(1, keepdims=True)
-    flat = grey ** 0.45 * np.median(grey[grey > 0.02]) ** 0.55
-    tone = flat * deep[known][:, None] * (1 + 0.35 * worn[known][:, None])
-    paint[..., :3][known] = tone * np.array([0.93, 0.97, 1.06])
-    dy, dx = np.gradient(small)
-    for channel, slope in ((3, -dx), (1, dy)):
-        was = surface[..., channel] - 0.5
-        surface[..., channel][known] = np.clip(0.5 + was * 0.62 + np.clip(slope * 0.75, -0.5, 0.5) * 0.5, 0.1, 0.9)[known]
-    # Above 0.95 cloth soaks up the rain instead of shining with it, see actor.frag.
-    surface[..., 0][known] = np.clip(0.955 - 0.05 * worn, 0, 1)[known]

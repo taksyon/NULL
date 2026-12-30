@@ -1,3 +1,14 @@
+# Sixth playtest build beside the fifth, 2026-12-30
+
+2560×1600, no visible window, `dev/bench` (12 pictures per mode), one run each right after the other on an RTX 4090. The laptop of the older tables was not at hand, so compare only within this table.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 4090 | fifth | 168.2 | 236.5 | 276.5 |
+| RTX 4090 | this one | 173.2 | 251.9 | 252.9 |
+
+One short run each: differences of a few percent mean nothing. ROOMS had one slow picture more (95 % below 8.2 instead of 5.5 ms). The view through the lens and a mirror right in front of the player, who has three times as many triangles now, are not part of this.
+
 # Fifth playtest build, on a quiet machine, 2026-12-29
 
 2560×1600, no visible window, 240 pictures per mode, nothing else running but the desktop (load 2 to 5). RTX: the better of two runs that agree to half a picture. 890M: one run.

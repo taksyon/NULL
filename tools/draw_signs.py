@@ -45,8 +45,6 @@ A, B, DEAD = "#ff0000", "#00ff00", "#0000ff"   # first colour, second colour, br
 # name used here: file, family for the vector drawing, weight, height of a capital
 FACES = {
     "tube": ("TiltNeon.ttf", "Tilt Neon", 400, .70),
-    "kana": ("MPLUSRounded1c-Light.ttf", "Rounded Mplus 1c", 300, .73),
-    "kana+": ("MPLUSRounded1c-Regular.ttf", "Rounded Mplus 1c", 400, .73),
     "wide": ("Michroma-Regular.ttf", "Michroma", 400, .73),
     "disco": ("Monoton-Regular.ttf", "Monoton", 400, .77),
     "script": ("Sacramento-Regular.ttf", "Sacramento", 400, .62),
@@ -71,6 +69,28 @@ def text(face, size, x, y, words, ink=A, gap=0., outline=0.):
 
 def middle(face, size, x, y, words, ink=A, gap=0., outline=0.):
     return text(face, size, x - long(face, size, words, gap) / 2, y, words, ink, gap, outline)
+
+
+def fit(face, x, y, w, h, words, ink=A, outline=0.):
+    """A line of text that fills a box w wide and h high (x, y is its lower left corner): as
+    high as it can be, and the letters move apart until it is as wide."""
+    size = min(h / FACES[face][3], w / long(face, 1, words))
+    gap = (w - long(face, size, words)) / max(len(words) - 1, 1)
+    # A short word is not torn to pieces.
+    loose = min(gap, size * .3)
+    return text(face, size, x + (gap - loose) * (len(words) - 1) / 2, y - (h - size * FACES[face][3]) / 2, words, ink, loose, outline)
+
+
+def climbing(tall, lines):
+    """Lines of text that run down a column 136 wide and `tall` high, from where the icon ends:
+    (face, words, how much of the width, colour). One reads them with the head to the right."""
+    room, d, y = tall - 22 - 112 - 14, "", 0
+    whole = 100
+    for face, words, share, ink in reversed(lines):
+        high = whole * share
+        d += fit(face, 0, -y, room, high - (10 if len(lines) > 1 else 0), words, ink)
+        y += high
+    return f'<g transform="translate(18 {22 + 112}) rotate(90)">{d}</g>'
 
 
 def line(d, ink=A, w=6.):
@@ -104,7 +124,7 @@ MOON = line("M64 8A44 44 0 1 0 92 66A36 36 0 1 1 64 8Z", B) + line("M78 26V42M70
 FISH = (line("M4 50Q34 14 70 44L96 24Q90 50 96 76L70 56Q34 86 4 50Z", A) + ring(24, 44, 4, B, 5) + line("M40 36Q48 50 40 64M54 38Q61 50 54 62", B, 4.5))
 BUBBLES = ring(30, 60, 24, A) + ring(70, 34, 17, B) + ring(76, 78, 11, A, 5) + line("M20 52Q24 44 32 44", B, 4)
 CLOCK = ring(50, 50, 42, B) + line("M50 24V50L68 60", A)
-COIN = ring(50, 50, 44, B) + ring(50, 50, 35, B, 4) + middle("kana+", 52, 50, 69, "金", A)
+COIN = ring(50, 50, 44, B) + ring(50, 50, 35, B, 4) + line("M64 36Q50 24 38 38Q32 50 38 62Q50 76 64 64M46 18V82M56 18V82", A, 5)
 MIC = line("M34 40V22Q34 6 50 6Q66 6 66 22V40Q66 56 50 56Q34 56 34 40Z", A) + line("M22 38Q22 70 50 70Q78 70 78 38M50 70V92M32 94H68", B) + line("M35 24H52M35 36H52", A, 4)
 HEART = line("M50 88Q4 52 8 28Q14 6 34 10Q46 13 50 28Q54 13 66 10Q86 6 92 28Q96 52 50 88Z", A)
 ARROW = line("M4 50H88M62 24L90 50L62 76", B, 7)
@@ -129,37 +149,36 @@ def word(name, face="tube", gap=4., ink=A, px=58, words=None, outline=0., style=
     sign(name, long(face, size, words, gap), 100, text(face, size, 0, 100, words, ink, gap, outline), px, style)
 
 
-def column(name, letters, face="kana", icon=None, border=True, ink=A, step=None, px=60, size=None, up=0):
+def column(name, letters, face="tube", icon=None, border=True, ink=A, step=92, px=60, size=104, up=0):
     """Letters above each other, as on the towers."""
-    size = size or (100 if face.startswith("kana") else 104)
-    step = step or (104 if face.startswith("kana") else 92)
     top = 22 + (112 if icon else 0)
     wide = 136
     tall = top + step * len(letters) + 12
     d = at(18, 24, icon) if icon else ""
     for i, c in enumerate(letters):
-        base = top + step * i + (88 if face.startswith("kana") else 80) + up
-        if c == "ー":     # written upright in a column
-            d += line(f"M{wide / 2 + 2} {base - 78}Q{wide / 2 - 5} {base - 40} {wide / 2} {base - 2}", ink, 5.5)
-        else:
-            d += middle(face, size, wide / 2, base, c, ink)
+        d += middle(face, size, wide / 2, top + step * i + 80 + up, c, ink)
     if border:
         d += frame(5, 5, wide - 5, tall - 5)
     sign(name, wide, tall, d, px)
 
 
+def tower(name, tall, icon, *lines, px=60):
+    """A column whose words climb along it, below a picture."""
+    sign(name, 136, tall, at(18, 24, icon) + climbing(tall, lines) + frame(5, 5, 131, tall - 5), px)
+
+
 # The company. Cold and wide, and always lit.
 word("VOSS", "wide", 14, px=110)
 s = long("wide", 100, "VOSS NEURAL", 8)
-sign("VOSS NEURAL", s, 128, text("wide", 100, 0, 73, "VOSS NEURAL", A, 8) + text("kana+", 36, 2, 126, "ヴォス神経機構", B, 14)
+sign("VOSS NEURAL", s, 128, text("wide", 100, 0, 73, "VOSS NEURAL", A, 8) + text("wide", 34, 2, 124, "SINCE 2147", B, 12)
      + text("wide", 34, s - long("wide", 34, "SYSTEMS", 12), 124, "SYSTEMS", B, 12), 80)
 sign("VNS", 100, 330, "".join(middle("wide", 104, 50, 80 + 116 * i, c) for i, c in enumerate("VNS")), 64)
 s = long("script", 170, "Remember us")
 sign("REMEMBER US", s + 20, 170, text("script", 170, 6, 120, "Remember us") + line(f"M40 158Q{s * .5} 134 {s - 30} 156", B, 5), 84)
-for name, jp in [("VOSS REMEMBERS", "ヴォスは覚えている"), ("SELL A MEMORY", "記憶 高価買取"), ("WE KNOW YOU", "あなたを知っている"),
-                 ("FORGET MORE", "もっと忘れよう"), ("LIVE TWICE", "人生は二度ある")]:
+for name, small in [("VOSS REMEMBERS", "so that you do not have to"), ("SELL A MEMORY", "best prices, no questions"), ("WE KNOW YOU", "and what you did at nine"),
+                    ("FORGET MORE", "the first hour is free"), ("LIVE TWICE", "other lives from 40 credits")]:
     s = long("wide", 70, name, 6)
-    sign(name, s, 104, text("wide", 70, 0, 51, name, A, 6) + middle("kana+", 40, s / 2, 100, jp, B, 12), 64)
+    sign(name, s, 104, text("wide", 70, 0, 51, name, A, 6) + middle("tube", 41, s / 2, 98, small, B, 6), 64)
 
 # The owners of the cooling stacks.
 word("MIRAGE", "disco", 6, px=96)
@@ -184,34 +203,48 @@ word("NO REFUNDS", "tube", 5)
 word("THINK OF THE RENT", "tube", 5)
 word("TENANT SERVICES", "tube", 6)
 s = long("tube", 130, "NOODLES", 6)
-sign("NOODLES", s + 130, 146, at(4, 28, BOWL, 1.1) + text("tube", 130, 130, 91, "NOODLES", A, 6) + middle("kana+", 48, 130 + s / 2, 142, "ラーメン", B, 34), 72)
+sign("NOODLES", s + 130, 146, at(4, 28, BOWL, 1.1) + text("tube", 130, 130, 91, "NOODLES", A, 6) + middle("tube", 48, 130 + s / 2, 138, "hot until the rain stops", B, 1), 72)
 s = long("tube", 120, "LAUNDRY", 6)
 sign("LAUNDRY 24H", s + 290, 130, at(0, 14, BUBBLES) + text("tube", 120, 112, 84, "LAUNDRY", A, 6) + text("tube", 96, s + 132, 82, "24h", B, 2)
-     + middle("kana+", 38, 112 + s / 2, 126, "コインランドリー", B, 14), 70)
+     + middle("tube", 40, 112 + s / 2, 124, "stains and evidence", B, 7), 70)
 
 # Columns on the towers: hotels, bars, and people who buy and sell.
-column("HOTEL", "HOTEL", "tube", px=56)
-column("ZERO-K", "零度", icon=GLASS)
-column("RAMEN", "ラーメン", icon=BOWL)
-column("SYNTH", "電脳", icon=BRAIN)
-column("KOMA", "カラオケ", icon=MIC)
-column("AXON", "神経科", icon=EYE)
-column("EDEN", "EDEN", "tube", icon=HEART, px=56)
-column("24H", "コンビニ", icon=CLOCK)
+column("HOTEL", "HOTEL", px=56)
+tower("ZERO-K", 354, GLASS, ("tube", "ZERO K", .62, A), ("tube", "cold bar", .38, B))
+column("RAMEN", "BROTH", icon=BOWL, step=83.2, size=100)
+tower("SYNTH", 354, BRAIN, ("wide", "SYNTH", .52, A), ("tube", "new minds", .48, B))
+column("KOMA", "SING", "disco", icon=MIC, step=104, size=88)
+tower("AXON", 458, EYE, ("tube", "EYES", .66, A), ("tube", "fitted while you wait", .34, B))
+column("EDEN", "EDEN", icon=HEART, px=56)
+column("24H", "24H", icon=CLOCK, step=138.7, size=128, up=26)
 column("NOVA", "NOVA", "disco", border=False, step=100, size=116, px=66)
-column("CLINIC", "薬局", icon=CROSS)
-column("PAWN", "質屋", icon=KEY)
-column("SAKE", "酒場", icon=GLASS)
-column("DREAMS", "夢買取", icon=MOON)
-column("LOANS", "LOANS", "tube", icon=COIN, px=56)
+tower("CLINIC", 354, CROSS, ("tube", "PILLS", .60, A), ("tube", "no papers", .40, B))
+tower("PAWN", 354, KEY, ("tube", "PAWN", .72, A), ("tube", "24 hours", .28, B))
+tower("SAKE", 354, GLASS, ("tube", "LAST", .5, A), ("tube", "CALL", .5, A))
+tower("DREAMS", 458, MOON, ("script", "Dreams", .66, A), ("tube", "bought by weight", .34, B))
+column("LOANS", "LOANS", icon=COIN, px=56)
 
-# On the stalls of the market.
-for name, jp in [("STALL NOODLES", "らーめん"), ("STALL MEMORY", "記憶売買"), ("STALL REPAIR", "修理"), ("STALL TEA", "お茶"), ("STALL PARTS", "電子部品"),
-                 ("STALL FISH", "寿司"), ("STALL BOOKS", "古本"), ("STALL LUCK", "占い")]:
-    icon = {"STALL NOODLES": BOWL, "STALL MEMORY": BRAIN, "STALL FISH": FISH, "STALL LUCK": EYE, "STALL REPAIR": KEY}.get(name)
-    s = long("kana+", 100, jp, 6)
-    left = 116 if icon else 14
-    sign(name, left + s + 14, 116, (at(12, 14, icon, .88) if icon else "") + text("kana+", 100, left, 94, jp, B if icon else A, 6) + frame(3, 3, left + s + 11, 113, A if icon else B), 60)
+# On the stalls of the market. Every one had it painted by somebody else.
+CUP = (line("M10 44H70V70Q70 92 40 92Q10 92 10 70Z", A) + line("M70 52Q92 50 90 66Q88 80 69 78", A) + line("M28 32Q22 24 28 16Q34 8 28 0", B, 4.5) + line("M50 32Q44 24 50 16Q56 8 50 0", B, 4.5))
+CHIP = (line("M22 22H78V78H22Z", A) + line("M36 22V6M50 22V6M64 22V6M36 94V78M50 94V78M64 94V78M22 36H6M22 50H6M22 64H6M94 36H78M94 50H78M94 64H78", B, 4.5) + ring(38, 38, 4, B, 4))
+PAGES = line("M50 24Q30 8 6 16V80Q30 72 50 88Q70 72 94 80V16Q70 8 50 24V88", A) + line("M18 32Q30 28 40 34M18 48Q30 44 40 50M82 32Q70 28 60 34M82 48Q70 44 60 50", B, 4)
+SPANNER = line("M64 34A24 24 0 1 0 40 58L78 96L96 78L58 40M22 10L38 26", A) + ring(80, 80, 5, B, 5)
+for name, wide, icon, *lines in [
+        ("STALL NOODLES", 548, BOWL, ("slab", "NOODLES", 74, A)),
+        ("STALL MEMORY", 548, BRAIN, ("tube", "MEMORIES", 48, A), ("tube", "bought and sold", 26, B)),
+        ("STALL REPAIR", 336, SPANNER, ("tube", "FIXED", 48, A), ("tube", "or half price", 24, B)),
+        ("STALL TEA", 234, CUP, ("wide", "TEA", 40, A), ("tube", "refills", 26, B)),
+        ("STALL PARTS", 446, CHIP, ("tube", "SPARES", 72, A)),
+        ("STALL FISH", 336, FISH, ("slab", "FISH", 72, A)),
+        ("STALL BOOKS", 234, PAGES, ("slab", "OLD", 30, B), ("tube", "BOOKS", 40, A)),
+        ("STALL LUCK", 336, EYE, ("script", "Luck", 60, A), ("tube", "read or changed", 20, B))]:
+    left, room = 118, wide - 118 - 18
+    d, y = at(12, 14, icon, .88), 0
+    space = (82 - sum(high for *_, high, _ in lines)) / len(lines)
+    for face, words, high, ink in lines:
+        y += high + space
+        d += fit(face, left, 17 + y - space / 2, room, high, words, ink)
+    sign(name, wide, 116, d + frame(3, 3, wide - 3, 113, B), 60)
 word("OPEN", "tube", 5)
 sign("ARROW", 100, 100, line("M50 6V84M20 56L50 88L80 56", A, 8) + line("M20 24L50 56", B, 4), 72)
 sign("EYE", 104, 112, at(2, 10, EYE), 80)
@@ -223,7 +256,7 @@ for name in ["L0  LOBBY", "L1  OFFICES", "L2  NEURAL LABS", "L3  ARCHIVE", "L4  
              "SECURITY", "RECORDS", "HOLDING", "NETWORK", "BOARDROOM", "MEETING", "CONSENT LAB", "ARCHIVE CORE", "THEATRE", "MERIDIAN STATION",
              "MERIDIAN", "GENERATOR HALL"]:
     word(name, "wide", 10, px=34, style=1, words=name.replace("  ", " "))
-for name in ["STAIR A", "DANGER", "01", "B", "0", "1", "2", "3", "4", "L1", "L2", "L3"]:
+for name in ["RELEASE", "STAIR A", "DANGER", "01", "B", "0", "1", "2", "3", "4", "L1", "L2", "L3"]:
     word(name, "slab", 6, px=34, style=1)
 for name in ["TRANSIT CLOSED", "SECTOR SEALED", "NO CROSSING"]:
     word(name, "slab", 8, px=40, style=1)

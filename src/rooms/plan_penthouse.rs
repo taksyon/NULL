@@ -34,8 +34,9 @@ pub const TABLE: (V, V) = (V(7.7, Y5, -52.5), V(8.9, Y5 + 0.76, -49.3));
 pub const ISLAND: (V, V) = (V(7.5, Y5, -47.0), V(8.6, Y5 + 0.92, -44.3));
 pub const COUNTER: (V, V) = (V(10.2, Y5, -45.92), V(10.85, Y5 + 0.92, -42.45));
 pub const LARDER: (V, V) = (V(10.2, Y5, -47.72), V(10.85, Y5 + 2.5, -45.92));
-/// The piano, with its lid shut.
+/// The piano (grand.rs), and the little lamp on it.
 pub const PIANO: (V, V) = (V(-8.95, Y5, -45.0), V(-6.8, Y5 + 1.0, -43.5));
+pub const PIANO_LAMP: V = V(-7.03, Y5 + 1.335, -43.83);
 pub const CHESSBOARD: (V, V) = (V(3.25, Y5, -44.5), V(4.05, Y5 + 0.56, -43.7));
 /// Looks down into the streets.
 pub const SPYGLASS: V = V(-10.05, Y5, -49.1);
@@ -204,6 +205,8 @@ fn home(l: &mut Level) {
     shade(l, V(-7.62, Y5 + 1.66, -53.62), 0xffb878, 6., 0.50, LIVING);
     shade(l, V(-10.35, Y5 + 1.28, -46.35), 0xffb878, 5.5, 0.40, LIVING);
     shade(l, V(4.92, Y5 + 1.34, -57.72), 0xffb878, 6., 0.45, LIVING);
+    // On the piano, for the keys and the song.
+    glow(l, PIANO_LAMP - Y * 0.02, 0xffbe7c, 3.2, 0.34, LIVING);
     // The faces on the north wall shine a little.
     shade(l, V(-3.0, Y5 + 2.0, -57.2), 0xd8b890, 3.6, 0.16, LIVING);
     // The table and the kitchen.
@@ -236,7 +239,7 @@ pub fn furnish(l: &mut Level) {
         (RugGold, -9.0, -48.35, 90.), (Wingchair, -8.75, -48.2, -72.), (Reedlamp, -10.35, -46.35, 0.), (Sidetable, -9.35, -46.75, 200.),
         (Notebook, -9.35, -46.75, 30.), (Photocamera, -9.2, -46.7, -100.),
         // The south side.
-        (Tallclock, -10.6, -44.1, E), (Photo, -8.2, -44.35, 20.), (Photo, -7.9, -44.15, -10.), (Candles, -8.5, -44.1, 0.),
+        (Tallclock, -10.6, -44.1, E), (Nesttables, -10.25, -43.05, 90.), (Photo, -10.2, -43.1, 60.), (Candles, -10.4, -42.95, 0.),
         (RugBlood, 3.65, -44.1, 0.), (Chess, 3.65, -44.1, 12.), (Wingchair, 2.55, -44.05, 82.), (Greenclub, 4.85, -44.15, -95.),
         (Bust, -1.35, -42.45, N), (Urn, 1.35, -42.45, 0.), (RugRed, 0.2, -44.05, 183.),
         // The kitchen and the table.

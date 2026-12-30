@@ -123,6 +123,7 @@ impl Agent {
         self.hold(&[RMB], 0.4);
         self.hold(&[], 1.2);
         self.hold(&[USE], 0.05);
+        self.hold(&[], 0.05);
         let g = &self.0.g;
         assert!(g.won && g.hp > 0., "not out: {:?} hp {} {}", g.b.p, g.hp, g.msg);
     }
@@ -140,6 +141,8 @@ impl Agent {
         self.walk(voss);
         self.look(voss + Y * 0.1);
         self.hold(&[USE], 0.05);
+        // It happens when the key comes up (optic.rs).
+        self.hold(&[], 0.05);
         assert_eq!(self.0.g.fate, Fate::Severed, "{}", self.0.g.msg);
     }
 }

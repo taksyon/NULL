@@ -79,6 +79,8 @@ data! {
         hold: f32,
         /// Opened by the player last time. Nobody wonders about any other door.
         ours: bool,
+        /// Points to the side from which it always opens, whatever its lock says (latch.rs).
+        inner: V,
         lock: Lock,
         circuit: Circuit,
     }
@@ -314,6 +316,7 @@ pub fn level() -> &'static Level {
         backrooms::build(&mut l);
         airways::build(&mut l);
         loads::build(&mut l);
+        latch::fit(&mut l);
         clutter::furnish(&mut l);
         backrooms::stock(&mut l);
         hearth::furnish(&mut l);
@@ -521,6 +524,7 @@ impl Level {
                         open: 0.,
                         hold: 0.,
                         ours: false,
+                        inner: O,
                         lock,
                         circuit,
                     });
@@ -695,6 +699,7 @@ fn approach(l: &mut Level) {
         open: 0.,
         hold: 0.,
         ours: false,
+        inner: O,
         lock: Lock::Sealed,
         circuit: Circuit::Garden,
     });
@@ -927,6 +932,9 @@ fn undercity(l: &mut Level) {
     }
     l.zone("MAINTENANCE", [-28., -18., -44., -30.], (-7., -1.), 0.5, 0.);
     l.item(Item::Cell, -27.2, y, -43., 0);
+
+    // Between the station stairs and the tunnel there is masonry, not a hollow to Glitch into.
+    l.solid(Concrete, V(-25., -7.2, 0.7), V(-24.25, -6.02, 12.9));
 
     // Generator hall. The floor, the turbines, the sump and the cabin are in rooms/plan_under.rs.
     l.pools.push((V(6., -7.2, -44.), V(11., -6.62, -38.)));

@@ -408,7 +408,7 @@ impl Game {
             return;
         }
         // While the grapple pulls, the way is not the player's to choose.
-        if self.reel.is_some() {
+        if self.grapple.pulls() {
             return;
         }
         if let Some(i) = self.quarry(lethal) {

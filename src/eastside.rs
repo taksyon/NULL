@@ -197,7 +197,8 @@ impl Room {
 }
 
 /// How far above the ground the shutter of the parts store got stuck.
-pub const STUCK: f32 = 0.52;
+/// Just enough to crawl below it, in and out again.
+pub const STUCK: f32 = 1.12;
 
 /// Which room is this in?
 pub fn room_at(p: V) -> Option<usize> {

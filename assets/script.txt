@@ -454,6 +454,15 @@ a: Wardens! To me! It's here, it's in the building!
 a = Voss voss
 a: What did you send? What did you send them?
 
+# To the first notes on his piano, and to the song on its music stand (piano.rs).
+[cry.piano]
+a = Voss voss
+a: Who is that? Nobody plays it. I bought it for the silence.
+
+[cry.tune]
+a = Voss voss
+a: Stop. That one is mine. I paid for that one.
+
 # --- Wren -------------------------------------------------------------------------
 
 [call.start]
@@ -495,6 +504,15 @@ a: You're in. Every floor has its own breaker, and the ducts were built for bigg
 [call.voss]
 a = Wren wren
 a: That's him. That's Voss. Kill him, or take away what he is. I won't tell you which.
+
+[call.piano]
+a = Wren wren
+a: Is that you? You're playing. In his house. Of everything I pictured for tonight.
+
+[call.tune]
+a = Wren wren
+a: That's ours. You played it on the upright downstairs, the one with the dead key.
+a: He got it off you for a week's rent. Looks like your hands kept a copy.
 
 [call.proof]
 a = Wren wren

@@ -320,7 +320,8 @@ impl Game {
         self.b.p = self.b.p + self.b.v * dt;
         // The keys are up to something else, and nothing holds on to the player.
         (self.jumping, self.stale, self.jump_buffer, self.jump_grace) = (keys[44] != 0, false, 0., 0.);
-        (self.pounce, self.haul, self.reel, self.mantle) = (None, None, None, None);
+        (self.pounce, self.haul, self.mantle) = (None, None, None);
+        self.drop_line();
         self.plunge = plunge::Plunge::default();
         (self.climber.on, self.climber.line) = (None, None);
         (self.crouch, self.sneak, self.slide) = (false, false, 0.);
@@ -347,7 +348,8 @@ impl Game {
         if let Some((yaw, pitch)) = self.gaze.take() {
             (self.yaw, self.pitch) = (yaw, pitch);
         }
-        (self.pounce, self.haul, self.reel, self.mantle, self.finish, self.grab) = (None, None, None, None, None, None);
+        (self.pounce, self.haul, self.mantle, self.finish, self.grab) = (None, None, None, None, None);
+        self.drop_line();
         self.break_off();
         self.climber = pipes::Climber::default();
         self.ledge = holds::Ledge::default();

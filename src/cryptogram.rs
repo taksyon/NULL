@@ -7,8 +7,14 @@
 //! 1. The body is photographed onto a small sheet of its own ([`Cryptogram::expose`]).
 //! 2. [`Piece`]s cut out of that sheet are put upright into the world around the target,
 //!    each where it belongs or where another one belongs.
-//! 3. cryptogram.frag prints them: as they are, as rows of signs, or as nothing but a fault
-//!    in the picture of what stands behind.
+//! 3. cryptogram.frag prints them in the three colours of the jump that will follow
+//!    (glitchink.glsl), and the colours never quite meet: ice sticks out on the left, pink on
+//!    the right.
+//!
+//! Most of the time somebody stands there who has been cut into slices, and the slices do not
+//! lie on top of each other ([`sliced`]): clear outlines, and hardly anything inside them, so
+//! that one can see what is behind. When the signal breaks through, there is a body for a few
+//! pictures: in blocks, in columns, or as rows of signs ([`scrambled`]).
 //!
 //! The pieces are laid out in metres on a plane that stands on the feet and faces the
 //! camera. So they stay on the body when the player looks around, and only their number
@@ -106,29 +112,31 @@ enum Kind {
     Signs,
     /// A fault: what stands behind the body, a little beside its place.
     Air,
-    /// A bit of the outline.
-    Edge,
+    /// A slice of the body: its outline in two colours, and little inside.
+    Slice,
     /// A plain line.
     Carrier,
     /// The same as `Air`, but wider than the body: the picture itself is torn there.
     Crack,
+    /// A splinter with three corners that has broken off the outline.
+    Shard,
 }
-/// Colours of a piece: pale steel as a rule, and what slips in once in a while. The last
-/// one is the body in its own colours.
-const STEEL: f32 = 0.;
-const CRIMSON: f32 = 1.;
-const VIOLET: f32 = 2.;
-const NATURAL: f32 = 3.;
+/// Colours of a piece: all three as a rule, each a little beside the others, and what slips in
+/// once in a while is one of them alone. The last one is the body in its own colours.
+const SPLIT: f32 = 0.;
+const ICY: f32 = 1.;
+const ACID: f32 = 2.;
+const HOT: f32 = 3.;
+const NATURAL: f32 = 4.;
 
-/// A rectangle on the plane through the body.
+/// A rectangle on the plane through the body, or something that was cut out along slanted lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Piece {
     kind: Kind,
     /// Left, bottom, right and top in metres from the feet.
     to: [f32; 4],
     /// How far away from there the part of the body is that it shows. For `Air`: how far
-    /// the picture is shifted, in thousandths of its height. For `Edge`: how high the middle
-    /// of the hood is.
+    /// the picture is shifted, in thousandths of its height.
     from: [f32; 2],
     light: f32,
     /// How much of what is behind it disappears.
@@ -139,10 +147,14 @@ struct Piece {
     /// outline has no gaps either.
     tear: f32,
     line: f32,
+    /// How much its lower and its upper edge rise per metre to the right, and where these edges
+    /// were before anything was cut out of it (slices only).
+    lean: [f32; 2],
+    band: [f32; 2],
 }
 impl Default for Piece {
     fn default() -> Self {
-        Self { kind: Kind::Flesh, to: [0.; 4], from: [0.; 2], light: 1., veil: 0.92, ink: STEEL, seed: 0., tear: 0., line: 1. }
+        Self { kind: Kind::Flesh, to: [0.; 4], from: [0.; 2], light: 1., veil: 0.92, ink: SPLIT, seed: 0., tear: 0., line: 1., lean: [0.; 2], band: [0.; 2] }
     }
 }
 
@@ -171,97 +183,81 @@ fn coarse(far: f32) -> f32 {
     }
 }
 
-/// What there is while nothing breaks through: somebody in the air, and nothing of them. What
-/// stands behind is torn along rows, each against the next one, and the rows end where the body
-/// ends. Of the outline there is a dotted line as thin as a hair, and only as much of it as
-/// somebody who draws would need: the hood, one shoulder, the flank on the other side, the
-/// boots. The eye adds the rest.
+/// What there is most of the time: somebody cut into slices, each a step beside the next one,
+/// with a clear outline and hardly anything inside. Two or three slices have slipped far, one or
+/// two are missing, and a few splinters lie beside the body. Behind some of them the picture is
+/// torn as well. The head hardly moves: it is what makes this a person.
 ///
 /// All of this holds still until the next interrupt, which leaves something else behind. Only
-/// in a long pause it twitches once, and a third of the parts are others. `much` is how many of
-/// them there are, from 0 to 1.
-fn quiet(c: &Cipher, how: Arrival, much: f32) -> Vec<Piece> {
-    const ROWS: u32 = 15;
-    let (number, since) = c.last();
+/// in a long pause it moves once. `much` is how strong it is, from 0 to 1.
+fn sliced(f: &Fault, how: Arrival, much: f32) -> Vec<Piece> {
+    const SLICES: u32 = 9;
+    if much <= 0.01 {
+        return Vec::new();
+    }
     let tall = height(how);
     let mut out = Vec::new();
-    let twitched = since > 1.0 + 0.7 * chance(number.wrapping_mul(7));
-    let of = |i: u32| {
-        let own = number.wrapping_mul(131).wrapping_add(i * 7);
-        let step = (twitched && chance(own) < 0.35) as u32;
-        move |k: u32| chance(own.wrapping_mul(389).wrapping_add(step * 23 + k))
-    };
-    let mut y = 0.;
-    for i in 0..ROWS {
-        let high = tall / ROWS as f32 * (0.5 + chance(number.wrapping_mul(17).wrapping_add(i)));
-        let luck = of(i);
-        if luck(2) < 0.88 * much {
-            // Most of them reach across the whole body, some only from one side to the middle.
-            let (l, r) = match (luck(3) * 10.) as u32 {
-                0..=6 => (-0.6, 0.6),
-                7..=8 => (-0.6, 0.16 * luck(4)),
-                _ => (-0.16 * luck(4), 0.6),
-            };
-            let way = if (i % 2 == 0) == (luck(8) < 0.85) { 1. } else { -1. };
-            let shift = way * (1.6 + 3.4 * luck(7).powi(2));
-            let blocks = if luck(9) < 0.22 { 4.2 } else { 0. };
-            // A little darker, or nobody would notice it in front of a plain wall.
-            let light = 0.64 + 0.24 * luck(10);
-            out.push(Piece { kind: Kind::Air, to: [l, y, r, y + high * 0.98], from: [shift, 0.], tear: blocks, light, veil: 1., ..Piece::default() });
+    // Where the cuts are. They are slanted, and never at equal distances.
+    let cut = |i: u32| match i {
+        0 => (-0.05, 0.),
+        SLICES => (tall + 0.08, 0.),
+        _ => {
+            let even = tall * i as f32 / SLICES as f32;
+            (even + tall / SLICES as f32 * 0.62 * (f.luck(i) - 0.5), 0.36 * (f.luck(20 + i) - 0.5))
         }
-        y += high;
-    }
-    let first = if chance(number.wrapping_mul(29).wrapping_add(3)) < 0.5 { -1. } else { 1. };
-    for (i, (low, high, side, often)) in OUTLINE.into_iter().enumerate() {
-        let luck = of(40 + i as u32);
-        if luck(2) > often * much {
+    };
+    // Which of them slipped, one in each half of the body.
+    let far = [1 + (f.luck(40) * 3.) as u32, 4 + (f.luck(41) * 3.) as u32];
+    let gone = 1 + (f.luck(42) * (SLICES - 3) as f32) as u32;
+    let mut side = if f.luck(43) < 0.5 { -1. } else { 1. };
+    for i in 0..SLICES {
+        let ((low, a), (high, b)) = (cut(i), cut(i + 1));
+        let luck = |k: u32| f.luck(100 + i * 9 + k);
+        if i == gone && !far.contains(&i) {
             continue;
         }
-        let long = (high - low) * tall;
-        let from = low * tall + long * 0.25 * luck(3);
-        let to = high * tall - long * 0.25 * luck(4);
-        let (l, r) = match side * first {
-            0. => (-0.6, 0.6),
-            x if x < 0. => (-0.6, 0.),
-            _ => (0., 0.6),
+        side = -side;
+        let slipped = far.contains(&i);
+        let by = side * match i {
+            _ if slipped => 0.09 + 0.10 * luck(0),
+            0 => 0.,
+            _ if i + 2 >= SLICES => 0.012 * luck(0),
+            _ => 0.012 + 0.026 * luck(0),
         };
-        out.push(Piece { kind: Kind::Edge, to: [l, from, r, to], from: [NECK * tall, 0.], seed: luck(5), ..Piece::default() });
+        if luck(1) < 0.30 {
+            // What stands behind is shifted along with it.
+            out.push(Piece { kind: Kind::Air, to: [-0.6, low, 0.6, high], from: [side * (2. + 2.5 * luck(2)), 0.], light: 0.80, veil: much, ..Piece::default() });
+        }
+        // Each in one of the three colours, and never both in the same.
+        let first = (f.luck(44) * 2.999) as usize;
+        let ink = match far.iter().position(|k| *k == i) {
+            Some(n) => [ICY, ACID, HOT][(first + n * (1 + (f.luck(45) * 1.999) as usize)) % 3],
+            None => SPLIT,
+        };
+        out.push(Piece {
+            kind: Kind::Slice,
+            to: [-0.62, low, 0.62, high],
+            from: [-by, 0.],
+            lean: [a, b],
+            band: [low, high],
+            // The boots stand in the middle of the mark, and that is the one to be read.
+            light: much * if i == 0 { 0.42 } else if slipped { 1. } else { 0.80 },
+            veil: 0.42 * much,
+            ink,
+            seed: luck(4),
+            ..Piece::default()
+        });
+    }
+    // Splinters beside the body, at the height of what has slipped.
+    for i in 0..f.shards() + 1 {
+        let luck = |k: u32| f.luck(300 + i * 9 + k);
+        let side = if i % 2 == 0 { 1. } else { -1. };
+        let x = side * (0.33 + 0.24 * f.away(i) + 0.05 * luck(0));
+        let y = tall * (0.30 + 0.55 * luck(1));
+        let (w, h) = (0.012 + 0.020 * luck(2), 0.035 + 0.055 * luck(3));
+        out.push(Piece { kind: Kind::Shard, to: [x - w, y - h, x + w, y + h], light: much, veil: 0.7 * much, ink: [ICY, HOT, ACID][i as usize % 3], seed: luck(4), ..Piece::default() });
     }
     out
-}
-/// Parts of the outline: lower and upper end as shares of the height, the side (0: both, and
-/// -1 is opposite to 1), and how often it is there.
-const OUTLINE: [(f32, f32, f32, f32); 7] = [
-    (0.86, 1.03, 0., 1.00),
-    (0.68, 0.86, 1., 1.00),
-    (0.72, 0.86, -1., 0.60),
-    (0.50, 0.68, 1., 0.45),
-    (0.32, 0.58, -1., 1.00),
-    (0.12, 0.33, 1., 0.55),
-    (0.0, 0.11, 0., 0.70),
-];
-/// Middle of the hood, as a share of the height. From there on the outline is round.
-const NECK: f32 = 0.86;
-
-/// The same for eyes that flashes hurt (the option LIGHTNING). Nothing breaks through and
-/// nothing jumps: a few blocks of the body can be made out faintly, and each of them takes
-/// seconds to come and go.
-fn soft(c: &Cipher, how: Arrival, much: f32) -> Vec<Piece> {
-    const ROWS: u32 = 9;
-    let high = height(how) / ROWS as f32;
-    let start = (c.age / 0.8).min(1.);
-    (0..ROWS)
-        .map(|i| {
-            let own = c.key.wrapping_mul(131).wrapping_add(i * 7);
-            let turns = c.age / (3.5 + 3. * chance(own)) + chance(own + 1);
-            let luck = |k: u32| chance(own.wrapping_mul(389).wrapping_add(turns as u32 * 23 + k));
-            let there = (turns.fract() * std::f32::consts::PI).sin().powi(2) * start * much;
-            let (x, w) = (0.3 * (luck(3) - 0.5), 0.10 + 0.16 * luck(4));
-            let y = high * (i as f32 + 0.3 * luck(5));
-            Piece { to: [x - w, y, x + w, y + high * (0.45 + 0.25 * luck(6))], light: 0.55 * there, veil: 0.60 * there, ..Piece::default() }
-        })
-        .filter(|p| p.veil > 0.01)
-        .collect()
 }
 
 /// What an interrupt makes of the body.
@@ -441,9 +437,9 @@ fn scrambled(b: &cipher::Burst, how: Arrival, far: f32, room: [f32; 2]) -> Vec<P
         let shift = between(n + 3, 4., 11.) * if luck(n + 4) < 0.5 { -1. } else { 1. };
         out.insert(0, Piece { kind: Kind::Crack, to: [mid - half, y, mid + half, y + between(n + 5, 0.012, 0.05) * grow], from: [shift, 0.], veil: 1., ..Piece::default() });
     }
-    if luck(14) < 0.13 {
+    if luck(14) < 0.35 {
         let y = between(15, low, high - 0.1);
-        let ink = if luck(16) < 0.7 { CRIMSON } else { VIOLET };
+        let ink = [HOT, ACID, ICY][(luck(16) * 2.999) as usize];
         out.push(Piece { to: [-HALF, y, HALF, y + between(17, 0.03, 0.09) * grow], from: [between(18, -0.12, 0.12), 0.], ink, ..Piece::default() });
     }
     for p in out.iter_mut().filter(|p| p.seed == 0.) {
@@ -519,6 +515,9 @@ fn cut(mut pieces: Vec<Piece>, holes: &[[f32; 4]]) -> Vec<Piece> {
         let mut rest = Vec::with_capacity(pieces.len() + 4);
         for p in pieces {
             let [l, b, r, t] = p.to;
+            // Slanted edges reach a little higher on one side than their numbers say.
+            let up = p.lean[0].abs().max(p.lean[1].abs()) * l.abs().max(r.abs());
+            let h = [h[0], h[1] - up, h[2], h[3] + up];
             if h[0] >= r || h[2] <= l || h[1] >= t || h[3] <= b {
                 rest.push(p);
                 continue;
@@ -526,7 +525,13 @@ fn cut(mut pieces: Vec<Piece>, holes: &[[f32; 4]]) -> Vec<Piece> {
             // Below it, above it, and on both sides in between.
             let (low, high) = (b.max(h[1]), t.min(h[3]));
             let left = [[l, b, r, low], [l, high, r, t], [l, low, h[0], high], [h[2], low, r, high]];
-            rest.extend(left.into_iter().filter(|q| q[2] - q[0] > 1e-3 && q[3] - q[1] > 1e-3).map(|to| Piece { to, ..p }));
+            // Half a splinter is no splinter.
+            if p.kind == Kind::Shard {
+                continue;
+            }
+            // Only the outer edges of a slice are slanted, those of the hole are not.
+            let lean = |to: &[f32; 4]| [if to[1] > b { 0. } else { p.lean[0] }, if to[3] < t { 0. } else { p.lean[1] }];
+            rest.extend(left.into_iter().filter(|q| q[2] - q[0] > 1e-3 && q[3] - q[1] > 1e-3).map(|to| Piece { to, lean: lean(&to), ..p }));
         }
         pieces = rest;
     }
@@ -560,7 +565,7 @@ pub(super) struct Cryptogram {
 
 impl Cryptogram {
     pub unsafe fn load() -> Self {
-        let program = compile(include_str!("marker.vert"), include_str!("cryptogram.frag"));
+        let program = compile(include_str!("marker.vert"), &include_str!("cryptogram.frag").replace("// SHARED_INK", include_str!("glitchink.glsl")));
         glUseProgram(program);
         for (name, i) in [("photo", 0), ("behind", 2)] {
             surface::sampler(program, name, UNIT as i32 + i);
@@ -671,9 +676,9 @@ impl Cryptogram {
         // body and not that of the display: letters large enough to be read are cheap.
         let dots = f.size.1 as f32 * 0.5 / f.camera.tall / sight.far;
         let sign = (0.004 * dots).round().clamp(1., 2.);
-        // The lines in which the outline is written are at least two dots high. In steps, or
-        // they would slide over the body while the player walks.
-        let row = 0.0125 * ((f.size.1 as f32 / 360.).max(2.) / dots / 0.0125).log2().ceil().max(0.).exp2();
+        // How thick an outline is and how far the colours of a body are apart: a line of a
+        // display that has 900 of them, in metres.
+        let unit = (f.size.1 as f32 / 900.).max(1.) / dots;
         let batch = &mut stream.batch;
         for p in pieces {
             batch.normal(p.kind as u8 as f32, p.seed, p.ink);
@@ -681,10 +686,23 @@ impl Cryptogram {
             let [x0, y0, x1, y1] = p.to;
             let (tear, line) = match p.kind {
                 Kind::Signs => (sign, p.line),
-                Kind::Edge => (1.6 / dots, row),
+                Kind::Slice => (0., unit),
+                Kind::Shard => (0., 0.),
                 _ => (p.tear, p.line),
             };
-            for (x, y) in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] {
+            // The third corner of a splinter lies somewhere along its upper edge.
+            let top = x0 + (x1 - x0) * p.seed;
+            for (i, (x, y)) in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].into_iter().enumerate() {
+                let (mut x, y) = (x, y + p.lean[i / 2] * x);
+                let (mut tear, mut line) = (tear, line);
+                if p.kind == Kind::Slice {
+                    // Where between its two cuts this is, from 0 to 1.
+                    tear = ((y - p.lean[i / 2] * x - p.band[0]) / (p.band[1] - p.band[0])).clamp(0., 1.);
+                } else if p.kind == Kind::Shard {
+                    // How far from two of its sides, each from 0 to 1.
+                    (tear, line) = [(1., 0.), (0., 1.), (0., 0.), (0., 0.)][i];
+                    x = if i > 1 { top } else { x };
+                }
                 batch.tag([x, y, tear, line]);
                 batch.vertex(sight.place(x, y));
             }
@@ -698,18 +716,28 @@ impl Cryptogram {
     }
 
     /// The figure while a jump is being aimed.
-    pub unsafe fn draw(&self, stream: &mut geometry::Stream, scene: &Scene, g: &Game, f: &Frame, who: &Sitter, behind: u32) {
+    /// `lens` is how many times larger things are than usual: what counts is how large the body
+    /// is on the display.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn draw(&self, stream: &mut geometry::Stream, scene: &Scene, g: &Game, f: &Frame, who: &Sitter, behind: u32, lens: f32) {
         let (c, eye) = (&g.cipher, f.camera.eye);
-        let far = (who.feet + Y * 0.9 - eye).len();
-        let much = apart(far);
+        let real = (who.feet + Y * 0.9 - eye).len();
+        let far = real * lens;
+        // Whoever looks at it through a lens wants to see it, however large it gets.
+        let much = apart(far).max(0.45 * apart(real));
         // Behind a menu time stands still, and an interrupt would stay for good.
         let burst = c.burst().filter(|_| !g.frozen() && !f.calm);
         let holes = holes(g, &f.camera, who.feet, !burst.is_some_and(|b| b.whole));
         let mut all;
+        let fault = Fault::now(c, f.calm, g.frozen());
         if f.calm {
-            all = soft(c, who.how, much * (0.3 + 0.7 * c.rest));
+            // For eyes that flashes hurt (LIGHTNING / SOFT): the same slices from the button to
+            // the jump, and they take half a second to appear.
+            let there = if c.owed { 0. } else { (c.answer / 0.5).min(1.) };
+            all = sliced(&fault, who.how, much * there * (0.45 + 0.35 * c.rest));
         } else {
-            all = quiet(c, who.how, much * c.rest);
+            // While hand or feet move there is less of it, but it does not go away.
+            all = sliced(&fault, who.how, much * (0.40 + 0.40 * c.rest));
             if let Some(b) = burst {
                 let parts = scrambled(&b, who.how, far, room(&holes, height(who.how)));
                 let left = |i: usize| chance(b.number.wrapping_mul(83).wrapping_add(i as u32)) < 0.12 + 0.88 * much;
@@ -717,8 +745,11 @@ impl Cryptogram {
                 // and has to be brighter to be noticed at all.
                 let hit = if b.since < 0.014 && !b.whole { 1.8 } else { 1. };
                 let light = (0.35 + 0.65 * much + 0.8 * ((far - 5.) / 8.).clamp(0., 1.)) * hit;
-                // Nobody is there and in the air at the same time.
-                all.clear();
+                // Nobody is there and in slices at the same time. Close by, where an interrupt
+                // has only a few pieces, the slices stay.
+                if much > 0.6 {
+                    all.clear();
+                }
                 all.extend(parts.into_iter().enumerate().filter(|(i, _)| much > 0. && left(*i)).map(|(_, p)| Piece { light: p.light * light, ..p }));
             }
             all = thinned(all, &f.camera, who.feet, c.key);
@@ -782,28 +813,28 @@ mod tests {
         assert!((0..100).all(|n| Way::of(&burst(n), false) != Way::Feet));
     }
 
-    /// Between the interrupts nothing shines: there are only faults in what stands behind,
-    /// and enough of the outline to guess that somebody is there.
+    /// Most of the time somebody can be made out: a head where a head belongs, most of the body
+    /// from top to bottom, and it is always cut somewhere. Yet it never covers what is behind it.
     #[test]
-    fn between_the_interrupts_there_is_next_to_nothing() {
+    fn between_the_interrupts_there_is_somebody_in_slices() {
         let tall = height(Arrival::Landing);
         for n in 0..500 {
             let mut c = Cipher { key: n / 50, ..Cipher::default() };
             c.lull(n as usize % 50, 0.);
-            let all = quiet(&c, Arrival::Landing, 1.);
-            for p in &all {
-                match p.kind {
-                    Kind::Air => assert!(p.light < 0.9 && p.from[0].abs() <= 5.),
-                    Kind::Edge => assert!(p.to[3] - p.to[1] < 0.3 * tall),
-                    _ => panic!("{p:?}"),
-                }
-            }
-            // Always the hood, which tells most, and always a shoulder and a flank.
-            let line = |f: &dyn Fn(&Piece) -> bool| all.iter().any(|p| p.kind == Kind::Edge && f(p));
-            assert!(line(&|p| p.to[3] > 0.95 * tall && p.to[2] - p.to[0] > 1.), "{n}: no head");
-            let long: f32 = all.iter().filter(|p| p.kind == Kind::Edge).map(|p| p.to[3] - p.to[1]).sum();
-            assert!((0.3..1.3).contains(&(long / tall)), "{n}: {long} m of outline");
-            assert!(quiet(&c, Arrival::Landing, 0.).is_empty());
+            let all = sliced(&Fault::now(&c, false, false), Arrival::Landing, 1.);
+            let slices: Vec<&Piece> = all.iter().filter(|p| p.kind == Kind::Slice).collect();
+            assert!(all.iter().all(|p| matches!(p.kind, Kind::Slice | Kind::Shard | Kind::Air)));
+            assert!(slices.iter().all(|p| p.veil < 0.5), "{n}: nobody can see through it");
+            let high: f32 = slices.iter().map(|p| p.to[3] - p.to[1]).sum();
+            assert!(high > 0.72 * tall, "{n}: only {high} m of it");
+            // The slices with the head in them are close to their place.
+            let head = slices.iter().filter(|p| p.to[3] > 0.93 * tall);
+            assert!(head.clone().count() > 0 && head.clone().all(|p| p.from[0].abs() < 0.03), "{n}: no head");
+            // Two have slipped far, and they do not have the same colour.
+            let far: Vec<f32> = slices.iter().filter(|p| p.from[0].abs() > 0.08).map(|p| p.ink).collect();
+            assert!(far.len() == 2 && far[0] != far[1], "{n}: {far:?}");
+            assert!(all.iter().all(|p| p.to[0] > -0.8 && p.to[2] < 0.8));
+            assert!(sliced(&Fault::now(&c, false, false), Arrival::Landing, 0.).is_empty());
         }
     }
 
@@ -818,11 +849,12 @@ mod tests {
             for _ in 0..1200 {
                 (c.calm, c.age) = (c.calm + 1. / 120., c.age + 1. / 120.);
                 let (number, since) = c.last();
-                let now = quiet(&c, Arrival::Landing, 1.);
+                let now = sliced(&Fault::now(&c, false, false), Arrival::Landing, 1.);
                 match &before {
+                    // The first tenth of a second belongs to the interrupt itself.
                     Some((n, all)) if *n == number => {
-                        assert!(since > 1. || *all == now, "after {since} s");
-                        steps += (*all != now) as u32;
+                        assert!(!(0.11..1.).contains(&since) || *all == now, "after {since} s");
+                        steps += (since > 0.11 && *all != now) as u32;
                     }
                     _ => pauses += 1,
                 }
@@ -832,21 +864,33 @@ mod tests {
         assert!(pauses > 500 && steps < pauses / 5, "{steps} changes in {pauses} pauses");
     }
 
-    /// The option LIGHTNING / SOFT: nothing appears, disappears or moves in a jump.
+    /// The option LIGHTNING / SOFT: from the button to the jump it is the same picture, however
+    /// the hand moves.
     #[test]
-    fn the_soft_version_never_flashes() {
-        let mut c = Cipher { key: 9, ..Cipher::default() };
-        let veil = |all: &[Piece], to: [f32; 4]| all.iter().find(|p| p.to == to).map_or(0., |p| p.veil.max(p.light));
-        let mut last: Vec<Piece> = Vec::new();
+    fn the_soft_version_never_changes() {
+        let mut c = Cipher::default();
+        let mut first: Option<Vec<Piece>> = None;
         for i in 0..6000 {
-            c.age = i as f32 / 60.;
-            let now = soft(&c, Arrival::Landing, 1.);
-            for p in last.iter().chain(&now) {
-                let step = (veil(&now, p.to) - veil(&last, p.to)).abs();
-                assert!(step < 0.035, "{step} at {} s", c.age);
-            }
-            last = now;
+            let yaw = if i % 400 < 60 { c.yaw + 0.01 } else { c.yaw };
+            c.follow(true, yaw, 0., O, 1. / 120.);
+            let now = sliced(&Fault::now(&c, true, false), Arrival::Landing, 1.);
+            assert!(now == *first.get_or_insert_with(|| now.clone()), "after {} s", c.age);
         }
+    }
+
+    /// Cutting a hole into a slanted slice leaves the rest of it where it was.
+    #[test]
+    fn a_hole_in_a_slice_leaves_its_edges_alone() {
+        let p = Piece { kind: Kind::Slice, to: [-0.6, 1., 0.6, 1.4], lean: [0.1, -0.1], band: [1., 1.4], ..Piece::default() };
+        let all = cut(vec![p], &[[-0.1, 1.15, 0.1, 1.25]]);
+        assert_eq!(all.len(), 4);
+        for q in &all {
+            assert_eq!(q.lean[0] != 0., q.to[1] == 1.);
+            assert_eq!(q.lean[1] != 0., q.to[3] == 1.4);
+            assert_eq!(q.band, p.band);
+        }
+        // What is left in the middle stays out of the hole even where the edges are slanted.
+        assert!(all.iter().all(|q| q.to[2] <= -0.1 || q.to[0] >= 0.1 || q.to[3] + 0.06 <= 1.15 + 1e-3 || q.to[1] - 0.06 >= 1.25 - 1e-3));
     }
 
     /// Whoever aims looks at the crosshair, so nothing is printed there.

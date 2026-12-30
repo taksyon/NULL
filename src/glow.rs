@@ -59,7 +59,7 @@ pub(super) unsafe fn draw(g: &Game, camera: &hall::Camera, plain: bool) {
             continue;
         }
         let lens = sights::lens_of(cam);
-        let far = (lens - camera.eye).len();
+        let far = camera.away(lens);
         if !camera.sees(lens, 0.6) {
             continue;
         }

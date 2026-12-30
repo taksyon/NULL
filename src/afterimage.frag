@@ -33,7 +33,7 @@ void main(){
     if(beat.z>.5)glow*=.35+1.1*step(.5,luck(floor(place*38.)+floor(beat.x*mix(14.,2.,beat.y))));
     // Right in front of the camera it would only be in the way.
     glow*=smoothstep(.5,1.8,far)*light.x;
-    vec3 rgb=neon(copy.x)*glow;
+    vec3 rgb=glitchLight(copy.x)*glow;
     if(light.y>.5)rgb=pow(rgb,vec3(.62))*.62;
     // A little of what is behind goes dark, or the glow would drown in a bright room.
     gl_FragColor=vec4(rgb,min(.18,.02+.25*rim*rim)*share*clamp(light.x,0.,1.));

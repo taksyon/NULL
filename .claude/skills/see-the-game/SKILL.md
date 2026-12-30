@@ -36,7 +36,7 @@ Steps are separated by commas: `W+SHIFT 1.5` holds keys, `V` taps one, `wait`, `
 `turn YAW PITCH SECONDS`, `at X Y Z`, `place LOBBY` (names: `dev/peek cheats::PLACES`), `way X Y Z`
 (can a guard walk there?), `guard METRES [me]`, `who METRES` (from now on every report names the
 armed characters nearby: place, direction, mood), `eyes` (from now on every report tells how hard
-the camera jolted), `round ARC`, `rich`, `god`, `unseen`, `endless`, `photo`, `film STEP COUNT`.
+the camera jolted), `round ARC`, `wheel 3 F` (the lens in the mask: three notches up with USE held), `rich`, `god`, `unseen`, `endless`, `photo`, `film STEP COUNT`.
 `dev/peek -i rehearsal` has all. The keys are the ones of the README: V blade, G held is the choke
 hold, ALT blocks, mouse buttons are LMB (fires the launcher) MMB RMB M4 M5.
 
@@ -97,7 +97,8 @@ things. `MODE=--alive` also draws the pictures in between, as play does.
 
 Something that flickers looks different in every single picture. `LIGHT=only dev/film
 marker-street-a 0.0167 600` measures how much light the Glitch marker adds to each picture of ten
-seconds and draws the curve as a line of text (`src/footage.rs`).
+seconds and draws the curve as a line of text (`src/footage.rs`). `clear` says how far its lines stand
+out from what is behind them: below 15 they are overlooked, 30 to 40 is found at a glance.
 
 ## Plans
 

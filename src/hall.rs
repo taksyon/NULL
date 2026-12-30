@@ -467,10 +467,10 @@ impl Hall {
         // Nearest first, so that as much as possible is hidden behind what is there.
         let below = camera.eye.1 < -1.;
         let list = self.sorted(camera, |c| {
-            let far = (c.mid - camera.eye).len();
+            let far = camera.away(c.mid);
             // The ground hides one world from the other, except near stairs.
             let (low, high) = c.bounds;
-            !c.over && far < c.reach + c.radius && ((c.storey < 0) == below || far < 22.)
+            !c.over && far < c.reach + c.radius && ((c.storey < 0) == below || (c.mid - camera.eye).len() < 22.)
                 && !storeys::hides(camera.eye, (low + high) * 0.5, (high - low) * 0.5)
         });
         meter::mark("walls, distance");
@@ -500,7 +500,7 @@ impl Hall {
 
     /// Doors, lifts, grilles, devices and flames, up to `far` metres away.
     unsafe fn moving(&self, g: &Game, camera: &Camera, far: f32, stream: &mut geometry::Stream) {
-        let near = |p: V, r: f32| (p - camera.eye).len() < far && camera.sees(p, r);
+        let near = |p: V, r: f32| camera.away(p) < far && camera.sees(p, r);
         for d in &g.doors {
             let b = g.w[d.block];
             if b.kind == Kind::Vault && near(b.p, b.h.len()) {
@@ -541,6 +541,10 @@ impl Hall {
                 stream.flush(self.legacy);
             }
         }
+        if near(piano::HEART, 1.2) && looks::grand::action(&mut stream.batch, g, camera.eye) {
+            self.begin_at(g, looks::grand::LAP);
+            stream.flush(self.legacy);
+        }
         // The rest is too small for the mirror picture in a window, which does not look far.
         if far < 30. {
             return;
@@ -566,7 +570,7 @@ impl Hall {
     /// What hangs on cables, and what is left of it (loads.rs, rigging.rs).
     unsafe fn loads(&self, g: &Game, camera: &Camera) {
         use crate::loads::{Hold, RIGS};
-        let near = |p: V, r: f32| (p - camera.eye).len() < 75. && camera.sees(p, r);
+        let near = |p: V, r: f32| camera.away(p) < 75. && camera.sees(p, r);
         for ((rig, gear), s) in RIGS.iter().zip(&self.gear).zip(&g.slings) {
             let dangles = s.hold == Hold::Hangs;
             // The rope as it hangs now. The load tilts only half as far, so that whoever
@@ -617,7 +621,7 @@ impl Hall {
         glUniform3f(self.lean, 0., -1., 0.);
         for b in &g.boxes {
             let p = b.p + Y * BOX.1;
-            let dist = (p - camera.eye).len();
+            let dist = camera.away(p);
             if dist < 60. && camera.sees(p, BOX.len()) {
                 self.begin_at(g, b.p + Y * 0.6);
                 glUniform4f(self.place, p.0, p.1, p.2, 0.);
@@ -636,7 +640,7 @@ impl Hall {
     /// What the wind moves (breeze.rs).
     unsafe fn hanging(&self, g: &Game, camera: &Camera) {
         for (h, mesh) in &self.hanging {
-            let far = (h.mid - camera.eye).len();
+            let far = camera.away(h.mid);
             if far > 60. || !camera.sees(h.mid, h.radius + 0.1) || far > 6. && level::eastside::hides(camera.eye, h.mid, h.radius) {
                 continue;
             }
@@ -654,7 +658,7 @@ impl Hall {
     /// the bearings are old.
     unsafe fn fans(&self, g: &Game, camera: &Camera) {
         for (i, (f, light)) in self.fans.iter().enumerate() {
-            if !camera.sees(f.p, f.r) || (f.p - camera.eye).len() > 95. {
+            if !camera.sees(f.p, f.r) || camera.away(f.p) > 95. {
                 continue;
             }
             let light = Light { glow: lamps::glow(g, f.p, &light.lamps), ..light.clone() };
@@ -710,7 +714,7 @@ impl Hall {
         glBlendFunc(1, 771); // colour is already multiplied by its opacity
         glDepthMask(0);
         // Perforated doors and stains first: they lie on something solid.
-        let over = self.sorted(camera, |c| c.over && (c.mid - camera.eye).len() < c.reach + c.radius);
+        let over = self.sorted(camera, |c| c.over && camera.away(c.mid) < c.reach + c.radius);
         if !over.is_empty() {
             self.depot.open(geometry::Form::Full);
             over.iter().rev().for_each(|i| self.chunk(g, *i));
@@ -820,7 +824,7 @@ impl Hall {
         for beam in g.beams().filter(|_| !actor::modelled()) {
             let to = camera.eye - beam.p;
             let front = to.unit().dot(beam.dir);
-            if to.len() > 90. || front < 0.03 || !camera.sees(beam.p, 0.4) {
+            if camera.away(beam.p) > 90. || front < 0.03 || !camera.sees(beam.p, 0.4) {
                 continue;
             }
             let size = (to.len() * 0.18).clamp(0.15, 5.);
@@ -888,7 +892,7 @@ fn halos(g: &Game, camera: &Camera, b: &mut Batch) {
     const WIDE: f32 = 2.6;
     let up = camera.up();
     for (i, lamp) in lamps::drawn().iter().enumerate() {
-        let far = (lamp.p - camera.eye).len();
+        let far = camera.away(lamp.p);
         if far > 40. || !g.lit(i) || !camera.sees(lamp.p, WIDE) {
             continue;
         }

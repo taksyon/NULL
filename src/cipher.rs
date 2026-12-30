@@ -3,7 +3,7 @@
 //! While a Glitch is being aimed, somebody stands where it would end and is not there: the
 //! player, a moment from now. cryptogram.rs draws them, this file says when:
 //!
-//! * Most of the time there is next to nothing, only something wrong with the air.
+//! * Most of the time somebody can be made out who has been cut into slices. They hold still.
 //! * Now and then the signal breaks through ([`Burst`]), hard on and hard off, for less
 //!   than a tenth of a second. These interrupts come in clusters with pauses in between. A
 //!   regular beat would look like a lamp, and one gets used to a lamp.
@@ -12,7 +12,8 @@
 //!   and would otherwise never find out that anybody is there.
 //! * Once in a long while the key fits, and for a picture or two everything is right.
 //! * Whoever turns the head or walks wants to see the place and not the figure. It backs
-//!   off at once (`rest`) and returns when the hand is calm again.
+//!   off at once (`rest`), but never quite, and returns when the hand is calm again.
+//! * The marker on the floor breaks in the same moments (fault.rs).
 //!
 //! All interrupts follow from the moment the button went down and the moment the hand came
 //! to rest. So nothing has to be remembered, and a test can look at an hour of them. The

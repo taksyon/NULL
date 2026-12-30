@@ -6,7 +6,9 @@ use super::cues::{groan, shots, Shot};
 use super::dsp::{cutoff, soften, Dice, Glide, OnePole, BLOCK, RATE};
 use super::far::Far;
 use super::reverb::Reverb;
+use super::piano::{Piano, Touch};
 use super::rush::Rush;
+use super::winch::Winch;
 use super::score::Score;
 use super::voice::{Placement, Voice};
 use super::{Ambience, Cue, Floor, Listener};
@@ -41,6 +43,8 @@ pub struct Mixer {
     far: Far,
     arcing: Arcing,
     rush: Rush,
+    winch: Winch,
+    pub(super) piano: Piano,
     reverb: Reverb,
     score: Score,
 
@@ -68,8 +72,7 @@ pub struct Mixer {
     /// Position in the slow sway of the shimmer, 0..1.
     waver_phase: f32,
     /// Present level of the automatic volume control. 1 leaves sound untouched.
-    /// Present level of the automatic volume control.
-    pressure: f32,
+    pub(super) pressure: f32,
 }
 
 impl Default for Mixer {
@@ -82,6 +85,8 @@ impl Default for Mixer {
             far: Far::default(),
             arcing: Arcing::default(),
             rush: Rush::default(),
+            winch: Winch::default(),
+            piano: Piano::default(),
             reverb: Reverb::default(),
             score: Score::default(),
             speech: 1.,
@@ -121,6 +126,10 @@ impl Mixer {
             }
         }
         match cue {
+            Cue::Piano(at, touch) => {
+                (self.piano.place, self.piano.muffle) = (at, muffle.clamp(0., 1.));
+                self.piano.touch(touch);
+            }
             Cue::Glitch => self.torn = Some(0.),
             // The scraps of the way there end where the new place begins.
             Cue::Rift => {
@@ -218,10 +227,16 @@ impl Mixer {
             ear: scene.ear,
             yaw: scene.yaw,
         };
+        let playing = scene.piano == Some(true);
+        // A menu, a loaded game, the end of the mission: whatever takes the player away lets go of
+        // the keys as well.
+        if !playing {
+            self.piano.touch(Touch::Off);
+        }
         self.effects.aim(effects.clamp(0., 1.), 0.04, frames);
         self.music.aim(
-            music.clamp(0., 1.) * if scene.paused { 0.55 } else { 1. },
-            0.15,
+            music.clamp(0., 1.) * if scene.paused { 0.55 } else { 1. } * if playing { 0.06 } else { 1. },
+            if playing { 0.5 } else { 0.15 },
             frames,
         );
         self.duck
@@ -251,6 +266,8 @@ impl Mixer {
         self.far.mix(world, echo, scene, pace);
         self.arcing.mix(world, echo, scene);
         self.rush.mix(world, scene, pace);
+        self.winch.mix(world, echo, scene, pace);
+        self.piano.mix(world, echo, &listener, scene.piano.is_some());
         self.voices
             .retain_mut(|voice| voice.mix(world, echo, &listener, pace));
         let open = (1. - scene.indoors.clamp(0., 1.)) * (1. - scene.underground.clamp(0., 1.));

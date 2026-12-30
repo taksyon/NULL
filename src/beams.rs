@@ -174,7 +174,7 @@ impl Beams {
         let mut near: Vec<(f32, Beam)> = g
             .beams()
             .filter(|b| camera.sees(b.p + b.dir * (REACH * 0.5), REACH * 0.62))
-            .map(|b| ((b.p - camera.eye).len(), b))
+            .map(|b| (camera.away(b.p), b))
             .filter(|(far, _)| *far < FAR)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));

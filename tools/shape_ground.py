@@ -368,8 +368,6 @@ PATCHES = {"black": ("#141517", 0.5, 0), "dark": ("#2a2d31", 0.62, 0), "grey": (
            "cork": ("#7b5a3a", 0.95, 0), "wax": ("#a89a7c", 0.42, 0), "tallow": ("#8c7f68", 0.5, 0), "wine": ("#3d0f12", 0.2, 0), "petal": ("#4c1a17", 0.9, 0), "straw": ("#6d5b33", 0.95, 0),
            "kraft": ("#5f4830", 0.95, 0), "leaf": ("#2a2c1b", 0.9, 0), "bark": ("#362c24", 0.95, 0), "soil": ("#15110d", 1.0, 0), "flame": ("#ffdca4", 0.5, 0), "ember": ("#b8642a", 0.5, 0), "bronze": ("#6e5a40", 0.4, 1), "green": ("#2f5b40", 0.4, 0), "glass": ("#0a0c0e", 0.12, 0)}
 
-KANJI = "Noto Sans CJK JP"
-
 
 def cart_tray(w=226, h=470):
     """A shelf of a steel trolley: brushed once, scraped by boxes, wiped with a dirty cloth."""
@@ -407,7 +405,7 @@ def laundry_bag(w=210, h=240):
     """The front of the bag that the clothes of the guards go down in."""
     rng, out = random.Random(5), r(0, 0, w, h, "#57554a")
     out += "".join(r(i, 0, 1.4, h, "#46443b", 'opacity="0.5"') + r(0, i, w, 1.4, "#66645a", 'opacity="0.4"') for i in range(0, h, 4))
-    out += t(w / 2, 96, 52, "LINEN", "#1b1c1a", BOLD, "middle", 'opacity="0.8"') + t(w / 2, 126, 20, "LEVEL 0 TO 2", "#1b1c1a", BOLD, "middle", 'opacity="0.75"') + t(w / 2, 150, 17, "洗濯物", "#1b1c1a", KANJI, "middle", 'opacity="0.7"')
+    out += t(w / 2, 96, 52, "LINEN", "#1b1c1a", BOLD, "middle", 'opacity="0.8"') + t(w / 2, 126, 20, "LEVEL 0 TO 2", "#1b1c1a", BOLD, "middle", 'opacity="0.75"') + t(w / 2, 150, 17, "BOIL IT TWICE", "#1b1c1a", BAR, "middle", 'opacity="0.7"')
     for _ in range(9):
         out += blot(rng, rng.uniform(0, w), h - rng.uniform(0, 70), rng.uniform(12, 34), "#26221a", round(rng.uniform(0.2, 0.45), 2))
     return out
@@ -539,11 +537,11 @@ def plate(words, more="", w=300, h=90, tone="#1c1f21", ink="#c9c6bd", arrow=0):
 DOTS = ("1 12 14 145 15 124 1245 125 24 245 13 123 134 1345 135 1234 12345 1235 234 2345 136 1236 2456 1346 13456 1356").split()
 
 
-def doorplate(number, name, kanji, note="", w=104, h=150):
-    """Enamel beside a door, at the height of the eyes: number, name, the same in Japanese, and
-    in dots for fingers. Some doors have changed their purpose, and nobody had a new plate made."""
+def doorplate(number, name, small, note="", w=104, h=150):
+    """Enamel beside a door, at the height of the eyes: number, name, what one should
+    know, and the name in dots for fingers. Some doors have changed their purpose, and nobody had a new plate made."""
     out = r(0, 0, w, h, "#241f1a") + t(11, 44, 46, number, "#cfc6b2", BOLD) + r(11, 54, w - 22, 1.4, "#7a6547")
-    out += t(11, 79, min(23, (w - 22) / 0.47 / len(name)), name, "#cfc6b2", BOLD) + t(11, 103, 17, kanji, "#a49a86", KANJI)
+    out += t(11, 79, min(23, (w - 22) / 0.47 / len(name)), name, "#cfc6b2", BOLD) + t(11, 102, min(17, (w - 22) / 0.40 / len(small)), small, "#a49a86")
     for i, c in enumerate(name.replace(" ", "")[:10]):
         for dot in DOTS[ord(c.lower()) - 97]:
             d = int(dot) - 1
@@ -581,10 +579,10 @@ def tube(name, w, alive, dead=0.0):
     return f'<defs><linearGradient id="{name}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="{w}" y2="0">' + "".join(f'<stop offset="{o:.2f}" stop-color="{warm(a)}"/>' for o, a in stops) + "</linearGradient></defs>", f"url(#{name})"
 
 
-def flag(name, words, kanji, kind, alive=1.0, dead=0.0, w=264, h=94):
+def flag(name, words, small, kind, alive=1.0, dead=0.0, w=264, h=94):
     """One side of a light box that stands out from the wall like a flag."""
     defs, ink = tube("flag_" + name, w, alive, dead)
-    return defs + r(0, 0, w, h, "#0d0f10") + icon(kind, 17, 20, ink) + t(86, 53, min(44, (w - 98) / 0.47 / len(words)), words, ink, BOLD) + t(87, 78, 18, kanji, ink, KANJI, extra='opacity="0.8"')
+    return defs + r(0, 0, w, h, "#0d0f10") + icon(kind, 17, 20, ink) + t(86, 53, min(44, (w - 98) / 0.47 / len(words)), words, ink, BOLD) + t(87, 78, min(19, (w - 100) / 0.40 / len(small)), small, ink, extra='opacity="0.8"')
 
 
 def crossing(name, left, right, storey, w=672, h=98):
@@ -592,19 +590,19 @@ def crossing(name, left, right, storey, w=672, h=98):
     defs, ink = tube("cross_" + name, w, 1.0, 0.22 if name == "north" else 0)
     arrow = {"left": "M4,27 H48 M4,27 L22,9 M4,27 L22,45", "right": "M6,27 H50 M50,27 L32,9 M50,27 L32,45", "up": "M27,50 V6 M27,6 L9,24 M27,6 L45,24"}
     out = defs + r(0, 0, w, h, "#0d0f10") + r(w / 2 - 34, 12, 68, h - 24, "none", f'rx="5" stroke="{ink}" stroke-width="3.6"') + t(w / 2, 72, 66, storey, ink, BOLD, "middle")
-    for (way, big, kanji, small), side in ((left, -1), (right, 1)):
+    for (way, big, beside, small), side in ((left, -1), (right, 1)):
         x = 22 if side < 0 else w - 76
         out += f'<path d="{arrow[way]}" transform="translate({x},20)" fill="none" stroke="{ink}" stroke-width="7"/>'
         x, anchor = (92, "start") if side < 0 else (w - 92, "end")
         out += t(x, 47, 38, big, ink, BOLD, anchor) + t(x, 78, 20, small, ink, BAR, anchor, 'opacity="0.85"')
         x, anchor = (100 + len(big) * 17.2, "start") if side < 0 else (w - 100 - len(big) * 17.2, "end")
-        out += t(x, 44, 19, kanji, ink, KANJI, anchor, 'opacity="0.8"')
+        out += t(x, 46, 21, beside, ink, BAR, anchor, 'opacity="0.8"')
     return out
 
 
 def queue(number="0114", w=330, h=104):
     """Whose turn it is: digits of seven bars each, dark ones showing faintly. One bar has died."""
-    out = r(0, 0, w, h, "#0a0706") + t(14, 21, 15, "NOW SERVING", "#a8452a", BAR) + t(w - 14, 21, 13, "お呼び出し番号", "#a8452a", KANJI, "end")
+    out = r(0, 0, w, h, "#0a0706") + t(14, 21, 15, "NOW SERVING", "#a8452a", BAR) + t(w - 14, 21, 13, "PLEASE STAY SEATED UNTIL THEN", "#a8452a", BAR, "end")
     bars = {"a": "M6,3 H34", "b": "M37,6 V30", "c": "M37,36 V60", "d": "M6,63 H34", "e": "M3,36 V60", "f": "M3,6 V30", "g": "M6,33 H34"}
     lit = {"0": "abcdef", "1": "bc", "4": "bcfg", "7": "abc", "2": "abged", "3": "abgcd", "5": "afgcd", "6": "afgedc", "8": "abcdefg", "9": "abcdfg"}
     for i, n in enumerate(number):
@@ -614,13 +612,13 @@ def queue(number="0114", w=330, h=104):
     return out
 
 
-# Storey and door, name, the same in Japanese, and what somebody has written over it.
-PLATES = {"0.1": ("STAIR A", "階段"), "0.2": ("PLANT", "機械室"), "0.3": ("LOCKERS", "更衣室"), "0.4": ("STORE", "倉庫", "FULL"), "0.5": ("SECURITY", "警備室"),
-          "1.1": ("STAIR A", "階段"), "1.2": ("PRINT", "印刷室"), "1.3": ("STATIONERY", "備品庫", "ASK MIRA"), "1.4": ("POWER", "電気室"), "1.5": ("RECORDS", "記録室"), "1.6": ("MEETING", "会議室")}
+# Storey and door, name, what one should know, and what somebody has written over it.
+PLATES = {"0.1": ("STAIR A", "Way out is up"), "0.2": ("PLANT", "Cover your ears"), "0.3": ("LOCKERS", "Shift only"), "0.4": ("STORE", "Goods in", "FULL"), "0.5": ("SECURITY", "Knock, then wait"),
+          "1.1": ("STAIR A", "In case of fire"), "1.2": ("PRINT", "Two per desk"), "1.3": ("STATIONERY", "Sign for it", "ASK MIRA"), "1.4": ("POWER", "Keep clear"), "1.5": ("RECORDS", "No copies"), "1.6": ("MEETING", "Book ahead")}
 plate_name = lambda number: "door" + number.replace(".", "")
 
 SIGN = {**{plate_name(n): (104, 150, doorplate(n, *more)) for n, more in PLATES.items()}, "queue": (330, 104, queue()),
-        "over_security": (440, 98, flag("security", "SECURITY", "警備室　関係者以外立入禁止", "guard", 1.0, 0.0, 440, 98)),
+        "over_security": (440, 98, flag("security", "SECURITY", "Staff of this room only. You have been seen.", "guard", 1.0, 0.0, 440, 98)),
         "directory": (340, 760, directory()), "menu": (640, 240, menu()), "exit": (240, 120, exit_sign()), "clients": (300, 90, plate("CLIENTS", "Please take a seat", arrow=-1)),
         "donors": (300, 90, plate("DONORS", "Please take a number", arrow=1)), "staff": (240, 70, plate("STAFF ONLY", w=240, h=70, tone="#5a1a1c", ink="#e0d8cc")),
         "weapons": (240, 120, plate("ARMOURY", "Two signatures. Always.", w=240, h=120, tone="#8a6a1c", ink="#17130a")), "vault": (300, 90, plate("CLIENT VAULTS", "Keys at reception")),
@@ -876,16 +874,16 @@ def kiosk_dead(w=300, h=214):
     return out + f'<circle cx="{cx}" cy="{cy}" r="7" fill="#9fb0b2" opacity="0.5"/>'
 
 
-# Light boxes on the walls: words, the same in Japanese, the picture, how bright, and how much of it is dead.
-FLAGS = {"stair": ("STAIR A", "階段", "stair"), "lift": ("LIFTS", "昇降機", "lift"), "lockers": ("LOCKERS", "更衣室", "locker", 1.0, 0.34), "store": ("STORE", "倉庫", "store", 0.16),
-         "print": ("PRINT", "印刷室", "print"), "records": ("RECORDS", "記録室", "files"), "meeting": ("MEETING", "会議室", "meet", 0.16)}
+# Light boxes on the walls: words, small words, the picture, how bright, and how much of it is dead.
+FLAGS = {"stair": ("STAIR A", "All levels, on foot", "stair"), "lift": ("LIFTS", "Levels 0 to 4", "lift"), "lockers": ("LOCKERS", "Clean shoes, please", "locker", 1.0, 0.34), "store": ("STORE", "Goods against receipt", "store", 0.16),
+         "print": ("PRINT", "Collect what is yours", "print"), "records": ("RECORDS", "Nothing leaves the room", "files"), "meeting": ("MEETING", "Knock, then wait", "meet", 0.16)}
 
 STAND = {"banner": (336, 800, banner()), "kiosk": (300, 214, kiosk_screen()), "kiosk_dead": (300, 214, kiosk_dead()), "checkin": (220, 44, r(0, 0, 220, 44, "#15181a") + t(110, 32, 28, "CHECK IN HERE", "#a9a69c", BOLD, "middle")),
          "lane0": (336, 66, lane("CLIENTS", "Welcome back", "go")), "lane1": (336, 66, lane("STAFF", "Have your badge ready", "go")), "lane2": (336, 66, lane("DONORS", "Use the arch", "no", 0.24)),
          "lane3": (336, 66, lane("STAFF", "Bags are searched", "way", 0.24)), "lane4": (336, 66, lane("WAY OUT", "", "way")), "lane5": (336, 66, lane("Thank you for your past.", "", "", 0.86, 33)),
          **{"flag_" + name: (264, 94, flag(name, *more)) for name, more in FLAGS.items()},
-         "cross_south": (672, 98, crossing("south", ("left", "STAIR A", "階段", "Plant, Lockers"), ("right", "LIFTS", "昇降機", "Store, Deliveries"), "0")),
-         "cross_north": (672, 98, crossing("north", ("left", "CAFE", "喫茶", "Client vaults"), ("up", "WAY OUT", "出口", "Reception"), "0")),
+         "cross_south": (672, 98, crossing("south", ("left", "STAIR A", "0 to 4", "Plant, Lockers"), ("right", "LIFTS", "0 to 4", "Store, Deliveries"), "0")),
+         "cross_north": (672, 98, crossing("north", ("left", "CAFE", "until 22:00", "Client vaults"), ("up", "WAY OUT", "keep right", "Reception"), "0")),
          "_case": (48, 48, r(0, 0, 48, 48, "#181a1c")), "_steel": (48, 48, r(0, 0, 48, 48, "#6f7477")), "_shell": (48, 48, r(0, 0, 48, 48, "#4b5154"))}
 
 # --- Marks on the floor ----------------------------------------------------------

@@ -41,20 +41,22 @@ impl Game {
     /// Everything that moves the head right now. Nothing in third person, in a stolen
     /// camera or behind a menu.
     pub fn nod(&self) -> Nod {
-        if self.third || self.remote.is_some() || self.menu {
+        if self.third || self.remote.is_some() || self.menu || self.at_piano() {
             return Nod::NONE;
         }
         let (up, back) = self.recoil();
         let all = Nod { up, shift: Z * -back, ..Nod::NONE }
             + self.nod_swing()
             + self.nod_shot()
+            + self.nod_line()
             + self.nod_climb()
             + self.nod_drop()
             + self.nod_throw()
             + self.nod_hold()
             + self.nod_slay();
         // HEAD MOVEMENT in the options.
-        all.times(self.nodding)
+        // Behind the lens the head is held still, and what is left is not magnified.
+        all.times(self.nodding * (1. - 0.4 * self.optic) / self.oculus.power())
     }
     /// Where the picture is taken from and which way it looks: place, yaw, pitch, roll.
     /// The drawing and the marks on the display both start from here.

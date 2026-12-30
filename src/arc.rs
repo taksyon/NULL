@@ -210,7 +210,7 @@ impl Game {
     /// Is the left hand free to hold the arc?
     fn steady(&self) -> bool {
         let casting = self.poise.cast < 0.25 && matches!(self.poise.power, 0 | 3);
-        let hanging = self.mantle.is_some() || self.holding() || self.reel.is_some();
+        let hanging = self.mantle.is_some() || self.holding() || self.grapple.out();
         self.for_the_arc() && !hanging && !casting && !self.staged() && !self.slays() && !self.aim && !self.block
     }
 

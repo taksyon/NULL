@@ -89,7 +89,7 @@ The guards are in `security.nac`: two photographed officers whose marks are pain
 
 The full version takes 20 minutes for the guards and 5 for the machines, `--quick` a third of that with coarser shadows in the paint.
 
-The player is built from parts of two of the same avatars plus our own armor, mask and coat. This writes `null.nac` (the body), `null_arms.nac` (finer arms for the first person, five fingers with three joints each), `null_clips.nac` (the body's clips) and `null_right.nac`, `null_left.nac` and `null_climb.nac` (the clips of the arms):
+The player is built from parts of two of the same avatars plus our own armor, mask and coat. This writes `suit.nac` (the body), `suit_arms.nac` (finer arms for the first person, five fingers with three joints each), `null_clips.nac` (the body's clips) and `null_right.nac`, `null_left.nac` and `null_climb.nac` (the clips of the arms):
 
     blender -b --factory-startup --disable-autoexec -P tools/pack_player.py --
 

@@ -24,7 +24,7 @@ import numpy as np
 import shape_doors as doors
 import shape_ground as ground
 import shape_home
-from shape_doors import KANJI, Skin, drawn, patch, rgb, step
+from shape_doors import Skin, drawn, patch, rgb, step
 from shape_ground import AT, BAR, BOLD, HAND, SIZE, Thing, letters, r, t
 from shape_home import arm, bumps, save
 
@@ -157,7 +157,7 @@ def front(which):
         housing(s, [RECESS, FLAP, card, slip], (0.32, 0.40, 0.20, 0.22))
         k = s.k
         # What it does, for people who do not come here often.
-        print_(s, t(0, 30, 34, "WITHDRAW", CREAM, BOLD) + t(0, 62, 34, "DEPOSIT", CREAM, BOLD) + t(150, 28, 19, "お引き出し", CREAM, KANJI) + t(150, 60, 19, "お預け入れ", CREAM, KANJI)
+        print_(s, t(0, 30, 34, "WITHDRAW", CREAM, BOLD) + t(0, 62, 34, "DEPOSIT", CREAM, BOLD) + t(150, 28, 19, "what you were", CREAM) + t(150, 60, 19, "what still hurts", CREAM)
                + r(0, 76, 262, 2, "#8a7a58") + t(0, 98, 16, "Your own memories only. Bring proof.", CREAM), 0.095, 1.175, 0.41, (262, 104), 0.14)
         # Slots: bright steel lips, black inside.
         for (x0, x1, y0, y1), words in ((card, "CARD"), (slip, "RECEIPT")):
@@ -167,7 +167,7 @@ def front(which):
             s.blend(hole, rgb("#050505"), 0.9, 0)
             s.height += lip * 2 - hole * 4
             print_(s, t(0, 14, 17, words, CREAM, BOLD), x0, y0 - 0.018, 0.09, (56, 18), 0.2)
-        print_(s, t(0, 14, 17, "CASSETTE", CREAM, BOLD) + t(66, 13, 13, "取り出し口", CREAM, KANJI), 0.13, 0.245, 0.22, (138, 18), 0.18)
+        print_(s, t(0, 14, 17, "CASSETTE", CREAM, BOLD) + t(66, 13, 14, "mind fingers", CREAM), 0.13, 0.245, 0.22, (138, 18), 0.18)
         # The flap where the cassette comes out.
         x0, x1, y0, y1 = FLAP
         flap = step(x0, x0 + 0.003, s.x) * step(x1, x1 - 0.003, s.x) * step(y0, y0 + 0.003, s.y) * step(y1, y1 - 0.003, s.y)
@@ -184,7 +184,7 @@ def front(which):
         # Stickers that others have brought.
         if which == 0:
             s.stick(r(0, 0, 90, 90, "#79261d", 'rx="45"') + t(45, 40, 21, "ASK FOR", "#cfc8b8", BOLD, "middle") + t(45, 62, 21, "A COPY", "#cfc8b8", BOLD, "middle"), 0.50, 0.44, 0.075, 0, (90, 90), -8, worn=0.40)
-            s.stick(r(0, 0, 150, 60, "#a89a3c") + t(75, 26, 21, "COVER YOUR HAND", "#1b1a14", BOLD, "middle") + t(75, 48, 15, "他人に注意", "#1b1a14", KANJI, "middle"), 0.19, 0.475, 0.16, 0, (150, 60), 1, worn=0.30)
+            s.stick(r(0, 0, 150, 60, "#a89a3c") + t(75, 26, 21, "COVER YOUR HAND", "#1b1a14", BOLD, "middle") + t(75, 48, 15, "somebody is behind you", "#1b1a14", BAR, "middle"), 0.19, 0.475, 0.16, 0, (150, 60), 1, worn=0.30)
         else:
             s.stick(r(0, 0, 130, 64, "#b7b2a2") + t(65, 28, 20, "SERVICED", "#2b2b28", BOLD, "middle") + t(65, 52, 20, "14 Mar 2181", "#24407a", HAND, "middle"), 0.44, 0.45, 0.10, 0, (130, 64), 3, worn=0.28)
             cut = s.strokes(f'<g transform="translate({0.13 * k:.0f} {(FRONT[1] - 0.335) * k:.0f}) rotate(-5) scale(.5)">' + t(0, 0, 40, "WHO AM I", "#fff", "Rock Salt") + "</g>")
@@ -269,7 +269,7 @@ def strip(alive):
     """The light over a machine."""
     def art(w, h):
         defs, ink = ground.tube("teller", w, alive)
-        return defs + r(0, 0, w, h, "#0d0f10") + t(18, 44, 35, "YOUR MEMORIES", ink, BOLD) + t(w - 14, 42, 16, "お客様の記憶", ink, KANJI, "end", 'opacity="0.85"')
+        return defs + r(0, 0, w, h, "#0d0f10") + t(18, 44, 35, "YOUR MEMORIES", ink, BOLD) + t(w - 14, 43, 19, "day and night", ink, BAR, "end", 'opacity="0.85"')
     return art
 
 
@@ -279,7 +279,7 @@ def picture(kind):
         a, dim = "#ffb45c", "#8a5a2a"
         out = r(0, 0, w, h, "#120a04") + r(0, 0, w, 24, "#3a2310") + t(10, 18, 16, "VOSS  SELF SERVICE", a, BOLD) + t(w - 10, 18, 14, "02:41", a, BAR, "end")
         if kind == "insert":
-            out += t(w / 2, 74, 34, "INSERT CARD", a, BOLD, "middle") + t(w / 2, 100, 16, "カードを入れてください", a, KANJI, "middle")
+            out += t(w / 2, 74, 34, "INSERT CARD", a, BOLD, "middle") + t(w / 2, 100, 18, "and try not to think of it", a, BAR, "middle")
             for i, words in enumerate(("Withdraw", "Deposit", "Balance", "Erase")):
                 x, y = (12, 128 + i // 2 * 24) if i % 2 == 0 else (w - 12, 128 + i // 2 * 24)
                 out += t(x, y, 17, ("< " if i % 2 == 0 else "") + words + (" >" if i % 2 else ""), dim, BAR, "start" if i % 2 == 0 else "end")

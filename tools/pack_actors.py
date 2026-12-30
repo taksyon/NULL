@@ -51,7 +51,9 @@ from actor_rig import (  # noqa: E402
 from actor_shape import comb, round_off  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "assets/packed"
+# The game looks into the folder NULL_ASSETS as well, so new models can be tried out beside the
+# packed ones without touching those.
+OUT = Path(os.environ.get("NULL_ASSETS") or ROOT / "assets/packed").resolve()
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SOURCE = Path(args[0] if args else ROOT / "assets/source/rocketbox").resolve()
 ONLY = set(args[1:])

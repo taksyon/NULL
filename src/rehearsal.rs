@@ -14,6 +14,8 @@
 //!   look 90 -10      turn the head at once: degrees to the right of north, degrees up
 //!   turn 90 -10 0.4  the same within 0.4 seconds, as a hand on the mouse would. Keys
 //!                    can be added: turn 90 -10 0.4 W+SHIFT
+//!   wheel 3 F        turn the mouse wheel three notches up, one in each picture, with these
+//!                    keys held. wheel -1 is one down. F 1 afterwards keeps F down
 //!   at 0 0 19        stand there: x to the east, height of the feet, z to the south
 //!   place LOBBY      one of the places on the page TESTING, by the start of its name
 //!   way 0 5 -40      can a guard walk from here to there? If not, how far do they get?
@@ -54,6 +56,8 @@ enum Step {
     Hold(Vec<i32>, f32),
     /// Turn the head to these degrees within so many seconds, holding these inputs.
     Turn(f32, f32, f32, Vec<i32>),
+    /// Turn the wheel so many notches up, holding these inputs.
+    Wheel(i32, Vec<i32>),
     At(V),
     Place(usize),
     Way(V),
@@ -102,6 +106,7 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
             "wait" => Step::Hold(Vec::new(), number(1)?),
             "look" => Step::Turn(number(1)?, number(2)?, 0., Vec::new()),
             "turn" => Step::Turn(number(1)?, number(2)?, number(3)?, words.get(4).map_or(Ok(Vec::new()), |s| held(s))?),
+            "wheel" => Step::Wheel(number(1)? as i32, words.get(2).map_or(Ok(Vec::new()), |s| held(s))?),
             "at" => Step::At(V(number(1)?, number(2)?, number(3)?)),
             "place" => {
                 let name = words[1..].join(" ").to_uppercase();
@@ -208,7 +213,10 @@ impl Rehearsal<'_> {
         for k in self.down.clone().into_iter().filter(|k| !held.contains(k)) {
             match k - keys::MOUSE {
                 button @ 1.. => self.view.button(&mut self.g, button, false, live),
-                _ => release(&mut self.g, self.view.settings.keys.meaning(k), live),
+                _ => {
+                    self.g.lift_finger(k);
+                    release(&mut self.g, self.view.settings.keys.meaning(k), live)
+                }
             }
         }
         for &k in held.iter().filter(|k| !self.down.contains(k)) {
@@ -296,6 +304,15 @@ impl Rehearsal<'_> {
                 }
                 if count == 0 {
                     (self.g.yaw, self.g.pitch) = (from + by, up + rise);
+                }
+            }
+            Step::Wheel(notches, held) => {
+                self.hands(held);
+                for _ in 0..notches.abs() {
+                    if !self.g.frozen() {
+                        self.g.wheel(notches.signum());
+                    }
+                    self.frame();
                 }
             }
             Step::At(p) => {
@@ -387,6 +404,7 @@ impl Rehearsal<'_> {
             (g.cloak > 0., "veiled"),
             (g.slow > 0., "overclocked"),
             (g.remote.is_some(), "watching a camera"),
+            (g.piano.seated, "at the piano"),
             (g.cheats.fly, "flying"),
             (g.third, "third person"),
             (g.menu, "MENU"),
@@ -407,6 +425,9 @@ impl Rehearsal<'_> {
             let far = far(b);
             let how = if b.hp <= 0 { "dead".to_string() } else if b.sleep { "asleep".to_string() } else { format!("{:?}", b.mind).to_lowercase() };
             state.push(format!("{:?} {far:.1} m {how}", b.role));
+        }
+        if g.optic > 0. {
+            state.push(format!("lens {:.1}x", g.oculus.power()));
         }
         let heard = std::mem::take(&mut self.heard).into_iter().map(|(name, n)| if n > 1 { format!("{name} x{n}") } else { name }).collect::<Vec<_>>();
         let g = &self.g;
@@ -533,6 +554,13 @@ fn a_photo_shows_the_moment_at_which_it_was_asked_for() {
     r.run("look 30 0, wait .1, photo, look 90 0, wait .1, photo, place LOBBY").unwrap();
     drop(r);
     assert_eq!(seen, [30., 90.]);
+}
+#[test]
+fn a_script_turns_the_wheel_with_and_without_a_key() {
+    let mut r = Rehearsal::new();
+    let lines = r.run("alone, wheel 2 F, F .8, wait .8, wheel -1").unwrap();
+    assert!(lines[0].contains("lens 3.0x") && !lines[1].contains("lens"), "{lines:#?}");
+    assert!(r.g.round == 1 && r.g.optic == 0.);
 }
 #[test]
 fn a_script_measures_the_camera() {

@@ -30,7 +30,6 @@ from shape_ground import BAR, BOLD, HAND, SIZE, Thing, r, render, t
 from shape_home import arm, bumps, noise, save
 
 NAME = "ground_doors"
-KANJI = "Noto Sans CJK JP"
 # Metres on a leaf: width and height.
 PLANT, OFFICE, FRONT, LIFT = (1.58, 2.46), (1.58, 2.46), (0.95, 2.85), (0.80, 2.46)
 TALL = 777  # pixels of a leaf from top to bottom
@@ -215,7 +214,7 @@ def painted(w, h, size, seed, paint, parts, gone=0.0):
 def label(kind):
     """Small print on doors: (drawing, width, height)."""
     if kind == "shut":
-        return (r(0, 0, 200, 92, "#a89a3c", 'rx="6"') + r(6, 6, 188, 80, "none", 'rx="4" stroke="#1b1a14" stroke-width="3"') + t(100, 40, 30, "KEEP SHUT", "#1b1a14", BOLD, "middle") + t(100, 72, 25, "常時閉鎖", "#1b1a14", KANJI, "middle", 'font-weight="700"'), 200, 92)
+        return (r(0, 0, 200, 92, "#a89a3c", 'rx="6"') + r(6, 6, 188, 80, "none", 'rx="4" stroke="#1b1a14" stroke-width="3"') + t(100, 40, 30, "KEEP SHUT", "#1b1a14", BOLD, "middle") + t(100, 72, 25, "AT ALL TIMES", "#1b1a14", BAR, "middle"), 200, 92)
     if kind == "quiet":
         return (r(0, 0, 190, 86, "#b9b5a6", 'rx="4"') + t(95, 36, 25, "PLEASE CLOSE", "#33312c", BOLD, "middle") + t(95, 64, 19, "somebody is working", "#4b4840", BAR, "middle"), 190, 86)
     if kind == "code":

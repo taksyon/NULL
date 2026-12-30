@@ -482,7 +482,8 @@ fn darts() {
             GLUE => b.hp == 1 && b.glued > 0.,
             // Nothing comes of a short press: it has to be held.
             ARC => b.hp == 1 && b.up(),
-            HOOK => b.hp == 1 && b.stun > 0. && b.b.v.len() > 1.,
+            // The claw is still on its way.
+            HOOK => b.hp == 1 && g.grapple.out() && g.grapple.what == grapple::Catch::Person,
             _ => b.hp <= 0,
         });
     }

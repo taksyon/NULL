@@ -13,7 +13,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=NULL_ASSETS");
     let folder = std::env::var_os("NULL_ASSETS").map_or(PathBuf::from("assets/packed"), PathBuf::from);
     let clips = folder.join("clips.nac");
-    if clips.is_file() {
+    // The player's suit is younger than the release that a fresh copy may have fetched.
+    if clips.is_file() && folder.join("suit.nac").is_file() {
         println!("cargo:rustc-cfg=packed");
         println!("cargo:rerun-if-changed={}", clips.display());
     } else {

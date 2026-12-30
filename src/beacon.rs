@@ -112,7 +112,7 @@ impl Halos {
             if far < 0.05 || far > 90. || !camera.sees(l.at, 1.4) {
                 continue;
             }
-            for (r, s) in glare(l, way * (1. / far), far) {
+            for (r, s) in glare(l, way * (1. / far), closer::looks(far)) {
                 if s > 0.004 {
                     spread(l.at + way * (0.05 / far).min(0.5), r, WHITE, s);
                 }
@@ -129,7 +129,7 @@ impl Halos {
                 continue;
             }
             // A step towards the eye, or the housing would cut through it.
-            spread(l.at + way * (0.05 / far).min(0.5), size(far), l.color, s);
+            spread(l.at + way * (0.05 / far).min(0.5), size(closer::looks(far)), l.color, s);
         }
         glEnd();
         glDepthMask(1);

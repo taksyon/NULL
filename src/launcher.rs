@@ -16,6 +16,8 @@
 //! ([`STEEL_FACE`] and its neighbours).
 use super::*;
 use std::f32::consts::TAU;
+#[path = "claw.rs"]
+pub(super) mod claw;
 
 extern "C" {
     fn glScalef(x: f32, y: f32, z: f32);
@@ -880,7 +882,7 @@ impl Launcher {
         let mut below = part(arm);
         below.faces.clear();
         let mut body = Shop::new(true);
-        housing(&mut body, "null_arms.nac");
+        housing(&mut body, "suit_arms.nac");
         let mesh = |s: &Shop, near: &[&Shop]| Mesh::build(legacy, |b| s.finish(near, b));
         Launcher {
             housing: mesh(&body, &[&below]),
@@ -1143,7 +1145,7 @@ pub(super) fn worn(b: &mut Batch) {
     let mut s = Shop::new(false);
     arm(&mut s);
     s.faces.clear();
-    housing(&mut s, "null.nac");
+    housing(&mut s, "suit.nac");
     carriage(&mut s);
     for i in 0..3 {
         s.seat = (V(i as f32 * PITCH, BED, 0.), ONES);
@@ -1189,7 +1191,7 @@ mod tests {
     fn it_does_not_cost_too_much() {
         let faces = |fine: bool| {
             let mut s = Shop::new(fine);
-            housing(&mut s, "null_arms.nac");
+            housing(&mut s, "suit_arms.nac");
             s.faces.len()
         };
         let (near, far) = (faces(true), faces(false));

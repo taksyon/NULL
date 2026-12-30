@@ -3,7 +3,7 @@
 **Mission 01 · A Debt of Memory · 2189**
 Director Elias Voss sold the district's memories. Get into his tower, stop him, get out.
 
-![Market Row in the rain: stalls under neon signs, people with umbrellas, an armoured guard on patrol](screenshots/hero-market.jpg)
+![Market Row in the rain: a noodle shop with its menu, stalls under neon signs, Lethe House behind them](screenshots/hero-market.jpg)
 
 | | |
 | --- | --- |
@@ -11,9 +11,9 @@ Director Elias Voss sold the district's memories. Get into his tower, stop him, 
 | ![People living in the closed Meridian station](screenshots/hero-station.jpg) People living in the closed Meridian station | ![The gates in the lobby of the tower](screenshots/hero-lobby.jpg) The lobby of the tower |
 | ![A laboratory with a memory chair](screenshots/hero-laboratory.jpg) Where memories are taken out | ![Director Voss in his study](screenshots/hero-study.jpg) Director Voss in his study |
 
-All seven are straight from the engine, without the display. And this is some of what the fifth playtest build adds:
+All seven are straight from the engine, without the display. And this is some of what the sixth playtest build adds:
 
-![An assassination from behind, the last metre of a drop kill, the street after one, a tough pane that has just crumbled, the signal at the target of a Glitch, and a sentry gun in the lobby](screenshots/playtest-5.jpg)
+![The new mask with its turret of lenses, the marker of a Glitch in ice and pink, a pull on the grapple, a guard through the lens of the mask, the grand piano, and the signs of the night market](screenshots/playtest-6.jpg)
 
 ## Play
 
@@ -37,7 +37,7 @@ Quicksaves of older builds no longer load. Options carry over.
 
 The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-4) that belongs to this version (287 MB), checks them and unpacks them into `assets/packed` (706 MB). Once is enough. After an update run it again: it only downloads what has changed.
 
-That release was made for the fourth build. This version runs with it, but the new guards, machines, floors and furniture stay plain until it gets a release of its own.
+That release was made for the fourth build. This version runs with it, but the player's new suit, the new guards, machines, floors, furniture and some of the new signs stay plain or old until it gets a release of its own.
 
 Without these files the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how they are made from free sources.
 
@@ -53,7 +53,8 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | C | Crouch, and again to stand. While sprinting: slide |
 | Ctrl | Crouch for as long as you hold it |
 | Q, E | Lean left, right |
-| F | Use, take, carry |
+| F | Use, take, carry. What picks up or opens happens at the press, everything else when the key comes up |
+| F held, and the wheel | Look closer through the lens in the mask, up to eight times |
 | V | Blade. Close behind somebody who suspects nothing: an assassination, in one of six ways |
 | G | Subdue from behind |
 | V or G near an edge | Drop onto somebody below, or pull somebody down from above |
@@ -91,6 +92,14 @@ TESTING in the pause menu has these and more: endless Flux and rounds, the speed
 | Blackout | 5 | Hold button 5, or press button 7 |
 
 Buttons 4 and 5 are the two by the thumb. Holding means a quarter of a second, and a thin line over the icon shows it.
+
+**The grapple**, a round of the launcher
+
+A sign at the crosshair says what the claw would do. On the line: W pulls you up, S lets you down, A and D swing, Space leaps off with all the speed, C lets go. It also fetches crates, crystals and people. A miss costs nothing.
+
+**The grand piano** in Voss's living room
+
+F sits down, F or Esc stands up. The lowest row of letters and the one with Q are the white keys, the rows above them the black ones, by position on any keyboard. Space is the pedal, the wheel changes the octave, up and down how hard you strike. People hear it.
 
 ## The mission
 
@@ -131,6 +140,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 **Things that react**
 
+- Locked doors. From inside every one of them opens with its emergency release, a red handle under a green sign. The cells of the laboratory stay open once the terminal has released them.
 - Breakers and the generator. Without power there is no light, no cameras and no lifts, and sealed doors let go. Someone will come to repair it.
 - Fire spreads and sets off sprinklers. A fire alarm opens the staff doors, empties the offices and sends Voss to the panic room.
 - Glass, of three kinds. The panes of the tower turn white and come down as a curtain of crumbs. Shops and old houses have thin ones that break into long blades. In the pump works and the station a mesh of wire holds the pieces together. You can go through all of them, and so can whoever you throw. What falls lies where it lands.
@@ -139,6 +149,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - The ARC, last tool of the launcher. It has a battery instead of rounds. People faint after a moment and die if you go on. Cameras, drones, breakers and the locks of staff doors burn out. Glass stops it.
 - SHOCK rounds or the ARC and water, also under a sprinkler. A bottle held into a flame.
 - Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises.
+- The sheet of music on the piano.
 - Glitch itself. Jump many times in a row and it begins to notice you. Rest calms it.
 - Blood. Killing leaves marks on walls and floors, putting people to sleep does not. Rain washes it off. BLOOD in the options hides it.
 
@@ -176,13 +187,16 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/veil.rs`, `src/hologram.rs`, `src/hologram.frag` | Blackout: the player as a hologram |
 | `src/stains.rs`, `src/splatter.rs` | Blood: where it lands, how it looks |
 | `src/rift.rs`, `src/nightmare.rs`, `src/visitors.glsl` | What Glitch looks like on the way, and who looks back at you |
-| `src/marker.rs`, `src/callout.rs`, `src/cryptogram.rs`, `src/cipher.rs` | The place you aim for, and the signal of yourself that stands there |
+| `src/marker.rs`, `src/callout.rs`, `src/cryptogram.rs`, `src/cipher.rs`, `src/fault.rs` | The place you aim for, and the signal of yourself that stands there |
 | `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
 | `src/holds.rs`, `src/grasp.rs` | Which rung or edge each hand is on, and how the arm gets there |
 | `src/cuts.rs`, `src/streak.rs`, `src/reel.rs` | The five cuts of the blade, the smear behind it, and how a blow throws somebody |
-| `src/world.rs` | Power grid, doors and devices |
+| `src/world.rs`, `src/latch.rs` | Power grid, doors and devices, and why nobody can be locked in |
+| `src/grapple.rs`, `src/claw.rs`, `src/tether.rs`, `src/towed.rs` | The grapple: its rules, its claw, its line, and what comes along on it |
+| `src/optic.rs`, `src/oculus.rs`, `src/closer.rs` | The lens in the mask, and what it asks of everything far away |
+| `src/piano.rs`, `src/rooms/grand.rs`, `src/audio/piano.rs` | The grand piano: who plays, how it looks, how it sounds |
 | `src/blaze.rs`, `src/sprinkle.rs`, `src/steam.rs` | Fire, water and steam |
 | `src/loads.rs`, `src/toss.rs`, `src/vending.rs`, `src/motor.rs` | Hanging loads, bottles, vending machines, cars |
 | `src/chatter.rs`, `assets/script.txt` | Conversations, Wren and memories |
@@ -219,7 +233,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 688 tests, among them whole missions with real key presses. 23 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 54 are skipped |
+| `dev/test` | 748 tests, among them whole missions with real key presses. 24 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
 | `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |

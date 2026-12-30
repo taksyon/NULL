@@ -4,7 +4,7 @@
 //! is and how far it carries. This is the file to edit when balancing the game.
 //! Bank clips are already matched for loudness, so gains compare directly:
 //! doubling a gain here doubles that sound relative to everything else.
-use super::{Bark, Cue, Floor, Load, Make};
+use super::{Bark, Cue, Floor, Load, Make, Stuff};
 
 /// Start one recording from a family of variants.
 #[derive(Clone, Copy)]
@@ -264,6 +264,25 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Glue(_) => one(shot("glue", 0.7, 8.).send(0.3)),
         Cue::Unglue(_) => one(shot("unglue", 0.6, 8.).send(0.3)),
         Cue::Reel => one(shot("reel", 0.4, 1.).send(0.15).vary(0.03)),
+        // The grapple: the launcher on the wrist, the claw where it bites, the line itself.
+        Cue::Optic(true) => one(shot("optic_on", 0.34, 1.).vary(0.02)),
+        Cue::Optic(false) => one(shot("optic_off", 0.28, 1.).vary(0.02)),
+        // The closer, the higher: the ring has less way to go.
+        Cue::Zoom(n) => one(shot("optic_step", 0.26, 1.).pitch(0.9 + 0.045 * n as f32).vary(0.02)),
+        Cue::Cast => one(shot("cast", 0.62, 1.).send(0.4).vary(0.03)),
+        Cue::Bite(_, stuff) => {
+            let family = match stuff {
+                Stuff::Metal => "bite_metal",
+                Stuff::Stone => "bite_stone",
+                Stuff::Wood => "bite_wood",
+                Stuff::Soft => "bite_soft",
+            };
+            let loud = if stuff == Stuff::Soft { 0.55 } else { 0.85 };
+            one(shot(family, loud, 11.).send(0.6).vary(0.05))
+        }
+        Cue::Taut => one(shot("taut", 0.42, 1.).send(0.2).vary(0.05)),
+        Cue::Unhook(_) => one(shot("unhook", 0.5, 8.).send(0.4).vary(0.05)),
+        Cue::Latch => one(shot("latch", 0.42, 1.).send(0.1).vary(0.04)),
         // The howl is meant to be heard two floors away.
         Cue::Howl(_) => one(shot("howl", 1.1, 30.).send(1.3).vary(0.03)),
         Cue::Snarl(_) => one(shot("snarl", 0.8, 10.).send(0.6).vary(0.05)),
@@ -288,6 +307,6 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Say(Some(_), line) => one(shot(line, 0.72, 6.).send(0.45).vary(0.)),
         Cue::Say(None, line) => one(shot(line, 0.6, 1.).send(0.04).vary(0.)),
         // Handled by the mixer.
-        Cue::Hush(_) => [None, None],
+        Cue::Hush(_) | Cue::Piano(..) => [None, None],
     }
 }

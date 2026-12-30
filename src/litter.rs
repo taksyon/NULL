@@ -222,7 +222,7 @@ impl Litter {
     /// bracket. `tilt` leans it forwards, in radians. `glow` is light of its own
     /// that falls on it.
     pub unsafe fn show(&self, g: &Game, camera: &hall::Camera, item: Piece, p: V, turn: f32, tilt: f32, glow: V) {
-        if !camera.sees(p, 0.8) || (p - camera.eye).len() > 60. {
+        if !camera.sees(p, 0.8) || camera.away(p) > 60. {
             return;
         }
         let mut light = lamps::at(g, p);
@@ -270,7 +270,7 @@ impl Litter {
     /// Doors that are models (rooms/doorways.rs), as far as they stand open at this moment.
     unsafe fn doors(&self, g: &Game, camera: &hall::Camera) {
         for d in g.doors.iter().filter(|d| looks::doorways::look(d).is_some()) {
-            let far = (d.shut.p - camera.eye).len();
+            let far = camera.away(d.shut.p);
             if far > 60. || !camera.sees(d.shut.p, 2.6) || far > 6. && screens::hides(camera.eye, d.shut.p, 1.) {
                 continue;
             }
@@ -300,7 +300,7 @@ impl Litter {
             .iter()
             // The ground hides one world from the other, except near stairs.
             .filter(|t| (t.mid.1 < 0.) == below || (t.mid - camera.eye).len() < 22.)
-            .map(|t| ((t.mid - camera.eye).len(), t))
+            .map(|t| (camera.away(t.mid), t))
             .filter(|(d, t)| *d < t.far && camera.sees(t.mid, t.radius))
             .filter(|(_, t)| !storeys::hides(camera.eye, t.mid, t.half))
             .filter(|(d, t)| {

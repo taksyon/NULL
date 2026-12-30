@@ -1,13 +1,13 @@
 # NULL roadmap
 
-## Where things stand (29 December 2026, fifth playtest build)
+## Where things stand (30 December 2026, sixth playtest build)
 
-The mission can be played from the street to the roof and back. The fourth playtest asked for assassinations from behind, a Glitch that ends on a rafter and not past it, glass one can see and believe in, a quieter target for Glitch, and drop kills that are faster and more violent. All of that is in this build, and so is a second pass over nearly every surface: photographed floors and walls with traces of use, modelled furniture on every storey, new uniforms, armour and machines, haze around lamps, a city with traffic. The [README](README.md) says how to try it.
+The mission can be played from the street to the roof and back. The fifth playtest asked for a Glitch marker one can see again, in the colours of the jump, a way out of the cells, a piano to play, a city without Asian lettering, a better grapple, a lens in the mask, and a player who looks like the year 2189. All of that is in this build. The [README](README.md) says how to try it.
 
 **Next**
 
 1. Whatever the playtest shows. So far only scripts, tests and pictures have judged this build. Nobody has played it with a mouse or listened to it.
-2. Speed. 85 pictures a second at FULL on an RTX 5070 Laptop, the fourth build had 107. The largest step would be to draw fewer pixels and let the averaging of `steady.rs` fill in the rest, since almost everything costs time per pixel.
+2. Speed. The fifth build made 85 pictures a second at FULL on an RTX 5070 Laptop, the fourth had 107. This one is as fast as the fifth (173 and 168 on an RTX 4090). The largest step would be to draw fewer pixels and let the averaging of `steady.rs` fill in the rest, since almost everything costs time per pixel.
 3. The start. Light and shadow of 300,000 surfaces are worked out anew every time, 2.7 seconds. Kept in a file, that is needed once.
 4. The size of the models, 1.6 GB. Eight models are packed twice, and the photographs of people are larger than most views need.
 5. Steam, servers, fans, showers and running water are still recordings in a loop. Sirens, rain and wind no longer are, and the same trick would fit (`Wander` in `beds.rs`), but somebody should listen first.
@@ -15,6 +15,10 @@ The mission can be played from the street to the roof and back. The fourth playt
 
 **Known and left alone**
 
+- Sound and feel of the grapple, the lens and the piano have been judged by numbers only. Constants to turn: `src/grapple.rs`, `STEPS` and `GLIDE` in `src/optic.rs`, `CARRIES` (how far playing is heard) in `src/piano.rs`.
+- At the lens, everything that waits for USE to come up has a list in `waits` of `src/optic.rs`.
+- The strings of the piano do not visibly vibrate, and no hands are shown on its keys.
+- Up close at eight times, raindrops near the eye are thick streaks.
 - The left hand is out of the picture for most of a cut.
 - When an alarm sends many guards off at once, one step of the simulation can take 6 to 9 ms instead of half a one. Spreading the search for paths over several steps would end that.
 - A drop kill on somebody behind you turns the view by half a circle, up to 740 degrees a second.

@@ -125,7 +125,7 @@ mod tests {
     #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn a_cramp_bends_the_body_but_does_not_stretch_it() {
         let lib = Library::read(&assets::read("clips.nac")).unwrap();
-        let bytes = assets::read("null.nac");
+        let bytes = assets::read("suit.nac");
         let a = Avatar::read(&bytes).unwrap();
         let body = Body { bind: a.bind, offset: a.offset, hip: a.hip, lift: a.lift };
         let parents = &lib.parents;

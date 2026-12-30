@@ -362,7 +362,7 @@ impl Game {
     fn opening(&self) -> Option<(usize, Vec<(Way, V, V)>)> {
         let busy = self.grab.is_some() || self.carry.is_some() || self.held.is_some() || self.remote.is_some()
             || self.pounce.is_some() || self.haul.is_some() || self.staged() || self.slays()
-            || self.mantle.is_some() || self.holding() || self.reel.is_some() || self.windup.is_some();
+            || self.mantle.is_some() || self.holding() || self.grapple.out() || self.windup.is_some();
         if busy || !self.b.ground || self.hp <= 0. {
             return None;
         }

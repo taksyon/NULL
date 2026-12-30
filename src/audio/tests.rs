@@ -53,6 +53,9 @@ fn every_cue() -> Vec<Cue> {
         Cue::Well(true),
         Cue::Tackle,
         Cue::Lens,
+        Cue::Optic(true),
+        Cue::Optic(false),
+        Cue::Zoom(4),
         Cue::Plunge,
         Cue::Draw,
         Cue::Dive,
@@ -98,6 +101,10 @@ fn every_cue() -> Vec<Cue> {
         Cue::Glue(p),
         Cue::Unglue(p),
         Cue::Reel,
+        Cue::Cast,
+        Cue::Taut,
+        Cue::Unhook(p),
+        Cue::Latch,
         Cue::Snarl(p),
         Cue::Sniff(p),
         Cue::Body(p),
@@ -124,6 +131,7 @@ fn every_cue() -> Vec<Cue> {
     all.extend([Load::Cargo, Load::Scrap, Load::Chandelier].map(|l| Cue::Wreck(p, l)));
     all.extend([Cue::Snap(p), Cue::Creak(p)]);
     all.extend(BARKS.map(|b| Cue::Bark(p, b)));
+    all.extend(Stuff::ALL.iter().map(|s| Cue::Bite(p, *s)));
     all
 }
 
@@ -852,6 +860,8 @@ fn demo_weigh() {
         Cue::Haul, Cue::Haul, Cue::Heave, Cue::Heave, Cue::Flick, Cue::Flick, Cue::Arc(true), Cue::Arc(false),
         Cue::Mantle, Cue::Parry, Cue::Step(Floor::Stone, 0.6), Cue::Body(X * 4.), Cue::Crash(X * 4., 0.4), Cue::Slam(X * 4., 0.4), Cue::Slam(X * 4., 1.),
         Cue::Guard(X * 6.), Cue::Objective, Cue::Land(Floor::Stone, 0.6),
+        Cue::Cast, Cue::Cast, Cue::Bite(X * 3., Stuff::Metal), Cue::Bite(X * 3., Stuff::Stone), Cue::Bite(X * 3., Stuff::Wood), Cue::Bite(X * 3., Stuff::Soft),
+        Cue::Bite(X * 15., Stuff::Stone), Cue::Taut, Cue::Unhook(X * 3.), Cue::Latch, Cue::Reel, Cue::Optic(true), Cue::Optic(false), Cue::Zoom(3), Cue::Zoom(7), Cue::Lens,
     ]
     .into_iter()
     .enumerate()
@@ -984,7 +994,7 @@ fn demo_glass() {
 }
 
 /// Save what the mixer made.
-fn write_wav(path: &str, out: &[f32]) {
+pub(super) fn write_wav(path: &str, out: &[f32]) {
     // A minimal WAV header, then 16-bit stereo.
     let bytes: Vec<u8> = out
         .iter()

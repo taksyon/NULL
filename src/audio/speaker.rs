@@ -36,6 +36,8 @@ pub struct Frame {
 /// Frames to keep queued on the card, about 35 ms. Lower is more immediate,
 /// higher is safer against gaps.
 const QUEUE: usize = 1536;
+/// The same while the player sits at the piano, 15 ms: there a finger expects its note at once.
+const PRESTO: usize = 640;
 
 /// The game's handle on the audio thread.
 pub struct Speaker {
@@ -83,7 +85,7 @@ impl Speaker {
                 // SAFETY: SDL's queue functions may be called from any thread,
                 // and SDL copies the samples before returning.
                 let queued = unsafe { SDL_GetQueuedAudioSize(device) } as usize / 8;
-                if queued >= QUEUE {
+                if queued >= if now.scene.piano == Some(true) { PRESTO } else { QUEUE } {
                     std::thread::sleep(Duration::from_millis(3));
                     continue;
                 }

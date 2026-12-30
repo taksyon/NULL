@@ -371,7 +371,7 @@ impl Garage {
 
     pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera, litter: &litter::Litter, fine: bool) {
         let mut seen: Vec<(f32, &Ride)> = (self.rides.iter())
-            .map(|r| ((r.mid - camera.eye).len(), r))
+            .map(|r| (camera.away(r.mid), r))
             .filter(|(d, r)| *d < 95. && (*d < 45. || r.radius > 1.5) && camera.eye.1 > -1. && camera.sees(r.mid, r.radius))
             .collect();
         if seen.is_empty() {

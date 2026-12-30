@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn the_sleeve_is_as_thick_as_an_arm() {
-        for file in ["null_arms.nac", "null.nac"] {
+        for file in ["suit_arms.nac", "suit.nac"] {
             for (z, cut) in [-23., -103., -186.].iter().zip(cuts(file, &[-23., -103., -186.])) {
                 for i in 0..36 {
                     let r = cut.at(i as f32 * 0.1745);

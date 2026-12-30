@@ -2,7 +2,7 @@
 
 The people of the game share a skeleton with six finger bones per hand (BONES in
 actor_rig.py): thumb, index finger, and one claw for the other three. That is fine at
-some distance. The first-person arms (null_arms.nac) have all fifteen joints of each
+some distance. The first-person arms (suit_arms.nac) have all fifteen joints of each
 hand. This file knows those joints and has the tools to pose them.
 
 Everything about a hand is measured in the hand's own directions, from the wrist:
@@ -48,7 +48,7 @@ import numpy as np
 import actor_rig
 from actor_rig import BONES, Pose, Skeleton, between, matrix, nlerp, quat, turn, unit
 
-ARMS = Path(__file__).resolve().parents[1] / "assets/packed/null_arms.nac"
+ARMS = Path(__file__).resolve().parents[1] / "assets/packed/suit_arms.nac"
 
 # The three joints of every finger, thumb first. The names are those of the donor's rig.
 CHAINS = [(f"Finger{f}", f"Finger{f}1", f"Finger{f}2") for f in range(5)]

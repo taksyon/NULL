@@ -233,7 +233,7 @@ impl Cast {
             glActiveTexture(33984 + unit);
             glBindTexture(3553, map);
         }
-        let (first, count) = m.mesh.choose((s.parts[0].at - eye).len());
+        let (first, count) = m.mesh.choose(closer::looks((s.parts[0].at - eye).len()));
         glBindVertexArray(m.vao);
         meter::drew(1, count);
         glDrawElements(4, count, 0x1405, (first as usize * 4) as *const c_void);

@@ -104,7 +104,7 @@ pub(super) unsafe fn tell(post: u32, g: &Game, camera: &hall::Camera, calm: bool
     let (far, force) = g.ripple();
     glUniform2f(at(b"ripple\0"), far, force);
     let bent = g.waves.iter().filter(|w| matches!(w.kind, Blow::Push | Blow::Pull)).min_by(|a, b| a.age.total_cmp(&b.age));
-    let Some(w) = bent.filter(|w| (w.p - camera.eye).len() < 30.) else {
+    let Some(w) = bent.filter(|w| camera.away(w.p) < 30.) else {
         glUniform4f(at(b"wellTime\0"), -1., 0., 0., 0.);
         return;
     };

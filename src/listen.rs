@@ -182,7 +182,9 @@ impl Game {
             power: live as f32 / Circuit::ALL.len() as f32,
             hums,
             arc: (self.arc.on > 0. && !paused).then(|| (self.arc.on, self.arc.at, self.muffle(ear, self.arc.at))),
+            piano: ((ear - piano::HEART).len() < 16. && ear.1 > piano::FOOT.1).then_some(self.piano.seated && !paused),
             rush: if paused { 0. } else { self.rush() },
+            winch: if paused { None } else { self.winch_runs() },
         }
     }
 
@@ -197,6 +199,9 @@ impl Game {
         }
         if self.b.ground || self.climber.on.is_some() {
             return 0.;
+        }
+        if self.grapple.pulls() || self.grapple.free > 0. {
+            return 0.8 * ease(4., grapple::TOP, self.b.v.len());
         }
         // An ordinary jump lands at about 7 m/s and stays silent. A leap at somebody is a roar
         // from the first metre on, and the blow cuts it off (plunge.rs).

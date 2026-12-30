@@ -33,8 +33,8 @@ impl Levels {
         let mut middle = a.coarse.clone();
         if !middle.is_empty() {
             // The packer drops what is smaller than a cell. A lamp may not go out in between.
-            let lamp = |t: &&[u32]| a.vertices[t[0] as usize].tint[3] == squad::LAMP;
-            middle.retain(|&i| a.vertices[i as usize].tint[3] != squad::LAMP);
+            let lamp = |t: &&[u32]| shines(&a.vertices[t[0] as usize]);
+            middle.retain(|&i| !shines(&a.vertices[i as usize]));
             middle.extend(a.indices.chunks_exact(3).filter(lamp).flatten());
         }
         let far = thin_out(&a.vertices, if middle.is_empty() { &a.indices } else { &middle }, CELL);
@@ -51,6 +51,11 @@ impl Levels {
             (0, self.near)
         }
     }
+}
+
+/// A lamp, or one of the lights and lenses of the player's suit (suit.glsl).
+fn shines(v: &Vertex) -> bool {
+    matches!(v.tint[3], squad::LAMP | 70 | 80)
 }
 
 /// The triangles that are left of `indices` when nothing smaller than `cell` counts, between
@@ -107,7 +112,7 @@ pub(super) fn thin_out(vertices: &[Vertex], indices: &[u32], cell: f32) -> Vec<u
     let mut left: Vec<[u32; 3]> = Vec::new();
     for t in indices.chunks_exact(3) {
         // A lamp is smaller than a cell, and the first thing one looks for.
-        let lamp = vertices[t[0] as usize].tint[3] == squad::LAMP;
+        let lamp = shines(&vertices[t[0] as usize]);
         let [a, b, c] = [0, 1, 2].map(|k| if lamp { t[k] } else { stands_for[t[k] as usize] });
         if a != b && b != c && c != a {
             // Turned so that equal triangles look equal: one of each is enough.

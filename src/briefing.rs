@@ -9,13 +9,14 @@ const SHOWN: (f32, f32) = (2.5, 24.);
 const SLIDE: f32 = 0.5;
 /// How far its left side is from the edge of the screen, and its first line.
 const PLACE: (f32, f32) = (322., 114.);
-const STEP: f32 = 23.;
+const STEP: f32 = 21.;
 
 /// What to press, written like in keys.rs, and what it does.
-const CARD: [(&str, &str); 11] = [
+const CARD: [(&str, &str); 12] = [
     ("[CROUCH]", "CROUCH, STAND UP"),
     ("[LEAN LEFT]  [LEAN RIGHT]", "LEAN"),
     ("[USE]", "USE, TAKE, CARRY"),
+    ("[USE] + WHEEL", "LOOK CLOSER"),
     ("[BLADE]", "BLADE"),
     ("[SUBDUE]", "SUBDUE FROM BEHIND"),
     ("[AIM GLITCH]", "AIM GLITCH"),

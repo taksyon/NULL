@@ -205,6 +205,14 @@ mod plumes;
 mod blasts;
 #[path = "arclight.rs"]
 pub(crate) mod arclight;
+// The line of the grapple.
+#[path = "tether.rs"]
+mod tether;
+// The lens in the mask, and how near things look through it.
+#[path = "oculus.rs"]
+mod oculus;
+#[path = "closer.rs"]
+mod closer;
 #[path = "fixings.rs"]
 mod fixings;
 #[path = "wiring.rs"]
@@ -377,9 +385,11 @@ fn lit(fragment: &str) -> String {
         .replace("// SHARED_NIGHTMARE", include_str!("nightmare.glsl"))
         .replace("// SHARED_VISITORS", include_str!("visitors.glsl"))
         .replace("// SHARED_AFTERSHOCK", include_str!("aftershock.glsl"))
+        .replace("// SHARED_INK", include_str!("glitchink.glsl"))
         .replace("// SHARED_WATER", include_str!("water.glsl"))
         .replace("// SHARED_FEED", include_str!("feed.glsl"))
         .replace("// SHARED_SCAN", include_str!("scan.glsl"))
+        .replace("// SHARED_SUIT", include_str!("suit.glsl"))
         .replace("// SHARED_GASH", include_str!("gash.glsl"))
         .replace("// SHARED_CRIMSON", include_str!("crimson.glsl"))
         .replace("// SHARED_GRAVITY", include_str!("gravity.glsl"))
@@ -630,6 +640,7 @@ struct Targets {
     mirrored: mirrored::Mirrored,
     /// The electric arc in this picture.
     strokes: arclight::Strokes,
+    tether: tether::Line,
     /// The player during Blackout.
     veil: hologram::Hologram,
     /// Broken glass in this picture.
@@ -639,6 +650,8 @@ struct Scene {
     legacy: bool,
     /// What draws the electric arc.
     arc: arclight::ArcLight,
+    tether: tether::Tether,
+    oculus: oculus::Glass,
     /// Headquarters, streets and undercity.
     hall: hall::Hall,
     /// Lamp uniforms of the three older programs.
@@ -738,7 +751,7 @@ impl Scene {
 /// `live` is false while a menu or a document is open.
 fn press(g: &mut Game, code: i32, live: bool) {
     match code {
-        keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if !live || g.remote.is_some() => {}
+        keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if !live || g.remote.is_some() || g.at_piano() => {}
         keys::FIRE => g.attack(false),
         keys::AIM => g.aim = true,
         keys::BLOCK | keys::BLOCK_TOO => g.guard_up(true),
@@ -949,7 +962,8 @@ unsafe fn draw(
     let (w, h) = ((w * shrink / 100).max(2), (h * shrink / 100).max(2));
     // The view widens for an instant during a Glitch, like a gulp of air, and on the way
     // down onto somebody.
-    let slope = view.slope() * (1. + 0.22 * g.gulp() + gore::gulp(g));
+    let slope = view.slope() * (1. + 0.22 * g.gulp() + gore::gulp(g) + 0.13 * g.grapple.rush) / g.oculus.power();
+    closer::set(g.oculus.power());
     // Half height of the picture on the near plane, 5 cm in front of the eye.
     let b = 0.05 * slope as f64;
     let a = aspect as f64 * b;
@@ -1212,12 +1226,6 @@ unsafe fn draw(
     for (p, left) in &g.foam {
         foam(batch, *p, *left);
     }
-    if let Some((to, _)) = g.reel {
-        // The line leaves the bracelet on the left arm.
-        let hand = g.eye() + g.dir() * 0.45 - g.right() * 0.24 - Y * 0.2;
-        tube(batch, hand, to, 0.006, 0.006, 0xdfe8f0, 6);
-        oval(batch, to, V(0.05, 0.05, 0.05), STEEL);
-    }
     if g.fate != Fate::Active {
         cube(batch, EXIT, V(2., 0.06, 2.), ICE)
     }
@@ -1281,7 +1289,7 @@ unsafe fn draw(
         for (i, a) in targets.actors.iter().enumerate().filter(|(_, a)| !a.hidden && !(taken && a.slung())) {
             let far = (a.p - e).len();
             // Whoever hangs over the shoulder is next to the eyes, not ahead of them.
-            if far < 90. && targets.lookout.sees(i) && (far < 2.2 || actor_visible(a.p + Y * 0.9 - e, forward, right, aspect, slope)) {
+            if closer::looks(far) < 90. && targets.lookout.sees(i) && (far < 2.2 || actor_visible(a.p + Y * 0.9 - e, forward, right, aspect, slope)) {
                 slots.set(g, &lamps::at(g, a.p + Y * 1.1));
                 targets.steady.tag(post != 0);
                 cast.number(targets.steady.number(i));
@@ -1326,11 +1334,11 @@ unsafe fn draw(
     }
     // The electric arc and its sparks. In first person the part near the eye is drawn with
     // the hands. `slim` is their lens.
-    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none();
+    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none() && g.piano.lean < piano::HANDS;
     // Without the files of the arms, simple hands appear.
-    let armed = hands && scene.people.is_some() && own.is_some_and(|c| c.has_arms());
+    let armed = hands && g.optic < 0.97 && scene.people.is_some() && own.is_some_and(|c| c.has_arms());
     let slim = SLOPE as f32 * 100. / view.settings.hands.max(1) as f32;
-    let burning = g.round == ARC && g.held.is_none() || g.arc.on > 0. || !g.glints.is_empty()
+    let burning = g.round == ARC && g.held.is_none() || g.grapple.out() || g.arc.on > 0. || !g.glints.is_empty()
         || g.burns.iter().any(|b| b.hot > 0.03) || g.charged.iter().any(|t| *t > 0.);
     frame.arc = (burning && !scene.legacy).then(|| {
         match own {
@@ -1342,6 +1350,7 @@ unsafe fn draw(
         let nozzle = arclight::Nozzle::new(&targets.figure.launcher, &camera, if armed { slope / slim } else { 1. });
         let limbs = [g.arc.who, g.arc.side].map(|i| scene.limbs(g, i, &targets.actors));
         targets.strokes.plan(g, &camera, (w, h), nozzle, !view.settings.flashes, &limbs);
+        targets.tether.plan(g, &camera, (w, h), nozzle.at, nozzle.out, !view.settings.flashes);
         if armed { arclight::Part::Far } else { arclight::Part::Whole }
     });
     if post == 0 {
@@ -1375,12 +1384,15 @@ unsafe fn draw(
         glFrustum(x - wide, x + wide, y - tall, y + tall, near, far);
         glMatrixMode(5888);
         glLoadIdentity();
+        // Out of the way of the lens in the mask: down, and a little closer to the body.
+        let away = g.optic * g.optic * (3. - 2. * g.optic);
+        glTranslatef(0., -0.42 * away, 0.10 * away);
         glRotatef(roll.to_degrees(), 0., 0., 1.);
         glRotatef(-pitch.to_degrees(), 1., 0., 0.);
         glRotatef(yaw.to_degrees(), 0., 1., 0.);
-        glTranslatef(-e.0, -e.1, -e.2);
+        glTranslatef(-e.0, -e.1 - g.sunk(), -e.2);
     };
-    if hands && !armed {
+    if hands && !armed && g.optic < 0.97 {
         simple_hands(scene, g, &here);
     }
     if armed && !late {
@@ -1463,6 +1475,7 @@ unsafe fn draw(
         return;
     }
     meter::mark("display");
+    scene.oculus.draw(g, window, post == 0, !view.settings.flashes);
     // Flat overlay: 720 units high, origin in the top left corner.
     let width = 720. * aspect;
     glOrtho(0., width as f64, 720., 0., -1., 1.);
@@ -1517,6 +1530,7 @@ unsafe fn own_body(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
         glPushMatrix();
         glMultMatrixf(targets.figure.launcher.as_ptr());
         scene.vector.shine(g, &mut targets.effects, scene.legacy, f.calm);
+        scene.tether.seated(g, &mut targets.effects, scene.legacy);
         glPopMatrix();
     } else if g.sees_own_body() {
         cast.draw_own_body(g, &targets.figure, eye);
@@ -1563,6 +1577,7 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
     let m = &targets.figure.launcher;
     let down = V(-m[1], -m[5], -m[9]);
     scene.vector.draw(g, down, &mut targets.effects, scene.legacy, f.calm);
+    scene.tether.seated(g, &mut targets.effects, scene.legacy);
     glPopMatrix();
     targets.veil.lay();
 }
@@ -1587,7 +1602,10 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
         scene.vector.heat(g, &mut targets.effects, scene.legacy, f.calm);
         glPopMatrix();
     }
+    scene.tether.marks(g, camera, &mut targets.effects);
     if let Some(part) = f.arc {
+        scene.tether.draw_claw(scene, g, &targets.tether, camera, !f.plain, f.calm, &mut targets.effects);
+        scene.tether.draw(&targets.tether, camera, (camera.wide, camera.tall), f.size, part, !f.plain, &mut targets.effects);
         scene.arc.draw(&targets.strokes, camera, (camera.wide, camera.tall), f.size, part, !f.plain, &mut targets.effects);
         glBlendFunc(1, 771);
     }
@@ -1598,8 +1616,9 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
     }
     scene.marker.solved(scene, g, f);
     // Over everything else, or steam and dust would swallow it.
+    let behind = if f.plain { 0 } else { targets.steady.picture() };
+    scene.marker.burst(&mut targets.effects, scene, g, f, behind);
     if let Some(r) = reach {
-        let behind = if f.plain { 0 } else { targets.steady.picture() };
         scene.marker.draw(&mut targets.effects, scene, g, r, f, behind);
     }
 }
@@ -1620,6 +1639,7 @@ unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     }
     if f.arc.is_some() {
         let lens = (f.lens * f.size.0 as f32 / f.size.1 as f32, f.lens);
+        scene.tether.draw(&targets.tether, camera, lens, f.size, arclight::Part::Near, !f.plain, &mut targets.effects);
         scene.arc.draw(&targets.strokes, camera, lens, f.size, arclight::Part::Near, !f.plain, &mut targets.effects);
         glBlendFunc(770, 771);
         glDisable(3042);
@@ -2019,6 +2039,8 @@ pub fn run() {
             cast,
             marker: loading::part("marker", || marker::Marker::load()),
             arc: arclight::ArcLight::new(),
+            tether: tether::Tether::new(legacy),
+            oculus: oculus::Glass::load(),
             contact: contact::Contact::load(),
             streak: streak::Streak::load(model),
             thighs: [-1., 1.].map(|side| Mesh::build(legacy, |b| thigh(b, side))),
@@ -2182,7 +2204,8 @@ pub fn run() {
                     // Mouse movement.
                     1024 if locked => {
                         let set = &view.settings;
-                        let pace = 0.0023 * set.mouse;
+                        // Through the lens the same hand moves the picture just as far.
+                        let pace = 0.0023 * set.mouse / g.oculus.power();
                         let up = if set.invert { -1. } else { 1. };
                         g.yaw += int(28) as f32 * pace;
                         g.pitch = (g.pitch - int(32) as f32 * pace * up).clamp(-1.52, 1.52)
@@ -2198,10 +2221,12 @@ pub fn run() {
                     1026 => {
                         view.button(&mut g, bytes[16] as i32, false, locked)
                     }
-                    // Wheel: next or previous round.
-                    1027 if locked && g.cheats.fly => g.change_speed(int(20).signum()),
-                    1027 if locked => g.cycle(-int(20).signum()),
-                    769 => release(&mut g, view.settings.keys.meaning(int(16)), locked),
+                    // Wheel: next or previous round, or the lens in the mask while USE is down.
+                    1027 if locked => g.wheel(int(20).signum()),
+                    769 => {
+                        g.lift_finger(int(16));
+                        release(&mut g, view.settings.keys.meaning(int(16)), locked)
+                    }
                     _ => {}
                 }
             }

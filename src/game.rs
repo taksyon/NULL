@@ -162,7 +162,9 @@ impl Game {
             blinks: 0,
             foam: Vec::new(),
             pings: Vec::new(),
-            reel: None,
+            grapple: Default::default(),
+            oculus: Default::default(),
+            optic: 0.,
             round: 0,
             slow: 0.,
             cloak: 0.,
@@ -182,6 +184,7 @@ impl Game {
             gaze: None,
             glimmer: glimmer::Glimmer::default(),
             remote: None,
+            piano: piano::Piano::default(),
             block: false,
             parry: 0.,
             grab: None,
@@ -254,7 +257,7 @@ impl Game {
         // On stairs the eyes rise evenly although the body jumps from tread to tread.
         let height = 1.62 - 0.62 * self.low + self.motion.trail;
         let usual = self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5);
-        self.slay_eye(self.staged_eye(usual))
+        self.seated_eye(self.slay_eye(self.staged_eye(usual)))
     }
     /// Collision size. Crouching and sliding make the player shorter.
     pub fn stance(&self) -> V {
@@ -303,6 +306,10 @@ impl Game {
             return;
         }
         self.beat = self.beat.wrapping_add(1);
+        // Whoever plays the piano has no hands left for anything else (piano.rs).
+        self.recital(dt);
+        let still = [0; 512];
+        let keys = if self.at_piano() { &still } else { keys };
         for t in [
             &mut self.flash,
             &mut self.slash,
@@ -363,6 +370,7 @@ impl Game {
             self.walk(dt, keys, &w);
         }
         self.swing(dt);
+        self.look_closer(dt, keys);
         self.arcing(dt, keys, &w);
         self.lure_pulses(delta);
         self.hold(dt);
@@ -407,6 +415,8 @@ impl Game {
         self.speech.retain(|s| s.2 > 0.);
         if self.hp <= 0. {
             self.remote = None;
+            self.drop_line();
+            self.fold_now();
         }
     }
 
@@ -506,7 +516,7 @@ impl Game {
             // Approach the wanted velocity quickly on the ground, gently in air.
             // A leap at somebody steers itself (pounce.rs).
             self.b.v = self.b.v
-                + (wish - self.b.v.flat()) * (dt * if self.pounce.is_some() { 0. } else if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
+                + (wish - self.b.v.flat()) * (dt * if self.pounce.is_some() { 0. } else if let Some(k) = self.grapple.drift() { k } else if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
         }
 
         // Forgive a jump pressed slightly before landing (buffer) or slightly
@@ -591,7 +601,7 @@ impl Game {
         } else {
             self.air_step(f, wish, (jump, fresh && !self.b.ground), w);
         }
-        self.reeling(dt, f, jump, w);
+        self.grappling(dt, f, wish, (fresh, low && !was), w);
         self.lurk(dt, wish);
         self.dive(dt);
         self.ride(dt);
@@ -655,7 +665,7 @@ impl Game {
         // jump this makes about 1.7 times as high.
         const LIFT: f32 = 6.45;
         self.leapt &= held;
-        if self.mantle.is_some() || self.reel.is_some() {
+        if self.mantle.is_some() || self.grapple.pulls() {
             (self.leapt, self.stepped) = (false, false);
             return;
         }
@@ -802,8 +812,12 @@ impl Game {
             }
             return;
         }
+        if self.piano.seated && !self.menu {
+            return self.piano_key(k);
+        }
         if k == 41 || self.menu && k == 40 {
             self.menu = !self.menu;
+            self.fold_now();
             self.shop = false;
             self.aim = false;
             return;
@@ -813,6 +827,7 @@ impl Game {
         }
         if k == 43 {
             self.shop = !self.shop;
+            self.fold_now();
             self.aim = false;
             return;
         }
@@ -839,7 +854,7 @@ impl Game {
             keys::SNEAK => self.sneak = !self.sneak,
             25 => self.third = !self.third,
             5 => self.swap_shoulder(),
-            8 => self.interact(),
+            8 => self.use_pressed(),
             9 => {
                 // A moment too early: the next cut begins as soon as the rules allow it.
                 self.poise.cuts.asked = self.cool > 0. && self.cool <= cuts::EAGER;
@@ -852,6 +867,9 @@ impl Game {
     }
     /// Select another launcher round.
     pub fn cycle(&mut self, by: i32) {
+        if self.at_piano() {
+            return self.octave(-by);
+        }
         let n = AMMO.len() as i32;
         self.round = (self.round as i32 + by).rem_euclid(n) as usize;
         self.picked = 1.8;

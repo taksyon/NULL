@@ -144,7 +144,7 @@ impl Panes {
         let all = glazing::windows().iter().enumerate().map(|(k, w)| (Some(k), w)).chain(loose.iter().map(|w| (None, w)));
         let hidden = |k: Option<usize>| k.is_some_and(|k| !self.chunks[k].is_empty() && self.chunks[k].iter().all(|i| hall.hides(hall::Eye::Player, *i)));
         let mut seen: Vec<(f32, Option<usize>, &Window)> = all
-            .map(|(k, w)| (distance(&w.sheet, camera.eye), k, w))
+            .map(|(k, w)| (closer::looks(distance(&w.sheet, camera.eye)), k, w))
             .filter(|(d, k, w)| *d < FAR && camera.sees(w.sheet.p, w.sheet.w.hypot(w.sheet.h)) && w.whole(g) && !(*d > 1. && hidden(*k)))
             .collect();
         if seen.is_empty() {
@@ -237,7 +237,7 @@ impl Panes {
         };
         let far = light(-side);
         // From afar the strongest lamps will do.
-        let away = distance(&s, camera.eye);
+        let away = closer::looks(distance(&s, camera.eye));
         let mut all = both(&light(side), &far, &s, n, if away < 9. { if share < 1. { LAMPS } else { 7 } } else if away < 22. { 6 } else { 3 });
         let mut shown = [0f32; LAMPS];
         for (x, i) in shown.iter_mut().zip(&all.lamps) {

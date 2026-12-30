@@ -1,33 +1,22 @@
-"""Shapes that dress the player: fitted plates, inlaid light seams, belts and a coat.
+"""Shapes that dress the player: a way to measure the body, straps, a belt and a coat.
 
 pack_player.py uses these. Nothing here knows about files or about Blender's
 scene, only about points in game space: metres, Y up, facing +Z, +X on the left.
 
-The main idea is the fitted plate. Armour made from boxes looks stuck on. So a
-plate is described around a limb instead: how far it reaches along the bone and
-around it. Rays from outside find the surface of the clothes underneath, that
-surface is smoothed, and the plate floats a few millimetres above it. The result
-follows the body like a moulded shell.
+The hard plates on top are drawn in suit_shapes.py. They lie on a `Wrap`: rays from outside find
+the surface of the clothes underneath, that surface is smoothed, and a plate floats a few
+millimetres above it. So it follows the body like a moulded shell.
 """
 
 import math
 
 import numpy as np
 
-# Vertex alpha codes, read by src/actor.frag. Textured skin has alpha 0.
-HARD = 255  # Plain coloured armour.
-GLOW = 160  # A light seam in the suit's own colour.
-
 
 def unit(v):
     """Scale a vector, or each row of an array, to length one."""
     v = np.asarray(v, float)
     return v / np.maximum(1e-9, np.linalg.norm(v, axis=-1, keepdims=True))
-
-
-def rgb(c, alpha=HARD):
-    """0xrrggbb and an alpha code as four bytes."""
-    return (c >> 16 & 255, c >> 8 & 255, c & 255, alpha)
 
 
 def shade(tint, k):
@@ -38,12 +27,14 @@ def shade(tint, k):
 class Shape:
     """Loose geometry: points, faces with a colour each, and how it follows bones.
 
-    `weights` is a function from points to (bones, weights), four of each.
+    `weights` is a function from points to (bones, weights), four of each. `wear` says how
+    much each point has been rubbed, 0..1.
     """
 
-    def __init__(self, points, faces, tints, weights, crease=38):
+    def __init__(self, points, faces, tints, weights, crease=38, wear=None):
         self.points = np.asarray(points, float)
         self.faces, self.tints, self.weights, self.crease = faces, tints, weights, crease
+        self.wear = np.zeros(len(self.points)) if wear is None else np.asarray(wear, float)
 
 
 def rigid(bone):
@@ -59,7 +50,7 @@ def finish(shape):
 
     Faces that meet at less than `crease` degrees share a normal, which makes them
     look like one curved surface. Returns (points, normals, tints, bones, weights,
-    triangles).
+    triangles, wear).
     """
     p, faces = shape.points, shape.faces
     normals = []
@@ -95,7 +86,7 @@ def finish(shape):
     index = [o[0] for o in out]
     bones, weights = shape.weights(p)
     return (p[index], np.array([o[1] for o in out]), [o[2] for o in out],
-            bones[index], weights[index], np.array(tris))
+            bones[index], weights[index], np.array(tris), shape.wear[index])
 
 
 def grid_faces(rows, cols, start=0, flip=False):
@@ -169,90 +160,6 @@ class Wrap:
         return self.center(t) + self.out(angle) * (self.under(angle, t) + height)
 
 
-def plate(wrap, rows, bone, tint, lift=0.004, thick=0.008, bevel=0.004, grooves=(),
-          edge=None, columns=9, bulge=0.0, ridge=0.0, weights=None):
-    """A moulded shell. Returns the Shape and a function placing points on it.
-
-    rows      outline: (position along the limb, left angle, right angle), in order
-    grooves   panel lines: ("across", position) or ("along", 0..1)
-    edge      colour of the bevel. By default a little lighter: paint wears off there
-    bulge     extra height in the middle, in metres
-    ridge     height of a sharp crease down the middle
-    """
-    rows = sorted(rows)
-    ts = np.array([r[0] for r in rows])
-    left = lambda t: np.interp(t, ts, [r[1] for r in rows])
-    right = lambda t: np.interp(t, ts, [r[2] for r in rows])
-    t0, t1 = ts[0], ts[-1]
-    edge = edge or shade(tint, 2.1)
-
-    def height(s, t):
-        k = (t - t0) / (t1 - t0)
-        dome = math.sin(math.pi * np.clip(s, 0, 1)) * math.sin(math.pi * np.clip(k, 0, 1)) ** 0.5
-        return lift + thick + bulge * dome + ridge * max(0, 1 - abs(s - 0.5) * 2)
-
-    def place(s, t, up=0.0):
-        """Point of the plate: s runs 0..1 across it, t along the limb."""
-        return wrap.at(left(t) + (right(t) - left(t)) * s, t, height(s, t) + up)
-
-    cut = 0.0022  # Half the width of a groove, in metres.
-    steps = np.linspace(t0, t1, max(5, int((t1 - t0) * wrap.size / 0.022)))
-    steps = np.union1d(steps, ts)
-    dt = cut / wrap.size
-    across = [g[1] for g in grooves if g[0] == "across"]
-    along = [g[1] for g in grooves if g[0] == "along"]
-    mean = np.mean(wrap.radius) * math.radians(abs(right((t0 + t1) / 2) - left((t0 + t1) / 2)))
-    ds = cut / max(0.02, mean)
-
-    def lines(base, cuts, d, lo, hi):
-        keep = [v for v in base if all(abs(v - c) > 2.5 * d for c in cuts)]
-        for c in cuts:
-            keep += [c - d, c - 0.55 * d, c + 0.55 * d, c + d]
-        return np.array(sorted(v for v in keep if lo <= v <= hi))
-
-    ti = lines(steps, across, dt, t0, t1)
-    si = lines(np.linspace(0, 1, columns), along, ds, 0, 1)
-    sunk = lambda s, t: (any(abs(s - c) < 0.8 * ds for c in along)
-                         or any(abs(t - c) < 0.8 * dt for c in across))
-
-    # The top is drawn slightly smaller than the outline, which leaves room for the
-    # bevel. Below that, a wall goes down into the clothes.
-    bt = bevel / wrap.size
-    bs = bevel / max(0.02, mean)
-    squeeze = lambda v, lo, hi, b: lo + b + (v - lo) / (hi - lo) * (hi - lo - 2 * b)
-    m, n = len(ti), len(si)
-    points = []
-    for t in ti:
-        for s in si:
-            q = squeeze(s, 0, 1, bs), squeeze(t, t0, t1, bt)
-            points.append(place(*q, -0.003 if sunk(s, t) else 0))
-    faces, tints = [], []
-    for i in range(m - 1):
-        for j in range(n - 1):
-            a = i * n + j
-            faces.append([a, a + 1, a + n + 1, a + n])
-            groove = sunk((si[j] + si[j + 1]) / 2, (ti[i] + ti[i + 1]) / 2)
-            tints.append(shade(tint, 0.35) if groove else tint)
-    rim = ([(0, j) for j in range(n)] + [(i, n - 1) for i in range(1, m)]
-           + [(m - 1, j) for j in range(n - 2, -1, -1)] + [(i, 0) for i in range(m - 2, 0, -1)])
-    k = len(rim)
-    first = len(points)
-    for drop in (-bevel, -(lift + thick + 0.004)):
-        for i, j in rim:
-            points.append(place(si[j], ti[i], drop))
-    for e in range(k):
-        f = (e + 1) % k
-        a, b = rim[e][0] * n + rim[e][1], rim[f][0] * n + rim[f][1]
-        faces += [[b, a, first + e, first + f], [first + f, first + e, first + k + e, first + k + f]]
-        tints += [edge, shade(tint, 0.7)]
-    # Make every plate face outwards, whichever way round it was described.
-    a, b, c, _ = (points[i] for i in faces[0])
-    middle = (ti[0] + ti[1]) / 2
-    if np.cross(b - a, c - a) @ (a - wrap.center(middle)) < 0:
-        faces = [f[::-1] for f in faces]
-    return Shape(points, faces, tints, weights or rigid(bone)), place
-
-
 def seam(points, normals, width, tint, weights, height=0.0012):
     """A thin raised line along a path, for light seams and piping."""
     p, n = np.asarray(points, float), unit(normals)
@@ -269,18 +176,6 @@ def seam(points, normals, width, tint, weights, height=0.0012):
     if np.cross(b - a, c - a) @ n[0] < 0:
         faces = [f[::-1] for f in faces]
     return Shape(sheet, faces, [tint] * len(faces), weights, 80)
-
-
-def inlay(place, path, width, tint, weights, up=0.0006, step=0.012):
-    """A seam along a path on a plate, given in the plate's own coordinates."""
-    dense = [np.asarray(path[0], float)]
-    for a, b in zip(path, path[1:]):
-        a, b = np.asarray(a, float), np.asarray(b, float)
-        n = max(1, int(np.linalg.norm(place(*a) - place(*b)) / step))
-        dense += [a + (b - a) * (i + 1) / n for i in range(n)]
-    points = [place(*q, up) for q in dense]
-    normals = [unit(place(*q, 0.01) - place(*q)) for q in dense]
-    return seam(points, normals, width, tint, weights)
 
 
 def ring(cast, y, height, tint, weights, clear=0.006, thick=0.008, z=0.0, count=40, tilt=0.0):
@@ -311,42 +206,6 @@ def ring(cast, y, height, tint, weights, clear=0.006, thick=0.008, z=0.0, count=
         * (np.interp(angle % (2 * math.pi), np.append(turns, 2 * math.pi), np.append(r, r[0]))
            + thick + up) + [0, y + dy + tilt * math.cos(angle), z])
     return Shape(points, faces, tints, weights), place
-
-
-def box(center, axes, size, bevel, tint, weights):
-    """A block with cut edges. `axes` are its right, up and forward directions."""
-    axes = [unit(a) for a in axes]
-    half = np.asarray(size, float) / 2
-    b = min(bevel, *(half * 0.9))
-    points, faces, tints, known = [], [], [], {}
-
-    def point(signs, flat):
-        """One of the three points that replace a corner. It lies on face `flat`."""
-        key = (*signs, flat)
-        if key not in known:
-            known[key] = len(points)
-            q = [s * (h - (0 if a == flat else b)) for a, (s, h) in enumerate(zip(signs, half))]
-            points.append(np.asarray(center, float) + sum(d * v for d, v in zip(axes, q)))
-        return known[key]
-
-    def face(ids, tint):
-        a, b, c = (points[i] for i in ids[:3])
-        out = np.mean([points[i] for i in ids], 0) - center
-        faces.append(ids if np.cross(b - a, c - a) @ out > 0 else ids[::-1])
-        tints.append(tint)
-
-    both = (-1, 1)
-    for u, v, w in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
-        signs = lambda *pairs: tuple(dict(pairs)[a] for a in range(3))
-        for s in both:
-            face([point(signs((u, s), (v, p), (w, q)), u)
-                  for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))], tint)
-            for t in both:  # The cut edge between faces u and v.
-                face([point(signs((u, s), (v, t), (w, q)), f)
-                      for q, f in ((-1, u), (1, u), (1, v), (-1, v))], shade(tint, 1.8))
-    for corner in ((x, y, z) for x in both for y in both for z in both):
-        face([point(corner, a) for a in range(3)], shade(tint, 1.8))
-    return Shape(points, faces, tints, weights, 30)
 
 
 class Coat:
@@ -390,10 +249,9 @@ class Coat:
         hug = np.interp(min(s, ks[-1]), ks, rows) + 0.012
         # It hangs clear of the seat and widens a little towards the hem.
         r = max(hug, rows[0] + 0.012 + 0.10 * s) + 0.03 * k * k
-        # Soft folds that start at the belt and deepen on the way down.
-        fold = (math.sin(math.radians(turn) * 7.0 + 0.8) * 0.55
-                + math.sin(math.radians(turn) * 13.0 + 2.0 + k * 1.5) * 0.3)
-        r += 0.016 * k ** 0.8 * fold + depth
+        # Coated cloth is stiff: it breaks into a few flat panels instead of soft folds.
+        fold = abs((math.radians(turn) * 2.4 + 0.35) % 2 - 1) * 2 - 1
+        r += 0.011 * k ** 0.8 * fold + depth
         p = self.away(side * turn) * [r, 0, r * 0.98]
         return p + [0, self.top - s, 0]
 
@@ -420,9 +278,13 @@ class Coat:
         whole[np.argmax(whole)] += 255 - whole.sum()
         return [self.first + p[0] for p in pairs], whole
 
-    def outline(self, turn, s):
-        """How long the coat is at this angle: shorter in front, pointed behind."""
-        k = np.interp(turn, [36, 80, 150, 181], [0.80, 0.90, 1.0, 0.97])
+    def outline(self, side, turn, s):
+        """How long the coat is at this angle. The left panel falls to a sharp point beside the
+        knee, the right one is cut short, out of the way of the hand that draws."""
+        if side > 0:
+            k = np.interp(turn, [36, 62, 104, 150, 181], [0.52, 0.74, 1.0, 0.86, 0.76])
+        else:
+            k = np.interp(turn, [36, 62, 118, 150, 181], [0.36, 0.46, 0.66, 0.76, 0.62])
         return s * k
 
     def sheet(self, columns=26, rows=16):
@@ -436,7 +298,7 @@ class Coat:
         downs = np.linspace(0, self.LENGTH, rows)
         for side in (1, -1):
             for layer in (0, 1):
-                p = np.array([[self.spot(side, t, self.outline(t, s), -0.005 * layer)
+                p = np.array([[self.spot(side, t, self.outline(side, t, s), -0.005 * layer)
                                for t in turns] for s in downs])
                 du, dv = np.gradient(p, axis=1), np.gradient(p, axis=0)
                 n = unit(np.cross(dv, du) * side) * (-1 if layer else 1)
@@ -446,29 +308,33 @@ class Coat:
                 uv = np.array([[(i / (columns - 1), j / (rows - 1)) for i in range(columns)]
                                for j in range(rows)])
                 out[2].append(uv.reshape(-1, 2))
-                bw = [self.weigh(side, t, self.outline(t, s)) for s in downs for t in turns]
+                bw = [self.weigh(side, t, self.outline(side, t, s)) for s in downs for t in turns]
                 out[3].append(np.array([b for b, _ in bw]))
                 out[4].append(np.array([w for _, w in bw]))
                 quads = grid_faces(rows, columns, start, flip=(side > 0) == (layer == 0))
                 out[5] += [t for q in quads for t in (q[:3], [q[0], q[2], q[3]])]
         return [np.concatenate(x) for x in out[:5]] + [np.array(out[5])]
 
-    def hem(self, tint):
-        """Piping along the open edges, which gives thin cloth a visible rim."""
+    def hem(self, tape, edge):
+        """Welded tape along the seams of both panels, and a stiff edge all around, which gives
+        thin cloth a visible rim."""
         shapes = []
         for side in (1, -1):
             for turn in (38, 180):
-                at = [(turn, s) for s in np.linspace(0.0, self.LENGTH, 26)]
-                shapes.append(self.trim(side, at, 0.009, tint))
-            at = [(t, self.LENGTH) for t in np.linspace(38, 180, 50)]
-            shapes.append(self.trim(side, at, 0.011, tint))
+                at = [(turn, s) for s in np.linspace(0.0, self.LENGTH, 22)]
+                shapes.append(self.trim(side, at, 0.012, edge))
+            at = [(t, self.LENGTH) for t in np.linspace(38, 180, 46)]
+            shapes.append(self.trim(side, at, 0.014, edge))
+            for turn in (74, 118, 150):
+                at = [(turn, s) for s in np.linspace(0.02, self.LENGTH * 0.985, 18)]
+                shapes.append(self.trim(side, at, 0.009, tape))
         return shapes
 
     def trim(self, side, at, width, tint, up=0.002):
         """A seam sewn onto a panel along (angle, distance below the belt) points."""
-        spot = lambda t, s, d=0.0: self.spot(side, t, self.outline(t, s), d)
+        spot = lambda t, s, d=0.0: self.spot(side, t, self.outline(side, t, s), d)
         points = np.array([spot(t, s, up) for t, s in at])
         normals = np.array([self.away(side * t) for t, _ in at])
-        bw = [self.weigh(side, t, self.outline(t, s)) for t, s in at for _ in range(4)]
+        bw = [self.weigh(side, t, self.outline(side, t, s)) for t, s in at for _ in range(4)]
         fixed = np.array([b for b, _ in bw]), np.array([w for _, w in bw])
         return seam(points, normals, width, tint, lambda _: fixed, 0.003)

@@ -27,7 +27,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     let mut puffs: Vec<Puff> = Vec::new();
     for (k, p) in steam::GRATES.iter().enumerate() {
         let mid = *p + Y * 1.5;
-        let far = (mid - camera.eye).len();
+        let far = camera.away(mid);
         if far > FAR || !camera.sees(mid, 2.4) {
             continue;
         }
@@ -49,7 +49,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for (k, ((p, out), left)) in steam::VALVES.iter().zip(&g.steam).enumerate() {
         let age = steam::age(*left);
         let mid = *p + *out * 1.7;
-        if *left <= 0. || !(0. ..steam::BLOW + JET).contains(&age) || !camera.sees(mid, 3.5) || (mid - camera.eye).len() > FAR {
+        if *left <= 0. || !(0. ..steam::BLOW + JET).contains(&age) || !camera.sees(mid, 3.5) || camera.away(mid) > FAR {
             continue;
         }
         let light = lamps::at(g, mid);
@@ -75,7 +75,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     // Joints that nobody has tightened, and a pot on the stove. Thin enough to see through.
     for (k, (p, out, long)) in level::westside::LEAKS.iter().chain(&level::plans::under::LEAKS).enumerate() {
         let mid = *p + *out * (long * 0.5);
-        if (mid - camera.eye).len() > 24. || !camera.sees(mid, 1.2) {
+        if camera.away(mid) > 24. || !camera.sees(mid, 1.2) {
             continue;
         }
         let light = lamps::at(g, mid);
@@ -96,7 +96,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     }
     for (k, p) in hearth::HEARTHS.iter().enumerate() {
         let from = *p + Y * (hearth::RIM + 0.35);
-        if (from - camera.eye).len() > FAR || !camera.sees(from + Y, 2.2) {
+        if camera.away(from) > FAR || !camera.sees(from + Y, 2.2) {
             continue;
         }
         // A cold drum smokes more than a burning one, for as long as it is hot.
@@ -201,7 +201,7 @@ pub(super) fn signals(g: &Game, camera: &hall::Camera, b: &mut Batch) {
 pub(super) fn flames(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for (k, p) in hearth::HEARTHS.iter().enumerate() {
         let bed = *p + Y * hearth::RIM;
-        let far = (bed - camera.eye).len();
+        let far = camera.away(bed);
         if !g.burning(k) || far > 90. || !camera.sees(bed, 1.6) {
             continue;
         }

@@ -130,6 +130,10 @@ impl Game {
         }
         self.hp -= damage;
         self.hit = 0.25;
+        if self.hp <= 0. {
+            self.drop_line();
+            self.fold_now();
+        }
         // Being hit loosens the grip on a victim.
         self.grab = None;
         if damage > 2. {
@@ -325,6 +329,13 @@ impl Game {
             // Held, not fired: see arc.rs.
             return;
         }
+        if !blade && self.grapple.out() {
+            // The launcher holds the line.
+            return;
+        }
+        if !blade && self.round == HOOK {
+            return self.cast_line();
+        }
         let e = self.eye();
         let d = self.shot();
         let w = self.scene();
@@ -413,7 +424,7 @@ impl Game {
             return;
         }
         if self.round >= TAG {
-            return self.special(&w, e, d, t, who);
+            return self.special(e, d, t, who);
         }
         // Whatever solid thing stopped the round.
         let solid = (who.is_none() && t < 80.)

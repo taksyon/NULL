@@ -4,8 +4,8 @@
 //!   it listens and shows whoever comes near.
 //! * `GLUE` bursts into foam. It holds boots, jams doors, blinds cameras and
 //!   smothers fire.
-//! * `HOOK` fires a line. It fetches crates, things and people, and pulls the
-//!   player to anything too heavy to come.
+//!
+//! `HOOK`, the grapple, has a file of its own: grapple.rs.
 use super::*;
 
 /// Seconds a tagged person stays visible, and a listening post keeps working.
@@ -18,19 +18,15 @@ pub const PULSE: f32 = 2.;
 const FOAM: f32 = 45.;
 pub const PATCH: f32 = 0.95;
 const STUCK: f32 = 7.;
-/// The line: longest shot, speed of the reel, and seconds before it gives up.
-const LINE: f32 = 32.;
-const REEL: f32 = 14.;
-const PATIENCE: f32 = 2.8;
 
 impl Game {
-    /// One of these three rounds has hit something, `t` metres away.
-    pub fn special(&mut self, w: &[Block], e: V, d: V, t: f32, who: Option<usize>) {
+    /// One of these two rounds has hit something, `t` metres away.
+    pub fn special(&mut self, e: V, d: V, t: f32, who: Option<usize>) {
         let at = e + d * (t - 0.04);
         match self.round {
             TAG => self.tag(at, t, who),
             GLUE => self.foam_up(at, t, who),
-            _ => self.hook(w, e, d, t, who),
+            _ => {}
         }
     }
 
@@ -92,80 +88,6 @@ impl Game {
             let d = (*p - door.p).abs() - door.h;
             V(d.0.max(0.), d.1.max(0.), d.2.max(0.)).len() < 0.45
         })
-    }
-
-    fn hook(&mut self, w: &[Block], e: V, d: V, t: f32, who: Option<usize>) {
-        if t > LINE {
-            // The line stops short and can be used again.
-            self.ammo[HOOK] += 1;
-            self.say("OUT OF REACH");
-            return;
-        }
-        self.sounds.push(Cue::Reel);
-        let home = self.b.p;
-        if let Some(i) = who {
-            let g = &mut self.guards[i];
-            let heavy = matches!(g.role, Role::Enforcer | Role::Turret) || g.boss;
-            if !heavy {
-                // Off their feet and across the room.
-                let to = home - g.b.p;
-                g.b.v = to.flat().unit() * (2. + to.len() * 1.6).min(13.) + Y * (4.2 + to.1.clamp(-2., 5.));
-                g.b.ground = false;
-                g.stun = g.stun.max(2.4);
-                g.glued = 0.;
-                (g.alert, g.known) = (1., home);
-                self.say("REELED IN   /   STRIKE NOW");
-                return;
-            }
-        }
-        // Small things come along: a card through the bars, a crystal off a ledge.
-        let along = |p: V| (p - e).dot(d);
-        let item = (0..self.loot.len())
-            .filter(|&i| {
-                let p = self.loot[i].p + Y * 0.3;
-                along(p) > 0.6 && along(p) < t + 0.6 && (e + d * along(p) - p).len() < 0.45
-            })
-            .min_by(|a, b| along(self.loot[*a].p).total_cmp(&along(self.loot[*b].p)));
-        if let Some(i) = item {
-            self.loot[i].p = home + d.flat().unit() * 0.55 + Y * 0.05;
-            self.say("FETCHED");
-            return;
-        }
-        if let Some(b) = self.boxes.iter_mut().find(|b| (bounds(b.p, BOX).ray(e, d) - t).abs() < 0.02) {
-            let to = home - b.p;
-            b.v = to.flat().unit() * (3. + to.len() * 1.2).min(11.) + Y * 3.5;
-            return;
-        }
-        if who.is_none() && w.iter().any(|b| b.kind == Kind::City && (b.ray(e, d) - t).abs() < 0.001) {
-            self.say("NOTHING TO HOLD ON TO");
-            return;
-        }
-        self.noise.push((home, 6.));
-        self.mantle = None;
-        self.reel = Some((e + d * t, PATIENCE));
-    }
-
-    /// Pull the player along the line. Part of `walk`.
-    pub fn reeling(&mut self, dt: f32, ahead: V, letting_go: bool, w: &[Block]) {
-        let Some((to, left)) = self.reel else { return };
-        let d = to - (self.b.p + Y * 1.1);
-        let snagged = left < PATIENCE - 0.25 && self.b.v.len() < 3.;
-        if d.len() > 1. && left > 0. && !snagged && !letting_go {
-            // The upward part cancels gravity.
-            self.b.v = d.unit() * REEL + Y * (22. * dt);
-            self.b.ground = false;
-            self.reel = Some((to, left - dt));
-            return;
-        }
-        self.reel = None;
-        self.b.v = self.b.v * 0.3 + Y * 4.4;
-        self.jump_buffer = 0.;
-        // Straight on over the edge, if this is one.
-        self.mantle = mantle_goal(self.b.p, ahead, w);
-        if let Some((goal, _)) = self.mantle {
-            self.sounds.push(Cue::Mantle);
-            self.grab_ledge(goal, ahead, w);
-        }
     }
 
     /// Foam that holds boots, and posts that listen. Called every tick.
@@ -292,35 +214,5 @@ mod tests {
             g.tick(1. / 120., &NONE);
         }
         assert!(g.doors[k].open > 0.5, "still stuck after the foam is gone");
-    }
-
-    #[test]
-    fn the_line_fetches_people_and_things_and_pulls_the_player() {
-        let (mut g, i) = range(HOOK);
-        look(&mut g, V(2., 11., -60.));
-        g.attack(false);
-        for _ in 0..90 {
-            g.tick(1. / 120., &NONE);
-        }
-        assert!((g.guards[i].b.p - g.b.p).len() < 4., "only came to {:?}", g.guards[i].b.p);
-        // A thing on the floor.
-        let (mut g, _) = range(HOOK);
-        g.loot.push(Loot { p: V(-1., 10., -60.), item: Item::Card, id: 0 });
-        look(&mut g, V(-1., 10.3, -60.));
-        g.attack(false);
-        assert!((g.loot.last().unwrap().p - g.b.p).len() < 1.);
-        // Along the corridor, and up onto a crate.
-        let (mut g, i) = range(HOOK);
-        g.guards[i].sleep = true;
-        g.guards[i].b.p = V(-40., 0., 0.);
-        let from = g.b.p;
-        look(&mut g, V(6., 10., -60.));
-        g.attack(false);
-        assert!(g.reel.is_some());
-        for _ in 0..240 {
-            g.tick(1. / 120., &NONE);
-        }
-        assert!(g.reel.is_none() && (g.b.p - from).len() > 8., "moved to {:?}", g.b.p);
-        assert!(g.hp > 99., "the landing hurts");
     }
 }

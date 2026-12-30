@@ -36,6 +36,9 @@ mod heft;
 /// The blade raised in a fall, and the cut at the end of it.
 #[path = "raised.rs"]
 mod raised;
+// The left arm on the line of the grapple.
+#[path = "towed.rs"]
+mod towed;
 
 /// The hold around somebody's throat.
 #[path = "headlock.rs"]
@@ -124,8 +127,20 @@ fn handhold(g: &Game, offset: f32) -> f32 {
 /// to match, see `Coat` in tools/player_shapes.py.
 pub(super) const CHAINS: usize = 8;
 pub(super) const LINKS: usize = 3;
-/// Matrices for the player: body, blade, coat.
-const HERO_SLOTS: usize = SLOTS + CHAINS * LINKS;
+/// The turret with the three lenses on the mask. Its bone comes after those of the coat.
+const TURRET: usize = SLOTS + CHAINS * LINKS;
+/// Matrices for the player: body, blade, coat, turret.
+pub(super) const HERO_SLOTS: usize = TURRET + 1;
+/// Where the turret sits on the unposed mask, and the axis it turns about. `seat()` in
+/// tools/suit_mask.py works both out, and a test below compares them with the mesh.
+const TURRET_SEAT: (V, V) = (V(-0.03318, 1.612, 0.13571), V(-0.23092, 0.01525, 0.97285));
+/// Size of the cells that make up the coarser mesh of the player, in metres (thin.rs).
+const COARSE: f32 = 0.014;
+/// How far it turns when the optic goes from its widest to its narrowest lens, in radians.
+const TURRET_SWEEP: f32 = -2.16;
+/// Passed to actor.frag in place of the border between body and head: the player's suit has
+/// materials of its own (suit.glsl).
+pub(super) const SUIT: f32 = 3.;
 type Chains = [[V; LINKS + 1]; CHAINS];
 
 /// Shorthand for the weight of an action: in quickly, out over the last part.
@@ -446,28 +461,36 @@ pub(in super::super) fn mount(joint: &[V]) -> [V; 3] {
 }
 
 impl Hero {
+    /// The mesh of the body on the graphics card, by which its coarser versions are found.
+    pub(super) fn vao(&self) -> u32 {
+        self.body.vao
+    }
     /// Read the player's files. Nothing if they are missing or damaged.
-    pub(super) unsafe fn load() -> Option<Hero> {
+    pub(super) unsafe fn load() -> Option<(Hero, thin::Levels)> {
         let clips = assets::find("null_clips.nac")?;
         let clips = Library::parse(&clips, &NAMES)
             .map_err(|e| eprintln!("null_clips.nac: {e}"))
             .ok()?;
-        let bytes = assets::find("null.nac")?;
-        let mut avatar = Avatar::read(&bytes).map_err(|e| eprintln!("null.nac: {e}")).ok()?;
+        let bytes = assets::find("suit.nac")?;
+        let mut avatar = Avatar::read(&bytes).map_err(|e| eprintln!("suit.nac: {e}")).ok()?;
         let chains = std::mem::take(&mut avatar.chains).try_into().ok()?;
         let joints: Vec<V> = avatar.bind.iter().map(|f| f.at).collect();
         avatar.attach(armor::kit_of_null(&joints));
         ownbody::scarf(&mut avatar);
+        // Screws and bevels are for whoever stands next to the player. Shadows and pictures
+        // from more than seven metres away get fewer triangles.
+        avatar.coarse = coarse(&avatar);
         let maps = upload_maps(&avatar, FIRST_MAP + 40);
+        let (vao, mesh) = upload_all(&avatar);
         let body = Model {
-            vao: upload_mesh(&avatar.vertices, &avatar.indices),
-            count: avatar.indices.len() as i32,
+            vao,
+            count: mesh.near,
             maps,
-            clothes: 1.,
+            clothes: SUIT,
             lantern: None,
             body: Body { bind: avatar.bind, offset: avatar.offset, hip: avatar.hip, lift: avatar.lift },
         };
-        Some(Hero { body, arms: Arms::load(), clips, chains })
+        Some((Hero { body, arms: Arms::load(), clips, chains }, mesh))
     }
 
     fn clip(&self, p: Play) -> &Clip {
@@ -611,7 +634,7 @@ impl Hero {
         let level = pulse(p.shot, 0.07, LEVEL, 0.3);
         pose.layer(&self.clip(Play::Fire).seconds(p.shot.min(FIRE)), level * 0.75, [level, 0.]);
         // Stretched out for as long as the electric arc burns.
-        let arc = smooth(g.arc.on);
+        let arc = smooth(g.arc.on.max(g.grapple.arm));
         pose.layer(&self.clip(Play::Fire).seconds(0.12), arc * 0.75, [arc, 0.]);
         pose.layer(&self.clip(Play::Aim).at(0.), p.aim * 0.7, [p.aim, 0.]);
         // Impulse has a gesture of its own, further down.
@@ -704,6 +727,7 @@ impl Hero {
             let hit = world.turn.inverse().rotate(g.arc.at - world.at);
             point_at(&mut bones, hit, smooth(g.arc.on));
         }
+        towed::body(g, world, &mut bones);
         for (slot, bone) in bones.iter().enumerate() {
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
         }
@@ -717,6 +741,10 @@ impl Hero {
         let joints = body.bind.map(|f| f.at);
         let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[Bone::L_ARM + 3] };
         out.launcher = matrix(world.then(bones[Bone::L_ARM + 2].then(body.bind[Bone::L_ARM + 2].inverse()).then(seat)));
+        let (at, axis) = TURRET_SEAT;
+        let spin = Quat::about(axis, TURRET_SWEEP * smooth(optic(g)));
+        let lenses = Frame { turn: spin, at: at - spin.rotate(at) };
+        put(&mut out.palette, TURRET, world.then(bones[Bone::HEAD].then(body.bind[Bone::HEAD].inverse()).then(lenses)), 1.);
         self.drape(g, &bones, out);
         // The launcher on the other arm, where the electric arc begins.
         let joints: Vec<V> = body.bind.iter().map(|f| f.at).collect();
@@ -840,6 +868,7 @@ impl Hero {
         // Jogging, the fists take turns in front. In a sprint the clips do that.
         let jog = V(0., 0.005, 0.021) * ((step - arms::FRONT).cos() * pace * (1. - smooth(p.rush)) * (1. - cut));
         let left = Frame { at: left.at + view.rotate(shift - jog * (1. - holds[0].max(p.grab))), ..left };
+        let left = towed::arm(g, left, eye);
         // Down to take something else, and up again with it. There nothing of the hand and
         // of what it holds is in the picture, not even at the smallest SIZE OF YOUR HANDS.
         let fetch = V(0., -0.29, -0.05) * p.hand.low();
@@ -884,6 +913,22 @@ impl Hero {
         let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[Bone::L_ARM + 3] };
         out.launcher = matrix(left.then(bones[Bone::L_ARM + 2].then(elbow.inverse()).then(seat)));
     }
+}
+
+/// The player's mesh from a few steps away. A face gets finer cells than the rest in thin.rs, and
+/// so would everything on the neck: collar and hoses, which need them least.
+fn coarse(a: &Avatar) -> Vec<u32> {
+    let mut skin = a.vertices.to_vec();
+    skin.iter_mut().filter(|v| v.joints[0] as usize == Bone::NECK).for_each(|v| v.joints[0] = Bone::CHEST as u8);
+    thin::thin_out(&skin, &a.indices, COARSE)
+}
+
+/// How far the optic over the right eye is turned in, from 0 (wide) to 1 (narrow): the same
+/// number that swings the lens in front of the player's own eye (optic.rs), and the turret goes
+/// on turning while the glass glides closer.
+fn optic(g: &Game) -> f32 {
+    let closer = (g.oculus.power().log2() / 3.).clamp(0., 1.);
+    g.optic * (0.45 + 0.55 * closer)
 }
 
 /// Stretch the left arm towards a place, elbow down, the hand in line with the forearm.
@@ -972,9 +1017,9 @@ mod tests {
         let model = |bytes: &[u8]| {
             let a = Avatar::read(bytes).unwrap();
             let body = Body { bind: a.bind, offset: a.offset, hip: a.hip, lift: a.lift };
-            (Model { vao: 0, count: 0, maps: [0; 2], clothes: 1., lantern: None, body }, a.chains, a.vertices)
+            (Model { vao: 0, count: 0, maps: [0; 2], clothes: SUIT, lantern: None, body }, a.chains, a.vertices)
         };
-        let (body, chains, skin) = model(&assets::read("null.nac"));
+        let (body, chains, skin) = model(&assets::read("suit.nac"));
         (Hero { body, arms: Some(arms::tests::arms().0), clips, chains: chains.try_into().ok().unwrap() }, skin)
     }
     pub(super) fn library() -> Library {
@@ -1052,12 +1097,63 @@ mod tests {
     #[test]
     #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn damaged_player_files_are_rejected() {
-        let file = assets::read("null.nac");
+        let file = assets::read("suit.nac");
         assert!(Avatar::read(&file[..file.len() - 1]).is_err());
         let clips = assets::read("null_clips.nac");
         assert!(Library::parse(&clips[..clips.len() - 1], &NAMES).is_err());
         // The guards' library has other clips in another order.
         assert!(Library::parse(&assets::read("clips.nac"), &NAMES).is_err());
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn the_lenses_turn_about_the_seat_they_were_built_on() {
+        let skin = hero().1;
+        let (at, axis) = TURRET_SEAT;
+        assert!((axis.len() - 1.).abs() < 0.001);
+        let rotor: Vec<V> = skin.iter().filter(|v| v.joints[0] as usize == TURRET).map(|v| V(v.position[0], v.position[1], v.position[2])).collect();
+        assert!(rotor.len() > 200, "{} corners turn", rotor.len());
+        // Off the axis and it would wobble out of its housing: the furthest corners are equally
+        // far away on all sides, and nothing is further than the housing is wide.
+        let mut reach = [0f32; 6];
+        let up = (V(0., 1., 0.) - axis * axis.1).unit();
+        let side = V(axis.1 * up.2 - axis.2 * up.1, axis.2 * up.0 - axis.0 * up.2, axis.0 * up.1 - axis.1 * up.0);
+        for v in &rotor {
+            let d = *v - at;
+            let flat = d - axis * d.dot(axis);
+            let turn = flat.dot(up).atan2(flat.dot(side)).rem_euclid(std::f32::consts::TAU);
+            let slice = &mut reach[(turn / std::f32::consts::TAU * 6.) as usize % 6];
+            *slice = slice.max(flat.len());
+        }
+        let (least, most) = (reach.iter().copied().fold(1., f32::min), reach.iter().copied().fold(0., f32::max));
+        assert!(most < 0.030 && most - least < 0.003, "{reach:?}");
+        // A corner that belongs to the turret and to the head as well would be torn in two.
+        assert!(skin.iter().all(|v| v.joints[0] as usize == TURRET || (0..4).all(|k| v.weights[k] == 0 || v.joints[k] as usize != TURRET)));
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn the_shader_knows_every_material_of_the_suit() {
+        // The list is in tools/suit_shapes.py and in suit.glsl. An old file in the folder with
+        // the assets would show up here before anybody wonders about odd colours.
+        let known = |code: u8| matches!(code, 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80);
+        let odd = |skin: &[Vertex]| skin.iter().map(|v| v.tint[3]).find(|&c| !known(c));
+        assert_eq!(odd(&hero().1), None, "suit.nac");
+        let file = assets::read("suit_arms.nac");
+        let arms = AvatarOf::<{ arms::JOINTS }>::read(&file).unwrap();
+        assert_eq!(odd(&arms.vertices), None, "suit_arms.nac");
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn from_afar_the_suit_costs_half_and_keeps_its_lights() {
+        let file = assets::read("suit.nac");
+        let a = Avatar::read(&file).unwrap();
+        let coarse = coarse(&a);
+        // The broken line across the mask is what one knows the player by, so no light goes out.
+        let lit = |mesh: &[u32]| mesh.chunks_exact(3).filter(|t| matches!(a.vertices[t[0] as usize].tint[3], 70 | 80)).count();
+        assert!(lit(&coarse) > 100 && lit(&coarse) == lit(&a.indices), "{} of {} are lit", lit(&coarse), lit(&a.indices));
+        assert!(coarse.len() * 2 < a.indices.len(), "{} of {}", coarse.len() / 3, a.indices.len() / 3);
     }
 
     #[test]

@@ -17,6 +17,8 @@
 //!             ├─> far.rs    sirens and trains streets away ────────────┤
 //!             ├─> arcing.rs the ARC while it burns ─────────────────────┤
 //!             ├─> rush.rs   wind in the ears of a falling player ───────┤
+//!             ├─> winch.rs  the motor of the grapple ───────────────────┤
+//!             ├─> piano.rs  the grand piano, recorded in grand.rs ───────┤
 //!             │                                                        ├─> mixer.rs ─> speakers
 //!             ├─> reverb.rs  echoes of the current room ───────────────┤
 //!             └─> score.rs   music layers that follow tension ─────────┘
@@ -29,7 +31,7 @@
 //! [`dsp::BLOCK`] frames, with decisions made once per block. And any value that
 //! can change while sound is playing slides to its new setting instead of
 //! jumping, because a jump in volume is a step in the waveform, heard as a click.
-use super::{glazing::Make, loads::Load, V};
+use super::{glazing::Make, grapple::Stuff, loads::Load, V};
 
 // The parts described above. Only the mixer and the speaker are visible outside.
 mod arcing;
@@ -38,7 +40,9 @@ mod beds;
 mod cues;
 mod dsp;
 mod far;
+mod grand;
 mod mixer;
+mod piano;
 mod reverb;
 mod rush;
 mod score;
@@ -46,9 +50,12 @@ mod speaker;
 #[cfg(test)]
 mod tests;
 mod voice;
+mod winch;
 
 pub use mixer::Mixer;
+pub use piano::Touch;
 pub use speaker::{Frame, Speaker};
+pub use winch::Winding;
 
 /// What a foot lands on. Selects the footstep recordings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,8 +208,20 @@ pub enum Cue {
     /// Adhesive foam bursting, and boots tearing loose from it.
     Glue(V),
     Unglue(V),
-    /// The reel of the grapple.
+    /// Hooking on to a rope, or letting go of a lever.
     Reel,
+    /// The lens in the mask swings in front of the eye, or away.
+    Optic(bool),
+    /// It takes another step, the so-many-th.
+    Zoom(usize),
+    /// The grapple (grapple.rs): the claw leaves the launcher, it bites into something, the
+    /// line snaps tight, the claw lets go, and it is back in the launcher. In between the
+    /// motor follows `Game::grapple`, see audio/winch.rs.
+    Cast,
+    Bite(V, Stuff),
+    Taut,
+    Unhook(V),
+    Latch,
     /// The Retriever: let loose or on the attack, angry, and on the trail.
     Howl(V),
     Snarl(V),
@@ -239,6 +258,8 @@ pub enum Cue {
     Say(Option<V>, &'static str),
     /// Break that line off.
     Hush(&'static str),
+    /// The grand piano on the fifth floor: a key or the pedal (piano.rs).
+    Piano(V, Touch),
 }
 
 impl Cue {
@@ -253,6 +274,8 @@ impl Cue {
             | Crash(p, _)
             | Slam(p, _)
             | Glass(p, ..)
+            | Bite(p, _)
+            | Unhook(p)
             | Hail(p, _)
             | Shard(p, _)
             | Mesh(p, _)
@@ -295,6 +318,7 @@ impl Cue {
             | Body(p)
             | Alarm(p)
             | Bark(p, _)
+            | Piano(p, _)
             | Crunch(Some(p), _) => Some(p),
             Say(p, _) => p,
             _ => None,
@@ -373,4 +397,9 @@ pub struct Ambience {
     /// How fast the air goes past the ears. 0 on foot and in a plain jump, 1 in a deep
     /// fall, and up to 1.6 while the world throws the player at somebody.
     pub rush: f32,
+    /// The winch of the grapple, while its line is out.
+    pub winch: Option<Winding>,
+    /// The grand piano: `Some` when it is close enough to be played soon, true while the player
+    /// sits at it. Then the score holds its breath.
+    pub piano: Option<bool>,
 }

@@ -69,7 +69,7 @@ struct Shelf {
 impl Shelf {
     /// A row for something at `p`, or nothing if it is too far away or all are taken.
     fn fade(&self, p: V) -> Option<f32> {
-        let left = ((FAR - (p - self.eye).len()) / 10.).min(1.);
+        let left = ((FAR - closer::looks((p - self.eye).len())) / 10.).min(1.);
         (left > 0. && self.list.len() < HIGH).then_some(left)
     }
     fn body(&mut self, root: V, rods: &[Rod], left: f32) {
@@ -114,7 +114,7 @@ pub(super) unsafe fn prepare(g: &Game, eye: V, actors: &[stage::Actor], cast: Op
             None => body(&mut shelf, g.b.p, upright(g.b.p, g.stance().1 * 2.), there),
         }
     }
-    let mut people: Vec<&stage::Actor> = actors.iter().filter(|a| (a.p - eye).len() < FAR).collect();
+    let mut people: Vec<&stage::Actor> = actors.iter().filter(|a| closer::looks((a.p - eye).len()) < FAR).collect();
     people.sort_by(|a, b| (a.p - eye).len().total_cmp(&(b.p - eye).len()));
     // Leave some rows for things.
     people.truncate(HIGH - 16);

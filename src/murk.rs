@@ -313,7 +313,7 @@ impl Murk {
             .filter_map(|(i, (l, veil))| {
                 let light = lamps::shine(g, i) * (veil.thick * SCATTER);
                 let bright = light.0.max(light.1).max(light.2);
-                let far = (veil.at - camera.eye).len();
+                let far = camera.away(veil.at);
                 if bright < 1e-4 || far > 70. {
                     return None;
                 }

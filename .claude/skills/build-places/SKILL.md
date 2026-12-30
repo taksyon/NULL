@@ -142,6 +142,9 @@ height, they slide back to the next solid. Bare walls get slabs or panels 3 cm i
 see `cladding` in `src/rooms/plan_lobby.rs`, and what hangs there has to be placed after that. In
 the north corridors of the tower a duct hangs in front of the wall: nothing there above 2.6 m.
 
+All writing in the world is English, in Latin letters: `dev/test alphabet` reads the sources. It cannot see
+pictures. Look at every photographed model from close by, `tools/relabel.py` paints over foreign labels.
+
 Painted steel with chips, scratches and stickers is a `Skin` from `tools/shape_doors.py`, painted in
 metres; `tools/shape_hall.py` is the short example. The doors of the two lowest storeys are models
 (`src/rooms/doorways.rs`), other storeys get them by a line in `look` there. A model that is mostly
