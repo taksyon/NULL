@@ -35,9 +35,7 @@ Quicksaves of older builds no longer load. Options carry over.
 
     ./get-assets.sh
 
-The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-4) that belongs to this version (287 MB), checks them and unpacks them into `assets/packed` (706 MB). Once is enough. After an update run it again: it only downloads what has changed.
-
-That release was made for the fourth build. This version runs with it, but the player's new suit, the new guards, machines, floors, furniture and some of the new signs stay plain or old until it gets a release of its own.
+The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-6) that belongs to this version (677 MB), checks them and unpacks them into `assets/packed` (1.7 GB). Once is enough. After an update run it again: it only downloads when something has changed.
 
 Without these files the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how they are made from free sources.
 
