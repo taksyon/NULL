@@ -423,11 +423,11 @@ fn sounds_follow_successful_actions() {
     assert!(g.sounds.is_empty());
     g.attack(true);
     g.attack(true);
-    assert_eq!(g.sounds, [Cue::Razor]);
+    assert_eq!(g.sounds, [Cue::Cut(cuts::Stroke::Down)]);
     g.cool = 0.;
     g.ammo[0] = 1;
     g.attack(false);
-    assert_eq!(g.sounds, [Cue::Razor, Cue::Vector]);
+    assert_eq!(g.sounds, [Cue::Cut(cuts::Stroke::Down), Cue::Vector]);
 }
 #[test]
 fn objective_requires_target_dead() {
@@ -441,7 +441,7 @@ fn objective_requires_target_dead() {
     aim(&mut g, voss + Y);
     g.attack(true);
     assert!(g.guards[0].hp <= 0, "{} left, {}", g.guards[0].hp, g.msg);
-    assert_eq!(g.sounds[..2], [Cue::Razor, Cue::Struck(false)]);
+    assert!(matches!(g.sounds[..2], [Cue::Cut(_), Cue::Struck(false)]));
     g.b.p = EXIT;
     g.interact();
     assert!(g.won);
@@ -937,4 +937,24 @@ fn a_crowd_does_not_start_running_in_the_same_instant() {
         before = now;
     }
     assert!(before > 25 && most < 8, "{before} are running, {most} of them started at once");
+}
+
+/// This way, twenty metres up, leads close along a corner. Whoever sets off slowly must not set
+/// off again in every step in which the shoulder touches it: that held a guard up for a second.
+#[test]
+fn a_guard_who_rubs_along_a_corner_is_not_held_up_by_it() {
+    let mut g = Game::new();
+    g.menu = false;
+    let i = (0..g.guards.len()).find(|&i| g.guards[i].role == Role::Guard).unwrap();
+    let goal = V(5.8, 20., -15.4);
+    g.guards[i].b = body(V(-2.5, 20.02, -12.));
+    let b = &mut g.guards[i];
+    (b.mind, b.known, b.focus, b.since) = (Mind::Investigate, goal, goal, 0.);
+    let mut t = 0.;
+    while (g.guards[i].b.p - goal).flat().len() > 1.6 && t < 12. {
+        (g.b.p, g.b.v, g.b.ground, g.hp) = (V(0., 60., 60.), O, true, 100.);
+        g.tick(1. / 120., &[0; 512]);
+        t += 1. / 120.;
+    }
+    assert!(t < 5.9, "{t} s for nine metres");
 }

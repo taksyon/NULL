@@ -31,6 +31,10 @@ from player_poses import EYE, hold, untwist
 NAMES = ["rest", "low", "dash", "creep", "aside", "guard", "fire", "show", "aim", "cast", "grab", "thread",
          "curtain", "arc", "shake", "roll", "stretch", "rub", "glance", "dry", "choke", "wave"]
 FPS = 60
+# The hand at rest: how far it is rolled inwards, in degrees from a palm that looks up. An arm
+# that hangs by itself would roll to about 130. The forearm goes back from there by SHARE
+# times as much as the hand, so that the launcher on its inner side stays in sight.
+ROLL, SHARE = 112, 1.8
 
 
 class Arm:
@@ -119,15 +123,18 @@ def wave(arms, rest):
 
 # ----------------------------------------------------------------- finger shapes
 
-# Nothing to do: the index finger nearly straight, the little finger bent most, the thumb
-# free and a little away.
-LOOSE = shape([(17, 31, 14), (32, 43, 22), (41, 52, 28), (49, 59, 32)], (2.5, -2.0, -0.5, -2.5), (12, 2, 10, 18))
+# Nothing to do: the fingers close together and half closed, the index finger least, the little
+# finger most, the thumb beside the index finger.
+LOOSE = shape([(34, 42, 24), (43, 50, 28), (45, 53, 30), (48, 57, 33)], (-3.0, 0.5, 2.0, 5.0), (10, -22, 8, 16))
 # The two middle fingers press something in the palm, the others stretch out of the way.
 PRESS = shape([(2, 8, 4), (64, 74, 40), (68, 78, 42), (6, 14, 8)], (6, 0, 0, -9), (-10, 20, -2, 0))
 # Shaken open by a blow.
 FLUNG = shape([(-12, 10, 6), (-4, 16, 10), (2, 20, 12), (-6, 24, 14)], (10, 1, -7, -15), (-16, 28, -6, -4))
 # Awake, but not doing anything yet.
 KEEN = shape(cascade((14, 34), (24, 38), 0.55), (3, 0, -2, -5), (-2, 14, 2, 8))
+# The same, half closed: while the next round slides in, the lights of the launcher are to be
+# seen, and not the whole palm.
+WAITING = shape([(30, 42, 24), (38, 48, 28), (42, 52, 30), (46, 56, 32)], (-1, 0, 1, 2), (10, -8, 8, 14))
 # Bent like claws and far apart.
 CLAWS = shape([(-10, 30, 20), (4, 44, 30), (8, 50, 34), (-4, 36, 26)], (17, 3, -9, -24), (-14, 34, 14, 28))
 # An open palm, the fingers never quite straight and never all the same.
@@ -160,28 +167,35 @@ def clips(arms, stand):
         frames = [pose(curve(ta, a, i / FPS), curve(tf, f, i / FPS)) for i in range(round(duration * FPS) + 1)]
         return Clip([p.q for p in frames], [p.root for p in frames], FPS, False)
 
-    def give(at, roll, back=0, side=0, pole=(0.7, -1, 0.0)):
-        return offer(stand, at, roll, back, side, pole)
+    def give(at, roll, back=0, side=0, pole=(0.7, -1, 0.0), share=1.0):
+        arm = offer(stand, at, roll, back, side, pole)
+        arm.v[12] = share
+        return arm
+
+    def hang(at=(0.195, -0.148, 0.400), roll=0.0, back=0.0, side=0.0):
+        """The hand of somebody who does nothing with it: rolled inwards, so that its back and
+        the thumb are on top and the palm looks at the ground. The last three are by how much
+        a pose differs from that."""
+        return give(at, ROLL + roll, -14 + back, -16 + side, share=SHARE)
 
     # ------------------------------------------------------------------ at rest
     #
-    # The arm hangs low, the palm looks lazily at the other hand, the thumb is on top and
-    # the hand drops a little at the wrist.
-    lazy = give((0.195, -0.148, 0.400), 82, -12, -25)
+    # The arm hangs low and the hand drops a little at the wrist.
+    lazy = hang()
     out = {}
     n, breaths = 60, []
     for i in range(n):
         b = math.sin(i / n * math.tau)
         late = math.sin(i / n * math.tau - 0.8)
-        a = give((0.195, -0.148 + 0.002 * b, 0.400 + 0.001 * late), 82 + 1.2 * b, -12 + 1.8 * late, -25 + 0.8 * b)
+        a = hang((0.195, -0.148 + 0.002 * b, 0.400 + 0.001 * late), 1.2 * b, 1.8 * late, 0.8 * b)
         breaths.append(pose(a, bent(LOOSE, 1.0 * late, 1.6 * late, 2.0 * b, 2.4 * b)))
     out["rest"] = Clip([p.q for p in breaths], [p.root for p in breaths], 14, True)
-    out["low"] = still(give((0.27, -0.36, 0.30), 70, 0, -8), bent(LOOSE, 10, 10, 10, 10))
-    out["dash"] = still(give((0.215, -0.215, 0.330), 84, -4, -4), bent(LOOSE, 26, 24, 22, 20))
-    out["creep"] = still(give((0.160, -0.165, 0.360), 76, -18, -16), bent(LOOSE, 8, 8, 7, 6))
+    out["low"] = still(hang((0.27, -0.36, 0.30), -10, 8, 8), bent(LOOSE, 4, 4, 4, 4))
+    out["dash"] = still(hang((0.220, -0.236, 0.378), 0, 10, 12), bent(LOOSE, 20, 18, 16, 14))
+    out["creep"] = still(hang((0.160, -0.165, 0.360), -4, -4, 4), bent(LOOSE, 5, 5, 4, 3))
     # Out of the way while the other hand cuts, and while it blocks.
-    out["aside"] = still(give((0.245, -0.235, 0.34), 76, -4, -8), bent(LOOSE, 12, 12, 10, 8))
-    out["guard"] = still(give((0.20, -0.22, 0.33), 84, -6, 0), bent(LOOSE, 26, 28, 26, 22))
+    out["aside"] = still(hang((0.245, -0.235, 0.34), -6, 8, 8), bent(LOOSE, 8, 8, 7, 6))
+    out["guard"] = still(hang((0.20, -0.22, 0.33), 0, 8, 12), bent(LOOSE, 20, 20, 18, 14))
 
     # ------------------------------------------------------------- the launcher
     #
@@ -196,12 +210,12 @@ def clips(arms, stand):
          (0.250, give((0.168, -0.138, 0.392), 44, 30, -2)),
          (0.400, give((0.172, -0.116, 0.384), 50, 14, -2)),
          (1.050, give((0.176, -0.122, 0.382), 53, 11, -4)),
-         (1.360, give((0.192, -0.142, 0.396), 68, 4, -10)),
-         (1.560, give((0.200, -0.161, 0.398), 95, -20, -31)),
-         (1.780, give((0.194, -0.145, 0.401), 78, -9, -22)),
+         (1.360, hang((0.192, -0.142, 0.396), -26, 14, 8)),
+         (1.560, hang((0.200, -0.161, 0.398), 12, -8, -6)),
+         (1.780, hang((0.194, -0.145, 0.401), -4, 3, 3)),
          (2.000, lazy)],
         [(0, PRESS), (0.045, PRESS), (0.110, FLUNG), (0.155, FLUNG), (0.235, bent(KEEN, 16, 20, 22, 18)),
-         (0.330, bent(KEEN, -6, -4, -2, -2)), (0.450, KEEN), (1.100, bent(KEEN, 1, 2, 3, 3)),
+         (0.330, bent(KEEN, 4, 6, 8, 8)), (0.450, WAITING), (1.100, bent(WAITING, 1, 2, 3, 3)),
          (1.450, bent(LOOSE, -4, -6, -9, -12)), (1.680, bent(LOOSE, 5, 7, 9, 10)), (2.000, LOOSE)], 2.0)
     # Nothing left to fire: the arm comes up all the same, the two fingers pull, nothing
     # happens, and they pull once more to be sure.
@@ -235,7 +249,7 @@ def clips(arms, stand):
         [(0, wheel((0.118, -0.082, 0.370), 6)), (0.09, wheel((0.084, -0.056, 0.428), -2)),
          (0.17, wheel((0.085, -0.060, 0.412), -8)), (0.36, wheel((0.116, -0.082, 0.388), 94)),
          (0.42, wheel((0.112, -0.078, 0.394), 85)), (0.48, wheel((0.115, -0.081, 0.390), 91)),
-         (0.58, wheel((0.114, -0.080, 0.391), 89)), (0.80, give((0.184, -0.130, 0.398), 60, 14, -4)), (1.00, lazy)],
+         (0.58, wheel((0.114, -0.080, 0.391), 89)), (0.80, hang((0.184, -0.130, 0.398), -26, 20, 12)), (1.00, lazy)],
         [(0, OPEN), (0.08, bent(OPEN, -6, -6, -6, -6)), (0.17, closed), (0.38, bent(closed, 6, 6, 6, 6)), (0.55, closed),
          (0.66, bent(OPEN, 0, 2, 4, 4)), (0.86, bent(LOOSE, 4, 6, 8, 8)), (1.00, LOOSE)], 1.0)
 
@@ -248,7 +262,7 @@ def clips(arms, stand):
          (0.23, Arm((0.152, -0.068, 0.400), (-0.48, 0.30, 0.8), (-0.35, 0.8, -0.2))),
          (0.40, Arm((0.200, -0.092, 0.285), (-0.42, 0.58, 0.7), (-0.05, 1, -0.45))),
          (0.54, Arm((0.196, -0.094, 0.295), (-0.44, 0.54, 0.7), (-0.10, 1, -0.4))),
-         (0.74, give((0.194, -0.132, 0.385), 68, 2, -10)), (0.95, lazy)],
+         (0.74, hang((0.194, -0.132, 0.385), -16, 12, 10)), (0.95, lazy)],
         [(0, point), (0.20, point), (0.32, hook), (0.52, hook), (0.70, bent(LOOSE, 6, 2, 10, 10)), (0.95, LOOSE)], 0.95)
 
     # BLACKOUT: the open hand is drawn past the face like a curtain, from left to right,
@@ -265,7 +279,7 @@ def clips(arms, stand):
     out["curtain"] = flow(
         [(0, side(0.270, -0.100, 0.330, 0.30, -0.5)), (0.10, side(0.255, -0.060, 0.330, 0.28, -0.5)),
          (0.34, side(0.060, -0.058, 0.340, 0.02, -0.7)), (0.50, side(-0.050, -0.092, 0.330, -0.28, -0.8)),
-         (0.61, side(-0.056, -0.112, 0.330, -0.36, -0.8)), (0.86, give((0.165, -0.168, 0.385), 90, -12, -14)), (1.10, lazy)],
+         (0.61, side(-0.056, -0.112, 0.330, -0.36, -0.8)), (0.86, hang((0.165, -0.168, 0.385), 6, 0, 6)), (1.10, lazy)],
         [(0, OPEN), (0.12, OPEN), (0.20, drawn(0.8)), (0.30, drawn(1.9)), (0.40, drawn(3.0)), (0.50, drawn(4.0)),
          (0.66, drawn(3.6)), (0.90, bent(LOOSE, 8, 10, 10, 10)), (1.10, LOOSE)], 1.1)
 
@@ -275,8 +289,8 @@ def clips(arms, stand):
     # Afterwards the hand is shaken out once.
     out["shake"] = flow(
         [(0, give((0.162, -0.118, 0.410), 44, 30, 6)), (0.12, give((0.176, -0.112, 0.380), 58, -26, -8)),
-         (0.22, give((0.180, -0.120, 0.385), 62, 34, 4)), (0.33, give((0.184, -0.122, 0.385), 62, -30, -10)),
-         (0.45, give((0.188, -0.130, 0.392), 70, 16, -2)), (0.60, give((0.192, -0.142, 0.397), 78, -20, -25)), (0.85, lazy)],
+         (0.22, give((0.180, -0.120, 0.385), 74, 34, 4)), (0.33, give((0.184, -0.122, 0.385), 84, -30, -10)),
+         (0.45, give((0.188, -0.130, 0.392), 92, 16, -2)), (0.60, hang((0.192, -0.142, 0.397), -4, -8, -4)), (0.85, lazy)],
         [(0, bent(OPEN, 6, 6, 6, 6)), (0.15, bent(LOOSE, 26, 28, 28, 26)), (0.25, FLUNG), (0.36, bent(LOOSE, 22, 24, 24, 20)),
          (0.48, bent(OPEN, 4, 4, 4, 4)), (0.64, bent(LOOSE, 8, 8, 8, 8)), (0.85, LOOSE)], 0.85)
 
@@ -286,27 +300,27 @@ def clips(arms, stand):
     def rolling(t):
         bump = lambda t: math.sin(math.pi * min(1, max(0, t / 0.42))) ** 2
         return bent(LOOSE, *(a * bump(t - 0.08 - 0.10 * (3 - f)) for f, a in enumerate((44, 46, 44, 38))))
-    turned = give((0.192, -0.134, 0.402), 70, -6, -12)
+    turned = hang((0.192, -0.134, 0.402), -14, 6, 8)
     out["roll"] = flow([(0, lazy), (0.35, turned), (0.70, turned), (1.15, lazy)],
                        [(i / 20, rolling(i / 20)) for i in range(24)], 1.15)
     # The whole hand is stretched, held for a moment and let go.
-    wide = shape([(-14, 4, 2), (-12, 5, 3), (-12, 6, 4), (-16, 6, 4)], (13, 3, -8, -19), (-20, 32, -8, -6))
-    strain = give((0.180, -0.112, 0.425), 58, 6, -4)
-    out["stretch"] = flow([(0, lazy), (0.55, strain), (1.05, strain.moved(0, 0.002, 0.004)), (1.60, give((0.197, -0.154, 0.397), 87, -18, -29)), (2.0, lazy)],
+    wide = shape([(-14, 4, 2), (-12, 5, 3), (-12, 6, 4), (-16, 6, 4)], (13, 3, -8, -19), (-14, 20, -6, -4))
+    strain = hang((0.182, -0.122, 0.412), 10, 0, 4)
+    out["stretch"] = flow([(0, lazy), (0.55, strain), (1.05, strain.moved(0, 0.002, 0.004)), (1.60, hang((0.197, -0.154, 0.397), 6, -6, -5)), (2.0, lazy)],
                           [(0, LOOSE), (0.12, bent(LOOSE, 8, 8, 8, 8)), (0.62, wide), (1.05, wide), (1.55, bent(LOOSE, 6, 8, 9, 9)), (2.0, LOOSE)], 2.0)
     # The thumb rubs over the tips of the first two fingers: at -1 it touches the index
     # finger, at 1 the middle one.
     def rubbing(s):
         return shape([(48 + 4 * s, 52 - 6 * s, 32), (50 - 3 * s, 56 + 4 * s, 34), (48, 58, 34), (50, 60, 36)],
                      (0, 0, 0, -2), (62 + 12 * s, 21 - 3 * s, 14 - 8 * s, 20 - 12 * s))
-    look = give((0.186, -0.126, 0.392), 64, 2, -10)
+    look = hang((0.186, -0.126, 0.392), -26, 14, 8)
     out["rub"] = flow([(0, lazy), (0.45, look), (1.6, look), (2.2, lazy)],
                       [(0, LOOSE), (0.40, rubbing(-1)), (0.62, rubbing(1)), (0.84, rubbing(-1)), (1.06, rubbing(1)),
                        (1.28, rubbing(-1)), (1.50, rubbing(0.6)), (2.05, LOOSE)], 2.2)
     # A glance at the lights of the launcher.
     seen = give((0.160, -0.098, 0.380), 38, 4, -8)
     out["glance"] = flow([(0, lazy), (0.45, seen), (0.80, give((0.158, -0.096, 0.378), 29, 8, -10)),
-                          (1.25, give((0.161, -0.099, 0.381), 42, 2, -8)), (1.85, give((0.198, -0.155, 0.398), 89, -16, -29)), (2.2, lazy)],
+                          (1.25, give((0.161, -0.099, 0.381), 42, 2, -8)), (1.85, hang((0.198, -0.155, 0.398), 8, -4, -5)), (2.2, lazy)],
                          [(0, LOOSE), (0.5, bent(LOOSE, 6, 10, 12, 12)), (1.2, bent(LOOSE, 2, 8, 10, 12)), (2.2, LOOSE)], 2.2)
 
     # ------------------------------------------------------------------- the rest

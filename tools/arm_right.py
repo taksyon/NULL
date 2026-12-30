@@ -36,20 +36,22 @@ from player_poses import EYE, blade_axes, blade_in_hand, hold, untwist
 # How the handle lies in the hand: diagonally, from the root of the index finger to the
 # heel. SLANT is the tangent of that angle. With a straight wrist the blade then stands at
 # about 113 degrees to the forearm, and in a cut it reaches out along the arm. PALM is the
-# way from the wrist to the middle of the grip: along the hand, and out of the palm. It is
-# the thickness of the hand plus half a handle, so the handle rests on the skin.
+# way from the wrist to the middle of the grip: along the hand, and out of the palm. The
+# handle lies half in the flesh, close to the roots of the fingers: that gives way in a firm
+# grip, and only from there do the fingers reach all the way round and back to the palm.
 SLANT = 0.42
-PALM = (0.080, 0.034)
+PALM = (0.084, 0.0235)
 # Half the thickness and half the depth of the handle, as in razor() in src/arsenal.rs.
-HANDLE = (0.0100, 0.0135)
+HANDLE = (0.0088, 0.0118)
 # The neck of a bottle, and a can (src/pickups.rs). They are held straighter.
 BOTTLE, CAN = 0.0185, 0.0332
 
 NAMES = ["rest", "ripple", "roll", "creep", "ready", "low", "dash", "cut_a", "cut_b", "cut_c", "cut_d", "thrust", "guard", "choke",
          "bottle", "can", "wave"]
 
-# Frames per second of the cuts. The blade covers 25 degrees in a sixtieth of a second.
-FINE = 120
+# Frames per second of the cuts. The blade covers 50 degrees in a sixtieth of a second, and the
+# smear behind it (streak.rs) shows every corner of its way.
+FINE = 240
 # Seconds one cut takes, with the way back. CUT in src/hero.rs.
 CUT = 0.70
 
@@ -65,14 +67,16 @@ def shapes(arms):
     return out
 
 
-def fist(arms, knuckle, middle, thumb, tip=0.62):
-    """A fist around the handle, from the angles of index and little finger. The fingers
-    go around the handle square to it, not square to the hand."""
+def fist(arms, fingers, thumb):
+    """A fist around the handle. For each finger, from the index to the little one: how far
+    knuckle, middle and last joint are bent, and how much of the way (in percent) it turns
+    from square to the hand to square to the handle. That much makes them lie side by side
+    without a gap, in a slanting row."""
     axis = shapes_axis(arms)
     out = arms.thumb(*thumb)
-    for f, angles in enumerate(cascade(knuckle, middle, tip), 1):
-        own = arms.straight[f][0]
-        out |= arms.finger(f, angles, axis=unit(own * 0.45 + axis * np.sign(axis @ own) * 0.55))
+    for f, (*angles, square) in enumerate(fingers, 1):
+        own, t = arms.straight[f][0], square / 100
+        out |= arms.finger(f, angles, axis=unit(own * (1 - t) + axis * np.sign(axis @ own) * t))
     return Grip(out)
 
 
@@ -83,13 +87,17 @@ def shapes_axis(arms):
 def grips(arms):
     """The fingers around all of that."""
     held = shapes(arms)
-    out = {name: arms.wrap(held[name]) for name in ("bottle", "can")}
-    # Tight: the thumb closes the ring over the index and the middle finger.
-    out["sword"] = fist(arms, (54, 70), (80, 86), (48, 18, 13, 43))
-    # At ease the little finger still holds on, the index finger and the thumb hardly do.
-    out["easy"] = fist(arms, (42, 69), (68, 86), (44, 22, 9, 34), 0.58)
-    # Every finger lifted a little off the handle, to be used one at a time.
-    out["open"] = fist(arms, (18, 40), (44, 58), (30, 34, 0, 16), 0.5)
+    # A can is too thick for the thumb to reach the fingers: it lies on the front of it.
+    out = {"bottle": arms.wrap(held["bottle"]), "can": arms.wrap(held["can"], goal=np.array([0.066, 0.040, 0.088]))}
+    # Tight: the cord sinks into the roots of the fingers, their tips come all the way round
+    # and press into the palm. The two at the top lie more across the hand than square to the
+    # handle, or they would be out of the thumb's reach: it comes round the other side, goes
+    # over the index finger and holds the middle one down with its tip.
+    out["sword"] = fist(arms, [(44, 92, 62, 39), (67, 96, 66, 46), (69, 96, 68, 68), (64, 104, 82, 82)], (44, -3, -7, 52))
+    # At ease the same hand with a little less strength. A cut closes it.
+    out["easy"] = fist(arms, [(42, 90, 60, 39), (65, 94, 63, 46), (66, 94, 64, 68), (61, 103, 80, 82)], (45, -1, -9, 55))
+    # Every finger lifted off the handle, to be used one at a time and in part.
+    out["open"] = fist(arms, [(24, 62, 32, 40), (44, 68, 36, 46), (50, 66, 36, 66), (40, 72, 38, 76)], (22, 18, -6, 38))
     out["fist"] = arms.fingers(cascade((70, 78), (96, 100), 0.62), 0, (46, -20, 26, 44))
     return out
 
@@ -154,7 +162,7 @@ def glide(times, values):
 
 def roll_over(blades, edges, soft=2.0):
     """The same edge directions, with every quick turn around the blade spread over `soft`
-    pictures before and after it."""
+    pictures of the clip before and after it."""
     side, angles, sides = edges[0], [], []
     for i, (b, e) in enumerate(zip(blades, edges)):
         if i:
@@ -185,6 +193,17 @@ def flick(grip, blade, edge, strength, most=44.0):
     return turn(blade, math.degrees(min(here - off, here + off, key=abs))) @ edge
 
 
+# How far the fist used to be turned around the handle when the ends of the cuts were drawn.
+DRAWN = 38
+
+
+def homeward(keys):
+    """The end of a cut leads into the pose at rest. The fist is turned less there than when
+    the cuts were drawn, so the last keys take that over little by little."""
+    share = lambda t: float(np.clip((t - 0.30) / 0.24, 0, 1))
+    return [(*k[:4], k[4] + (REST[3] - DRAWN) * share(k[0]) * (k[1:] != REST), k[5]) for k in keys]
+
+
 def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None, quick=None):
     """A movement of the blade as one flowing line.
 
@@ -210,11 +229,15 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None,
     for soft in (False, True):
         out = [stand.copy() for _ in moments]
         found = [wield(p, *m) for p, m in zip(out, moments)]
-        if soft or loop:
+        if soft:
             break
         # Where the blade passes the line of the forearm, the fist rolls over. Without this
         # it would do so between two pictures.
-        rolled = roll_over([m[1] for m in moments], found)
+        # A slow movement gets a tenth of a second for it, or the wrist snaps round. What goes
+        # round and round is laid out three times, so that its end fits its beginning.
+        times = 3 if loop else 1
+        rolled = roll_over([m[1] for m in moments] * times, found * times, 2.0 * fps / 120 if fps >= 120 else 0.10 * fps)
+        rolled = rolled[len(moments):2 * len(moments)] if loop else rolled
         if quick:
             strength = glide((0, quick[0], quick[0] + 0.05, quick[1] - 0.05, quick[1], duration), (0, 0, 1, 1, 0, 0))
             rolled = [flick(m[0], m[1], e, float(strength(i / fps)[0])) for i, (m, e) in enumerate(zip(moments, rolled))]
@@ -228,11 +251,11 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None,
 
 # Low at the right edge, the forearm coming out of the corner. The blade stands up,
 # leaning ahead and to the middle.
-REST = ((-0.250, -0.190, 0.425), (0.31, 0.80, 0.50), (-0.80, -1, -0.10), 38, (-0.02, 0, 0))
+REST = ((-0.250, -0.190, 0.425), (0.31, 0.80, 0.50), (-0.80, -1, -0.10), 22, (-0.02, 0, 0))
 # Sneaking: lower and closer to the body, the blade almost lies down.
 CREEP = ((-0.225, -0.198, 0.390), (0.66, 0.50, 0.56), (-0.80, -1, -0.10), -6, (-0.02, -0.02, 0))
 # In a fight it comes up, with the point towards the enemy.
-READY = ((-0.215, -0.150, 0.440), (0.32, 0.68, 0.66), (-0.90, -1, -0.10), 42, (-0.02, 0, 0.02))
+READY = ((-0.215, -0.150, 0.440), (0.32, 0.68, 0.66), (-0.90, -1, -0.10), 24, (-0.02, 0, 0.02))
 # Out of the way.
 LOW = ((-0.30, -0.36, 0.30), (0.25, 0.55, 0.80), (-0.4, -1, -0.10), 0, (0, 0, 0))
 # Across the picture, the edge up and out against the blow.
@@ -240,107 +263,120 @@ GUARD = ((-0.225, -0.135, 0.410), (0.82, 0.50, 0.28), (-1, -0.6, 0.1), -28, (0, 
 
 # The cuts. Each ends where the next one begins, so that they flow into each other:
 # down from the upper right, back from the left, down over the head, up from below.
-# The edge crosses the middle of the picture at 0.088 s. After that nothing ever stands
-# still: when the fist turns around, the blade is still going, and the elbow is later than
-# both.
+#
+# All of them have the same beat, and it is a hard one. 0.05 s to coil, with the whole arm
+# drawn back past the edge of the picture. Then the fist itself is thrown across, three
+# quarters of a metre in 0.06 s, with the edge in the middle at 0.088 s. It tears on past the
+# other edge of the picture, turns around out there and is back in a tenth of a second. Until
+# 0.40 s, when the next cut may come, it stays on the side it went to, still moving: there the
+# next one finds it. If there is none, one snap brings it home.
+# The shoulder goes along with all of this. Nobody sees it, and without it the arm would be
+# too short.
 
 CUT_A = [(0.000, *REST),
-         (0.038, (-0.285, -0.030, 0.350), (-0.38, 0.90, -0.10), (-1, -0.45, -0.3), 0, (0, 0, 0)),
-         (0.066, (-0.210, -0.020, 0.410), (-0.02, 0.94, 0.33), (-1, -0.30, -0.2), 0, (-0.02, 0.02, 0.00)),
-         (0.088, (-0.105, -0.070, 0.430), (0.54, 0.63, 0.55), (-1, -0.60, -0.2), 25, (-0.02, 0.01, 0.01)),
-         (0.112, (-0.010, -0.120, 0.430), (0.90, 0.16, 0.40), (-0.9, -0.9, -0.1), 25, (0.02, -0.01, 0.02)),
-         (0.150, (0.050, -0.150, 0.415), (0.96, -0.20, 0.20), (-0.7, -1, -0.1), 10, (0.05, -0.03, 0.03)),
-         (0.190, (0.066, -0.163, 0.405), (0.93, -0.35, 0.12), (-0.7, -1, -0.1), 5, (0.06, -0.04, 0.03)),
-         (0.240, (0.045, -0.178, 0.402), (0.95, -0.24, 0.18), (-0.7, -1, -0.1), 5, (0.05, -0.04, 0.02)),
-         (0.320, (-0.050, -0.196, 0.405), (0.90, 0.10, 0.42), (-0.8, -1, -0.1), 12, (0.02, -0.03, 0.01)),
-         (0.430, (-0.190, -0.198, 0.416), (0.58, 0.64, 0.50), (-0.8, -1, -0.1), 28, (0, -0.01, 0)),
-         (0.540, (-0.256, -0.186, 0.427), (0.28, 0.82, 0.50), (-0.8, -1, -0.1), 39, (-0.02, 0, 0)),
+         (0.046, (-0.335, 0.095, 0.310), (-0.55, 0.66, -0.50), (-1, -0.35, -0.3), 0, (-0.06, 0.04, -0.04)),
+         (0.064, (-0.300, 0.090, 0.370), (-0.30, 0.93, 0.20), (-0.6, -0.8, -0.1), 0, (-0.05, 0.05, 0.02)),
+         (0.088, (-0.135, -0.040, 0.430), (0.56, 0.62, 0.55), (0.1, -1, 0.1), 12, (0.02, 0.01, 0.06)),
+         (0.108, (0.095, -0.135, 0.435), (0.96, 0.06, 0.27), (0, -1, 0), 12, (0.13, -0.02, 0.09)),
+         (0.130, (0.265, -0.205, 0.385), (0.92, -0.38, 0.00), (-0.7, -1, -0.1), 5, (0.18, -0.05, 0.07)),
+         (0.152, (0.310, -0.228, 0.360), (0.84, -0.52, -0.16), (-0.6, -1, -0.1), 0, (0.20, -0.06, 0.05)),
+         (0.198, (0.215, -0.190, 0.382), (0.94, -0.24, 0.26), (-0.6, -1, -0.1), 3, (0.14, -0.05, 0.04)),
+         (0.262, (0.085, -0.172, 0.402), (0.92, 0.10, 0.38), (-0.7, -1, -0.1), 10, (0.08, -0.03, 0.03)),
+         (0.390, (-0.050, -0.176, 0.418), (0.79, 0.40, 0.46), (-0.8, -1, -0.1), 22, (0.02, -0.02, 0.01)),
+         (0.455, (-0.225, -0.170, 0.430), (0.38, 0.79, 0.48), (-0.8, -1, -0.1), 34, (-0.01, 0, 0)),
+         (0.505, (-0.270, -0.182, 0.425), (0.17, 0.87, 0.47), (-0.8, -1, -0.1), 40, (-0.02, 0, 0)),
+         (0.600, *REST),
          (CUT, *REST)]
 # The arm lies across the chest and whips open.
-CUT_B = [(0.000, (-0.100, -0.198, 0.405), (0.82, 0.30, 0.46), (-0.8, -1, -0.1), 15, (0.02, -0.02, 0.01)),
-         (0.040, (0.070, -0.120, 0.375), (0.90, 0.20, -0.14), (-0.5, -0.8, 0.4), 0, (0.10, 0, 0.05)),
-         (0.066, (0.030, -0.100, 0.420), (0.90, 0.30, 0.34), (0.1, -1, 0.2), 0, (0.14, -0.01, 0.05)),
-         (0.088, (-0.060, -0.100, 0.440), (0.44, 0.52, 0.73), (0.5, -1, 0), 0, (0.15, -0.02, 0.05)),
-         (0.112, (-0.170, -0.092, 0.440), (-0.36, 0.56, 0.74), (0.4, -1, 0), 0, (0.10, -0.02, 0.04)),
-         (0.150, (-0.255, -0.080, 0.420), (-0.84, 0.46, 0.28), (0.1, -1, 0), 0, (0.03, -0.01, 0.02)),
-         (0.190, (-0.284, -0.070, 0.405), (-0.89, 0.44, 0.02), (-0.2, -1, 0), 0, (0, 0, 0)),
-         (0.240, (-0.290, -0.076, 0.396), (-0.80, 0.60, -0.08), (-0.4, -1, 0), 4, (-0.01, 0, 0)),
-         (0.320, (-0.284, -0.110, 0.396), (-0.46, 0.88, 0.12), (-0.6, -1, 0), 14, (-0.02, 0, 0)),
-         (0.430, (-0.268, -0.165, 0.412), (0.06, 0.90, 0.42), (-0.7, -1, -0.1), 30, (-0.02, 0, 0)),
-         (0.540, (-0.254, -0.196, 0.425), (0.35, 0.77, 0.53), (-0.8, -1, -0.1), 39, (-0.02, 0, 0)),
+CUT_B = [(0.000, (0.020, -0.190, 0.405), (0.88, 0.28, 0.40), (-0.8, -1, -0.1), 15, (0.06, -0.02, 0.01)),
+         (0.046, (0.265, -0.120, 0.330), (0.90, 0.12, -0.40), (-0.5, -0.8, 0.4), 0, (0.18, 0, 0.05)),
+         (0.064, (0.205, -0.100, 0.385), (0.96, 0.22, 0.18), (0.1, -1, 0.2), 0, (0.20, -0.01, 0.06)),
+         (0.088, (-0.030, -0.085, 0.440), (0.52, 0.42, 0.74), (0.5, -1, 0), 0, (0.17, -0.02, 0.07)),
+         (0.108, (-0.205, -0.050, 0.430), (-0.45, 0.54, 0.71), (0.4, -1, 0), 0, (0.08, -0.01, 0.06)),
+         (0.130, (-0.335, -0.030, 0.380), (-0.93, 0.36, 0.10), (0.1, -1, 0), 0, (-0.02, 0, 0.03)),
+         (0.152, (-0.385, -0.015, 0.345), (-0.90, 0.38, -0.22), (-0.2, -1, 0), 0, (-0.05, 0.01, 0)),
+         (0.198, (-0.340, -0.055, 0.372), (-0.78, 0.62, -0.02), (-0.4, -1, 0), 6, (-0.04, 0.01, 0)),
+         (0.275, (-0.282, -0.142, 0.406), (-0.18, 0.94, 0.30), (-0.6, -1, 0), 20, (-0.03, 0, 0)),
+         (0.350, (-0.246, -0.190, 0.428), (0.30, 0.79, 0.53), (-0.7, -1, -0.1), 36, (-0.02, 0, 0)),
+         (0.410, (-0.238, -0.200, 0.430), (0.42, 0.72, 0.55), (-0.8, -1, -0.1), 41, (-0.02, 0, 0)),
+         (0.520, *REST),
          (CUT, *REST)]
 # Over the head and down through the middle, almost straight.
 CUT_C = [(0.000, *REST),
-         (0.042, (-0.195, 0.045, 0.335), (-0.10, 0.82, -0.52), (-1, -0.1, 0.1), 0, (-0.02, 0.04, 0)),
-         (0.066, (-0.160, 0.040, 0.405), (0.04, 0.99, 0.12), (-1, -0.2, 0), 0, (-0.02, 0.05, 0.01)),
-         (0.088, (-0.105, -0.040, 0.430), (0.30, 0.78, 0.55), (-0.8, -0.9, 0), 12, (-0.01, 0.03, 0.02)),
-         (0.112, (-0.060, -0.112, 0.435), (0.60, 0.14, 0.78), (-0.6, -1, 0), 12, (0.01, 0.02, 0.03)),
-         (0.150, (-0.015, -0.158, 0.415), (0.78, -0.36, 0.51), (-0.9, -0.9, 0), 5, (0.03, -0.01, 0.03)),
-         (0.190, (0.005, -0.176, 0.405), (0.84, -0.48, 0.25), (-0.8, -1, 0), 0, (0.04, -0.03, 0.02)),
-         (0.240, (0.000, -0.190, 0.402), (0.90, -0.34, 0.26), (-0.8, -1, 0), 0, (0.04, -0.04, 0.02)),
-         (0.320, (-0.070, -0.200, 0.405), (0.88, 0.08, 0.46), (-0.8, -1, 0), 10, (0.02, -0.03, 0.01)),
-         (0.430, (-0.200, -0.200, 0.416), (0.57, 0.64, 0.51), (-0.8, -1, -0.1), 28, (0, -0.01, 0)),
-         (0.540, (-0.256, -0.187, 0.427), (0.28, 0.82, 0.50), (-0.8, -1, -0.1), 39, (-0.02, 0, 0)),
+         (0.046, (-0.180, 0.145, 0.300), (-0.16, 0.72, -0.68), (-0.7, -1, 0.3), 0, (-0.03, 0.09, -0.02)),
+         (0.064, (-0.155, 0.135, 0.385), (-0.04, 0.99, 0.08), (-1, -0.2, 0), 0, (-0.02, 0.09, 0.03)),
+         (0.088, (-0.090, -0.010, 0.445), (0.26, 0.66, 0.70), (-0.8, -0.9, 0), 8, (0.01, 0.04, 0.08)),
+         (0.108, (-0.020, -0.130, 0.440), (0.48, -0.02, 0.88), (-0.6, -1, 0), 8, (0.04, 0, 0.08)),
+         (0.130, (0.030, -0.215, 0.395), (0.62, -0.68, 0.39), (-0.8, -1, 0), 0, (0.06, -0.04, 0.06)),
+         (0.152, (0.055, -0.245, 0.370), (0.70, -0.70, 0.12), (-0.8, -1, 0), 0, (0.08, -0.06, 0.04)),
+         (0.198, (0.040, -0.208, 0.386), (0.89, -0.32, 0.30), (-0.8, -1, 0), 0, (0.07, -0.05, 0.03)),
+         (0.262, (-0.015, -0.184, 0.404), (0.90, 0.08, 0.42), (-0.8, -1, 0), 8, (0.04, -0.04, 0.02)),
+         (0.390, (-0.100, -0.186, 0.416), (0.78, 0.40, 0.48), (-0.8, -1, -0.1), 20, (0.01, -0.02, 0.01)),
+         (0.455, (-0.230, -0.174, 0.428), (0.39, 0.78, 0.49), (-0.8, -1, -0.1), 34, (-0.01, 0, 0)),
+         (0.505, (-0.268, -0.182, 0.426), (0.18, 0.87, 0.47), (-0.8, -1, -0.1), 40, (-0.02, 0, 0)),
+         (0.600, *REST),
          (CUT, *REST)]
 # From below on the left up past the right ear.
-CUT_D = [(0.000, (-0.110, -0.202, 0.405), (0.82, 0.28, 0.48), (-0.8, -1, -0.1), 14, (0.01, -0.02, 0)),
-         (0.042, (0.060, -0.180, 0.385), (0.90, -0.42, 0.06), (-0.5, -1, 0.3), 0, (0.10, -0.02, 0.05)),
-         (0.066, (0.015, -0.155, 0.420), (0.92, -0.04, 0.38), (0.1, -1, 0.2), 0, (0.14, -0.03, 0.05)),
-         (0.088, (-0.070, -0.110, 0.438), (0.56, 0.46, 0.68), (0.5, -1, 0), 0, (0.15, -0.04, 0.05)),
-         (0.112, (-0.165, -0.040, 0.430), (-0.08, 0.86, 0.50), (-0.2, -1, 0), 0, (0.11, -0.03, 0.04)),
-         (0.150, (-0.240, 0.020, 0.405), (-0.52, 0.85, 0.04), (-0.3, -1, 0), 0, (0.04, 0, 0.02)),
-         (0.190, (-0.264, 0.036, 0.392), (-0.60, 0.76, -0.24), (-0.4, -1, 0), 0, (0, 0.02, 0)),
-         (0.240, (-0.274, 0.022, 0.386), (-0.54, 0.80, -0.26), (-0.5, -1, 0), 4, (-0.01, 0.02, 0)),
-         (0.320, (-0.276, -0.045, 0.390), (-0.32, 0.94, -0.02), (-0.6, -1, 0), 14, (-0.02, 0.02, 0)),
-         (0.430, (-0.266, -0.145, 0.410), (0.08, 0.91, 0.39), (-0.7, -1, -0.1), 30, (-0.02, 0, 0)),
-         (0.540, (-0.254, -0.195, 0.425), (0.34, 0.78, 0.52), (-0.8, -1, -0.1), 39, (-0.02, 0, 0)),
+CUT_D = [(0.000, (-0.020, -0.210, 0.400), (0.88, 0.20, 0.44), (-0.8, -1, -0.1), 12, (0.04, -0.03, 0.01)),
+         (0.046, (0.215, -0.225, 0.345), (0.88, -0.46, -0.10), (-0.5, -1, 0.3), 0, (0.16, -0.05, 0.05)),
+         (0.064, (0.165, -0.200, 0.395), (0.93, -0.28, 0.24), (0.1, -1, 0.2), 0, (0.20, -0.05, 0.06)),
+         (0.088, (-0.045, -0.095, 0.440), (0.72, 0.36, 0.60), (0.6, -1, 0), 0, (0.20, -0.05, 0.07)),
+         (0.108, (-0.180, 0.040, 0.430), (0.05, 0.86, 0.51), (0.8, -1, 0), 0, (0.14, 0, 0.06)),
+         (0.130, (-0.295, 0.130, 0.370), (-0.64, 0.76, -0.12), (0.25, -1, 0), 0, (0.03, 0.04, 0.02)),
+         (0.152, (-0.345, 0.162, 0.330), (-0.70, 0.62, -0.36), (-0.3, -1, 0), 0, (-0.03, 0.06, 0)),
+         (0.198, (-0.330, 0.090, 0.355), (-0.60, 0.79, -0.10), (-0.5, -1, 0), 4, (-0.04, 0.05, 0)),
+         (0.275, (-0.280, -0.090, 0.402), (-0.12, 0.95, 0.29), (-0.6, -1, 0), 20, (-0.03, 0.02, 0)),
+         (0.350, (-0.246, -0.186, 0.428), (0.30, 0.80, 0.52), (-0.7, -1, -0.1), 36, (-0.02, 0, 0)),
+         (0.410, (-0.238, -0.201, 0.430), (0.42, 0.72, 0.55), (-0.8, -1, -0.1), 41, (-0.02, 0, 0)),
+         (0.520, *REST),
          (CUT, *REST)]
-# Drawn back to the ribs until only the point is in the picture, then forward along the
-# blade's own line. It comes from the lower right and slides through the middle: seen from
-# right behind, a blade is only a dot. The fist rolls over on the way, and the steel is
-# torn out to the right.
+# Drawn back to the ribs until only the point is in the picture, then the whole shoulder is
+# thrown behind it along the blade's own line. It comes from the lower right and slides through
+# the middle: seen from right behind, a blade is only a dot. The fist rolls over on the way,
+# and the steel is torn out to the right.
 THRUST = [(0.000, *REST),
-          (0.045, (-0.385, -0.190, 0.270), (0.44, 0.24, 0.86), (-1, -0.60, 0), 0, (-0.10, 0, -0.02)),
-          (0.066, (-0.285, -0.165, 0.365), (0.44, 0.24, 0.86), (-1, -0.50, 0.2), 0, (-0.11, 0, 0.06)),
-          (0.088, (-0.165, -0.125, 0.470), (0.42, 0.22, 0.88), (-1, -0.45, 0.4), 0, (-0.10, 0, 0.14)),
-          (0.112, (-0.108, -0.106, 0.485), (0.39, 0.21, 0.89), (-1, -0.45, 0.4), 0, (-0.08, 0.01, 0.18)),
-          (0.138, (-0.098, -0.108, 0.490), (0.41, 0.19, 0.89), (-1, -0.45, 0.4), 0, (-0.08, 0.01, 0.18)),
-          (0.196, (-0.190, -0.125, 0.430), (0.34, 0.27, 0.90), (-1, -0.55, 0.3), 0, (-0.09, 0, 0.10)),
-          (0.265, (-0.275, -0.140, 0.385), (0.10, 0.50, 0.86), (-1, -0.70, 0.1), 0, (-0.06, 0, 0.02)),
-          (0.340, (-0.286, -0.160, 0.385), (0.08, 0.72, 0.69), (-0.9, -0.85, 0), 0, (-0.03, 0, 0)),
-          (0.450, (-0.262, -0.184, 0.412), (0.22, 0.81, 0.54), (-0.85, -1, -0.1), 0, (-0.02, 0, 0)),
-          (CUT, *REST)]
+          (0.048, (-0.420, -0.190, 0.200), (0.44, 0.24, 0.86), (-1, 0.00, -0.1), 0, (-0.12, 0, -0.08)),
+          (0.066, (-0.300, -0.160, 0.350), (0.44, 0.24, 0.86), (-1, 0.10, -0.1), 0, (-0.12, 0, 0.06)),
+          (0.088, (-0.115, -0.105, 0.560), (0.42, 0.21, 0.88), (-1, 0.10, 0.0), 0, (-0.08, 0, 0.22)),
+          (0.108, (-0.060, -0.082, 0.610), (0.39, 0.20, 0.90), (-1, 0.10, 0.0), 0, (-0.05, 0.01, 0.28)),
+          (0.122, (-0.062, -0.086, 0.605), (0.41, 0.17, 0.90), (-1, 0.10, 0.0), 0, (-0.05, 0.01, 0.27)),
+          (0.168, (-0.215, -0.115, 0.440), (0.30, 0.30, 0.90), (-1, -0.20, 0.1), 0, (-0.09, 0, 0.10)),
+          (0.220, (-0.330, -0.120, 0.345), (-0.06, 0.62, 0.78), (-1, -0.70, 0.1), 0, (-0.07, 0, 0)),
+          (0.300, (-0.300, -0.155, 0.380), (0.04, 0.80, 0.60), (-0.9, -0.85, 0), 0, (-0.03, 0, 0)),
+          (0.390, (-0.252, -0.188, 0.422), (0.30, 0.79, 0.52), (-0.85, -1, -0.1), 0, (-0.02, 0, 0)),
+          (0.500, *REST), (CUT, *REST)]
 
 # Sprinting: the arm pumps with the steps, one time for two of them. The fist draws an
 # egg: forward and up to the middle, back low along the ribs. The tip nods after it.
-PUMP = [(0.00, (-0.215, -0.165, 0.455), (0.34, 0.62, 0.70), (-0.7, -1, -0.10), 34, (0, 0, 0.03)),
-        (0.12, (-0.215, -0.160, 0.450), (0.36, 0.70, 0.62), (-0.7, -1, -0.10), 34, (0, 0, 0.03)),
-        (0.35, (-0.262, -0.205, 0.365), (0.34, 0.84, 0.42), (-0.8, -1, -0.15), 38, (-0.01, 0, -0.01)),
-        (0.52, (-0.285, -0.232, 0.310), (0.30, 0.83, 0.47), (-0.8, -1, -0.20), 40, (-0.02, 0, -0.04)),
-        (0.66, (-0.282, -0.226, 0.318), (0.27, 0.76, 0.59), (-0.8, -1, -0.20), 40, (-0.02, 0, -0.04)),
-        (0.84, (-0.240, -0.186, 0.405), (0.29, 0.64, 0.71), (-0.8, -1, -0.15), 36, (-0.01, 0, 0))]
+PUMP = [(0.00, (-0.215, -0.165, 0.455), (0.34, 0.62, 0.70), (-0.7, -1, -0.10), 20, (0, 0, 0.03)),
+        (0.12, (-0.215, -0.160, 0.450), (0.36, 0.70, 0.62), (-0.7, -1, -0.10), 20, (0, 0, 0.03)),
+        (0.35, (-0.262, -0.205, 0.365), (0.34, 0.84, 0.42), (-0.8, -1, -0.15), 22, (-0.01, 0, -0.01)),
+        (0.52, (-0.285, -0.232, 0.310), (0.30, 0.83, 0.47), (-0.8, -1, -0.20), 24, (-0.02, 0, -0.04)),
+        (0.66, (-0.282, -0.226, 0.318), (0.27, 0.76, 0.59), (-0.8, -1, -0.20), 24, (-0.02, 0, -0.04)),
+        (0.84, (-0.240, -0.186, 0.405), (0.29, 0.64, 0.71), (-0.8, -1, -0.15), 21, (-0.01, 0, 0))]
 
 # Once in a while, at ease: the wrist rolls once and the tip draws a circle.
 ROLL = [(0.00, *REST),
-        (0.22, (-0.248, -0.188, 0.425), (0.16, 0.83, 0.53), (-0.80, -1, -0.10), 38, (-0.02, 0, 0)),
-        (0.50, (-0.244, -0.184, 0.428), (0.12, 0.66, 0.74), (-0.82, -1, -0.10), 38, (-0.02, 0, 0)),
-        (0.78, (-0.238, -0.180, 0.430), (0.32, 0.55, 0.77), (-0.85, -1, -0.10), 44, (-0.02, 0, 0)),
-        (1.02, (-0.240, -0.182, 0.428), (0.51, 0.65, 0.56), (-0.85, -1, -0.10), 50, (-0.02, 0, 0)),
-        (1.26, (-0.248, -0.188, 0.425), (0.42, 0.82, 0.38), (-0.82, -1, -0.10), 44, (-0.02, 0, 0)),
-        (1.55, (-0.250, -0.191, 0.425), (0.28, 0.82, 0.50), (-0.80, -1, -0.10), 39, (-0.02, 0, 0)),
+        (0.22, (-0.248, -0.188, 0.425), (0.16, 0.83, 0.53), (-0.80, -1, -0.10), 22, (-0.02, 0, 0)),
+        (0.50, (-0.244, -0.184, 0.428), (0.12, 0.66, 0.74), (-0.82, -1, -0.10), 22, (-0.02, 0, 0)),
+        (0.78, (-0.238, -0.180, 0.430), (0.32, 0.55, 0.77), (-0.85, -1, -0.10), 28, (-0.02, 0, 0)),
+        (1.02, (-0.240, -0.182, 0.428), (0.51, 0.65, 0.56), (-0.85, -1, -0.10), 34, (-0.02, 0, 0)),
+        (1.26, (-0.248, -0.188, 0.425), (0.42, 0.82, 0.38), (-0.82, -1, -0.10), 28, (-0.02, 0, 0)),
+        (1.55, (-0.250, -0.191, 0.425), (0.28, 0.82, 0.50), (-0.80, -1, -0.10), 23, (-0.02, 0, 0)),
         (1.80, *REST)]
 
 
 def ripple(rest, easy, loose):
     """Once in a while, at ease: the fingers let go and close again, one after the other
-    from the little finger to the index, and the thumb settles last."""
+    from the little finger to the index."""
     out = []
     lift = lambda t, at: math.sin(math.pi * np.clip((t - at) / 0.62, 0, 1)) ** 2
     for i in range(43):
         t = i / 30
         grip = easy
-        for f, at in ((4, 0.04), (3, 0.17), (2, 0.30), (1, 0.43), (0, 0.62)):
-            grip = grip.with_finger(f, easy.mix(loose, lift(t, at) * (0.55 if f else 0.7)))
+        # The thumb lies on the first two fingers and has to make room for them.
+        for f, at, much in ((4, 0.04, 0.6), (3, 0.17, 0.55), (2, 0.30, 0.4), (1, 0.43, 0.4), (0, 0.36, 0.55)):
+            grip = grip.with_finger(f, easy.mix(loose, lift(t, at) * much))
         p = rest.copy()
         p.fingers("R", grip)
         out.append(p)
@@ -372,8 +408,8 @@ def clips(arms, stand, only=None):
     rest = pose(*REST, easy)
     # Where the edge looks in the pose at rest, and during a thrust: to the left.
     home = wield(stand.copy(), EYE + np.asarray(REST[0]), *REST[1:4], np.asarray(REST[4], float))
-    left = [(0, home), (0.045, (0.70, -0.65, -0.20)), (0.066, (0.80, -0.55, -0.25)), (0.112, (0.90, 0.10, -0.42)),
-            (0.138, (0.90, 0.10, -0.42)), (0.265, (0.90, -0.35, 0.10)), (0.450, home), (CUT, home)]
+    left = [(0, home), (0.048, (0.70, -0.65, -0.20)), (0.066, (0.80, -0.55, -0.25)), (0.108, (0.90, 0.10, -0.42)),
+            (0.122, (0.90, 0.10, -0.42)), (0.220, (0.90, -0.35, 0.10)), (0.390, home), (CUT, home)]
     # Around somebody's throat.
     choke = stand.copy()
     choke.arm("R", EYE + [0.03, -0.23, 0.44], (-1, -0.5, 0.3))
@@ -385,11 +421,11 @@ def clips(arms, stand, only=None):
     bottle.fingers("R", held["bottle"])
     can.fingers("R", held["can"])
     cut = lambda name, keys, edges=None, quick=None: (
-        stroke(stand, keys, tight, edges=edges, quick=quick) if only is None or name in only else None)
+        stroke(stand, homeward(keys), tight, edges=edges, quick=quick) if only is None or name in only else None)
     pump = [*PUMP, (1.0, *PUMP[0][1:])]
     out = {"rest": hold(rest), "ripple": ripple(rest, easy, held["open"]),
            "roll": stroke(stand, ROLL, easy, ROLL[-1][0], 30), "creep": hold(pose(*CREEP, easy)), "ready": hold(pose(*READY)), "low": hold(pose(*LOW, easy)),
-           "dash": stroke(stand, pump, tight, 1.0, 24, True), "cut_a": cut("cut_a", CUT_A, quick=(0.30, 0.56)), "cut_b": cut("cut_b", CUT_B), "cut_c": cut("cut_c", CUT_C, quick=(0.30, 0.56)),
+           "dash": stroke(stand, pump, tight, 1.0, 24, True), "cut_a": cut("cut_a", CUT_A, quick=(0.27, 0.52)), "cut_b": cut("cut_b", CUT_B), "cut_c": cut("cut_c", CUT_C, quick=(0.27, 0.52)),
            "cut_d": cut("cut_d", CUT_D), "thrust": cut("thrust", THRUST, left), "guard": hold(pose(*GUARD)), "choke": hold(choke),
            "bottle": hold(bottle), "can": hold(can),
            "wave": wave(arms, pose((-0.135, -0.100, 0.330), (0.10, 0.80, 0.50), (-0.5, -1, 0), 0, (0, 0, 0)), tight)}

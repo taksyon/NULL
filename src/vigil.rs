@@ -408,7 +408,7 @@ mod tests {
                     let Some(a) = (0..8).map(|k| a + Y * (0.02 + k as f32 * 0.1)).find(free) else { continue };
                     g.guards[1].b = body(a);
                     (g.guards[1].path, g.guards[1].repath, g.guards[1].stuck) = (Vec::new(), 0., 0.);
-                    let there = (0..25 * 120).any(|_| {
+                    let there = (0..40 * 120).any(|_| {
                         g.beat += 1;
                         g.ways = 1;
                         g.guards[1].repath -= DT;

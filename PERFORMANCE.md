@@ -1,3 +1,7 @@
+# Eighth playtest build, 2026-12-30
+
+2560×1600, no visible window, 240 pictures per mode, two rounds, RTX 4090: FULL 215, 215, LOW 310, 304, ROOMS 321, 315 FPS. That is the seventh build within the noise, although every person now has feet that are followed and every guard springs for weapon and head: 2.4 instead of 1.7 microseconds for each person in a picture.
+
 # Seventh playtest build, 2026-12-30
 
 2560×1600, no visible window, 240 pictures per mode, sixth build and this one in turns, two rounds, load 1.5 to 4. RTX 4090. All pixels drawn in both. Compare only within this table.

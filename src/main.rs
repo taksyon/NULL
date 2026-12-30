@@ -66,6 +66,7 @@ mod heave;
 mod headwork;
 mod cuts;
 // What a blow does to the body that takes it.
+mod drill;
 mod reel;
 // Where the picture is taken from.
 mod boom;
@@ -75,6 +76,7 @@ use rift::Rift;
 use physics::*;
 // Feet that step when somebody turns on the spot.
 mod soles;
+mod tread;
 mod motion;
 use motion::*;
 mod gait;
@@ -732,10 +734,12 @@ impl Store for Motion {
     fn put(&self, out: &mut Vec<u8>) {
         (self.act as u8).put(out);
         (self.last as u8).put(out);
-        for v in [self.time, self.last_time, self.blend, self.travel, self.speed, self.trail, self.rise] {
+        for v in [self.time, self.last_time, self.blend, self.travel, self.speed, self.cycle, self.heading, self.trail, self.rise, self.umbrella] {
             v.put(out);
         }
         ((self.supine + 1) as u8).put(out);
+        // Steps are heard, and glass crunches, when a foot lands.
+        self.tread.put(out);
     }
     fn get(data: &mut &[u8]) -> Option<Self> {
         let act = |i: u8| Act::ALL.get(i as usize).copied();
@@ -750,16 +754,21 @@ impl Store for Motion {
             &mut m.blend,
             &mut m.travel,
             &mut m.speed,
+            &mut m.cycle,
+            &mut m.heading,
             &mut m.trail,
             &mut m.rise,
+            &mut m.umbrella,
         ] {
             *v = f32::get(data)?;
         }
         m.supine = u8::get(data)?.min(2) as i8 - 1;
+        m.tread = tread::Tread::get(data)?;
         Some(m)
     }
     fn shape(out: &mut String) {
-        out.push_str("Motion4");
+        out.push_str("Motion6");
+        tread::Tread::shape(out);
     }
 }
 impl Store for Look {

@@ -13,6 +13,11 @@ use super::*;
 pub(super) fn fist(whole: bool) -> V {
     if whole { V(-0.27, 0.30, 0.08) } else { V(-0.27, 0.150, 0.33) }
 }
+/// On the way up the arm goes a little too far: it is thrown there, not lifted.
+pub(super) fn flung(g: &Game) -> V {
+    let up = g.poise.dive;
+    V(-0.03, 0.06, -0.05) * (4. * up * (1. - up)).powi(2)
+}
 /// Nobody holds an arm perfectly still in the wind of a fall. Gone right before the
 /// impact, where the scene takes over.
 pub(super) fn sway(g: &Game) -> V {
@@ -32,13 +37,20 @@ pub(super) fn target(eye: Frame) -> V {
 
 /// One moment of the falling cut: seconds, the fist as above, and where the tip points.
 struct Key(f32, V, V);
-/// Down past the right knee, flat across the ground to the left, and to rest there.
-const PATH: [Key; 5] = [
-    Key(0.00, V(-0.27, 0.150, 0.33), V(0.25, -0.75, 0.6)),
-    Key(0.09, V(-0.25, -0.08, 0.46), V(-0.22, -0.60, 0.76)),
-    Key(0.16, V(-0.10, -0.17, 0.52), V(0.18, -0.40, 0.90)),
-    Key(0.26, V(0.09, -0.19, 0.48), V(0.80, -0.26, 0.54)),
-    Key(0.40, V(0.15, -0.21, 0.42), V(0.97, -0.20, 0.12)),
+/// It has the beat of the cuts in cuts.rs. First the whole arm is torn back over the shoulder,
+/// for three pictures. Then it is thrown across, three quarters of a metre in 0.06 s, with the
+/// tip looking down at the ground it scrapes along. It is in the middle of the picture when
+/// the boots meet the ground. Then it tears on past the left edge, turns around out there and comes to rest.
+const PATH: [Key; 9] = [
+    Key(0.000, V(-0.27, 0.150, 0.33), V(0.25, -0.75, 0.6)),
+    Key(0.040, V(-0.36, 0.210, 0.27), V(-0.55, -0.36, 0.72)),
+    Key(0.070, V(-0.33, 0.110, 0.38), V(-0.84, -0.34, 0.42)),
+    Key(0.092, V(-0.19, 0.045, 0.48), V(-0.40, -0.50, 0.77)),
+    Key(0.112, V(0.00, -0.010, 0.49), V(0.42, -0.52, 0.74)),
+    Key(0.135, V(0.18, -0.060, 0.43), V(0.90, -0.34, 0.28)),
+    Key(0.165, V(0.29, -0.110, 0.35), V(0.88, -0.30, -0.30)),
+    Key(0.240, V(0.22, -0.150, 0.39), V(0.97, -0.10, 0.20)),
+    Key(0.400, V(0.13, -0.195, 0.41), V(0.93, 0.08, 0.35)),
 ];
 /// The fist and the tip `t` seconds into the cut. A curve through all the keys that does
 /// not stop at any of them.
@@ -94,16 +106,28 @@ pub(super) fn body(g: &Game, parents: &[usize; BONES], pose: &mut Pose) {
 mod tests {
     use super::*;
 
-    /// The cut starts where the raised blade is, and goes without a stop to the left.
+    /// The cut starts where the raised blade is and crosses the view in one go, as hard as
+    /// every other cut and just when the boots are down.
     #[test]
     fn the_falling_cut_is_one_movement() {
         assert!((stroke(0.).0 - fist(false)).len() < 0.001);
         let mut last = stroke(0.);
-        for i in 1..=80 {
-            let now = stroke(i as f32 / 120.);
-            assert!((now.0 - last.0).len() < 0.06 && now.1.dot(last.1) > 0.9, "{i}: {:?} {:?}", last, now);
+        let (mut fast, mut across) = (0f32, 9.);
+        for i in 1..=160 {
+            let t = i as f32 / 240.;
+            let now = stroke(t);
+            let way = (now.0 - last.0).len();
+            // Three pictures at 60 a second for the way across, and never two poses with nothing
+            // in between.
+            assert!(way < 0.065 && now.1.dot(last.1) > 0.85, "{t}: {:?} {:?}", last, now);
+            fast = fast.max(way * 240.);
+            if last.1.0 < 0. && now.1.0 >= 0. && t > 0.05 {
+                across = t;
+            }
             last = now;
         }
-        assert!(stroke(0.12).0.1 < -0.1 && stroke(0.40).0.0 > 0.1);
+        assert!(fast > 9., "only {fast} m/s");
+        assert!((0.09..0.115).contains(&across), "in the middle after {across} s");
+        assert!(stroke(0.15).0.1 < -0.05 && stroke(0.40).0.0 > 0.1);
     }
 }

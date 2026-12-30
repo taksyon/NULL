@@ -252,7 +252,7 @@ impl Game {
         ease(&mut p.armed, drawn as u8 as f32, if drawn { 16. } else { 7. }, dt);
         // Up at once when the fall begins, and down again a little slower.
         let diving = self.plunge.armed.is_some() || self.pounce.is_some();
-        p.dive = (p.dive + dt * if diving { 1. / 0.16 } else { -1. / 0.24 }).clamp(0., 1.);
+        p.dive = (p.dive + dt * if diving { 1. / 0.12 } else { -1. / 0.24 }).clamp(0., 1.);
         ease(&mut p.guard, self.block as u8 as f32, 20., dt);
         ease(&mut p.aim, (self.aim && !busy) as u8 as f32, 14., dt);
         ease(&mut p.carry, self.carry.is_some() as u8 as f32, 8., dt);

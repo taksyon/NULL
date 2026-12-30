@@ -15,6 +15,7 @@ description: Animate the player's arms and hands in first person, blade cuts, la
 | Whole body from outside, shadow | `tools/player_poses.py` | `src/hero.rs` | `null_clips.nac` |
 | Everybody else | `tools/pack_actors.py` | `src/actor.rs` | `clips.nac` |
 | What they do while they wait | `tools/actor_habits.py` | `src/habit.rs` | `habits.nac` |
+| How everybody walks, runs and turns | `tools/actor_gaits.py` | `src/tread.rs` (feet), `src/gaits.rs` (picture) | `gaits.nac` |
 
 Two arms never fight over one file, so two people can work on them at the same time.
 
@@ -85,10 +86,18 @@ format. To change one you need no build:
 
 - A wrist bends about 40 degrees towards the little finger, 25 towards the thumb, 60 up or down.
   Beyond that the arm looks broken, however good the blade looks.
+- A wrist bent back by more than 40 degrees spreads the cuff into an open sleeve. It shows in pictures
+  0.0083 s apart, not at 0.0167. Turn the elbow of that key first, the blade second.
+- The smear of a cut (`src/streak.rs`) asks the clip for the poses in between, 1/240 s apart, so it is
+  the same at every frame rate. Sparks and blood of a cut fly from `Game::cut_lands`, when the edge
+  arrives. The views `hands-cut-flesh` and `hands-cut-steel` do not show them, this does:
+  `dev/play "alone, at 5.3 0 15, look 90 0, wait .3, X, film .0167 12, wait .3"`.
 - The hand leads, the blade follows, and the forearm rolls. Speed comes from a short wind-up, one or two
   pictures at full speed, and a slow end. Quick is good, sudden is not.
 - Nothing starts or ends at once: `smooth(t / 0.04)` in, `fading(t, length, 0.2)` out. When one
   gesture interrupts another, `takeover` lets the old one melt away.
+- A fist: the handle lies half in the palm, the fingers wrap square to it, the thumb goes over the first two. The numbers are
+  in `grips` of `tools/arm_right.py`, a test measures the gaps. `hand_view.py -- sword easy` shows it.
 - Fingers are never equally bent. A hand at rest moves a little, and never in a rhythm one notices.
 - The head goes along by a few degrees (`src/headwork.rs`) and comes back to nothing. The aim
   stays where the mouse put it.
@@ -97,6 +106,9 @@ format. To change one you need no build:
 
 ## People, guards and machines
 
+- Jumps and sliding feet in the real mission: `SECONDS=40 dev/test -v everybody_in_the_real_mission` (also `PLACE="0 .3 -44"`,
+  `NOISE=30 GOD=1` for an alarm) names the person, the place and the worst step. Then film that one with `stalk`.
+- Upper bodies: `drill-chat`, `drill-moods` (`-side`, `-far`), `drill-wall`.
 - Look at them alive: `COLS=4 dev/film folk-men 3 12`, also `folk-women`, `folk-crowd`, `folk-guards`, `folk-talk`,
   `folk-walk`, `folk-turn-low`, `folk-phone-men`. Up close: `dev/shot people-near- people-face-`. Cameras, guns and
   drones: `dev/shot machine-`. All of these are in `src/folk.rs`, `src/portrait.rs` and `src/tour.rs`.
@@ -104,6 +116,11 @@ format. To change one you need no build:
   mood and the time. It is a pure function, so nothing is saved and nobody does what the neighbour does.
   All standing habits begin and end in the same posture. A new one goes into `tools/actor_habits.py`
   and into the lists of `src/habit.rs`, then `tools/pack_actors.py -- SOURCE habits` (2 min).
+- Nobody walks like the neighbour: `src/tread.rs` gives every number a manner, with recordings from slow to
+  fast, and keeps each foot where it landed. `tools/pack_actors.py -- SOURCE gaits` prints the table `PACES`,
+  which goes into `src/tread.rs`. Look at `folk-gaits`, `folk-start`, `folk-spot`, `folk-corner`, `folk-rush`.
+  `SLIDES=1 TAIL=400 dev/test -v feet_stand_still` prints how far soles slide. Setting off, stopping and
+  turning on the spot are steps made by the code, not recordings.
 - Guards: shapes in `tools/guard_shapes.py`, paint in `tools/guard_paint.py`, all six ranks in one file.
   Try with `tools/pack_guards.py -- SOURCE --quick` (8 min), pack without it at the end (20 min).
 - One more civilian: an entry in `assets/actors.json`, one in `MODELS`, one in `role()`, 1 minute of packing.
@@ -154,6 +171,9 @@ format. To change one you need no build:
   picture, which nobody finds in steps of .03 s. `film .0083 12` takes every picture there is.
 - `where_hands_jump` leaves out the right hand in the first 0.24 s of a cut, and its random player
   never chokes anybody, climbs a ladder or holds a bottle. Film those.
+- The lengths of the fingers in front of the camera are not the donor's: `LONGER` in `tools/arm_shape.py`. After a change there pack
+  `hands`, then `right left climb`. Whoever moves joints makes a new `Skeleton`: it also keeps the way from joint to joint, and
+  only that counts in the game.
 - Clips and code belong together. Copy the packed file with the change, it is not in git.
 - In a lane (`dev/lane`) the packed files are links to the common ones. The packing tools replace the
   link, they do not write through it. If you copy by hand, delete the link first.

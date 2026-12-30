@@ -9,7 +9,7 @@
 cd "$(dirname "$0")/.." || exit 1
 if [ "${1:-}" = -v ]; then
   shift
-  limit=${LIMIT:-1800} options="--include-ignored --nocapture" show="tail -80"
+  limit=${LIMIT:-1800} options="--include-ignored --nocapture" show="tail -${TAIL:-80}"
 else
   [ $# = 0 ] && dev/peek -m
   limit=${LIMIT:-300} options=

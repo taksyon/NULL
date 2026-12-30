@@ -5,6 +5,7 @@
 //! Bank clips are already matched for loudness, so gains compare directly:
 //! doubling a gain here doubles that sound relative to everything else.
 use super::{Bark, Cue, Floor, Load, Make, Stuff};
+use crate::cuts::Stroke;
 
 /// Start one recording from a family of variants.
 #[derive(Clone, Copy)]
@@ -152,8 +153,23 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         // The edge is fastest, and meets whoever is there, `cuts::CROSS` = 88 ms after the
         // key. The recordings are loudest after 35 ms and hit after 52, so they wait a bit.
         Cue::Razor => one(shot("razor", 0.62, 1.).send(0.2).vary(0.06).late(0.036)),
-        Cue::Struck(false) => one(shot("contact", 0.48, 1.).send(0.25).late(0.036)),
-        Cue::Struck(true) => one(shot("clang", 0.5, 1.).send(0.4).late(0.036)),
+        // The same recordings for all of them, but a heavy one from above is lower and louder
+        // than a thrust, which moves hardly any air.
+        Cue::Cut(stroke) => {
+            let (pitch, gain) = match stroke {
+                Stroke::Down => (1., 0.62),
+                Stroke::Back => (1.07, 0.59),
+                Stroke::Over => (0.90, 0.67),
+                Stroke::Up => (1.12, 0.60),
+                Stroke::Thrust => (1.20, 0.54),
+            };
+            one(shot("razor", gain, 1.).pitch(pitch).send(0.2).vary(0.05).late(0.036))
+        }
+        // Below the cut itself something heavy gives way: that is felt more than heard.
+        Cue::Struck(false) => two(shot("contact", 0.48, 1.).send(0.25).late(0.036), shot("thud", 0.30, 1.).pitch(0.72).send(0.1).late(0.072)),
+        Cue::Struck(true) => two(shot("clang", 0.5, 1.).send(0.4).late(0.036), shot("thud", 0.24, 1.).pitch(0.85).send(0.1).late(0.072)),
+        // Sent when the edge arrives. Stone does not ring as long as armour.
+        Cue::Notch => two(shot("clang", 0.36, 1.).pitch(0.86).vary(0.07).send(0.4).late(-0.045), shot("thud", 0.26, 1.).pitch(0.9)),
         Cue::Contact => one(shot("contact", 0.48, 1.).send(0.25)),
         // A shot caught on the blade: at once, without the silence at the beginning.
         Cue::Clang => one(shot("clang", 0.5, 1.).send(0.4).late(-0.045)),

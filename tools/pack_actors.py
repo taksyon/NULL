@@ -5,8 +5,8 @@ Needs Blender 4.2 or newer and ImageMagick 7. Run from the project root:
     blender -b --factory-startup --disable-autoexec -P tools/pack_actors.py -- [SOURCE] [name ...]
 
 SOURCE is the directory filled by tools/fetch_actors.py. Without names, every
-model in assets/actors.json and the clip library are rebuilt. "clips" is also a
-valid name. See actor_rig.py for how the character tools fit together.
+model in assets/actors.json and the clip library are rebuilt. "clips", "habits" and
+"gaits" are also valid names, and "gaits" is only made when it is the only one. See actor_rig.py for how the character tools fit together.
 
 Output, all little endian:
 
@@ -44,10 +44,11 @@ import numpy as np
 
 # Blender does not add the script's folder to the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actor_gaits import gaits  # noqa: E402
 from actor_habits import habits  # noqa: E402
 from actor_poses import library  # noqa: E402
 from actor_rig import (  # noqa: E402
-    BONES, G, HIP, PARENTS, Pose, Skeleton, bones_world, load, orthonormal, runtime_bone)
+    BONES, G, HIP, PARENTS, Pose, Skeleton, bones_world, load, orthonormal, runtime_bone, sample)
 from actor_shape import comb, round_off  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -324,6 +325,11 @@ def settle(clip, avatar, lift):
 
 def main():
     """Convert the avatars, ground the clips on them, and write both."""
+    if ONLY == {"gaits"}:
+        # How people walk and run (actor_gaits.py). They stop in the posture of habits.nac.
+        still = {s: sample(SOURCE / "Assets/Animations/all_animations_max_motextr_static" / f"{n}.max.fbx", 3)
+                 for s, n in (("m", "m_idle_neutral_02"), ("f", "f_idle_neutral_01"))}
+        return write_clips(gaits(SOURCE, still), (np.eye(3), np.zeros(3)), "gaits.nac")
     clips, grip = library(SOURCE)
     if not ONLY or "habits" in ONLY:
         write_clips(habits(SOURCE, clips), grip, "habits.nac")
@@ -343,7 +349,7 @@ def main():
     if not ONLY or "clips" in ONLY:
         # The trooper is the bulkiest body, so ground the authored clips with it.
         body = Avatar(CATALOG["models"]["trooper"])
-        for name in ("aim", "strike", "stagger", "sneak", "cower", "fall", "drop"):
+        for name in ("aim", "strike", "stagger", "sneak", "cower", "fall", "drop", "slash", "stumble"):
             settle(clips[name], body, sole(body))
         # The female mocap was recorded on a rig that stands slightly higher than
         # the male one. Lower all of it by the same amount, so women's feet touch

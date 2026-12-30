@@ -199,7 +199,9 @@ impl Scenery<'_> {
         self.hold(&[], 0.6);
         if met == Met::Flesh {
             self.guard(1.5);
-            self.g.guards[1].wait = 99.;
+            // Somebody who knows of nothing would be assassinated instead.
+            let g = &mut self.g.guards[1];
+            (g.wait, g.alert, g.face, g.mind, g.hp) = (99., 1., g.face * -1., Mind::Combat, 40);
         }
         self.g.attack(true);
         self.g.cut_as(stroke);

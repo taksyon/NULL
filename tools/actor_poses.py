@@ -55,24 +55,25 @@ def weapon_frame(forward, up=(0, 1, 0)):
     return np.stack([np.cross(u, f), u, f], 1)
 
 
-def hold(pose, grip, forward):
+def hold(pose, grip, forward, elbows=((-0.55, -1, -0.35), (0.5, -1, -0.1))):
     """Put both hands on a carbine at `grip`, pointing `forward`.
 
     The right hand always has the same position relative to the weapon. The game
     can therefore attach the weapon model to that hand with one fixed offset, and
-    the left hand still lands on the foregrip in every clip.
+    the left hand still lands on the foregrip in every clip. `elbows` is where the
+    right and the left elbow go.
     """
     w = weapon_frame(forward)
     grip = np.asarray(grip, float)
     # The joint is at the wrist, so step back from the grip to the palm centre.
     along, thumb = w @ unit([0.0, -0.28, 1]), w @ np.array([0.0, 1, 0.28])
     palm = w @ np.array([1.0, 0, 0])
-    pose.arm("R", grip - along * 0.075 - palm * 0.028, (-0.55, -1, -0.35))
+    pose.arm("R", grip - along * 0.075 - palm * 0.028, elbows[0])
     hand(pose, "R", along, thumb)
     along, thumb = w @ unit([-0.62, 0.35, 0.72]), w @ unit([0.7, 0.2, 0.62])
     palm = w @ unit([0, 1, -0.2])
     at = grip + w @ FORE
-    pose.arm("L", at - along * 0.075 - palm * 0.035, (0.5, -1, -0.1))
+    pose.arm("L", at - along * 0.075 - palm * 0.035, elbows[1])
     hand(pose, "L", along, thumb)
     pose.fist("L", 42, 18)
     pose.fist("R", 62, 28)
@@ -159,6 +160,8 @@ def library(source):
     clips["drop"] = topple(stand, feet)
     clips["held"] = held(stand, feet)
     clips["slung"] = slung(stand)
+    clips["slash"] = slash(stand, feet)
+    clips["stumble"] = stumble(stand, feet)
     return clips, grip(skeleton, clips["carry"])
 
 
@@ -268,42 +271,178 @@ def aiming(stand, feet, sway):
     return p
 
 
-def strike(stand, feet):
-    """Butt stroke: wind up over the right hip, then swing through with a step.
+def footwork(pose, feet, left, right, lift=(0.0, 0.0)):
+    """Both feet on the floor at (x, z), with a heel up if it is `lift`ed."""
+    pose.leg("L", (left[0], feet["L"][1] + lift[0], left[1]), (0.25, 0, 1))
+    pose.leg("R", (right[0], feet["R"][1] + lift[1], right[1]), (-0.5, 0, 1))
+    for side, up in zip("LR", lift):
+        if up:
+            # Rolled onto the ball of the foot. It lies 13 cm in front of the ankle, and
+            # without this the whole sole would hover.
+            roll = np.degrees(np.arcsin(up / 0.13))
+            pose.rotate(f"{side} Foot", (1, 0, 0), roll)
+            pose.rotate(f"{side} Toe0", (1, 0, 0), -roll)
 
-    Contact is at 0.30 s, so damage should be applied then.
+
+def strike(stand, feet):
+    """The butt of the weapon in the face: a hook that begins in the back foot.
+
+    Contact is at 0.30 s. How long the wind-up takes is up to src/drill.rs, which plays
+    everything before the contact slower or faster. Afterwards the weight has to go
+    somewhere, so the body turns on and is caught by the front leg.
     """
     ready = aiming(stand, feet, 0)
+    # The weight goes back first, the weapon leaves the shoulder.
+    load = ready.copy()
+    load.root = np.array([-0.03, HIP - 0.09, -0.06])
+    footwork(load, feet, (0.13, 0.17), (-0.17, -0.18))
+    bend(load, 3, -20)
+    load.rotate("Head", (0, 1, 0), 17)
+    hold(load, (-0.24, 1.26, 0.17), (0.12, 0.42, 0.90))
     wind = ready.copy()
-    wind.root[2] -= 0.05
-    bend(wind, -4, -26)
-    wind.rotate("Head", (0, 1, 0), 24)
-    hold(wind, (-0.30, 1.22, 0.14), (0.35, 0.75, 0.55))
+    wind.root = np.array([-0.05, HIP - 0.125, -0.09])
+    wind.rotate("Pelvis", (0, 1, 0), -14)
+    footwork(wind, feet, (0.13, 0.17), (-0.17, -0.18))
+    bend(wind, 2, -36, 5)
+    wind.rotate("Head", (0, 1, 0), 44)
+    hold(wind, (-0.31, 1.17, 0.02), (0.22, 0.72, 0.66), ((-0.8, -0.3, -0.9), (0.6, -1, 0.1)))
+    # The butt arrives where the face of the other one is, the hips are there before it.
     hit = ready.copy()
-    hit.root = np.array([0.02, HIP - 0.10, 0.16])
-    hit.leg("L", (0.13, feet["L"][1], 0.36), (0.2, 0, 1))
-    hit.leg("R", (-0.16, feet["R"][1] + 0.03, -0.16), (-0.5, 0, 1))
-    bend(hit, 12, 46)
-    hit.rotate("Head", (0, 1, 0), -36)
-    hold(hit, (0.02, 1.42, 0.60), (0.86, 0.30, -0.25))
-    return tween([(0, ready), (0.17, wind, "out"), (0.30, hit, "in"), (0.38, hit), (0.70, ready)], 0.70)
+    hit.root = np.array([0.04, HIP - 0.115, 0.17])
+    hit.rotate("Pelvis", (0, 1, 0), 38)
+    footwork(hit, feet, (0.12, 0.36), (-0.15, -0.14), (0, 0.045))
+    bend(hit, 10, 34, -5)
+    hit.rotate("Head", (0, 1, 0), -44)
+    hold(hit, (-0.04, 1.42, 0.55), (0.66, 0.30, -0.62), ((-1, 0.35, 0.1), (1, -0.5, 0.3)))
+    past = hit.copy()
+    past.root = np.array([0.07, HIP - 0.135, 0.20])
+    past.rotate("Pelvis", (0, 1, 0), 10)
+    footwork(past, feet, (0.12, 0.36), (-0.13, -0.10), (0, 0.06))
+    bend(past, 7, 16, -4)
+    past.rotate("Head", (0, 1, 0), -18)
+    hold(past, (0.17, 1.33, 0.47), (0.52, 0.22, -0.82), ((-0.9, 0.2, 0.5), (1, -0.6, -0.2)))
+    # Caught, still low, the weapon on its way back.
+    caught = ready.copy()
+    caught.root = np.array([0.04, HIP - 0.12, 0.12])
+    footwork(caught, feet, (0.13, 0.32), (-0.16, -0.14), (0, 0.02))
+    bend(caught, 12, 14)
+    caught.rotate("Head", (0, 1, 0), -8)
+    hold(caught, (0.0, 1.20, 0.36), (0.74, -0.05, 0.62))
+    return tween([(0, ready), (0.10, load), (0.21, wind, "out"), (0.30, hit, "in"), (0.37, past, "out"),
+                  (0.43, past), (0.72, caught), (1.15, ready)], 1.15, 60)
+
+
+def slash(stand, feet):
+    """The same for whoever has a blade or claws instead: one long cut from the right
+    shoulder down to the left hip, the other hand in front of the body."""
+    def body(root, turn, pitch, yaw, roll=0.0):
+        p = stand.copy()
+        p.root = np.array(root)
+        p.rotate("Pelvis", (0, 1, 0), turn)
+        bend(p, pitch, yaw, roll)
+        p.rotate("Head", (0, 1, 0), -(turn + yaw) * 0.85)
+        p.rotate("Head", (1, 0, 0), -pitch * 0.5)
+        return p
+
+    def right(p, at, along, thumb, elbow):
+        p.arm("R", at, elbow)
+        hand(p, "R", unit(along), unit(thumb))
+        p.fist("R", 52, 24)
+
+    def left(p, at, along, elbow=(0.8, -0.8, -0.3)):
+        p.arm("L", at, elbow)
+        hand(p, "L", unit(along), unit([-0.3, 0.9, 0.2]))
+        p.fist("L", 22, 10)
+
+    ready = body([0.0, HIP - 0.07, 0.0], -16, 14, -4)
+    footwork(ready, feet, (0.13, 0.17), (-0.16, -0.17))
+    right(ready, (-0.27, 1.10, 0.27), (0.25, 0.10, 0.95), (0.35, 0.90, -0.1), (-0.8, -0.7, -0.4))
+    left(ready, (0.17, 1.22, 0.33), (-0.35, 0.55, 0.75))
+    wind = body([-0.04, HIP - 0.13, -0.08], -30, 4, -34, 8)
+    footwork(wind, feet, (0.13, 0.19), (-0.17, -0.19))
+    right(wind, (-0.42, 1.60, -0.08), (-0.10, 0.80, -0.35), (0.45, 0.35, -0.80), (-1, 0.1, -0.5))
+    left(wind, (0.12, 1.32, 0.42), (-0.2, 0.35, 0.9))
+    hit = body([0.03, HIP - 0.13, 0.19], 24, 18, 26, -8)
+    footwork(hit, feet, (0.12, 0.40), (-0.15, -0.12), (0, 0.05))
+    right(hit, (0.02, 1.26, 0.64), (0.62, -0.30, 0.70), (-0.40, 0.60, 0.66), (-0.9, 0.3, 0.1))
+    left(hit, (0.31, 1.10, 0.10), (0.1, -0.2, 0.95), (0.7, -0.6, -1))
+    past = body([0.06, HIP - 0.17, 0.22], 34, 24, 38, -10)
+    footwork(past, feet, (0.12, 0.40), (-0.13, -0.08), (0, 0.07))
+    right(past, (0.40, 0.88, 0.40), (0.80, -0.55, -0.10), (0.20, 0.10, 0.97), (-0.6, 0.2, 0.9))
+    left(past, (0.36, 1.08, -0.06), (0.2, -0.4, 0.85), (0.7, -0.4, -1))
+    caught = body([0.03, HIP - 0.12, 0.12], 4, 18, 8)
+    footwork(caught, feet, (0.13, 0.32), (-0.16, -0.14), (0, 0.02))
+    right(caught, (0.06, 0.98, 0.44), (0.75, -0.10, 0.60), (0.0, 0.80, 0.4), (-0.8, -0.5, 0.2))
+    left(caught, (0.24, 1.16, 0.26), (-0.2, 0.3, 0.9))
+    return tween([(0, ready), (0.20, wind, "out"), (0.30, hit, "in"), (0.36, past, "out"),
+                  (0.43, past), (0.74, caught), (1.15, ready)], 1.15, 60)
 
 
 def stagger(stand, feet):
-    """Knocked back a step, chest open, then recovering to a stand."""
+    """Thrown back: the head whips, one foot has to catch the body, the arms fly up, and
+    then the knees take the weight. Not quite straight again at the end."""
+    jolt = stand.copy()
+    jolt.root = np.array([0.02, HIP - 0.035, -0.07])
+    footwork(jolt, feet, (0.12, 0.03), (-0.14, -0.13), (0, 0.07))
+    bend(jolt, -17, 15, 5, head=20)
+    jolt.arm("L", (0.40, 1.16, 0.30), (0.8, -0.6, -0.3))
+    jolt.arm("R", (-0.42, 1.10, 0.24), (-0.8, -0.6, -0.3))
     reel = stand.copy()
-    reel.root = np.array([0.03, HIP - 0.07, -0.13])
+    reel.root = np.array([0.03, HIP - 0.09, -0.19])
+    footwork(reel, feet, (0.12, 0.03), (-0.17, -0.39))
+    bend(reel, -23, 22, 9, head=-15)
+    reel.arm("L", (0.52, 1.30, 0.10), (0.6, -0.9, -0.5))
+    reel.arm("R", (-0.47, 1.15, 0.02), (-0.6, -0.8, -0.6))
     sag = stand.copy()
-    sag.root = np.array([0.02, HIP - 0.13, -0.14])
-    for p in (reel, sag):
-        p.leg("L", (0.12, feet["L"][1], 0.03))
-        p.leg("R", (-0.15, feet["R"][1] + 0.02, -0.34))
-    bend(reel, -24, 20, 8, head=-14)
-    bend(sag, 16, 6, 3, head=8)
-    for p, y in ((reel, 1.18), (sag, 1.02)):
-        p.arm("L", (0.44, y, 0.20), (0.6, -1, -0.5))
-        p.arm("R", (-0.42, y - 0.05, 0.16), (-0.6, -1, -0.5))
-    return tween([(0, stand), (0.12, reel, "out"), (0.38, sag), (0.75, stand)], 0.75)
+    sag.root = np.array([0.01, HIP - 0.17, -0.20])
+    footwork(sag, feet, (0.12, 0.01), (-0.17, -0.39))
+    bend(sag, 24, 4, 3, head=14)
+    sag.arm("L", (0.34, 0.97, 0.20), (0.7, -0.8, -0.5))
+    sag.arm("R", (-0.33, 0.93, 0.18), (-0.7, -0.8, -0.5))
+    up = stand.copy()
+    up.root = np.array([0.01, HIP - 0.05, -0.05])
+    footwork(up, feet, (0.12, 0.02), (-0.14, -0.10))
+    bend(up, 10, 3, 1, head=4)
+    up.arm("L", (0.29, 0.93, 0.13), (0.7, -0.8, -0.5))
+    up.arm("R", (-0.29, 0.92, 0.13), (-0.7, -0.8, -0.5))
+    for p in (jolt, reel, sag, up):
+        p.fist("L", 26, 12)
+        p.fist("R", 58, 26)
+    return tween([(0, stand), (0.07, jolt, "out"), (0.20, reel, "out"), (0.46, sag), (0.62, sag),
+                  (1.05, up)], 1.05, 60)
+
+
+def stumble(stand, feet):
+    """Hit from behind: the back arches first, then a long step saves the balance."""
+    arch = stand.copy()
+    arch.root = np.array([0.0, HIP - 0.03, 0.09])
+    footwork(arch, feet, (0.12, 0.10), (-0.12, 0.0), (0.06, 0.03))
+    bend(arch, -20, -8, 0, head=-20)
+    arch.arm("L", (0.46, 1.10, -0.06), (0.6, -0.5, -0.9))
+    arch.arm("R", (-0.45, 1.06, -0.04), (-0.6, -0.5, -0.9))
+    pitch = stand.copy()
+    pitch.root = np.array([0.0, HIP - 0.13, 0.24])
+    footwork(pitch, feet, (0.13, 0.44), (-0.13, -0.06), (0, 0.08))
+    bend(pitch, 32, 8, 2, head=-14)
+    pitch.arm("L", (0.34, 1.04, 0.70), (0.8, -0.4, -0.3))
+    pitch.arm("R", (-0.36, 0.98, 0.58), (-0.8, -0.4, -0.3))
+    sag = stand.copy()
+    sag.root = np.array([0.0, HIP - 0.17, 0.21])
+    footwork(sag, feet, (0.13, 0.44), (-0.14, 0.02), (0, 0.04))
+    bend(sag, 27, 2, 0, head=6)
+    sag.arm("L", (0.32, 0.94, 0.42), (0.7, -0.8, -0.5))
+    sag.arm("R", (-0.32, 0.93, 0.38), (-0.7, -0.8, -0.5))
+    up = stand.copy()
+    up.root = np.array([0.0, HIP - 0.05, 0.06])
+    footwork(up, feet, (0.12, 0.15), (-0.12, 0.0))
+    bend(up, 10, 0, 0, head=2)
+    up.arm("L", (0.29, 0.93, 0.20), (0.7, -0.8, -0.5))
+    up.arm("R", (-0.29, 0.92, 0.18), (-0.7, -0.8, -0.5))
+    for p in (arch, pitch, sag, up):
+        p.fist("L", 26, 12)
+        p.fist("R", 58, 26)
+    return tween([(0, stand), (0.08, arch, "out"), (0.26, pitch), (0.44, sag, "out"), (0.60, sag),
+                  (1.05, up)], 1.05, 60)
 
 
 def sneak(walk, frame):

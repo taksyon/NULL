@@ -2,6 +2,7 @@
 //! in for ears: is each sound there, is it in range, and does anything click?
 use super::dsp::{BLOCK, RATE};
 use super::*;
+use crate::cuts::Stroke;
 use crate::{O, X, Y, Z};
 use std::time::Instant;
 
@@ -42,6 +43,12 @@ fn every_cue() -> Vec<Cue> {
         Cue::Switch,
         Cue::Vector,
         Cue::Razor,
+        Cue::Cut(Stroke::Down),
+        Cue::Cut(Stroke::Back),
+        Cue::Cut(Stroke::Over),
+        Cue::Cut(Stroke::Up),
+        Cue::Cut(Stroke::Thrust),
+        Cue::Notch,
         Cue::Struck(false),
         Cue::Struck(true),
         Cue::Contact,
@@ -200,12 +207,12 @@ fn blows_are_heard_when_they_are_seen() {
     };
     let cross = crate::cuts::CROSS * 1000.;
     let [tough, plain, wired] = [Make::Toughened, Make::Plain, Make::Wired].map(|m| Cue::Glass(V(0., 1.6, -2.), m, crate::cuts::CROSS));
-    let blows = [(Cue::Razor, 5), (Cue::Struck(false), 4), (Cue::Struck(true), 4), (Cue::Clang, 4), (Cue::Slice, 3), (tough, 4), (plain, 4), (wired, 3)];
+    let blows = [(Cue::Razor, 5), (Cue::Cut(Stroke::Over), 5), (Cue::Cut(Stroke::Down), 5), (Cue::Cut(Stroke::Thrust), 5), (Cue::Notch, 2), (Cue::Struck(false), 4), (Cue::Struck(true), 4), (Cue::Clang, 4), (Cue::Slice, 3), (tough, 4), (plain, 4), (wired, 3)];
     for (cue, count) in blows {
         for variant in 0..count {
             let (start, peak) = when(cue, variant);
             let right = match cue {
-                Cue::Razor => (cross - 28.0..cross + 8.).contains(&peak),
+                Cue::Razor | Cue::Cut(_) => (cross - 28.0..cross + 8.).contains(&peak),
                 Cue::Struck(_) | Cue::Glass(..) => (cross - 8.0..cross + 16.).contains(&start),
                 _ => start < 15.,
             };

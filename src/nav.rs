@@ -157,12 +157,31 @@ impl Nav {
     /// foot: a stair up or a stair and a half down. For drawing only, and called a
     /// lot, so it skips the finer points of [`Nav::floors`].
     pub fn ground(&self, p: V) -> Option<f32> {
+        self.ground_within(p, 0.4, 0.32)
+    }
+    /// The same, as far below `p` and as far above it as you like.
+    pub fn ground_within(&self, p: V, down: f32, up: f32) -> Option<f32> {
         self.around(p.0, p.2)
             .iter()
             .filter(|b| (p.0 - b.p.0).abs() < b.h.0 && (p.2 - b.p.2).abs() < b.h.2 && b.kind.floor())
             .map(|b| b.top())
-            .filter(|y| (p.1 - 0.4..p.1 + 0.32).contains(y))
+            .filter(|y| (p.1 - down..p.1 + up).contains(y))
             .max_by(f32::total_cmp)
+    }
+
+    /// How far it is from `p` to something solid in the direction `d`, in metres, at most `far`.
+    /// In steps of a hand's breadth and only for things that never move: for drawing.
+    pub fn space(&self, p: V, d: V, far: f32) -> f32 {
+        let mut t = 0.3;
+        while t < far {
+            let q = p + d * t;
+            let inside = |b: &Block| (q.0 - b.p.0).abs() < b.h.0 && (q.1 - b.p.1).abs() < b.h.1 && (q.2 - b.p.2).abs() < b.h.2;
+            if self.around(q.0, q.2).iter().any(inside) {
+                return t;
+            }
+            t += 0.08;
+        }
+        far
     }
 
     /// Room for a standing person? The lowest half metre is ignored because on

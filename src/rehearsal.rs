@@ -1,7 +1,7 @@
 //! `--play`: the game played by a script, to find out what happens without a hand on the
 //! mouse and without compiling anything.
 //!
-//! `dev/play "W+SHIFT 1.2, SPACE .2, V"` sends real key presses the same way as the
+//! `dev/play "W+SHIFT 1.2, SPACE .2, X"` sends real key presses the same way as the
 //! keyboard and the mouse, at 60 pictures per second. After every step one line tells where
 //! the player is, what is going on and what was heard. Steps are separated by commas:
 //!
@@ -9,7 +9,7 @@
 //!   W+SHIFT 1.5      hold keys for so many seconds, with the names of the README:
 //!                    letters, digits, SPACE SHIFT CTRL ALT TAB ENTER ESC F1..F4,
 //!                    LMB MMB RMB M4 M5 for the mouse
-//!   V                tap a key
+//!   X                tap a key
 //!   wait 0.5         press nothing
 //!   look 90 -10      turn the head at once: degrees to the right of north, degrees up
 //!   turn 90 -10 0.4  the same within 0.4 seconds, as a hand on the mouse would. Keys
@@ -28,6 +28,12 @@
 //!   god, unseen, endless, calm     test functions; calm is FLASHES OFF
 //!   photo            one picture of this moment
 //!   film 0.05 8      eight pictures from now on, 0.05 s apart, while the script goes on
+//!   stalk guard 3 90     from now on the pictures show the closest guard from three metres away,
+//!                    90 degrees to the right of where he looks at this moment, and go along
+//!                    with him while the player stays where he is. Any word from his role or
+//!                    his mood will do, or his number. A fourth number: how high the eyes are.
+//!                    stalk off: back to the eyes of the player
+//!   noise 3 0 -40 9  something is heard there, nine metres far
 //!   who 20           every armed character within 20 m: where, which way they look, what they
 //!                    think, and in brackets how much of the player they have recognised
 //!   eyes             every report tells how fast the view moved and turned, and its hardest
@@ -76,6 +82,9 @@ enum Step {
     Who(f32),
     /// Tell in every report from now on how the camera moved.
     Eyes,
+    /// Whom the pictures show, from how far, from which side, from how high.
+    Stalk(String, V),
+    Noise(V, f32),
 }
 
 /// The number of an input for its name.
@@ -129,6 +138,11 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
             "photo" => Step::Film(0., 1),
             "who" => Step::Who(number(1)?),
             "eyes" => Step::Eyes,
+            "stalk" => {
+                let or = |i: usize, usual: f32| words.get(i).map_or(Ok(usual), |_| number(i));
+                Step::Stalk(words.get(1).unwrap_or(&"guard").to_lowercase(), V(or(3, 90.)?.to_radians(), or(4, 1.4)?, or(2, 3.)?))
+            }
+            "noise" => Step::Noise(V(number(1)?, number(2)?, number(3)?), number(4)?),
             "film" => Step::Film(number(1)?, number(2)? as usize),
             _ => Step::Hold(held(words[0])?, if words.len() > 1 { number(1)? } else { 0.05 }),
         };
@@ -139,7 +153,44 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
 
 /// What takes a picture: gets the mission, the player's settings and, if it is to be kept,
 /// its name.
-type Camera<'a> = &'a mut dyn FnMut(&Game, &View, Option<String>);
+type Camera<'a> = &'a mut dyn FnMut(&Game, &View, Option<(V, f32, f32)>, Option<String>);
+
+/// Somebody whom the pictures go along with.
+struct Stalked {
+    who: usize,
+    /// The direction from him to the eyes in the world, how high they are, and how far away.
+    side: f32,
+    high: f32,
+    far: f32,
+    /// Where the eyes are. They follow softly, or nobody could see how smoothly he walks.
+    eye: V,
+    mid: V,
+}
+impl Stalked {
+    /// The place of the eyes, yaw and pitch.
+    fn lens(&mut self, g: &Game, scene: &[Block]) -> (V, f32, f32) {
+        let mid = g.guards[self.who].b.p + Y * 1.0;
+        let fresh = self.eye == O;
+        self.mid = if fresh { mid } else { self.mid + (mid - self.mid) * 0.35 };
+        // The nearest direction from which nothing is in the way.
+        let mut best = (f32::MIN, mid);
+        for k in 0..16 {
+            let turn = [1., -1.][k % 2] * k.div_ceil(2) as f32 * 0.35;
+            let way = V((self.side + turn).sin() * self.far, self.high - 1., (self.side + turn).cos() * self.far);
+            let free = (wall(scene, mid, way.unit()) - 0.25).min(way.len());
+            // The shoes have to be seen as well.
+            let low = mid - Y * 0.75;
+            let shoes = (wall(scene, low, (mid + way.unit() * free - low).unit()) / free.max(0.1)).min(1.);
+            let worth = free * (0.4 + 0.6 * shoes) - 0.25 * turn.abs();
+            if worth > best.0 + if k == 0 { 0. } else { 0.1 } {
+                best = (worth, mid + way.unit() * free.max(0.4));
+            }
+        }
+        self.eye = if fresh || (self.eye - best.1).len() > 2.5 { best.1 } else { self.eye + (best.1 - self.eye) * 0.12 };
+        let d = (self.mid - self.eye).unit();
+        (self.eye, d.0.atan2(-d.2), d.1.asin())
+    }
+}
 
 /// The mission while the script runs. The long random games of stress.rs use it as well.
 pub(super) struct Rehearsal<'a> {
@@ -160,6 +211,9 @@ pub(super) struct Rehearsal<'a> {
     /// From how far away the report names everybody who is armed.
     who: f32,
     eyes: Option<Eyes>,
+    stalked: Option<Stalked>,
+    /// Nobody like that was there yet.
+    wanted: Option<(String, V)>,
     camera: Option<Camera<'a>>,
 }
 
@@ -205,7 +259,7 @@ impl Rehearsal<'_> {
         let mut g = Game::new();
         g.menu = false;
         g.hushed = true;
-        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, who: 0., eyes: None, camera: None }
+        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, who: 0., eyes: None, stalked: None, wanted: None, camera: None }
     }
     /// Press what is new and let go of what is no longer held, like the event loop of `run`.
     pub(super) fn hands(&mut self, held: &[i32]) {
@@ -251,6 +305,7 @@ impl Rehearsal<'_> {
             if b.mind == Mind::Routine && b.hp > 0 && !b.sleep { b.face = face } else { self.sentry = None }
         }
         self.time += FRAME;
+        self.find();
         if let Some(e) = &mut self.eyes {
             e.watch(self.g.sight(), self.time);
         }
@@ -273,7 +328,25 @@ impl Rehearsal<'_> {
                 *left -= 1;
                 *next += *step;
             }
-            camera(&self.g, &self.view, keep.then(|| format!("play-{:05.2}s", self.time)));
+            let scene = if self.stalked.is_some() { self.g.scene() } else { Vec::new() };
+            let lens = self.stalked.as_mut().map(|s| s.lens(&self.g, &scene));
+            camera(&self.g, &self.view, lens, keep.then(|| format!("play-{:05.2}s", self.time)));
+        }
+    }
+    /// Look for the one whom the pictures should show.
+    fn find(&mut self) {
+        let Some((name, how)) = &self.wanted else { return };
+        let g = &self.g;
+        let known = |b: &Guard| format!("{:?} {:?} {:?} {:?} {}", b.role, b.mind, b.look, b.motion.act, if b.motion.speed < 0.3 { "waits" } else { "goes" }).to_lowercase();
+        let far = |i: &usize| (g.guards[*i].b.p - g.b.p).len();
+        let who = name.parse::<usize>().ok().filter(|&i| i < g.guards.len()).or_else(|| {
+            let all = (0..g.guards.len()).filter(|&i| g.guards[i].up() && !g.guards[i].machine() && !g.guards[i].dormant && name.split('+').all(|n| known(&g.guards[i]).contains(n)));
+            all.min_by(|a, b| far(a).total_cmp(&far(b)))
+        });
+        if let Some(who) = who {
+            let f = g.guards[who].face;
+            self.stalked = Some(Stalked { who, side: f.0.atan2(f.2) - how.0, high: how.1, far: how.2, eye: O, mid: O });
+            self.wanted = None;
         }
     }
     fn act(&mut self, step: &Step) {
@@ -371,6 +444,11 @@ impl Rehearsal<'_> {
             }
             Step::Who(far) => self.who = *far,
             Step::Eyes => self.eyes = Some(Eyes::default()),
+            Step::Noise(p, far) => self.g.noise.push((*p, *far)),
+            Step::Stalk(name, how) => {
+                (self.wanted, self.stalked) = (Some((name.clone(), *how)).filter(|w| w.0 != "off"), None);
+                self.find();
+            }
         }
     }
     /// Every armed character within so many metres, in one line each.
@@ -426,6 +504,10 @@ impl Rehearsal<'_> {
             let far = far(b);
             let how = if b.hp <= 0 { "dead".to_string() } else if b.sleep { "asleep".to_string() } else { format!("{:?}", b.mind).to_lowercase() };
             state.push(format!("{:?} {far:.1} m {how}", b.role));
+        }
+        if let Some(b) = self.stalked.as_ref().and_then(|s| Some((s.who, g.guards.get(s.who)?))) {
+            let (i, b) = b;
+            state.push(format!("watching {i}: {:?} at {:.1} {:.1} {:.1} {:?} {:?} {:.1} m/s", b.look, b.b.p.0, b.b.p.1, b.b.p.2, b.mind, b.motion.act, b.motion.speed));
         }
         if g.optic > 0. {
             state.push(format!("lens {:.1}x", g.oculus.power()));
@@ -523,7 +605,9 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
     let (mut w, mut h) = (0, 0);
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
     let mut targets = Targets::default();
-    let mut camera = |g: &Game, view: &View, keep: Option<String>| {
+    let mut camera = |g: &Game, view: &View, lens: Option<(V, f32, f32)>, keep: Option<String>| {
+        // Other eyes than the player's have no hands in front of them.
+        (targets.lens, targets.photo, targets.lively) = (lens, lens.is_some(), true);
         draw(&mut targets, g, view, w, h, id, post, model, scene);
         if let Some(name) = keep {
             assert_eq!(glGetError(), 0, "GL error at {name}");
@@ -545,7 +629,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
 #[test]
 fn a_photo_shows_the_moment_at_which_it_was_asked_for() {
     let mut seen = Vec::new();
-    let mut camera = |g: &Game, _: &View, keep: Option<String>| {
+    let mut camera = |g: &Game, _: &View, _: Option<(V, f32, f32)>, keep: Option<String>| {
         if keep.is_some() {
             seen.push(g.yaw.to_degrees().round());
         }
@@ -587,7 +671,7 @@ fn a_script_plays_like_a_person() {
     assert!(lines[1].contains("aiming") && lines[2].contains("Glitch"), "{lines:#?}");
     assert!((r.g.b.p - before).len() > 5.);
     // The blade from behind.
-    let lines = r.run("at 0 0 10, wait .1, guard 1.6, look 0 0, V, wait .5").unwrap();
+    let lines = r.run("at 0 0 10, wait .1, guard 1.6, look 0 0, X, wait .5").unwrap();
     assert!(lines[2].contains("dead") && lines[2].contains("Whoosh"), "{lines:#?}");
     // Mistakes are explained.
     assert!(parse("W+SHFT 1").unwrap_err().contains("SHFT"));

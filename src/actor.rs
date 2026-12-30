@@ -35,6 +35,11 @@ mod cramp;
 mod throes;
 #[path = "habit.rs"]
 mod habit;
+#[path = "gaits.rs"]
+mod gaits;
+/// Weapon, head and back of people on duty.
+#[path = "bearing.rs"]
+mod bearing;
 #[path = "roots.rs"]
 mod roots;
 #[path = "telephone.rs"]
@@ -263,6 +268,7 @@ impl Pose {
 }
 
 /// One animation, decoded from clips.nac.
+#[derive(Clone)]
 struct ClipOf<const N: usize> {
     frames: Vec<PoseOf<N>>,
     fps: f32,
@@ -300,10 +306,10 @@ impl<const N: usize> ClipOf<N> {
 }
 
 /// Clip names in the file, in the order of the constants below.
-const CLIPS: [&str; 23] = [
+const CLIPS: [&str; 25] = [
     "idle_m", "idle_f", "walk_m", "walk_f", "run_m", "run_f", "talk_m", "talk_f", "sit_m", "sit_f",
     "look", "repair", "carry", "aim", "strike", "stagger", "sneak", "work", "cower", "fall",
-    "drop", "held", "slung",
+    "drop", "held", "slung", "slash", "stumble",
 ];
 // The first five come in pairs: male, then female at the next index.
 const IDLE: usize = 0;
@@ -325,6 +331,9 @@ const FALL: usize = 19;
 /// In a sleeper hold, and carried over a shoulder.
 const HELD: usize = 21;
 const SLUNG: usize = 22;
+/// The blow of somebody without a carbine, and a push in the back.
+const SLASH: usize = 23;
+const STUMBLE: usize = 24;
 
 /// Every clip, plus where a carbine sits in the right hand.
 struct LibraryOf<const N: usize> {
@@ -333,6 +342,8 @@ struct LibraryOf<const N: usize> {
     clips: Vec<ClipOf<N>>,
     /// What people do on the side (habit.rs), if the file is there.
     habits: Option<habit::Habits>,
+    /// How they walk and run (gaits.rs), if that file is there.
+    gaits: Option<gaits::Gaits>,
 }
 type Library = LibraryOf<BONES>;
 
@@ -399,13 +410,26 @@ impl<'a> Reader<'a> {
 impl Library {
     /// Parse and check clips.nac. tools/pack_actors.py documents the layout.
     fn read(bytes: &[u8]) -> Result<Self, &'static str> {
-        Self::parse(bytes, &CLIPS)
+        Self::parse(bytes, &CLIPS).or_else(|why| {
+            // A copy from before the last two were recorded: everybody strikes with the
+            // weapon and staggers backwards, as they always did.
+            let mut old = Self::parse(bytes, &CLIPS[..SLASH]).map_err(|_| why)?;
+            for like in [STRIKE, STAGGER] {
+                old.clips.push(old.clips[like].clone());
+            }
+            Ok(old)
+        })
     }
 }
 
 impl<const N: usize> LibraryOf<N> {
     /// The same for any library that holds exactly these clips in this order.
     fn parse(bytes: &[u8], names: &[&str]) -> Result<Self, &'static str> {
+        Self::strides(bytes, names).map(|(library, _)| library)
+    }
+    /// The same, with the metres each clip covers.
+    fn strides(bytes: &[u8], names: &[&str]) -> Result<(Self, Vec<f32>), &'static str> {
+        let mut strides = Vec::new();
         let mut r = Reader(bytes);
         if r.take(4)? != b"NCL1" {
             return Err("not a clip library");
@@ -436,7 +460,7 @@ impl<const N: usize> LibraryOf<N> {
             let count = r.count(4096)?;
             let looped = r.take(4)? != [0; 4];
             let [fps, stride] = r.floats()?;
-            if !(1. ..=120.).contains(&fps) {
+            if !(1. ..=240.).contains(&fps) {
                 return Err("bad frame rate");
             }
             // The simulation advances the legs without seeing this file. If the
@@ -450,7 +474,11 @@ impl<const N: usize> LibraryOf<N> {
                 "prowl" => Act::Prowl.stride(),
                 _ => None,
             };
-            let expected = expected.unwrap_or(0.);
+            strides.push(stride);
+            if expected.is_none() && stride != 0. && !name.starts_with(['m', 'f']) {
+                return Err("stride does not match motion.rs");
+            }
+            let expected = expected.unwrap_or(stride);
             if (stride - expected).abs() > 0.04 * expected {
                 return Err("stride does not match motion.rs");
             }
@@ -482,12 +510,13 @@ impl<const N: usize> LibraryOf<N> {
         if !r.0.is_empty() {
             return Err("trailing data");
         }
-        Ok(Self {
+        Ok((Self {
             parents,
             grip,
             clips,
             habits: None,
-        })
+            gaits: None,
+        }, strides))
     }
 }
 
@@ -514,6 +543,11 @@ impl Library {
         };
         let mut pose = match act {
             Act::Idle => own(IDLE).seconds(time),
+            // Their steps come later, on top of everything (gaits.rs).
+            // Until then they go on with what they did while they stood.
+            Act::Walk | Act::Run if self.walks(m) && m.last == Act::Idle && m.act == act => return self.act(Act::Idle, m.last_time, m, cast, m.life.mood[1]),
+            Act::Walk | Act::Run if self.walks(m) => own(IDLE).seconds(time),
+            Act::Aim if self.walks(m) => self.clips[AIM].seconds(time),
             Act::Walk => steps(stroll, own(IDLE).seconds(time), 0.5),
             Act::Run | Act::Jog | Act::Sprint => steps(own(RUN), own(IDLE).seconds(time), 0.8),
             // A crouch holds its step when still. Standing up would give it away.
@@ -538,8 +572,8 @@ impl Library {
                 walk.carry_upper(&aim);
                 aim.mix(&walk, smooth(m.speed / 0.5))
             }
-            Act::Strike => self.clips[STRIKE].seconds(time),
-            Act::Stagger => self.clips[STAGGER].seconds(time),
+            Act::Strike => self.clips[if armed { STRIKE } else { SLASH }].seconds(time),
+            Act::Stagger => self.clips[if m.drill.forward { STUMBLE } else { STAGGER }].seconds(time),
             Act::Cower => self.clips[COWER].seconds(time),
             Act::Fall => {
                 let back = falls_back(m, back);
@@ -558,7 +592,7 @@ impl Library {
             // Only the player jumps, slides and climbs. See hero.rs.
             Act::Air | Act::Slide | Act::Climb => own(IDLE).seconds(time),
         };
-        if armed && in_hands(act) && !matches!(act, Act::Aim | Act::Strike) {
+        if armed && in_hands(act) && !matches!(act, Act::Aim | Act::Strike | Act::Stagger) {
             self.carry_weapon(&mut pose);
         }
         pose
@@ -574,8 +608,20 @@ impl Library {
         pose.turn[arms.clone()].copy_from_slice(&self.clips[CARRY].frames[0].turn[arms]);
     }
 
-    /// Pose for the whole motion, including the fade from the previous act.
+    /// Whether somebody walks in a manner of their own.
+    fn walks(&self, m: &Motion) -> bool {
+        m.tread.manner > 0 && self.gaits.is_some()
+    }
+    /// Pose for the whole motion: the acts, and the steps on top of them.
     fn pose(&self, m: &Motion, cast: &Role) -> Pose {
+        let mut pose = self.posture(m, cast);
+        if let Some(gaits) = self.gaits.as_ref().filter(|_| m.tread.manner > 0) {
+            gaits.stride(&mut pose, m, cast);
+        }
+        pose
+    }
+    /// The act, including the fade from the previous one.
+    fn posture(&self, m: &Motion, cast: &Role) -> Pose {
         let now = self.act(m.act, m.time, m, cast, m.life.mood[0]);
         let arms = self.habits.as_ref().and_then(|_| habit::lowering(m));
         if m.blend >= 1. && arms.is_none() {
@@ -879,7 +925,13 @@ impl Body {
         }
         let under = |at: V| nav.ground(V(at.0, floor, at.2)).unwrap_or(floor) - drawn.1;
         let mut rise = [0f32; 2];
-        for (rise, leg) in rise.iter_mut().zip([Bone::L_LEG, Bone::R_LEG]) {
+        // Whoever has a manner of walking knows what every foot stands on (tread.rs).
+        let known = if m.tread.floored { m.tread.hold * weight } else { 0. };
+        for ((rise, leg), foot) in rise.iter_mut().zip([Bone::L_LEG, Bone::R_LEG]).zip(&m.tread.feet) {
+            if known > 0.99 {
+                *rise = (foot.base - drawn.1) / scale;
+                continue;
+            }
             let (ankle, toe) = (bones[leg + 2].at, bones[leg + 3].at);
             let place = |q: V| drawn + turn.rotate(q) * scale;
             let ahead = (place(toe) - place(ankle)).flat().unit();
@@ -894,6 +946,12 @@ impl Body {
             let t = (lift / 0.07).clamp(0., 1.);
             let air = t * t * (3. - 2. * t);
             *rise = (planted + (ramp + steep * 0.35 - planted) * air) * weight / scale;
+            *rise += ((foot.base - drawn.1) / scale - *rise) * known;
+        }
+        let carried = (m.tread.body - drawn.1) / scale * known;
+        if carried.abs() > 0.001 {
+            bones.iter_mut().for_each(|b| b.at.1 += carried);
+            rise.iter_mut().for_each(|r| *r -= carried);
         }
         if rise.iter().all(|r| r.abs() < 0.004) {
             return;
@@ -913,7 +971,7 @@ impl Body {
         }
         for (rise, leg) in rise.iter().zip([Bone::L_LEG, Bone::R_LEG]) {
             let goal = bones[leg + 2].at + Y * (*rise + drop);
-            reach(bones, leg, goal);
+            stride_to(bones, &self.bind, leg, goal);
         }
     }
 
@@ -965,8 +1023,7 @@ impl Body {
                 blend: 1.,
                 ..*m
             };
-            let pose = lib.act(before.act, m.last_time - m.time, &before, cast, m.life.mood[1]);
-            let start = held(&self.bones(&lib.parents, &pose));
+            let start = self.last_held(lib, &before, m.last_time - m.time, cast);
             let floor = Frame {
                 turn: Quat::from_axes([V(0., 1., 0.), V(-0.86, 0., 0.5), V(0.5, 0., 0.86)]),
                 at: V(-0.46, 0.028, 0.34),
@@ -999,13 +1056,20 @@ impl Body {
         let yaw = facing.0.atan2(facing.2);
         habit::bearing(m, &lib.parents, &mut pose, cast);
         let [side, down] = habit::gaze(m, cast, p, yaw, lib.absorbed(m, cast)).head;
+        let free = 1. - bearing::attentive(m);
+        let (side, down) = (side * free, down * free);
         for (bone, share) in [(Bone::CHEST, 0.12), (Bone::NECK, 0.35), (Bone::HEAD, 0.53)] {
             pose.bend(&lib.parents, bone, Quat::yaw(side * share).then(Quat::about(X, down * share)));
         }
+        let busy = bearing::before(lib, &mut pose, m, cast);
         // The feet stay where they are while the body turns above them (soles.rs).
-        let feet = m.soles.feet(yaw).map(|(turn, up)| (turn * on_feet(m), up * on_feet(m)));
+        // Whoever has a manner of walking has feet that remember more (tread.rs).
+        let treads = lib.walks(m);
+        let feet = m.soles.feet(yaw).map(|(turn, up)| if treads { (0., 0.) } else { (turn * on_feet(m), up * on_feet(m)) });
         let hips = (feet[0].0 + feet[1].0) * 0.5;
-        if hips != 0. {
+        if treads {
+            gaits::follow(m, &lib.parents, &mut pose, yaw);
+        } else if hips != 0. {
             pose.twist(hips);
         }
         if let Some(d) = &m.limp {
@@ -1048,11 +1112,16 @@ impl Body {
         let way = world.inverse().rotate(m.blow.flat());
         if way.len() > 0.01 && (chest != 0. || head != 0.) {
             let axis = V(way.2, 0., -way.0).unit();
-            for (bone, by) in [(Bone::SPINE, chest * 0.3), (Bone::SPINE1, chest * 0.35), (Bone::CHEST, chest * 0.35), (Bone::HEAD, head)] {
+            // The legs hang from the lowest bone of the spine, and they stay where they are.
+            for (bone, by) in [(Bone::SPINE1, chest * 0.5), (Bone::CHEST, chest * 0.5), (Bone::HEAD, head)] {
                 pose.bend(&lib.parents, bone, Quat::about(axis, by * way.len()));
             }
         }
         let mut bones = self.bones(&lib.parents, &pose);
+        if treads {
+            gaits::ground(m, &mut bones, &self.bind, yaw, self.hip, cast.scale);
+        }
+        self.arms(lib, &mut bones, m, cast, busy);
         for ((turn, up), leg) in feet.into_iter().zip([Bone::L_LEG, Bone::R_LEG]) {
             step(&mut bones, leg, Quat::yaw(turn - hips), up / cast.scale);
         }
@@ -1078,8 +1147,7 @@ impl Body {
             } else if armed {
                 let dropped = m.dying.as_ref().and_then(|e| {
                     let held = Motion { act: m.last, limp: None, ..*m };
-                    let start = self.bones(&lib.parents, &lib.act(m.last, m.last_time - m.time, &held, cast, m.life.mood[1]));
-                    throes::weapon(e, start[Bone::R_HAND].then(lib.grip), world, cast.scale)
+                    throes::weapon(e, self.last_held(lib, &Motion { dying: None, ..held }, m.last_time - m.time, cast), world, cast.scale)
                 });
                 dropped.unwrap_or_else(|| self.weapon(lib, m, cast, &bones))
             } else if let Some(f) = umbrella {
@@ -1146,6 +1214,12 @@ pub(super) fn a_caller(look: Look, first: u8, time: f32) -> u8 {
         habits.telephone(&m, &role(look))
     };
     (first..200).find(holds).unwrap_or(first)
+}
+
+/// Somebody who carries the weapon the way with this number and keeps to it for a while: who, and
+/// at which moment of `Drill::clock`. For the films of drillshots.rs.
+pub(super) fn a_carrier(way: usize) -> (u8, f32) {
+    bearing::a_carrier(way)
 }
 
 /// Somebody at `p` who has just noticed whoever is at `guest`, in the moment in which the eyes
@@ -1279,13 +1353,22 @@ fn step(bones: &mut [Frame; BONES], leg: usize, turn: Quat, up: f32) {
 /// Bend a leg so that its ankle arrives at `goal`. Bones keep their length, the
 /// knee keeps pointing the way it did, and the foot keeps its angle to the floor.
 fn reach(bones: &mut [Frame; BONES], leg: usize, goal: V) {
+    let front = (bones[leg + 3].at - bones[leg + 2].at).flat().unit();
+    reach_ahead(bones, leg, goal, front * 0.03);
+}
+/// The same for a leg that may be stretched or far behind, where a foot on its toes does not tell
+/// which way is ahead. The front of the thigh does.
+fn stride_to(bones: &mut [Frame; BONES], bind: &[Frame; BONES], leg: usize, goal: V) {
+    let front = bones[leg].turn.rotate(bind[leg].turn.inverse().rotate(Z));
+    reach_ahead(bones, leg, goal, front * 0.15);
+}
+fn reach_ahead(bones: &mut [Frame; BONES], leg: usize, goal: V, front: V) {
     let (hip, knee, ankle) = (bones[leg].at, bones[leg + 1].at, bones[leg + 2].at);
     // The knee's direction, measured from the straight line between hip and
     // ankle. A leg that was almost straight has none, so lean towards the front
     // of the foot, which is the way knees bend.
     let was = (ankle - hip).unit();
-    let front = (bones[leg + 3].at - ankle).flat().unit();
-    let out = (knee - hip) - was * (knee - hip).dot(was) + front * 0.03;
+    let out = (knee - hip) - was * (knee - hip).dot(was) + front;
     let toe = bones[leg + 3].at;
     bend(bones, leg, goal, out);
     bones[leg + 3].at = toe + bones[leg + 2].at - ankle;
@@ -1563,7 +1646,7 @@ pub(super) struct Cast {
 }
 
 /// Who stands where, and how: while all of this is the same, the pose is the same.
-type Stand = (Look, [Act; 2], motion::Life, [u32; 15]);
+type Stand = (Look, [Act; 2], motion::Life, [u32; 15], [u32; 15], crate::drill::Drill);
 
 /// Texture unit where steady.rs leaves the average of the last pictures.
 const BEFORE: i32 = steady::PAST_UNIT as i32;
@@ -1660,6 +1743,7 @@ impl Cast {
         let mut library = Library::read(&assets::read("clips.nac")).expect("invalid clips.nac");
         // A copy that lacks this file still starts, with calmer people.
         library.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
+        library.gaits = assets::find("gaits.nac").and_then(|b| gaits::Gaits::read(&b).ok());
         let vertex = include_str!("actor.vert");
         let main = Program::build(vertex, &text().1);
         let shadow = Program::build(
@@ -1827,7 +1911,7 @@ impl Cast {
         for (to, from) in place.iter_mut().zip(numbers.into_iter().chain([p.0, p.1, p.2, facing.0, facing.2])) {
             *to = from.to_bits();
         }
-        let stand = (look, [m.act, m.last], m.life, place);
+        let stand = (look, [m.act, m.last], m.life, place, m.tread.numbers(), m.drill);
         if let Some((_, palette)) = self.poses.borrow().iter().find(|(s, _)| *s == stand) {
             return *palette;
         }
@@ -2135,6 +2219,83 @@ mod tests {
         m.time = 3.;
         assert_eq!(alive(&m, 0, [0.; 2])[..2], [0., 1.]);
     }
+    /// A hand from behind, or a blade, in the middle of a step: the body goes on from where it
+    /// was. Weapon, stride and feet once fell away from it within a single picture.
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn whoever_is_taken_while_walking_does_not_jump_into_another_pose() {
+        let mut lib = library();
+        lib.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
+        lib.gaits = assets::find("gaits.nac").and_then(|b| gaits::Gaits::read(&b).ok());
+        let mut game = Game::new();
+        game.menu = false;
+        let keys = [0u8; 512];
+        for look in [Look::Guard, Look::Enforcer] {
+            let mut g = game.clone();
+            let i = (0..g.guards.len()).find(|&i| g.guards[i].look == look && level().cast[g.guards[i].spawn].route.len() > 1).unwrap();
+            for _ in 0..120 * 60 {
+                (g.b.p, g.b.v, g.b.ground) = (V(0., 60., 60.), O, true);
+                g.tick(DT, &keys);
+                let m = &g.guards[i].motion;
+                if m.act == Act::Walk && m.time > 1.5 && m.speed > 0.7 {
+                    break;
+                }
+            }
+            let role = role(look);
+            let bytes = assets::read(&format!("{}.nac", MODELS[role.model].0));
+            let a = Avatar::read(&bytes).unwrap();
+            let body = Body { bind: a.bind, offset: a.offset, hip: a.hip, lift: a.lift };
+            let joints = |g: &Game| -> Vec<V> {
+                let all = stage::people(g, true);
+                let a = &all[g.guards[..i].iter().filter(|b| stage::is_person(b)).count()];
+                let palette = body.place(&lib, &a.motion, &role, a.p, a.facing, None);
+                (0..BONES).map(|b| carried(&palette, b, body.bind[b].at)).collect()
+            };
+            let (p, f) = (g.guards[i].b.p, g.guards[i].face.flat().unit());
+            g.b = crate::body(p - f * 0.9 + Y * 0.02);
+            g.b.ground = true;
+            let d = (p + Y * 1.3 - g.eye()).unit();
+            (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());
+            for blade in [false, true] {
+                let mut g = g.clone();
+                let mut before = joints(&g);
+                if blade { assert!(g.assassinate()) } else { g.choke() }
+                assert!(blade || g.grab.is_some());
+                for k in 0..12 {
+                    let mut keys = keys;
+                    keys[10] = !blade as u8;
+                    g.tick(DT, &keys);
+                    let now = joints(&g);
+                    for (bone, (a, b)) in before.iter().zip(&now).enumerate() {
+                        assert!((*a - *b).len() < 0.19, "{look:?}, blade {blade}: bone {bone} jumps {} m in step {k}", (*a - *b).len());
+                    }
+                    before = now;
+                }
+            }
+        }
+    }
+
+    /// Whoever updates the game and not the assets has a file without the last two.
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn a_file_from_before_the_latest_clips_still_moves_everybody() {
+        let mut b = assets::read("clips.nac");
+        // Header, parents and grip, then clip after clip: name, length, a flag, two numbers.
+        let mut at = 12 + BONES.next_multiple_of(4) + 48;
+        for _ in 0..SLASH {
+            let frames = u32::from_le_bytes(b[at + 12..at + 16].try_into().unwrap()) as usize;
+            at += 28 + frames * (12 + 8 * BONES);
+        }
+        b.truncate(at);
+        b[4..8].copy_from_slice(&(SLASH as u32).to_le_bytes());
+        let old = Library::read(&b).unwrap();
+        assert_eq!(old.clips.len(), CLIPS.len());
+        assert_eq!(old.clips[SLASH].frames.len(), old.clips[STRIKE].frames.len());
+        assert_eq!(old.clips[STUMBLE].frames.len(), old.clips[STAGGER].frames.len());
+        // One that ends anywhere else is still refused.
+        assert!(Library::read(&b[..b.len() - 1]).is_err());
+    }
+
     #[test]
     #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn every_file_is_valid_and_damage_is_rejected() {
@@ -2255,27 +2416,35 @@ mod tests {
     fn feet_find_the_stairs() {
         // Walk everyone up and down the stairwell and measure from the outside:
         // soles never deep inside a tread, and one of them always near one.
-        let lib = library();
+        let mut lib = library();
+        lib.gaits = assets::find("gaits.nac").map(|b| gaits::Gaits::read(&b).unwrap());
         let nav = &level().nav;
         each(|look, role, _, body| {
             if role.scale < 0.5 {
                 return;
             }
-            for (way, act, speed) in [(1., Act::Walk, 1.4), (-1., Act::Walk, 1.4), (1., Act::Run, 3.8)] {
+            // Everybody as they always walked, and with a manner of their own.
+            let own = if lib.gaits.is_some() { crate::tread::manner(look, 7) } else { 0 };
+            for (way, act, speed, manner) in [0, own].into_iter().flat_map(|m| [(1., Act::Walk, 1.4, m), (-1., Act::Walk, 1.4, m), (1., Act::Run, 3.8, m)]) {
                 // The lower flight climbs towards the north from z = -64.
                 let mut z = if way > 0. { -63.9 } else { -67.3 };
                 let mut m = moving(act, speed);
+                m.tread.manner = manner;
                 let mut p = V(-16.4, 0., z);
                 p.1 = nav.ground(V(p.0, if way > 0. { 0.3 } else { 2.6 }, z)).unwrap();
                 let (mut worst, mut hover) = (0f32, 0f32);
+                let (mut bad, mut all) = (0, 0);
                 while (-67.35..=-63.85).contains(&z) {
                     z -= way * speed * DT;
                     let next = nav.ground(V(p.0, p.1, z)).unwrap_or(p.1);
                     let step = V(0., next - p.1, -way * speed * DT);
                     m.advance(step, Z * -way, DT);
                     p = p + step;
+                    if manner > 0 {
+                        m.tread.settle(nav, p, step.1, DT);
+                    }
                     let out = body.place(&lib, &m, role, p, Z * -way, Some(nav));
-                    let mut low = 9f32;
+                    let (mut low, mut deep) = (9f32, 0f32);
                     for leg in [Bone::L_LEG, Bone::R_LEG] {
                         let slot = |bone: usize| {
                             let q = body.bind[bone].at;
@@ -2287,15 +2456,24 @@ mod tests {
                         };
                         for bone in [leg + 2, leg + 3] {
                             let sole = slot(bone);
-                            let above = sole.1 - nav.ground(V(sole.0, p.1, sole.2)).unwrap_or(sole.1);
-                            worst = worst.min(above);
+                            let [down, up] = if manner > 0 { [1.1, 0.8] } else { [0.4, 0.32] };
+                            let above = sole.1 - nav.ground_within(V(sole.0, p.1, sole.2), down, up).unwrap_or(sole.1);
+                            deep = deep.min(above);
                             low = low.min(above);
                         }
                     }
-                    hover = hover.max(low);
+                    (worst, hover) = (worst.min(deep), hover.max(low));
+                    (bad, all) = (bad + (deep < -0.08 || low > 0.08) as i32, all + 1);
                 }
-                assert!(worst > -0.12, "{look:?} {act:?} {way} sinks {worst} into a stair");
-                assert!(hover < 0.16, "{look:?} {act:?} {way} floats {hover} above the stairs");
+                if manner > 0 {
+                    // They really take the stairs one after the other. A toe may meet an edge on the
+                    // way for a moment, or a heel hang over it, but no more than that.
+                    let share = bad as f32 / all as f32;
+                    assert!(share < if act == Act::Run { 0.42 } else { 0.2 }, "{look:?} {manner} {act:?} {way}: {share} of the time beside the stairs, {worst} {hover}");
+                    continue;
+                }
+                assert!(worst > -0.12, "{look:?} {manner} {act:?} {way} sinks {worst} into a stair");
+                assert!(hover < 0.16, "{look:?} {manner} {act:?} {way} floats {hover} above the stairs");
             }
         });
     }

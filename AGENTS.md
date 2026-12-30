@@ -32,7 +32,7 @@ and `PERFORMANCE.md` unless the job is speed.
 | Changed | Cheapest proof |
 | --- | --- |
 | Anything | `dev/check` (10 s), then `dev/build` (30 s), which everything below needs |
-| Rules, movement, guards | `dev/play "alone, guard 2, V, wait 1"`: real key presses, one line of text per step |
+| Rules, movement, guards | `dev/play "alone, guard 2, X, wait 1"`: real key presses, one line of text per step |
 | How something looks | `dev/shot spawn at=0,1.6,19,0,2,-30`, then look at `shots/sheet.jpg` |
 | How something moves | `dev/film hands-cut-a 0.0167 16`, then look at `shots/film.jpg` |
 | A shader | the same once more on the slower kind of card: `dev/slow shot spawn` |

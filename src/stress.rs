@@ -28,6 +28,8 @@ const RMB: i32 = keys::MOUSE + 3;
 const fn key(c: char) -> i32 {
     c as i32 - 'A' as i32 + 4
 }
+/// The one key here that has moved once already. Without it nobody ever strikes.
+const BLADE: i32 = key('X');
 const SPACE: i32 = 44;
 const SHIFT: i32 = 225;
 const CTRL: i32 = 224;
@@ -44,7 +46,8 @@ fn wrong(g: &Game) -> Option<String> {
     if !g.hp.is_finite() || !g.energy.is_finite() || g.energy < -30. || g.energy > 101. {
         return Some(format!("hp {} flux {}", g.hp, g.energy));
     }
-    if !g.cheats.fly && g.b.p.1 < -15. {
+    // Whoever flew down there for a test and lets go is dead at once, as it should be.
+    if !g.cheats.fly && g.hp > 0. && g.b.p.1 < -15. {
         return Some(format!("below the world, and nothing happens: {:?}", g.b.p));
     }
     // Whoever flies through walls for a test may go where they like, and the wheel makes them fast.
@@ -162,6 +165,44 @@ fn splits(g: &Game, held: &[u8], taps: &[(usize, i32)], steps: usize) -> Option<
     None
 }
 
+#[test]
+fn whoever_plays_at_random_knows_which_key_is_the_blade() {
+    assert_eq!(keys::Keys::default().meaning(BLADE), 9);
+}
+
+/// An open umbrella falls beside its owner. After loading it has to be as open as before.
+#[test]
+fn whoever_is_killed_right_after_loading_drops_the_umbrella_all_the_same() {
+    let mut r = Rehearsal::new();
+    let held = [0u8; 512];
+    for _ in 0..240 {
+        r.g.tick(1. / 120., &held);
+    }
+    let mut taken = 0;
+    for i in 0..r.g.guards.len() {
+        if r.g.guards[i].motion.umbrella < 0.9 {
+            continue;
+        }
+        let mut g = r.g.clone();
+        let (p, f) = (g.guards[i].b.p, g.guards[i].face.flat().unit());
+        g.b = body(p - f * 1.1 + Y * 0.03);
+        look_at(&mut g, p + Y * 1.3);
+        // Down onto the pavement first.
+        for _ in 0..12 {
+            g.tick(1. / 120., &held);
+        }
+        if g.unsuspecting() != Some(i) {
+            continue;
+        }
+        taken += 1;
+        assert_eq!(splits(&g, &held, &[(0, 9)], 120), None, "{i}");
+        if taken == 3 {
+            break;
+        }
+    }
+    assert!(taken > 0, "nobody with an umbrella could be reached");
+}
+
 struct Story(Vec<(f32, String)>);
 impl Story {
     fn tell(&self) -> String {
@@ -206,7 +247,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.drop_everything();
             g.b = body(p - f * 0.9 + Y * 0.03);
             look_at(g, p + Y * 1.4);
-            plan.extend([(0.05, vec![]), (0.1, vec![key('G')]), (long * 2., vec![]), (0.1, vec![[key('V'), key('F'), LMB, SPACE, key('W')][luck.next(5)]]), (1.5, vec![])]);
+            plan.extend([(0.05, vec![]), (0.1, vec![key('G')]), (long * 2., vec![]), (0.1, vec![[BLADE, key('F'), LMB, SPACE, key('W')][luck.next(5)]]), (1.5, vec![])]);
             format!("throat {i}")
         }
         9..=11 => {
@@ -216,7 +257,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.b = body(route.foot + route.out * 0.7 + Y * 0.03);
             look_at(g, route.foot + Y * 1.8);
             let kind = [vec![key('W')], vec![key('S')], vec![SPACE], vec![key('W'), SHIFT], vec![key('A')]][luck.next(5)].clone();
-            plan.extend([(long * 3., vec![key('W')]), (long, kind), (long * 2., vec![key('W')]), (0.2, vec![[key('V'), key('G'), RMB, LMB, SPACE][luck.next(5)]])]);
+            plan.extend([(long * 3., vec![key('W')]), (long, kind), (long * 2., vec![key('W')]), (0.2, vec![[BLADE, key('G'), RMB, LMB, SPACE][luck.next(5)]])]);
             format!("pipe {i}")
         }
         12 | 13 => {
@@ -225,7 +266,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.drop_everything();
             g.b = body(a + (b - a).flat().unit() * 0.9 - Y * 1.9);
             look_at(g, b);
-            plan.extend([(0.3, vec![SPACE, key('W')]), (0.1, vec![key('F')]), (long * 2., vec![key('W')]), (0.2, vec![[key('V'), SPACE, RMB, LMB, key('C')][luck.next(5)]]), (1., vec![])]);
+            plan.extend([(0.3, vec![SPACE, key('W')]), (0.1, vec![key('F')]), (long * 2., vec![key('W')]), (0.2, vec![[BLADE, SPACE, RMB, LMB, key('C')][luck.next(5)]]), (1., vec![])]);
             format!("rope {i}")
         }
         14 | 15 => {
@@ -234,7 +275,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             let p = g.cams[i].p;
             look_at(g, p);
             g.energy = 100.;
-            plan.extend([(0.1, vec![32]), (long * 2., vec![]), (0.1, vec![32]), (long, vec![key('W')]), (0.1, vec![[key('F'), SPACE, LMB, key('V'), 34][luck.next(5)]]), (0.5, vec![])]);
+            plan.extend([(0.1, vec![32]), (long * 2., vec![]), (0.1, vec![32]), (long, vec![key('W')]), (0.1, vec![[key('F'), SPACE, LMB, BLADE, 34][luck.next(5)]]), (0.5, vec![])]);
             format!("camera {i}")
         }
         16 | 17 => {
@@ -246,7 +287,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.drop_everything();
             g.b = body(to);
             look_at(g, p);
-            plan.extend([(0.1, vec![]), (0.1, vec![key('F')]), (long, vec![key('W')]), (0.1, vec![[key('V'), key('G'), LMB, RMB, key('F')][luck.next(5)]]), (0.8, vec![])]);
+            plan.extend([(0.1, vec![]), (0.1, vec![key('F')]), (long, vec![key('W')]), (0.1, vec![[BLADE, key('G'), LMB, RMB, key('F')][luck.next(5)]]), (0.8, vec![])]);
             "bottle".into()
         }
         18 | 19 => {
@@ -255,7 +296,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             let p = g.guards[i].b.p + Y;
             look_at(g, p);
             g.energy = 100.;
-            plan.extend([(0.1, vec![33]), (long * 3., vec![]), (0.1, vec![[key('V'), key('G'), LMB, key('F'), 33][luck.next(5)]]), (1., vec![])]);
+            plan.extend([(0.1, vec![33]), (long * 3., vec![]), (0.1, vec![[BLADE, key('G'), LMB, key('F'), 33][luck.next(5)]]), (1., vec![])]);
             format!("shove {i}")
         }
         20 | 21 if g.carry.is_none() && g.grab.is_none() => {
@@ -265,7 +306,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             look_at(g, cabinet::GLASS);
             let way = |luck: &mut Luck| vec![[key('W'), key('A'), key('S'), key('D')][luck.next(4)], [SPACE, key('W'), key('D'), LMB, CTRL][luck.next(5)]];
             let (one, two, three) = (way(luck), way(luck), way(luck));
-            let away = [key('F'), key('F'), SPACE, key('V'), 33][luck.next(5)];
+            let away = [key('F'), key('F'), SPACE, BLADE, 33][luck.next(5)];
             plan.extend([(0.2, vec![]), (0.1, vec![key('F')]), (0.6, vec![]), (0.1, vec![SPACE]), (long, one), (long, two), (long, three), (0.1, vec![away]), (0.6, vec![SPACE]), (0.1, vec![key('F')]), (0.6, vec![])]);
             "arcade".into()
         }
@@ -284,7 +325,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.b = body(to);
             look_at(g, s.p + s.u * (s.w * (luck.share() - 0.5)));
             g.energy = 100.;
-            plan.extend([(0.1, vec![[key('V'), LMB, 33][luck.next(3)]]), (long, vec![]), (long * 2., vec![key('W')]), (0.1, vec![[key('V'), key('G'), LMB, SPACE, 33][luck.next(5)]]), (1., vec![])]);
+            plan.extend([(0.1, vec![[BLADE, LMB, 33][luck.next(3)]]), (long, vec![]), (long * 2., vec![key('W')]), (0.1, vec![[BLADE, key('G'), LMB, SPACE, 33][luck.next(5)]]), (1., vec![])]);
             format!("glass {i}")
         }
         24..=27 => {
@@ -301,7 +342,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             let (turn, up) = (luck.share() * 6.28, luck.share() * 1.6 - 0.25);
             look_at(g, target.unwrap_or(g.eye() + V(turn.sin(), up, turn.cos())));
             let words = g.prospect().words();
-            let next = [vec![SPACE], vec![key('V')], vec![key('G')], vec![CTRL], vec![key('W')], vec![key('S')], vec![key('A'), key('W')], vec![key('F')], vec![30], vec![LMB]];
+            let next = [vec![SPACE], vec![BLADE], vec![key('G')], vec![CTRL], vec![key('W')], vec![key('S')], vec![key('A'), key('W')], vec![key('F')], vec![30], vec![LMB]];
             let (one, two) = (next[luck.next(10)].clone(), next[luck.next(10)].clone());
             plan.extend([(0.1, vec![LMB]), (long, vec![]), (long, one), (long, two), (0.8, vec![])]);
             format!("line: {words}")
@@ -317,7 +358,7 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.drop_everything();
             g.b = body(to);
             look_at(g, p + Y);
-            plan.extend([(0.1, vec![key('W')]), (0.1, vec![[key('V'), key('G')][luck.next(2)]]), (long, vec![key('W')]), (0.1, vec![[key('V'), key('G'), LMB, SPACE, RMB][luck.next(5)]]), (1.5, vec![])]);
+            plan.extend([(0.1, vec![key('W')]), (0.1, vec![[BLADE, key('G')][luck.next(2)]]), (long, vec![key('W')]), (0.1, vec![[BLADE, key('G'), LMB, SPACE, RMB][luck.next(5)]]), (1.5, vec![])]);
             format!("above {i}")
         }
     }
@@ -372,7 +413,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
             spin = (0., 0.);
             // Every now and then a second thing at the same time.
             if luck.next(6) == 0 {
-                held.push([key('V'), key('G'), key('F'), LMB, RMB, SPACE, key('W'), 30 + luck.next(5) as i32][luck.next(8)]);
+                held.push([BLADE, key('G'), key('F'), LMB, RMB, SPACE, key('W'), 30 + luck.next(5) as i32][luck.next(8)]);
             }
             story.0.push((t, format!("plan {held:?}")));
         } else if t >= until {
@@ -404,7 +445,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 0..=2 => held.push(LMB),
                 3 | 4 => held.push(RMB),
                 5 => held.push(MMB),
-                6..=9 => held.push(key('V')),
+                6..=9 => held.push(BLADE),
                 10 | 11 => held.push(key('G')),
                 12..=14 => held.push(key('E')),
                 15 | 16 => held.push(key('F')),
@@ -412,7 +453,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 19 => held.push(30 + luck.next(5) as i32),
                 20 => held.push(keys::MOUSE + 4 + luck.next(2) as i32),
                 21 => held.push(key('C')),
-                22 => held.push(key('X')),
+                22 => held.push(key('V')),
                 23 => {
                     // In and out of the menu or the upgrades, with a few keys in between.
                     let door = [41, 43][luck.next(2)];
@@ -671,6 +712,60 @@ fn a_mission_saved_in_the_middle_of_a_flight_of_stairs_goes_on_in_exactly_the_sa
         }
     }
     assert!(saved > 3, "no stairs here: {:?}", r.g.b.p);
+}
+
+/// A guard is heard when his foot lands, and glass crunches under it.
+#[test]
+fn a_mission_saved_while_guards_walk_goes_on_with_the_same_steps() {
+    let mut r = Rehearsal::new();
+    r.g.cheats.unseen = true;
+    r.g.b = body(V(0., 0.32, -6.));
+    let steps = |g: &Game| g.sounds.iter().filter(|c| matches!(c, Cue::GuardStep(..))).count();
+    let (mut heard, mut saved) = (0, 0);
+    for step in 0..1200 {
+        r.g.sounds.clear();
+        r.g.tick(1. / 120., &[0u8; 512]);
+        // Before and after the feet have found their rhythm, and in every part of a step.
+        if step % 97 != 90 {
+            continue;
+        }
+        let mut a = r.g.clone();
+        a.sounds.clear();
+        let mut b: Game = store::decode(&store::encode(&a)).expect("a save that can be read");
+        saved += 1;
+        for k in 0..180 {
+            for g in [&mut a, &mut b] {
+                g.sounds.clear();
+                g.tick(1. / 120., &[0u8; 512]);
+            }
+            assert_eq!(steps(&a), steps(&b), "{k} steps after loading, saved at {step}");
+            heard += steps(&a);
+        }
+        assert_eq!(differences(&a, &b), Vec::<String>::new(), "saved at {step}");
+    }
+    assert!(saved > 8 && heard > 20, "{heard} steps heard, nobody walks here");
+}
+
+/// Drill is for the picture alone and does not go into a save. So nothing in it may matter.
+#[test]
+fn how_a_guard_holds_his_weapon_changes_no_rule() {
+    let mut r = Rehearsal::new();
+    r.g.b = body(V(0., 0.32, -6.));
+    for _ in 0..240 {
+        r.g.tick(1. / 120., &[0u8; 512]);
+    }
+    let i = (1..r.g.guards.len()).filter(|&i| r.g.guards[i].look.armed() && r.g.guards[i].up()).min_by(|&a, &b| (r.g.guards[a].b.p - r.g.b.p).len().total_cmp(&(r.g.guards[b].b.p - r.g.b.p).len())).unwrap();
+    r.g.guards[i].mind = Mind::Combat;
+    r.g.guards[i].known = r.g.b.p;
+    let mut other = r.g.clone();
+    for _ in 0..600 {
+        for g in &mut other.guards {
+            g.motion.drill = drill::Drill::of(7, drill::Wits { mood: drill::Mood::Fight, daze: 2., ..Default::default() });
+        }
+        r.g.tick(1. / 120., &[0u8; 512]);
+        other.tick(1. / 120., &[0u8; 512]);
+    }
+    assert_eq!(differences(&r.g, &other), Vec::<String>::new());
 }
 
 /// `cargo test --release -- --ignored --nocapture longest_step`: which single steps take so

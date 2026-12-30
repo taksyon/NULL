@@ -2,7 +2,7 @@
 # play "STEPS": a script plays the game with real key presses and tells after every step
 # what happened. Build first. src/rehearsal.rs explains the steps (dev/peek -i rehearsal).
 #   dev/play "W+SHIFT 1.2, SPACE .2, wait .5"
-#   dev/play "alone, at 0 0 10, look 0 0, guard 1.6, film .05 12, V, wait .6"
+#   dev/play "alone, at 0 0 10, look 0 0, guard 1.6, film .05 12, X, wait .6"
 # With film or photo in it there is also a page of pictures, shots/play.jpg (COLS, SIZE).
 cd "$(dirname "$0")/.." || exit 1
 dev/fresh || exit 1

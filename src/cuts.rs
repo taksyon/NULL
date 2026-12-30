@@ -18,8 +18,15 @@
 //! The arm itself moves in tools/arm_right.py (first person) and tools/player_poses.py
 //! (third person). A cut that is interrupted by the next one is not forgotten: for a few
 //! hundredths of a second both are mixed, so that the arm never jumps.
+//!
+//! What makes a cut feel hard is how little time everything has. The arm coils for three
+//! pictures, crosses the whole view in three and is gone past its other edge. The head is
+//! thrown after it and is back where the mouse holds it a quarter of a second later. In a
+//! body the steel sticks for an instant, and arm and head with it: only the picture waits,
+//! never the rules.
 use super::*;
 use crate::headwork::Nod;
+use crate::stains::Jet;
 
 data! {
     enum Stroke {
@@ -60,8 +67,13 @@ data! {
         /// The one before still kept the left arm away when the latest began: no shot and
         /// no power had fetched it back in the meantime.
         apart: bool,
+        /// What stopped it was a wall, not somebody's armour.
+        wall: bool,
         /// Whether whoever the latest one hit can bleed.
         wet: bool,
+        /// Where the latest one meets something, and that it still has to: [`Game::cut_lands`].
+        spot: V,
+        due: bool,
         /// The key was pressed shortly before the next cut was allowed ([`EAGER`]).
         asked: bool,
         /// Blood on the steel when the latest one began, 0..1. See [`Cuts::red`].
@@ -72,7 +84,7 @@ impl Default for Cuts {
     fn default() -> Self {
         // As if it had all gone before: the first cut of a mission comes from above.
         let up = Cut { stroke: Stroke::Up, met: Met::Air };
-        Self { now: up, last: Cut { stroke: Stroke::Over, ..up }, age: 99., apart: true, wet: false, asked: false, blood: 0. }
+        Self { now: up, last: Cut { stroke: Stroke::Over, ..up }, age: 99., apart: true, wall: false, wet: false, spot: O, due: false, asked: false, blood: 0. }
     }
 }
 
@@ -83,12 +95,13 @@ pub const CROSS: f32 = 0.088;
 /// From here on the arm lets go of the cut, bit by bit.
 const EASE: f32 = 0.42;
 /// How long the blade sticks in a body, and how fast it moves meanwhile.
-const BITE: f32 = 0.046;
-const CRAWL: f32 = 0.14;
+const BITE: f32 = 0.050;
+const CRAWL: f32 = 0.06;
 /// Seconds into the way back until the arm is no longer late from the bite.
-const CAUGHT_UP: f32 = 0.40;
-/// After a pause this long the hand is back at rest and a new series begins.
-const PAUSE: f32 = 0.75;
+const CAUGHT_UP: f32 = 0.30;
+/// After a pause this long the hand is back at rest and a new series begins. A cut from the
+/// left would first have to carry the blade all the way over there again.
+const PAUSE: f32 = 0.52;
 /// A press this many seconds before the next cut is allowed still counts, so that nobody
 /// has to hit the exact moment to keep a series going.
 pub const EAGER: f32 = 0.16;
@@ -136,15 +149,15 @@ impl Cut {
             // Thrown back the way it came, quickly at first.
             // A thrust not so far, or the fist would leave the picture.
             Met::Steel => {
-                let far = if self.stroke == Stroke::Thrust { 0.022 } else { 0.040 };
-                CROSS - far * (1. - (-past / 0.030).exp())
+                let far = if self.stroke == Stroke::Thrust { 0.022 } else { 0.030 };
+                CROSS - far * (1. - (-past / 0.026).exp())
             }
         }
     }
     /// How much of the arm the cut still has, apart from its beginning.
     fn grasp(self, t: f32) -> f32 {
         match self.met {
-            Met::Steel => 1. - smooth((t - CROSS - 0.05) / 0.30),
+            Met::Steel => 1. - smooth((t - CROSS - 0.03) / 0.24),
             _ => 1. - smooth((t - EASE) / (CUT - EASE)),
         }
     }
@@ -157,60 +170,96 @@ impl Cut {
         (past * 95.).sin() * (-past / 0.055).exp()
     }
     /// How far head and shoulders are into the cut: a touch against it while the arm winds
-    /// up, then 1, then back like on a spring.
+    /// up, then 1 all at once, then back like on a hard spring.
     fn along(self, t: f32) -> f32 {
+        if t > 1. {
+            return 0.;
+        }
         let at = self.moment(t);
-        let back = |t: f32, stiff: f32, fast: f32| {
+        let back = |t: f32| {
             let t = t.max(0.);
-            (-stiff * t).exp() * ((fast * t).cos() + stiff / fast * (fast * t).sin())
+            (-19. * t).exp() * ((17. * t).cos() + 19. / 17. * (17. * t).sin())
         };
-        let windup = -0.35 * smooth(at / 0.034) * (1. - smooth((at - 0.034) / 0.045));
-        const FULL: f32 = 0.135;
-        let along = match self.met {
-            _ if t > 3. => 0.,
-            // Stopped halfway. The head springs back sooner than the arm.
-            Met::Steel => smooth((t - 0.045) / 0.075) * 0.55 * back(t - 0.12, 13., 14.),
-            _ => smooth((at - 0.045) / (FULL - 0.045)) * back(at - FULL, 7.5, 9.),
-        };
-        windup + along
+        let windup = -0.28 * smooth(t / 0.040) * (1. - smooth((t - 0.044) / 0.036));
+        const FULL: f32 = 0.112;
+        windup
+            + match self.met {
+                // Stopped halfway. The head springs back sooner than the arm.
+                Met::Steel => smooth((t - 0.056) / 0.044) * 0.5 * back(t - 0.100),
+                _ => smooth((at - 0.056) / (FULL - 0.056)) * back(at - FULL),
+            }
+    }
+    /// The left arm is thrown the other way, a moment later than the head and longer, or
+    /// the whole body would spin around with the blade.
+    fn counter(self, t: f32) -> f32 {
+        if t > 3. {
+            return 0.;
+        }
+        smooth((t - 0.040) / 0.085) * (-(t - 0.125).max(0.) / 0.11).exp()
     }
     /// Where the left arm goes to keep the balance, in metres to the left, up and forward.
     fn aside(self) -> V {
         match self.stroke {
             // The blade comes down on the left: well out of its way.
-            Stroke::Down => V(0.075, -0.060, -0.045),
-            Stroke::Over => V(0.065, -0.070, -0.040),
-            Stroke::Back => V(0.060, 0.010, -0.030),
-            Stroke::Up => V(0.045, -0.030, -0.020),
-            Stroke::Thrust => V(0.030, -0.015, -0.090),
+            Stroke::Down => V(0.085, -0.075, -0.055),
+            Stroke::Over => V(0.070, -0.080, -0.050),
+            Stroke::Back => V(0.065, 0.005, -0.040),
+            Stroke::Up => V(0.050, -0.040, -0.030),
+            Stroke::Thrust => V(0.035, -0.020, -0.100),
         }
     }
-    /// How the head goes along: a touch against the cut while the arm winds up, then with
-    /// it, then back like on a spring.
-    fn nod(self, t: f32) -> Nod {
+    /// How far the counterweight swings beyond that.
+    fn flung(self) -> V {
+        match self.stroke {
+            Stroke::Down => V(0.060, 0.035, -0.090),
+            Stroke::Over => V(0.030, -0.070, -0.070),
+            Stroke::Back => V(0.090, 0.030, -0.030),
+            Stroke::Up => V(0.050, -0.080, -0.040),
+            Stroke::Thrust => V(0.040, 0.010, -0.110),
+        }
+    }
+    /// How the head goes along: a touch against the cut while the arm winds up, then it is
+    /// thrown after it, then back like on a spring. On top of that it trembles for a few
+    /// pictures, and harder if the blade was stopped by something. `wall`: by a wall.
+    fn nod(self, t: f32, wall: bool) -> Nod {
+        if t > 1. {
+            return Nod::NONE;
+        }
         // Degrees up, right, tilted right. Centimetres right, up, forward.
         let (turn, shift) = match self.stroke {
-            Stroke::Down => (V(-1.3, -1.7, -2.5), V(-1.2, -1.2, 3.5)),
-            Stroke::Back => (V(-0.4, 1.8, 2.3), V(1.3, -0.5, 3.0)),
-            Stroke::Over => (V(-2.1, -0.6, -1.3), V(-0.5, -2.0, 4.5)),
-            Stroke::Up => (V(1.5, 1.2, 2.1), V(1.0, 0.9, 3.0)),
-            Stroke::Thrust => (V(-0.6, -0.6, -1.5), V(-0.6, -0.8, 8.0)),
+            Stroke::Down => (V(-2.4, -2.9, -4.6), V(-1.4, -2.0, 5.0)),
+            Stroke::Back => (V(-0.5, 3.3, 4.4), V(1.6, -0.6, 4.5)),
+            Stroke::Over => (V(-4.2, -0.8, -1.8), V(-0.6, -3.0, 5.5)),
+            Stroke::Up => (V(3.2, 2.0, 3.6), V(1.2, 1.5, 4.0)),
+            Stroke::Thrust => (V(-0.9, -0.8, -2.4), V(-0.8, -1.0, 9.0)),
         };
-        let mut nod = Nod { up: turn.0, turn: turn.1, roll: turn.2, shift: shift * 0.01 };
-        nod = nod.times(self.along(t));
-        // The blow itself: short and hard, against the direction of the cut.
+        let nod = Nod { up: turn.0, turn: turn.1, roll: turn.2, shift: shift * 0.01 }.times(self.along(t));
         let past = t - CROSS;
-        if past > 0. && past < 1. && self.met != Met::Air {
-            let steel = self.met == Met::Steel;
-            let (hard, length) = if steel { (1., 0.085) } else { (0.55, 0.055) };
-            let blow = smooth(past / 0.014) * (-past / length).exp() * hard;
-            let shake = (past * 100.).sin() * blow;
+        // The air itself, torn: one hard tremble while the blade is at its fastest.
+        let gust = if past > -0.02 { smooth((past + 0.02) / 0.016) * (-(past + 0.004).max(0.) / 0.034).exp() } else { 0. };
+        let mut nod = nod
+            + Nod {
+                up: (t * 146.).sin() * 0.42 * gust,
+                turn: (t * 121. + 1.).sin() * 0.30 * gust,
+                roll: (t * 158. + 2.).sin() * 0.50 * gust,
+                shift: O,
+            };
+        if past > 0. && self.met != Met::Air {
+            // Each has its own feeling. A body: one deep thud. Armour: a hard, high ringing.
+            // A wall: a shorter and duller one that goes through the whole arm.
+            let (hard, length, tremble, fast) = match (self.met, wall) {
+                (Met::Steel, false) => (1.80, 0.046, 1.15, 172.),
+                (Met::Steel, true) => (2.10, 0.036, 0.85, 128.),
+                _ => (1.45, 0.046, 0.70, 112.),
+            };
+            let blow = smooth(past / 0.014) * (-past / length).exp();
+            let (shake, twist) = ((past * fast).sin() * tremble * blow, (past * fast * 0.83).cos() * tremble * blow);
             nod = nod
                 + Nod {
-                    up: 0.9 * blow + 0.35 * shake,
-                    turn: -turn.1.signum() * 0.5 * blow,
-                    roll: -turn.2.signum() * 0.7 * blow + 0.5 * shake,
-                    shift: Z * (-0.022 * blow),
+                    up: 0.9 * hard * blow + shake,
+                    turn: -turn.1.signum() * 0.7 * hard * blow + 0.5 * twist,
+                    roll: -turn.2.signum() * 1.0 * hard * blow + 0.9 * twist,
+                    shift: Z * (-0.022 * hard * blow),
                 };
         }
         Nod { up: nod.up.to_radians(), turn: nod.turn.to_radians(), roll: nod.roll.to_radians(), shift: nod.shift }
@@ -240,13 +289,19 @@ impl Cuts {
     }
     /// The head follows both of them, too.
     pub fn nod(&self, t: f32) -> Nod {
-        self.last.nod(t + self.age) + self.now.nod(t)
+        self.last.nod(t + self.age, false) + self.now.nod(t, self.wall)
+    }
+    /// The view opens a little while the blade tears through the picture, 0..1, and closes
+    /// again at once. Most of all behind a thrust.
+    pub fn lunge(&self, t: f32) -> f32 {
+        let much = if self.now.stroke == Stroke::Thrust { 1. } else { 0.65 };
+        smooth((t - 0.050) / 0.045) * (1. - smooth((t - 0.100) / 0.130)) * much
     }
     /// What the left arm does meanwhile, in metres to the left, up and forward.
     pub fn balance(&self, t: f32) -> V {
         // From where the cut before left it to its new place, and it swings a little.
         let way = self.last.aside() + (self.now.aside() - self.last.aside()) * smooth(t / 0.10);
-        way * self.opened(t) + self.last.aside() * (0.3 * self.last.along(t + self.age)) + self.now.aside() * (0.3 * self.now.along(t))
+        way * self.opened(t) + self.last.flung() * self.last.counter(t + self.age) + self.now.flung() * self.now.counter(t)
     }
     /// The trembling of the right hand, -1..1.
     pub fn ringing(&self, t: f32) -> f32 {
@@ -296,7 +351,7 @@ impl Game {
     pub fn cut_as(&mut self, stroke: Stroke) {
         let p = &mut self.poise;
         p.cuts.blood = p.cuts.red(p.swing);
-        p.cuts.wet = false;
+        (p.cuts.wet, p.cuts.wall, p.cuts.due) = (false, false, false);
         p.cuts.last = p.cuts.now;
         p.cuts.age = p.swing;
         p.cuts.apart = p.shot.min(p.cast) >= p.swing;
@@ -309,6 +364,56 @@ impl Game {
     pub fn cut_meets(&mut self, met: Met, far: f32) {
         if met != Met::Steel || far < REACH {
             self.poise.cuts.now.met = met;
+            // Somebody's armour is always in reach: combat.rs tells no distance for it.
+            self.poise.cuts.wall = met == Met::Steel && far > 0.;
+            // On the line of sight, unless somebody knows better (`cut_as` forgets it).
+            self.poise.cuts.spot = self.eye() + self.dir() * if far > 0. { far - 0.05 } else { 1.2 };
+            self.poise.cuts.due = met != Met::Air;
+        }
+    }
+    /// What flies when the edge arrives: once per step, after the clock of the cut has moved.
+    /// The rules have settled everything at the press of the key, but sparks and drops that are
+    /// there before the blade is would give that away. All of it follows the edge.
+    pub fn cut_lands(&mut self) {
+        let c = self.poise.cuts;
+        // Sparks come with the blow. Out of a body the steel first has to come free again, and
+        // then it tears everything along: what the blow itself throws, combat.rs has thrown.
+        let flesh = c.now.met == Met::Flesh && c.wet;
+        if !c.due || self.poise.swing < CROSS + if flesh { BITE * 0.8 } else { 0. } {
+            return;
+        }
+        self.poise.cuts.due = false;
+        let (aside, ahead) = c.now.stroke.throws();
+        let (right, d) = (self.right(), self.dir().flat().unit());
+        let rise = match c.now.stroke {
+            Stroke::Down => -0.45,
+            Stroke::Back | Stroke::Thrust => 0.10,
+            Stroke::Over => -0.80,
+            Stroke::Up => 0.75,
+        };
+        if flesh {
+            // A string of drops torn along by the steel, and a little that comes back.
+            let way = right * aside + d * (ahead * 0.6) + Y * (rise * 0.7 + 0.15);
+            let to = self.stains.last().map(|s| s.nr);
+            self.gush(to, c.spot, &[
+                Jet { way, wide: 0.16, pace: (3., 9.5), size: (3., 11.), many: 36, row: 12 },
+                Jet { way: way + Y * 0.3, wide: 0.5, pace: (1.6, 6.), size: (3., 14.), many: 22, row: 1 },
+                Jet { way: Y * 0.35 - d, wide: 0.6, pace: (0.7, 2.2), size: (1.6, 4.5), many: 8, row: 1 },
+            ]);
+            return;
+        }
+        // Steel on something hard. The sparks fly on the way the edge was going, off the
+        // surface and back at whoever struck, and the hottest ones die last.
+        let way = right * aside - d * 0.45 + Y * rise;
+        for k in 0..34u32 {
+            let r = |n: u32| chance(self.beat.wrapping_mul(31).wrapping_add(k * 11 + n));
+            let loose = (right * (r(0) - 0.5) + Y * (r(1) - 0.35) + d * (r(2) - 0.6)) * 1.5;
+            let pace = 1.6 + 7.5 * r(3) * r(3);
+            let from = c.spot + (right * aside + Y * rise) * (0.16 * (r(4) - 0.5));
+            self.fx.push((from, (way + loose).unit() * pace, 0.07 + 0.26 * r(5) * r(5), [0xfff0d0, 0xffc88a, 0xff9a4a][(k % 3) as usize]));
+        }
+        if c.wall {
+            self.sounds.push(Cue::Notch);
         }
     }
     /// The body of whoever was just hit jerks along with the blade once it arrives.
@@ -385,6 +490,40 @@ mod tests {
             assert!(g.poise.cuts.red(0.5) < left);
         }
         assert_eq!(g.poise.cuts.red(60.), 0.);
+    }
+
+    /// Steel throws sparks and flesh throws drops when the edge is there, not at the press of
+    /// the key. A cut into the air throws nothing.
+    #[test]
+    fn what_a_cut_throws_flies_when_the_edge_arrives() {
+        for (met, far) in [(Met::Steel, 0.), (Met::Steel, 1.2), (Met::Steel, 2.4), (Met::Flesh, 1.), (Met::Air, 0.)] {
+            let mut g = Game::new();
+            g.menu = false;
+            g.guards.truncate(1);
+            for _ in 0..10 {
+                g.tick(1. / 120., &[0; 512]);
+            }
+            (g.fx, g.spurts) = Default::default();
+            g.cut_as(Stroke::Down);
+            g.cut_meets(met, far);
+            g.poise.cuts.wet = met == Met::Flesh;
+            let hard = met == Met::Steel && far < REACH;
+            let mut when = None;
+            let mut rung = 0;
+            for i in 1..40 {
+                g.sounds.clear();
+                g.tick(1. / 120., &[0; 512]);
+                rung += g.sounds.iter().filter(|s| **s == Cue::Notch).count();
+                let thrown = if met == Met::Flesh { g.spurts.len() } else { g.fx.len() };
+                if when.is_none() && thrown > 0 {
+                    when = Some(i as f32 / 120.);
+                }
+            }
+            assert_eq!(when.is_some(), hard || met == Met::Flesh, "{met:?} at {far} m");
+            let at = CROSS + if met == Met::Flesh { BITE * 0.8 } else { 0. };
+            assert!(when.is_none_or(|t| (at - 0.001..at + 0.02).contains(&t)), "{met:?}: after {when:?}");
+            assert_eq!(rung, (hard && far > 0.) as usize, "only a wall is heard from here");
+        }
     }
 
     /// A press just before the cut before is over is remembered, an early one is not.

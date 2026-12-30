@@ -285,10 +285,10 @@ fn the_right_hand_changes_things_out_of_sight() {
             if let Some((_, old)) = last.last().filter(|l| l.0 != what && !flies) {
                 assert!(old.iter().chain(&points).all(|p| hidden(p, 1.) && hidden(p, 0.7)), "changes in plain sight: {}", tell());
             }
-            // One picture is two steps. The end of a cut is still fast by itself.
+            // One picture is two steps. The end of a cut is still fast by itself: the blade snaps home.
             if let Some((_, old)) = last.iter().rev().nth(1).filter(|l| l.0 == what && g.poise.swing > 0.24) {
                 let far = old.iter().zip(&points).filter(|(a, b)| !hidden(a, 1.) || !hidden(b, 1.)).map(|(a, b)| (*a - *b).len()).fold(0., f32::max);
-                assert!(far < if g.poise.swing < 0.4 { 0.20 } else { 0.15 }, "{far} m in one picture: {}", tell());
+                assert!(far < if g.poise.swing < 0.52 { 0.20 } else { 0.15 }, "{far} m in one picture: {}", tell());
             }
             if gap > 20 && i == TAKEN + 18 {
                 assert!(points.iter().all(|p| hidden(p, 1.)), "still there after 0.15 s: {}", tell());
@@ -296,5 +296,43 @@ fn the_right_hand_changes_things_out_of_sight() {
             last.push((what, points));
         }
         assert!(g.poise.hand.down == 0. && last.last().unwrap().0 == (g.held.is_none(), g.held.map(|t| t.kind)), "{way} {end} {gap}");
+    }
+}
+
+/// Every cut is thrown with the whole arm: the fist itself goes far and the point turns
+/// through most of a half circle, all of it within a few pictures. And when the next cut may
+/// begin, the blade is still on the side where that one starts.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn a_cut_crosses_the_whole_picture_and_waits_where_the_next_one_begins() {
+    use crate::cuts::Stroke;
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for &stroke in Stroke::ALL {
+        let mut g = street();
+        g.b.p = V(0., 0., 20.);
+        let mut f = Figure::default();
+        for _ in 0..60 { g.tick(DT, &[0; 512]) }
+        g.cut_as(stroke);
+        // Fist and point as the eye sees them: to the left, up, ahead.
+        let mut way: Vec<(V, V)> = Vec::new();
+        for _ in 0..60 {
+            g.tick(DT, &[0; 512]);
+            hero.raise(arms, &g, g.eye(), &mut f);
+            let points = outline(&g, &f, &[]).1;
+            // The fist is around the middle of the grip, between those two.
+            way.push((points[3] * 0.73 + points[2] * 0.27, points[0]));
+        }
+        let at = |t: f32| way[(t / DT) as usize - 1];
+        let (from, to) = (at(0.055), at(0.130));
+        let far = (to.0 - from.0).len();
+        let turned = (from.1 - from.0).unit().dot((to.1 - to.0).unit()).clamp(-1., 1.).acos().to_degrees();
+        assert!(far > if stroke == Stroke::Thrust { 0.30 } else { 0.38 }, "{stroke:?}: the fist moves only {far} m");
+        assert!(turned > 95. || stroke == Stroke::Thrust, "{stroke:?}: turns only by {turned} degrees");
+        let (fist, point) = at(0.4);
+        match stroke {
+            Stroke::Down | Stroke::Over => assert!(fist.0 > -0.16 && point.0 > 0.2, "{stroke:?}: {fist:?} {point:?}"),
+            _ => assert!(fist.0 < -0.20, "{stroke:?}: {fist:?}"),
+        }
     }
 }

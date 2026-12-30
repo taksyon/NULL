@@ -8,6 +8,21 @@
 use super::*;
 use crate::motion::{Act, Life, Look, Motion};
 
+/// Something to walk for the camera. Everybody else walks on the spot.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum Drill {
+    #[default]
+    None,
+    /// Stand, set off, stop again.
+    Start,
+    /// Turn round on the spot, by a little and by a lot.
+    Spot,
+    /// Round a corner, as somebody on patrol does.
+    Corner,
+    /// From standing to a run and back to walking.
+    Rush,
+}
+
 /// A character to draw. The simulation can fill `Targets::actors` with these.
 pub(super) struct Actor {
     pub look: Look,
@@ -19,6 +34,9 @@ pub(super) struct Actor {
     pub hidden: bool,
     /// Where they bleed, see `Cast::wounded`.
     pub wound: [f32; 4],
+    /// What somebody on the stage has to walk (folk.rs), and for how long already.
+    pub drill: (Drill, f32),
+    pub pace: V,
 }
 
 impl Actor {
@@ -44,6 +62,8 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
         .filter(|(_, b)| is_person(b))
         .map(|(i, b)| {
             let mut actor = Actor {
+                drill: Default::default(),
+                pace: O,
                 look: b.look,
                 motion: b.motion,
                 p: b.b.p,
@@ -69,7 +89,11 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
             } else if g.poise.victim == Some(i) {
                 let w = g.poise.grab;
                 let own = b.motion;
-                actor.motion = Motion { last: own.act, last_time: own.time, blend: w, ..still(Act::Held, g.poise.clock) };
+                // Everything else stays theirs: weapon, stride and feet let go of them bit by bit.
+                // The rules let them stagger from the first moment on. The picture goes straight
+                // from what they did before to the hold, or they would jump into a third pose.
+                let (last, last_time) = if own.act == Act::Stagger { (own.last, own.last_time) } else { (own.act, own.time) };
+                actor.motion = Motion { act: Act::Held, time: g.poise.clock, last, last_time, blend: w, trail: 0., ..own };
                 // Through the player's eyes a head this close would fill the view and hide the
                 // arms. The eyes cannot lean back instead: there may be a wall behind them.
                 let reach = if seen { HOLD } else { HOLD + 0.27 };
@@ -90,7 +114,7 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
             let own = b.motion.life.mood;
             actor.motion.life = Life {
                 who: (i % 255) as u8 + 1,
-                mood: if held { [0, own[0]] } else { own },
+                mood: if held { [0, own[(b.motion.act == Act::Stagger) as usize]] } else { own },
                 guest: (b.civilian() && b.mind == Mind::Routine && g.cloak <= 0.).then_some(g.b.p + Y * 1.6),
                 alarm: match b.mind {
                     Mind::Combat | Mind::Search => 1.,
@@ -198,6 +222,8 @@ pub(super) fn crowd() -> Vec<Actor> {
                 motion.advance(Z * 0.012, Z, 1. / 120.);
             }
             Actor {
+                drill: Default::default(),
+                pace: O,
                 look: LOOKS[i % LOOKS.len()],
                 motion,
                 p: V((i % 5) as f32 * 1.7 - 3.4, 0., (i / 5) as f32 * 1.6 + 7.),
@@ -236,6 +262,8 @@ fn play(shot: &Shot) -> Vec<Actor> {
                 motion.advance(facing * (shot.speed * DT), facing, DT);
             }
             Actor {
+                drill: Default::default(),
+                pace: O,
                 look,
                 motion,
                 p,

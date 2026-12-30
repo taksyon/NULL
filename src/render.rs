@@ -979,7 +979,8 @@ unsafe fn draw(
     targets.passes.large = large;
     // The view widens for an instant during a Glitch, like a gulp of air, and on the way
     // down onto somebody.
-    let slope = view.slope() * (1. + 0.22 * g.gulp() + gore::gulp(g) + 0.13 * g.grapple.rush) / g.oculus.power();
+    headwork::calm(!view.settings.flashes);
+    let slope = view.slope() * (1. + 0.22 * g.gulp() + gore::gulp(g) + 0.13 * g.grapple.rush + g.lunge()) / g.oculus.power();
     closer::set(g.oculus.power());
     // Half height of the picture on the near plane, 5 cm in front of the eye.
     let b = 0.05 * slope as f64;
@@ -1268,12 +1269,14 @@ unsafe fn draw(
     glUseProgram(id);
     scene.contact.draw(&mut targets.effects, scene.legacy, g, &camera, targets.actors.is_empty());
     scene.metal.set(g, &here);
-    for b in &g.guards {
+    for (i, b) in g.guards.iter().enumerate() {
         // Drones and turrets belong to hall.rs.
         if scene.cast.is_some() || !stage::is_person(b) {
             continue;
         }
-        let prone = b.sleep || b.hp <= 0;
+        // Whoever is being assassinated has no life left, but stands until the player lets go.
+        let held = g.assassin.now.is_some_and(|s| s.victim == i && !s.loose);
+        let prone = b.sleep || b.hp <= 0 && !held;
         let center = b.b.p + Y * if prone { 0.23 } else { 0.9 };
         if !actor_visible(center - e, forward, right, aspect, slope) {
             continue;
@@ -1649,7 +1652,10 @@ unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     if g.wields() {
         // The smear behind the edge reflects as much light as falls on the player. The
         // blade of a hologram leaves hardly any.
-        let light = V(0.62, 0.80, 1.) * ((0.16 + 0.60 * g.light) * (1. - 0.85 * g.veil.gone()));
+        let light = V(0.62, 0.80, 1.) * ((0.16 + 0.60 * g.light) * (1. - 0.85 * g.veil.gone()) * if f.calm { 0.5 } else { 1. });
+        // Steel that comes out of somebody drags red threads.
+        let red = if splatter::shown() { g.poise.cuts.red(g.poise.swing) * 0.6 } else { 0. };
+        let light = V(light.0, light.1 * (1. - red), light.2 * (1. - red));
         scene.streak.draw(&mut targets.effects, scene.legacy, &targets.figure.streak, light, f.plain);
     }
     if f.arc.is_some() {

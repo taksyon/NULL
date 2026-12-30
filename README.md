@@ -11,9 +11,9 @@ Director Elias Voss sold the district's memories. Get into his tower, stop him, 
 | ![People living in the closed Meridian station](screenshots/hero-station.jpg) People living in the closed Meridian station | ![The gates in the lobby of the tower](screenshots/hero-lobby.jpg) The lobby of the tower |
 | ![A laboratory with a memory chair](screenshots/hero-laboratory.jpg) Where memories are taken out | ![Director Voss in his study](screenshots/hero-study.jpg) Director Voss in his study |
 
-All seven are straight from the engine, without the display. And this is some of what the seventh playtest build adds:
+All seven are straight from the engine, without the display. And this is some of what the eighth playtest build adds:
 
-![The mist of pixels where a Glitch will end, the arrows on a ledge, the sign for a shot of the grapple that will fall, the arcade machine MOTH, a radio in the security office, and the page after the mission](screenshots/playtest-7.jpg)
+![A cut that crosses the whole picture, both hands at rest, guards striking, on patrol and firing, and five people who each walk in their own way](screenshots/playtest-8.jpg)
 
 ## Play
 
@@ -55,10 +55,10 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | Q, E | Lean left, right |
 | F | Use, take, carry. What picks up or opens happens at the press, everything else when the key comes up |
 | F held, and the wheel | Look closer through the lens in the mask, up to eight times |
-| V | Blade. Close behind somebody who suspects nothing: an assassination, in one of six ways |
+| X | Blade. Close behind somebody who suspects nothing: an assassination, in one of six ways |
 | G | Subdue from behind |
-| V or G near an edge | Drop onto somebody below, or pull somebody down from above |
-| V or G at any moment of a fall | Land on whoever can be reached. If there is nobody, V ends the fall with a cut along the ground |
+| X or G near an edge | Drop onto somebody below, or pull somebody down from above |
+| X or G at any moment of a fall | Land on whoever can be reached. If there is nobody, X ends the fall with a cut along the ground |
 | Left mouse | Fire. Hold it for the ARC. While you carry somebody: hold, then let go to throw them |
 | R or wheel | Change round |
 | Middle mouse or Alt | Block. Tap to parry |
@@ -133,7 +133,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Ducts, beams, cable trays, pallet racks and hanging loads. The lamps hang below them, so whoever sits up there is in the dark.
 - Pipes, cable bundles, ladders and chains with bright steps of bare steel. Walk against one to climb it. Jump against a steel rope from below to ride down on it.
 - The ventilation. Two shafts connect the storeys, crawl ducts lead through walls. Openings have a worn, bright edge.
-- Dropping onto somebody from up there, with V to kill or G to knock out. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
+- Dropping onto somebody from up there, with X to kill or G to knock out. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
 - Throwing a body off a roof, over a railing, through a pane, down the stairs or at a guard, who goes down with it for a few seconds. Somebody who sleeps survives a fall of one storey, not of two.
 - Girders under ceilings and the beams of the glass front. Glitch onto one and you stand on it, not behind it.
 - Four heavy loads on cables. Cut the cable with the blade or a spike, or take the power from the magnet, and it lands on whoever is below. Impulse makes them swing, and you can ride them.
@@ -141,6 +141,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 **People**
 
+- Reading a guard from afar. On patrol the weapon hangs low and swings with the steps. Suspicious, it comes up and the head leads. On the search they go bent, and in a fight the stock is at the cheek.
 - The card between the candles in front of the tower. With it you are a customer, as long as you walk and stay out of staff areas.
 - Standing in a crowd while nobody is looking for you.
 - Hijacking a camera. One that Ghostwire can reach from where you stand has a faint cyan halo around its lens, the one it would take right now a brighter one. Until the hijack runs out it shows you everybody it sees, through walls. A second Ghostwire opens its picture.
@@ -205,7 +206,9 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
 | `src/holds.rs`, `src/grasp.rs` | Which rung or edge each hand is on, and how the arm gets there |
-| `src/cuts.rs`, `src/streak.rs`, `src/reel.rs` | The five cuts of the blade, the smear behind it, and how a blow throws somebody |
+| `src/cuts.rs`, `src/headwork.rs`, `src/streak.rs`, `src/reel.rs` | The five cuts of the blade, how they throw the view, the smear behind them, and how a blow throws somebody |
+| `src/tread.rs`, `src/gaits.rs` | How everybody walks: a manner for each person, and feet that stay where they land |
+| `src/drill.rs`, `src/bearing.rs` | How guards carry themselves and their weapons, on patrol and in a fight |
 | `src/world.rs`, `src/latch.rs` | Power grid, doors and devices, and why nobody can be locked in |
 | `src/grapple.rs`, `src/stray.rs`, `src/claw.rs`, `src/tether.rs`, `src/towed.rs` | The grapple: its rules, what becomes of a miss, its claw, its line, and what comes along on it |
 | `src/optic.rs`, `src/oculus.rs`, `src/closer.rs` | The lens in the mask, and what it asks of everything far away |
@@ -250,9 +253,9 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 810 tests, among them whole missions with real key presses. 27 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
+| `dev/test` | 836 tests, among them whole missions with real key presses. 29 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
-| `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
+| `dev/play "alone, guard 2, X, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |
 | `dev/film hands-cut-a 0.0167 16` | Films a movement, all pictures on one page |
 | `dev/plan 5`, `dev/plan -n 5` | Floor plan of a storey, and where guards can walk |
@@ -270,6 +273,8 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 - One mission. Collision uses upright boxes, so crates do not tumble.
 - The street is held up by the processor, at about five milliseconds a picture on a fast one. Fewer pixels help little there.
 - During a cut the left hand leaves the picture for a moment.
+- A cut hits when the key is pressed, a few pictures before the blade is seen to arrive.
+- A foot still slides by one or two centimetres now and then, mostly when somebody stops.
 - The sign for a falling claw is wrong now and then: once in a hundred misses in a test.
 - On a roof nobody can reach, a loud radio plays on. After six tries the guards have got used to it.
 - The coat passes through walls and furniture. In third person the gloves are the old ones.

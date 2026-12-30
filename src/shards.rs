@@ -2341,7 +2341,8 @@ mod tests {
         g.sounds.clear();
         let empty = store::encode(&Game::new()).len();
         let bytes = store::encode(&g);
-        assert!(bytes.len() < empty + 40_000, "{} bytes more", bytes.len() - empty);
+        // By now everybody has feet that stand somewhere, some 200 bytes each.
+        assert!(bytes.len() < empty + 75_000, "{} bytes more", bytes.len() - empty);
         let copy: Game = store::decode(&bytes).expect("save must load");
         let (was, is) = (g.falls(), copy.falls());
         assert_eq!(was.len(), is.len());

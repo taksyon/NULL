@@ -1,8 +1,8 @@
 # NULL roadmap
 
-## Where things stand (30 December 2026, seventh playtest build)
+## Where things stand (30 December 2026, eighth playtest build)
 
-The mission can be played from the street to the roof and back. The sixth playtest liked the piano, the sound of the grapple and the arrows on ledges. It asked for a mist of pixels instead of a figure at the target of a Glitch, a quieter marker, helmet lamps that do not give guards away from afar, and a claw that falls and still holds on after a miss. All of that is in this build, and radios, an arcade machine, guards who look up and a page after the mission besides. The [README](README.md) says how to try it.
+The mission can be played from the street to the roof and back. After the seventh build the wish was for a blade on the key X that swings fast and hard, hands that hold it firmly, and people who move less primitively. The cuts are new and throw the whole arm and the view, the thumb closes across the fingers, everybody has a way of walking of their own with feet that stay where they land, and guards carry, startle, strike and stagger with the whole body. The [README](README.md) says how to try it.
 
 **Next**
 
@@ -16,6 +16,12 @@ The mission can be played from the street to the roof and back. The sixth playte
 **Known and left alone**
 
 - Judged by numbers and pictures only: how the claw falls and sounds, the shimmer of the mist (`LEVEL` in `src/audio/shimmer.rs`), the stations of the radios, how hard MOTH is, whether guards are too hard to see from afar now (`src/beacon.rs`), and the steps of AUTO on a real display.
+- How hard a cut throws the view: 2.5 to 4 times as much as in the seventh build. HEAD MOVEMENT in the options scales it (`src/headwork.rs`).
+- A cut decides at the press of the key, the blade arrives four pictures later. Letting the victim fall only then would look better, but the rules must not wait for the picture.
+- Patrols are about 4 % slower than in the seventh build, because people slow down before they stop.
+- Starts, stops and turns are made from the walks by code. The recorded ones of the library (`*_walk_start`, `*_turn_left_90` and so on) are not used yet.
+- Voss hardly moves at his desk.
+- Somebody startled and hit within a few hundredths of a second has arms that jump, because `Motion` can mix only two poses.
 - Guards may catch somebody who runs more often than before: 57 instead of 50 % in random walks. The comparison is not clean, because the guards walk other ways now, too.
 - Two of five falling claws catch something in a test all over the town, the others hang over a drop and come home. The sign says which it will be.
 - At the lens, everything that waits for USE to come up has a list in `waits` of `src/optic.rs`.
@@ -26,7 +32,6 @@ The mission can be played from the street to the roof and back. The sixth playte
 - The way through the canteen and the west alley is safe: seven of seven scripted walks went unseen. Whether that is too easy is a question for the playtest.
 - The first guard cannot be seen from where you start. He stands behind the cargo of the crane on purpose, so that the first view stays calm.
 - One unlit room on the fourth floor (14, 21.6, -50) is nearly black. It is a place to hide.
-- A long message can cover the distance marker for as long as it stands there.
 - A body put onto the stair of the capsule hotel at (19, 4.25, -16) is pushed over its railing.
 - In LOW quality fewer pixels are only stretched. Small signs far away become hard to read below 100 %, so AUTO leaves LOW alone.
 

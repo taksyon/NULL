@@ -162,6 +162,12 @@ impl Game {
             friendly,
             owner: i,
         });
+        let hard = match self.guards[i].role {
+            Role::Marksman => 1.6,
+            Role::Enforcer => 1.35,
+            _ => 1.,
+        };
+        self.guards[i].motion.drill.fired(hard);
         self.sounds.push(Cue::Guard(from));
         self.noise.push((from, 17.));
     }
@@ -172,6 +178,7 @@ impl Game {
         if self.parry > 0. && facing > 0.2 {
             self.sounds.push(Cue::Parry);
             self.guards[i].stun = 1.9;
+            self.guards[i].motion.drill.parried();
             self.guards[i].fire = 1.5;
             self.noise.push((self.b.p, 9.));
             self.say("PARRIED   /   STRIKE NOW");
@@ -363,7 +370,7 @@ impl Game {
         self.menace = 8.;
         self.block = false;
         self.sounds
-            .push(if blade { Cue::Razor } else { Cue::Vector });
+            .push(if blade { Cue::Cut(self.poise.cuts.now.stroke) } else { Cue::Vector });
         self.noise.push((
             e,
             match (blade, self.has(Upgrade::Suppressor)) {
@@ -406,7 +413,11 @@ impl Game {
                     self.cut_meets(cuts::Met::Flesh, t);
                     self.poise.cuts.wet = !matches!(self.guards[i].role, Role::Drone | Role::Turret);
                     self.blade_hit(i, d);
-                    self.cut_jolts(i)
+                    self.cut_jolts(i);
+                    // Where the edge gets to them, on the side that is turned this way.
+                    let g = &self.guards[i];
+                    let chest = g.b.p + Y * (g.size().1 * 1.45);
+                    self.poise.cuts.spot = chest + (self.eye() - chest).unit() * 0.22;
                 }
                 None => self.cut_scenery(&w, e, d, t),
             }

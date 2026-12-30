@@ -799,7 +799,7 @@ impl Hero {
             .then(Quat::yaw(late.sin() * 0.035 * pace + drag.0 + aside))
             .then(Quat::about(Z, late.sin() * 0.030 * pace + drag.0 * 0.6))
             // A blow against steel rings through the wrist.
-            .then(Quat::about(X, p.cuts.ringing(p.swing) * 0.045));
+            .then(Quat::about(X, p.cuts.ringing(p.swing) * 0.075));
         // A hand on a rung stays where it is.
         let heavy = Quat::NONE.mix(heavy, 1. - climb);
         let elbow = bones[RIGHT + 2].at;
@@ -845,6 +845,9 @@ impl Hero {
             let fist = Frame { turn: heavy.then(fist.turn), at: elbow + heavy.rotate(fist.at - elbow) };
             right.then(fist.then(grip))
         });
+        if out.streak.is_empty() {
+            out.streak = clinch::smear(g);
+        }
         for (slot, bone) in bones.iter().enumerate() {
             let world = if arm_bones::<JOINTS>(LEFT, 0).any(|b| b == slot) { left } else { right };
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);

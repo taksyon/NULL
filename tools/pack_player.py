@@ -565,6 +565,7 @@ def build_arms(hoodie, trooper, old=None):
     pieces = []
     for donor in (hoodie, trooper):
         donor.apart()
+        arm_shape.longer_fingers(donor)
     joint = hoodie.skeleton.pos
     tips = trooper.tips()
     for donor, tris, crops, bones in (

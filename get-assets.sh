@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the models and textures. They are too big for git: 677 MB to download, 1684 MB on the
+# Fetch the models and textures. They are too big for git: 678 MB to download, 1685 MB on the
 # disk. Once is enough. After an update of the game run it again: it looks first, and only
 # downloads when something is missing or has changed.
 #   ./get-assets.sh            fetch what is missing
@@ -11,8 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")/assets"
 
 # Written by dev/bundle: the archive that belongs to this version of the game.
-release=playtest-6
-sum=fc4ec3ffaf95572cd34262d24700830c8a7de7d5cd6eb5c5e3dcc63527275603
+release=playtest-8
+sum=cda9cfd708803359ce1cd534cc0144ac82dfeef0accd097c3f27acf7ccea976b
 archive=null-assets-$release.tar.xz
 from=https://github.com/taksyon/NULL/releases/download/$release/$archive
 

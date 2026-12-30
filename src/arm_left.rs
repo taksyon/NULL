@@ -246,8 +246,8 @@ impl Arms {
         if d.dash > 0.001 {
             // Down and back while the other fist is in front (PUMP in tools/arm_right.py).
             let pump = (step - FRONT).cos() * d.dash * w;
-            pose.bend(bones, LEFT + 1, Quat::about(X, pump * 0.17));
-            pose.bend(bones, LEFT + 2, Quat::about(X, pump * 0.16 - 0.04 * d.dash));
+            pose.bend(bones, LEFT + 1, Quat::about(X, pump * 0.14));
+            pose.bend(bones, LEFT + 2, Quat::about(X, pump * 0.13 - 0.05 * d.dash));
         }
         // Even an arm at rest is never quite still.
         let w = w * (1. - pace) * (1. - p.guard);

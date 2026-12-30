@@ -175,9 +175,9 @@ pub(super) fn razor_part(batch: &mut Batch, part: usize) {
 
 /// The handle, just as long as the fist, and the guard above it.
 fn hilt(batch: &mut Batch) {
-    // Handle: an oval core wrapped in cord. Its size is HANDLE in
-    // tools/player_poses.py, which closes the fingers around it.
-    cord(batch, -0.060, 0.044, V(0.0100, 0., 0.0135));
+    // Handle: an oval core wrapped in cord. Its size is HANDLE in tools/arm_right.py, which
+    // closes the fingers around it. Slim, because thick gloves have to reach all the way round.
+    cord(batch, -0.060, 0.044, V(0.0088, 0., 0.0118));
     milled(batch, V(0., 0.0465, 0.), V(0.0225, 0.006, 0.0305), 0.0024, PLATE);
     // Pommel: a cap with a blunt spike for breaking glass.
     milled(batch, V(0., -0.0625, 0.), V(0.0232, 0.008, 0.0310), 0.0028, PLATE);

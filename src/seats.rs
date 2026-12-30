@@ -93,6 +93,8 @@ impl Game {
             g.motion.set(route[0].act);
         }
         g.gait.advance(O, g.face, true, false, dt);
+        // Whoever gets up has feet already, or they would jump to their place.
+        g.motion.tread.suit(g.look, (i % 255) as u8 + 1);
         g.motion.advance(O, g.face, dt);
         true
     }

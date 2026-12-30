@@ -566,6 +566,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     // Between two places there is nothing to point at: the arrow and the distance are
     // gone until a Glitch has landed.
     let landed = g.rift.age >= rift::LANDING;
+    let told = g.timer > 0. && !g.engrossed();
     let mut goal = None;
     if let Some((place, name)) = g.waypoint().filter(|_| set.marker) {
         let (mut mx, my, ahead) = lens.at(place + Y * 2.4);
@@ -574,7 +575,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
             mx = if mx > x { 0. } else { width };
         }
         let mx = mx.clamp(60., width - 60.);
-        let my = my.clamp(98., 520.);
+        let my = my.clamp(98., if told { 500. } else { 520. });
         // Whoever looks through the lens wants to see what is there.
         if landed && g.optic < 0.5 {
             goal = Some((mx, my));
@@ -658,8 +659,9 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
             plate(x, 435., &set.keys.spell(&format!("{throw}[USE]  /  {}", g.use_label(what))), 2., GOLD);
         }
     }
-    if g.timer > 0. && !g.engrossed() {
-        plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
+    if told {
+        let words = set.keys.spell(&g.msg);
+        plate(x, message(goal, x, measure(&words, 2.)), &words, 2., WHITE);
     }
     hints(g, lens);
     if set.subtitles {
@@ -671,6 +673,13 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     status(g);
     launcher(g, set, width);
     powers(g, set, view.thumb.progress(&set.keys), x);
+}
+
+/// How high a message stands: lower than usual while the marker of the goal is where it would be, so
+/// that nobody loses the way because of a sentence.
+fn message(goal: Option<(f32, f32)>, x: f32, wide: f32) -> f32 {
+    let covered = goal.is_some_and(|(mx, my)| (mx - x).abs() < wide * 0.5 + 42. && my > 463. && my < 530.);
+    if covered { 548. } else { 505. }
 }
 
 /// A dark patch that fades out towards one side, behind the status displays.
@@ -1126,6 +1135,22 @@ mod tests {
         g.menu = true;
         ui.key(21, &mut g, &mut set);
         assert_eq!(g.tally.time, 0.);
+    }
+
+    #[test]
+    fn a_message_never_covers_the_way_to_the_goal() {
+        for wide in [80., 400., 900.] {
+            for my in 98..=500 {
+                for mx in 60..1220 {
+                    let (mx, my) = (mx as f32, my as f32);
+                    let y = message(Some((mx, my)), 640., wide);
+                    // The distance and the arrow below it, against the plate of the message.
+                    let apart = (mx - 640.).abs() > wide * 0.5 + 12. + 28. || my + 32. < y - 8. || my > y + 22.;
+                    assert!(apart, "{wide} {mx} {my}: {y}");
+                }
+            }
+        }
+        assert_eq!(message(None, 640., 400.), 505.);
     }
 
     /// Every offer of the upgrade screen has its own place for the mouse.

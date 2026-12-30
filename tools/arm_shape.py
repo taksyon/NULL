@@ -6,14 +6,16 @@ folds: rings where it is pushed together above the cuff, diagonal ones around th
 long ones in between. The same function gives the shape and, with finer detail, the maps,
 so light and shape agree.
 
-The gloves lose the hems of the donor's half fingers and get rounder, tapering fingers.
+The gloves lose the hems of the donor's half fingers and get rounder, tapering fingers, and
+all of them become long enough to close a fist.
 """
 
 import math
 
 import numpy as np
 
-from hand_rig import CHAINS, INDEX, unit
+from actor_rig import Skeleton
+from hand_rig import CHAINS, INDEX, JOINTS, PARENTS, unit
 
 
 def step(x, a, b):
@@ -107,6 +109,34 @@ class Sleeve:
 def sides(points, middle=0.0):
     """Which points belong to the left and to the right arm."""
     return (("L", points[:, 0] > middle), ("R", points[:, 0] <= middle))
+
+
+# The donor's thumb is too short to reach over the fingers of a closed fist: its first bone has
+# 28 mm, on a hand of this size 40 would be usual, and its tip has to get past the index finger.
+# And the fingers are too short to reach round a handle and back to the palm, because the glove
+# is thick. How much longer each bone gets, from the knuckle outwards, for the thumb and for the
+# four fingers.
+LONGER = [(1.3, 1.21, 1.21)] + [(1.0, 1.08, 1.155)] * 4
+
+
+def longer_fingers(donor):
+    """Stretch the fingers of a donor that is `apart`, joints and skin alike, along their bones.
+    They keep their thickness, and the skin in between follows its weights."""
+    pos, tips = donor.skeleton.pos, donor.tips()
+    away, grow, new = np.zeros((len(INDEX), 3)), np.zeros((len(INDEX), 3, 3)), pos.copy()
+    for s in "LR":
+        for f, by in enumerate(LONGER):
+            chain = [INDEX[f"{s} {n}"] for n in CHAINS[f]]
+            ends = [pos[i] for i in chain] + [tips[f"{s} {f}"]]
+            at = ends[0]
+            for i, a, b, k in zip(chain, ends, ends[1:], by):
+                new[i], away[i], grow[i] = at, at - a, (k - 1) * np.outer(unit(b - a), unit(b - a))
+                at = at + (b - a) * k
+                donor.fingers[JOINTS[i]] = new[i]
+    move = np.einsum("vkij,vkj->vki", grow[donor.bones], donor.points[:, None] - pos[donor.bones]) + away[donor.bones]
+    donor.points = donor.points + (move * (donor.weights / 255)[..., None]).sum(1)
+    # A new one, because it also knows how far each joint is from the one before.
+    donor.skeleton = Skeleton(donor.skeleton.rot, new, INDEX, PARENTS)
 
 
 def fingers(pos, tips):

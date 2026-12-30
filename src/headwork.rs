@@ -34,6 +34,13 @@ impl std::ops::Add for Nod {
     }
 }
 
+thread_local!(static CALM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+/// Follows the option LIGHTNING / SOFT. Called once per picture. Whoever cannot take
+/// flashes had better not be shaken either.
+pub fn calm(yes: bool) {
+    CALM.set(yes);
+}
+
 /// Seconds until the kick of a shot is forgotten.
 const KICK: f32 = 0.45;
 
@@ -69,7 +76,14 @@ impl Game {
     }
     /// The blade: the head goes along with the cut, differently for each (cuts.rs).
     fn nod_swing(&self) -> Nod {
-        self.poise.cuts.nod(self.poise.swing)
+        self.poise.cuts.nod(self.poise.swing).times(if CALM.get() { 0.4 } else { 1. })
+    }
+    /// How much the view widens with a cut, as a part of its width.
+    pub fn lunge(&self) -> f32 {
+        if self.third || self.remote.is_some() || self.menu || self.at_play() || CALM.get() {
+            return 0.;
+        }
+        0.055 * self.poise.cuts.lunge(self.poise.swing) * self.nodding.min(1.) * (1. - self.optic)
     }
     /// The launcher, the ARC and the powers of the left hand. Impulse has its own kick,
     /// see `recoil` in shock.rs.
@@ -187,15 +201,23 @@ impl Game {
         // The eyes go down to where the boots will land, the raised arm pulls the head
         // a little to its side.
         let dive = soft(self.poise.dive);
-        // An empty landing: the head goes down with the blade and follows it to the left.
+        // The arm is thrown up over the shoulder, and the head gets some of that.
+        let flung = (4. * self.poise.dive * (1. - self.poise.dive)).powi(2);
+        // An empty landing: the knees punch the head down, and the blade tears it along to the
+        // left. Both come back as on a hard spring, like after every other cut (cuts.rs).
+        let back = |t: f32| {
+            let t = t.max(0.);
+            (-15. * t).exp() * ((14. * t).cos() + 15. / 14. * (14. * t).sin())
+        };
         let t = self.plunge.landed;
-        let blow = soft(t / 0.07) * (1. - soft((t - 0.08) / 0.34));
-        let after = soft((t - 0.02) / 0.14) * (1. - soft((t - 0.18) / 0.36));
+        let blow = soft(t / 0.035) * back(t - 0.035);
+        let after = if self.plunge.cut > 1. { 0. } else { soft((self.plunge.cut - 0.060) / 0.050) * back(self.plunge.cut - 0.110) };
+        let shake = if t > 1. { 0. } else { soft(t / 0.012) * (-t / 0.050).exp() };
         let fall = Nod {
-            up: -0.075 * dive - 0.055 * blow,
-            turn: 0.012 * dive - 0.035 * after,
-            roll: 0.018 * dive - 0.030 * after,
-            shift: Y * (-0.05 * blow),
+            up: -0.075 * dive + 0.022 * flung - 0.070 * blow + (t * 150.).sin() * 0.012 * shake,
+            turn: 0.012 * dive + 0.010 * flung - 0.050 * after + (t * 127. + 1.).sin() * 0.008 * shake,
+            roll: 0.018 * dive + 0.030 * flung - 0.075 * after + (t * 163.).cos() * 0.012 * shake,
+            shift: Y * (-0.06 * blow) + V(-0.014, 0., 0.03) * after,
         };
         // Landing on somebody (finisher.rs) punches the head down. The neck is a spring: it
         // comes back within a tenth of a second, a little too far, and rests.
@@ -261,11 +283,42 @@ mod tests {
                 g.tick(DT, &[0; 512]);
                 let n = g.nod();
                 assert!(n.up.abs() < 0.12 && n.turn.abs() < 0.12 && n.roll.abs() < 0.12 && n.shift.len() < 0.16, "{key}: {n:?}");
-                // No jumps from one step to the next.
-                assert!((n.up - last.up).abs() < 0.02 && (n.turn - last.turn).abs() < 0.02 && (n.roll - last.roll).abs() < 0.02, "{key}: {last:?} {n:?}");
+                // No jumps from one step to the next. The blade throws the head, a shot only kicks it.
+                let most = if key == 9 { 0.034 } else { 0.02 };
+                assert!((n.up - last.up).abs() < most && (n.turn - last.turn).abs() < most && (n.roll - last.roll).abs() < most, "{key}: {last:?} {n:?}");
                 last = n;
             }
             assert!(last.up.abs() + last.turn.abs() + last.roll.abs() + last.shift.len() < 0.002, "{key}: {last:?}");
+        }
+    }
+
+    /// A cut is over for the head long before the next one may begin, whatever the blade ran
+    /// into, and the eyes look exactly where the mouse put them. Who has chosen LIGHTNING /
+    /// SOFT gets less than half of it.
+    #[test]
+    fn a_cut_throws_the_head_hard_and_lets_go_of_it_at_once() {
+        for &stroke in cuts::Stroke::ALL {
+            for (met, far) in [(cuts::Met::Air, 0.), (cuts::Met::Flesh, 1.), (cuts::Met::Steel, 0.), (cuts::Met::Steel, 1.)] {
+                let mut g = Game::new();
+                g.menu = false;
+                g.cut_as(stroke);
+                g.cut_meets(met, far);
+                let size = |n: Nod| n.up.abs() + n.turn.abs() + n.roll.abs();
+                let at = |g: &mut Game, i: usize| {
+                    g.poise.swing = i as f32 / 240.;
+                    size(g.nod())
+                };
+                let most = (0..60).map(|i| at(&mut g, i)).fold(0., f32::max);
+                assert!((0.04..0.24).contains(&most), "{stroke:?} {met:?}: {most}");
+                calm(true);
+                let gentle = (0..60).map(|i| at(&mut g, i)).fold(0., f32::max);
+                calm(false);
+                assert!(gentle < 0.5 * most);
+                // From a third of a second on nobody can see it any more, and then it is nothing.
+                let left = (84..240).map(|i| at(&mut g, i)).fold(0., f32::max);
+                assert!(left < 0.012, "{stroke:?} {met:?}: {left} left");
+                assert!(at(&mut g, 144) < 0.001 && at(&mut g, 260) == 0. && g.lunge() == 0.);
+            }
         }
     }
 

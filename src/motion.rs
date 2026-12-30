@@ -208,7 +208,8 @@ pub struct Motion {
     /// How torn the picture of this person is, 0..1, while they jump through space.
     /// Not saved either.
     pub flicker: f32,
-    /// How far an umbrella is open and the arm up that holds it, 0..1. Not saved.
+    /// How far an umbrella is open and the arm up that holds it, 0..1. Saved, because it falls
+    /// from the hand of whoever is killed, and the rules want to know where it lies.
     pub umbrella: f32,
     /// How hard a current shakes this body, 0..1 (cramp.rs). Not saved.
     pub cramp: f32,
@@ -224,8 +225,13 @@ pub struct Motion {
     pub blow: V,
     pub blown: f32,
     pub life: Life,
+    /// Weapon, head and back of whoever is on duty or afraid (drill.rs). Not saved, and no rule
+    /// may read it.
+    pub drill: drill::Drill,
     /// Where the feet stand while the body turns above them. Not saved either.
     pub soles: Soles,
+    /// How this person walks, and where the feet are (tread.rs). Saved, because steps are heard.
+    pub tread: tread::Tread,
 }
 
 impl Motion {
@@ -254,6 +260,9 @@ impl Motion {
     pub fn advance(&mut self, displacement: V, facing: V, dt: f32) {
         self.time += dt;
         self.last_time += dt;
+        if self.blown < 0. && self.blown + dt >= 0. {
+            self.drill.jolted(self.blow, facing.0.atan2(facing.2));
+        }
         self.blown += dt;
         // Somebody who sat or crouched falls over, they do not collapse at once.
         let low = self.act == Act::Fall && matches!(self.last, Act::Sit | Act::Desk | Act::Cower);
@@ -267,7 +276,9 @@ impl Motion {
         // Play the cycle in reverse when the movement is mostly backwards.
         let sign = if ahead < -0.3 * distance { -1. } else { 1. };
         self.travel += sign * distance;
-        if let Some(stride) = self.act.stride().or(self.last.stride()) {
+        // Whoever has a manner of walking takes steps of their own length, see below.
+        let own = self.tread.manner > 0 && !matches!(self.act, Act::Sneak | Act::Prowl);
+        if let Some(stride) = self.act.stride().or(self.last.stride()).filter(|_| !own) {
             self.cycle = (self.cycle + sign * distance / stride).rem_euclid(1.);
         }
 
@@ -291,7 +302,16 @@ impl Motion {
             0.
         };
         self.heading += (heading - self.heading) * ease;
+        self.drill.advance(displacement, facing.0.atan2(facing.2), self.act, self.cycle, self.speed, dt);
         self.soles.advance(facing.0.atan2(facing.2), self.speed < 0.2 && self.act.on_feet(), dt);
+        if self.tread.manner > 0 {
+            let mut cycle = self.cycle;
+            self.tread.brace(self.last, self.act, self.blend);
+            self.tread.advance(self.act, step, facing.0.atan2(facing.2), self.speed, self.heading, sign < 0., &mut cycle, dt);
+            if own {
+                self.cycle = cycle;
+            }
+        }
     }
 }
 

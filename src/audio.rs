@@ -99,6 +99,10 @@ pub enum Cue {
     Switch,
     Vector,
     Razor,
+    /// A cut with the blade. Each of them moves the air in its own way.
+    Cut(crate::cuts::Stroke),
+    /// The edge jumps back from a wall.
+    Notch,
     /// What a swing meets: flesh, or steel if true. Heard when the edge gets there.
     Struck(bool),
     /// The blade going into somebody.

@@ -646,6 +646,7 @@ impl Game {
         let moved = self.b.p - before.p;
         self.gait.advance(moved, f, self.b.ground, self.crouch, dt);
         self.perform(moved, dt);
+        self.cut_lands();
         self.mind_the_hands(dt);
         self.landing(before);
         self.touchdown(dt);

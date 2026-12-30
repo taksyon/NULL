@@ -46,7 +46,7 @@ def solid():
     steel = np.stack([0 * y, y, z - 0.022 * ((y - 0.066) / 0.544) ** 2], -1).reshape(-1, 3)
     light = np.where(z.ravel() > 0.010, 1.0, np.where(z.ravel() < -0.010, 0.25, 0.55))
     a, y = np.meshgrid(np.linspace(0, math.tau, 24), np.linspace(-0.080, 0.062, 50))
-    grip = np.stack([np.cos(a) * 0.010, y, np.sin(a) * 0.0135], -1).reshape(-1, 3)
+    grip = np.stack([np.cos(a) * arm_right.HANDLE[0], y, np.sin(a) * arm_right.HANDLE[1]], -1).reshape(-1, 3)
     a, k = np.meshgrid(np.linspace(0, math.tau, 40), np.linspace(0, 1, 5))
     guard = np.stack([np.cos(a) * 0.011 * k, 0 * a + 0.053, np.sin(a) * 0.027 * k], -1).reshape(-1, 3)
     return (np.concatenate([steel, grip, guard]),

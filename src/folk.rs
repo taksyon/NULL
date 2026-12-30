@@ -2,9 +2,12 @@
 //!
 //! Nobody's mind is involved. Everybody stands on the stage (stage.rs) and gets one act, and
 //! what one sees is what habit.rs and soles.rs make of it: `dev/film folk-men 2 16`.
-use super::stage::Actor;
+use super::stage::{Actor, Drill};
 use super::*;
 use crate::motion::{Act, Life, Look, Motion};
+#[path = "drillshots.rs"]
+mod drillshots;
+
 
 /// The middle of the row, in the hall of the tower where it is neither bright nor dark.
 const MIDDLE: V = V(5.2, 0.3, -39.6);
@@ -12,6 +15,7 @@ const MIDDLE: V = V(5.2, 0.3, -39.6);
 /// A row that looks at the camera, `gap` metres apart. `first` is the number of the first
 /// person, and with it what they are like.
 fn row(s: &mut Scenery, folk: &[(Look, Act)], gap: f32, first: u8, facing: V) {
+    drillshots::done();
     // Without the hands and the display of the player.
     (s.targets.staged, s.targets.photo) = (true, true);
     s.targets.actors = folk
@@ -19,9 +23,13 @@ fn row(s: &mut Scenery, folk: &[(Look, Act)], gap: f32, first: u8, facing: V) {
         .enumerate()
         .map(|(n, &(look, act))| {
             let life = Life { who: first + n as u8, ..Life::default() };
+            let mut motion = Motion { act, last: act, blend: 1., life, ..Motion::default() };
+            motion.tread.suit(look, life.who);
             Actor {
                 look,
-                motion: Motion { act, last: act, blend: 1., life, ..Motion::default() },
+                motion,
+                drill: Default::default(),
+                pace: O,
                 p: MIDDLE + Z * ((n as f32 - (folk.len() as f32 - 1.) * 0.5) * gap),
                 facing,
                 hidden: false,
@@ -32,6 +40,9 @@ fn row(s: &mut Scenery, folk: &[(Look, Act)], gap: f32, first: u8, facing: V) {
     // Everybody has been at it for a while.
     for a in &mut s.targets.actors {
         a.motion.speed = act_speed(a.motion.act);
+        if a.motion.speed > 0. {
+            (0..360).for_each(|_| advance(std::slice::from_mut(a), 0., 1. / 120.));
+        }
     }
     s.g.b.p = MIDDLE + V(-3.4, 0., 0.);
     s.g.yaw = std::f32::consts::FRAC_PI_2;
@@ -83,17 +94,54 @@ fn noticed(s: &mut Scenery) {
 /// One step for everybody on the stage. Whoever walks does so on the spot, and whoever is on
 /// the alert turns round every few seconds, the way the rules turn a guard who hears something.
 pub(super) fn advance(actors: &mut [Actor], clock: f32, dt: f32) {
+    if drillshots::follow(actors, dt) {
+        return;
+    }
     for a in actors {
+        if a.drill.0 != Drill::None {
+            drill(a, dt);
+            continue;
+        }
         if a.motion.act == Act::Alert {
             let yaw = [-0.2f32, -2.4, 0.9, -1.57][(clock / 2.) as usize % 4];
             let goal = V(yaw.sin(), 0., yaw.cos());
             a.facing = (a.facing + (goal - a.facing) * (5. * dt) + X * 1e-4).unit();
         }
-        let step = a.facing * (act_speed(a.motion.act) * dt);
-        a.motion.advance(step, a.facing, dt);
+        let speed = if a.motion.act == Act::Walk && a.motion.tread.manner > 0 { a.motion.tread.mannered().speed } else { act_speed(a.motion.act) };
+        a.motion.advance(a.facing * (speed * dt), a.facing, dt);
     }
 }
-
+/// Walk as the rules make people walk (`Game::go`, `Game::turn`), but through empty air.
+fn drill(a: &mut Actor, dt: f32) {
+    let t = a.drill.1;
+    a.drill.1 += dt;
+    let easy = a.motion.tread.mannered().speed;
+    let (go, turn, act) = match a.drill.0 {
+        Drill::Start if (0.4..2.4).contains(&t) => (easy, None, Act::Walk),
+        Drill::Rush if (0.4..1.6).contains(&t) => (4.4, None, Act::Run),
+        Drill::Rush if (1.6..2.6).contains(&t) => (easy, None, Act::Walk),
+        Drill::Spot => (0., Some((if t < 0.3 { 0. } else if t < 2.2 { 1.57 } else { -1.2 }, 3.)), Act::Idle),
+        Drill::Corner => (easy, Some((if t < 1.1 { 0. } else { 1.57 }, 5.)), Act::Walk),
+        _ => (0., None, Act::Idle),
+    };
+    if let Some((yaw, rate)) = turn {
+        // Yaw 0 is where the picture begins: along the row, towards the south.
+        let have = a.facing.0.atan2(a.facing.2);
+        let next = have + (yaw - have).clamp(-rate * dt, rate * dt);
+        a.facing = V(next.sin(), 0., next.cos());
+    }
+    let way = match (a.drill.0, turn) {
+        (Drill::Corner, Some((yaw, _))) => V(yaw.sin(), 0., yaw.cos()),
+        _ => a.facing,
+    };
+    a.pace = a.pace + (way * crate::ai::setting_off(go, a.pace) - a.pace) * (dt * if go > 0. { 9. } else { 10. });
+    // A run would leave the picture at once.
+    if a.drill.0 != Drill::Rush {
+        a.p = a.p + a.pace * dt;
+    }
+    a.motion.set(act);
+    a.motion.advance(a.pace * dt, a.facing, dt);
+}
 /// A machine in good light, `eye` metres away from its middle, without the glow of Ghostwire.
 fn machine(s: &mut Scenery, job: Role, up: bool, high: f32, eye: V) {
     row(s, &[], 1., 1, X);
@@ -117,11 +165,21 @@ fn watched(s: &mut Scenery, eye: V) {
     let to = eye * -1.;
     s.targets.lens = Some((lens + eye, to.0.atan2(-to.2), to.unit().1.asin()));
 }
+/// People who really walk somewhere, seen from the side. `back` is where they start from.
+fn drilled(s: &mut Scenery, folk: &[Look], first: u8, kind: Drill, gap: f32, from: V, lens: (V, f32)) {
+    row(s, &folk.iter().map(|&l| (l, Act::Idle)).collect::<Vec<_>>(), 1., first, Z);
+    for (n, a) in s.targets.actors.iter_mut().enumerate() {
+        a.p = MIDDLE + from + X * (n as f32 * gap);
+        (a.drill, a.motion.time) = ((kind, 0.), n as f32 * 3.);
+        a.motion.speed = 0.;
+    }
+    s.targets.lens = Some((MIDDLE + lens.0, std::f32::consts::FRAC_PI_2, lens.1));
+}
 pub(super) fn shots() -> Vec<Shot> {
     use Act::*;
     use Look::*;
     let shot = |name, play| Shot { name, camera: None, fov: 52., play };
-    vec![
+    let mut all = vec![
         shot("folk-men", |s| row(s, &[Civilian(0), Civilian(2), Executive(0), Worker(1), Civilian(3)].map(|l| (l, Idle)), 0.8, 1, X * -1.)),
         shot("folk-crowd", |s| row(s, &[Civilian(0), Civilian(1), Civilian(2), Civilian(3), Civilian(4), Civilian(5)].map(|l| (l, Idle)), 0.72, 71, X * -1.)),
         shot("folk-women", |s| row(s, &[Civilian(1), Executive(1), Civilian(4), Subject(0), Scientist(1)].map(|l| (l, Idle)), 0.8, 11, X * -1.)),
@@ -131,6 +189,29 @@ pub(super) fn shots() -> Vec<Shot> {
         shot("folk-talk", |s| row(s, &[(Civilian(1), Talk), (Civilian(2), Talk), (Executive(0), Talk), (Executive(1), Talk)], 0.9, 31, X * -1.)),
         shot("folk-walk", |s| row(s, &[(Civilian(0), Walk), (Civilian(2), Walk), (Civilian(1), Walk), (Executive(1), Walk), (Guard, Walk)], 0.95, 41, X * -1.)),
         shot("folk-walk-side", |s| row(s, &[(Civilian(0), Walk), (Civilian(2), Walk), (Civilian(1), Walk), (Guard, Walk)], 1.0, 41, Z)),
+        shot("folk-gaits", |s| {
+            row(s, &[(Civilian(0), Walk), (Civilian(4), Walk), (Worker(1), Walk), (Executive(1), Walk), (Subject(0), Walk), (Enforcer, Walk)], 0.86, 41, Z);
+            for (a, manner) in s.targets.actors.iter_mut().zip([2, 13, 5, 11, 16, 9]) {
+                a.motion.tread.manner = manner;
+            }
+        }),
+        shot("folk-odd", |s| {
+            row(s, &[(Civilian(0), Walk), (Civilian(2), Walk), (Civilian(1), Walk), (Civilian(4), Walk)], 0.95, 41, Z);
+            for (a, manner) in s.targets.actors.iter_mut().zip([6, 7, 16, 17]) {
+                a.motion.tread.manner = manner;
+            }
+        }),
+        shot("folk-run-side", |s| row(s, &[(Civilian(0), Run), (Civilian(1), Run), (Guard, Run)], 1.5, 41, Z)),
+        shot("folk-start", |s| drilled(s, &[Civilian(0), Guard], 41, Drill::Start, 1.3, Z * -1.6 - X * 0.3, (V(-3.1, 1.1, 0.), -0.06))),
+        shot("folk-start-low", |s| drilled(s, &[Civilian(1)], 42, Drill::Start, 1., Z * -1.2, (V(-2.1, 0.55, 0.), -0.10))),
+        shot("folk-rush", |s| drilled(s, &[Guard], 41, Drill::Rush, 1., O, (V(-2.6, 1.0, 0.), -0.05))),
+        shot("folk-spot", |s| {
+            drilled(s, &[Guard, Civilian(1), Civilian(0)], 41, Drill::Spot, 0., Z * 0., (V(-2.9, 0.95, 0.), -0.06));
+            for (n, a) in s.targets.actors.iter_mut().enumerate() {
+                a.p = a.p + Z * (n as f32 - 1.) * 0.95;
+            }
+        }),
+        shot("folk-corner", |s| drilled(s, &[Guard, Civilian(1)], 41, Drill::Corner, -1.2, Z * -1.3 - X * 0.2, (V(-3.4, 1.9, 0.6), -0.30))),
         shot("folk-turn", |s| row(s, &[(Guard, Alert), (Civilian(1), Alert), (Enforcer, Alert)], 1.1, 51, X * -1.)),
         shot("folk-phone-men", |s| callers(s, [Civilian(0), Executive(0)], 9.)),
         shot("folk-phone-women", |s| callers(s, [Civilian(1), Executive(1)], 9.)),
@@ -153,7 +234,9 @@ pub(super) fn shots() -> Vec<Shot> {
         shot("machine-camera", |s| watched(s, V(-0.75, -0.40, 0.9))),
         shot("machine-camera-side", |s| watched(s, V(1.1, -0.25, -0.1))),
         shot("folk-fire", |s| row(s, &[(Civilian(0), Work), (Civilian(1), Work), (Civilian(2), Work)], 0.9, 61, X * -1.)),
-    ]
+    ];
+    all.extend(drillshots::shots());
+    all
 }
 
 #[cfg(test)]

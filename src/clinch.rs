@@ -9,6 +9,7 @@
 //! The blade is held the other way round for this, like an ice pick. It spins into
 //! that grip when it is raised (raised.rs) and back again at the end.
 use super::*;
+use crate::render::streak::{moments, only_fast, Row, LOW, TIP};
 use crate::finisher::{Blow, Finish, IN, OUT, SPIKE};
 use crate::poise::wrap;
 
@@ -171,31 +172,21 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
     // Straight down at first. With the victim on the floor it leans towards the
     // player, or the arm would have to reach over it.
     let into = lerp(ahead * 0.22 - Y * 0.95 - right * 0.12, ahead * 0.42 - Y * 0.85 - right * 0.10, lying).unit();
-    let shoulder = from(V(-0.20, -0.18, 0.));
-    let hold = |fist: V, tip: V| {
-        let y = tip.unit();
-        let arm = (fist - shoulder).unit();
-        let z = (arm - y * arm.dot(y) + ahead * 0.02).unit();
-        // The hand is turned so that the fingers point away from the elbow.
-        Frame { turn: Quat::from_axes([armor::cross(y, z * -1.), y, z * -1.]), at: fist }
-    };
+    let hold = |fist: V, tip: V| wield(eye, ahead, fist, tip);
     // Drawn back over the right shoulder, the tip already looking at the neck.
     let sway = if scene.is_none() { raised::sway(g) } else { O };
-    let high = from(raised::fist(whole) + sway);
+    let high = from(raised::fist(whole) + sway + if scene.is_none() { raised::flung(g) } else { O });
     let aim = if g.pounce.is_some() { lerp(m.neck, entry, smooth(strike)) } else { entry };
     let drawn = hold(high, aim - high);
     if scene.is_none() && g.pounce.is_none() {
         // The fall is over and there was nobody: down, and across the ground.
-        let w = g.slicing() * smooth(g.plunge.cut / 0.05);
-        let (fist, tip) = raised::stroke(g.plunge.cut);
-        // The whole body kneels lower than the eyes admit, and reaches farther.
-        let low = hold(from(if whole { fist + V(0., -0.24, 0.05) * smooth(g.plunge.cut / 0.10) } else { fist }), along(tip));
+        let blade = slash(g, eye, drawn, g.plunge.cut, whole);
         let brace = Grab { at: from(V(0.24, -0.27, 0.36)), fingers: along(V(-0.15, -0.35, 1.)).unit(), back: along(V(0.2, 1., 0.2)).unit() };
         let w2 = g.slicing() * smooth(g.plunge.cut / 0.12);
         left.at = lerp(left.at, brace.at, w2);
         left.fingers = lerp(left.fingers, brace.fingers, w2).unit();
         left.back = lerp(left.back, brace.back, w2).unit();
-        return (left, drawn.mix(low, w));
+        return (left, blade);
     }
     // The tip meets the skin at the very moment the boots do.
     let touch = hold(entry - into * TOUCH, into);
@@ -228,6 +219,45 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
     let away = smooth((t - OUT - 0.08) / 0.18);
     left.at = lerp(left.at, from(V(0.24, -0.30, 0.34)), away);
     (left, blade)
+}
+
+/// The blade in the right fist, with the tip pointing somewhere. The hand is turned so that the
+/// fingers point away from the elbow.
+fn wield(eye: Frame, ahead: V, fist: V, tip: V) -> Frame {
+    let y = tip.unit();
+    let arm = (fist - eye.at - eye.turn.rotate(V(-0.20, -0.18, 0.))).unit();
+    let z = (arm - y * arm.dot(y) + ahead * 0.02).unit();
+    Frame { turn: Quat::from_axes([armor::cross(y, z * -1.), y, z * -1.]), at: fist }
+}
+
+/// Where the blade is `t` seconds into the cut at the end of a fall. `drawn` is where it was
+/// held until then.
+fn slash(g: &Game, eye: Frame, drawn: Frame, t: f32, whole: bool) -> Frame {
+    let (fist, tip) = raised::stroke(t);
+    // The whole body kneels lower than the eyes admit, and reaches farther.
+    let fist = if whole { fist + V(0., -0.24, 0.05) * smooth(t / 0.10) } else { fist };
+    let low = wield(eye, g.dir().flat().unit(), eye.at + eye.turn.rotate(fist), eye.turn.rotate(tip));
+    drawn.mix(low, g.slicing() * smooth(t / 0.035))
+}
+
+/// The smear behind that cut, like the one behind every other.
+pub(super) fn smear(g: &Game) -> Vec<Row> {
+    let t = g.plunge.cut;
+    if t > 0.24 || !g.blade_out() || g.finish.is_some() || g.pounce.is_some() || g.haul.is_some() {
+        return Vec::new();
+    }
+    let eye = view(g);
+    let mut rows: Vec<Row> = moments(t)
+        .map(|ago| {
+            let t = (t - ago).max(0.);
+            let blade = slash(g, eye, wield(eye, g.dir().flat().unit(), eye.at + eye.turn.rotate(raised::fist(false)), eye.turn.rotate(raised::stroke(0.).1)), t, false);
+            let point = |p: V| blade.at + blade.turn.rotate(p);
+            let edge = smooth((t - 0.05) / 0.012) * (1. - smooth((t - 0.16) / 0.045));
+            Row { low: point(LOW), tip: point(TIP), fast: edge, ago }
+        })
+        .collect();
+    only_fast(&mut rows);
+    rows
 }
 
 /// Bend an arm so that the wrist is at `hand.at`, then turn the hand, fingers

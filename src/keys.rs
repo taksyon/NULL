@@ -61,7 +61,7 @@ pub const ACTIONS: [Action; 33] = [
     Action("LEAN LEFT", 29, 20, "LOOK AROUND A CORNER"),
     Action("LEAN RIGHT", 27, 8, "LOOK AROUND A CORNER"),
     Action("USE", 8, 9, "DOORS, SWITCHES, LOOT, PEOPLE. HOLD IT AND TURN THE WHEEL TO LOOK CLOSER"),
-    Action("BLADE", 9, 25, "STRIKE. FROM BEHIND OR ABOVE IT KILLS AT ONCE"),
+    Action("BLADE", 9, 27, "STRIKE. FROM BEHIND OR ABOVE IT KILLS AT ONCE"),
     Action("SUBDUE", 10, 10, "FROM BEHIND: CHOKE. FROM ABOVE: KNOCK OUT"),
     Action("FIRE", FIRE, FIRE, "THE LAUNCHER ON YOUR WRIST"),
     Action("NEXT ROUND", 20, 21, "THE MOUSE WHEEL DOES THIS IN BOTH DIRECTIONS, UNLESS USE IS HELD"),
@@ -382,14 +382,14 @@ mod tests {
         for a in &ACTIONS {
             assert_eq!(keys.meaning(a.2), a.1, "{}", a.0);
         }
-        // F uses, V cuts, Q and E lean, R changes the round, T the camera.
-        let real = [(9, 8), (25, 9), (20, 29), (8, 27), (21, 20), (23, 25), (6, SNEAK), (224, 224)];
+        // F uses, X cuts, Q and E lean, R changes the round, T the camera.
+        let real = [(9, 8), (27, 9), (20, 29), (8, 27), (21, 20), (23, 25), (6, SNEAK), (224, 224)];
         for (key, code) in real {
             assert_eq!(keys.meaning(key), code);
         }
         // Keys without a job, like the arrows in a list, pass as well. The old
         // places of an action no longer do anything.
-        assert_eq!((keys.meaning(82), keys.meaning(27), keys.meaning(29)), (82, 0, 0));
+        assert_eq!((keys.meaning(82), keys.meaning(25), keys.meaning(29)), (82, 0, 0));
         assert_eq!(keys.write(), "");
         assert_eq!(keys.spell("[USE]  /  OPEN   [JUMP] [CROUCH, HOLD]"), "F  /  OPEN   SPACE L CTRL");
         // No input serves two actions, and no name appears twice.
@@ -408,8 +408,8 @@ mod tests {
         assert_eq!((keys.meaning(21), keys.meaning(9), keys.meaning(MOUSE + 4), keys.meaning(26)), (8, 20, 26, 0));
         // The power that was on the thumb button still has its number key.
         assert_eq!((keys.thumb(31), keys.meaning(31)), (None, 31));
-        assert!(keys.bind(find("USE"), 25));
-        assert_eq!((keys.meaning(25), keys.meaning(21)), (8, 9));
+        assert!(keys.bind(find("USE"), 27));
+        assert_eq!((keys.meaning(27), keys.meaning(21)), (8, 9));
         assert!(!keys.bind(find("USE"), 41) && !keys.bind(find("USE"), 62) && !keys.bind(find("USE"), LONG + 6));
         let mut keyboard = [0; 512];
         keyboard[26] = 1;
@@ -429,6 +429,24 @@ mod tests {
         }
         again.mend();
         again
+    }
+
+    /// The blade was on V until X became free. Files only hold what was moved, so a file from
+    /// then can have something else on X, or something on V where the blade used to be.
+    #[test]
+    fn a_file_from_when_the_blade_was_on_v_leaves_every_action_a_key() {
+        for lines in [&["27 CAMERA"][..], &["25 USE", "9 BLADE"], &["25 CAMERA", "23 BLADE"], &["27 BLADE"], &["27 USE", "25 LEAN LEFT"]] {
+            let mut keys = Keys::default();
+            lines.iter().for_each(|l| keys.read(l));
+            keys.mend();
+            for line in lines {
+                let (input, action) = line.split_once(' ').unwrap();
+                assert_eq!(keys.now[find(action)], input.parse::<i32>().unwrap(), "{lines:?}");
+            }
+            for (i, now) in keys.now[..SPARE].iter().enumerate() {
+                assert!(*now != 0 && !keys.now[..i].contains(now), "{lines:?}: {}", ACTIONS[i].0);
+            }
+        }
     }
 
     /// Whatever somebody does in the menu: every action keeps an input it can use,

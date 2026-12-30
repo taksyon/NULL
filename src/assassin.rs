@@ -912,7 +912,7 @@ pub(crate) mod tests {
         assert_eq!(g.unsuspecting(), None);
         g.sounds.clear();
         g.attack(true);
-        assert!(!g.slays() && g.slash > 0. && g.sounds.contains(&Cue::Razor));
+        assert!(!g.slays() && g.slash > 0. && g.sounds.iter().any(|s| matches!(s, Cue::Cut(_))));
         // A machine has no throat.
         let mut g = behind(1.4);
         g.guards[0].role = Role::Drone;

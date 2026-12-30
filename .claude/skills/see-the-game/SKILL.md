@@ -25,19 +25,23 @@ To check a detail, `dev/crop tour-spawn 320x180+600+300 300` enlarges that part 
 
 ## Play
 
-    dev/play "alone, at 0 0 10, look 0 0, guard 2, wait .3, V, wait .8"
+    dev/play "alone, at 0 0 10, look 0 0, guard 2, wait .3, X, wait .8"
 
 ```text
   0.30 s  wait .3   at 0.0 0.0 10.0  look 0 0  0.0 m/s  ground, Guard 2.0 m routine  hp 100 flux 100  heard Door
-  0.35 s  V         at 0.0 0.0 10.0  look 0 0  0.0 m/s  ground, Guard 2.2 m dead  hp 100 flux 100  "SILENT KILL"  heard Razor, Struck, Body
+  0.35 s  X         at 0.0 0.0 10.0  look 0 0  0.0 m/s  ground, Guard 2.2 m dead  hp 100 flux 100  "SILENT KILL"  heard Razor, Struck, Body
 ```
 
-Steps are separated by commas: `W+SHIFT 1.5` holds keys, `V` taps one, `wait`, `look YAW PITCH`,
+Steps are separated by commas: `W+SHIFT 1.5` holds keys, `X` taps one, `wait`, `look YAW PITCH`,
 `turn YAW PITCH SECONDS`, `at X Y Z`, `place LOBBY` (names: `dev/peek cheats::PLACES`), `way X Y Z`
 (can a guard walk there?), `guard METRES [me]`, `who METRES` (from now on every report names the
 armed characters nearby: place, direction, mood), `eyes` (from now on every report tells how hard
 the camera jolted), `round ARC`, `wheel 3 F` (the lens in the mask: three notches up with USE held), `rich`, `god`, `unseen`, `endless`, `photo`, `film STEP COUNT`.
-`dev/peek -i rehearsal` has all. The keys are the ones of the README: V blade, G held is the choke
+
+`stalk 155 2.4 90 1.6` puts the lens 2.4 m from guard 155, 90 degrees round from his front, and keeps it with him, so
+that `film` shows people as they really walk, on stairs and through doors (`stalk off` ends it; instead of the number a
+word such as `Civilian` or `goes`). `noise X Y Z R` makes people hear something there.
+`dev/peek -i rehearsal` has all. The keys are the ones of the README: X blade, G held is the choke
 hold, ALT blocks, mouse buttons are LMB (fires the launcher) MMB RMB M4 M5.
 
 The report names the closest person within 12 m, and the guard that `guard` has placed however far

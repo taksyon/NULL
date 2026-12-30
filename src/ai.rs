@@ -48,6 +48,13 @@ pub struct Stats {
     pub pause: f32,
     pub damage: f32,
 }
+/// The pace to strive for when somebody who moves at `v` wants to walk at `speed`. Nobody walks
+/// at full pace from the first moment on: it takes half a second, and the first step with it.
+/// Whoever runs does not care.
+pub fn setting_off(speed: f32, v: V) -> f32 {
+    if speed > 3. { speed } else { speed.min(v.flat().len() + 0.33) }
+}
+
 impl Role {
     pub fn stats(self) -> Stats {
         let s = |hp, walk, run, sight, range, windup, pause, damage| Stats {
@@ -123,9 +130,11 @@ impl Game {
             // Without strength there is nothing to decide (heave.rs).
             if let Some(l) = self.limp(i) {
                 if l.rise <= 0. {
-                    let m = &mut self.guards[i].motion;
-                    m.set(Act::Fall);
-                    m.advance(O, Z, dt);
+                    let g = &mut self.guards[i];
+                    g.motion.set(Act::Fall);
+                    // Facing the way they do: hips and feet remember it (tread.rs), and would
+                    // spin round in the first picture of the fall.
+                    g.motion.advance(O, g.face, dt);
                 }
                 continue;
             }
@@ -776,7 +785,17 @@ impl Game {
             self.guards[i].motion.set(Act::Alert);
             return false;
         }
-        let gap = dir * speed - g.b.v.flat();
+        // Whoever is only walking comes to a stand within the last steps, not at a line.
+        let speed = if speed < 3. && g.path.len() == 1 { speed.min(0.45 + (far - 0.45).max(0.) * 1.6) } else { speed };
+        // Nobody strolls up a flight of stairs as fast as along a corridor.
+        // And whoever has to turn round first does that before they walk off.
+        let front = ((dir.dot(g.face.flat().unit()) + 0.3) / 0.9).clamp(0., 1.);
+        let speed = if speed < 3. { speed * (1. - 0.36 * g.motion.tread.steep) * (0.3 + 0.7 * front) } else { speed };
+        // Whoever has been on the way for a while keeps pushing. Setting off again and again, they
+        // would come to a stand wherever a shoulder rubs along a corner or along somebody else.
+        let long = if matches!(g.motion.act, Act::Walk | Act::Run | Act::Prowl) { g.motion.time - 0.5 } else { 0. };
+        let pace = setting_off(speed, g.b.v).max(speed.min(long * 2.));
+        let gap = dir * pace - g.b.v.flat();
         g.b.v = g.b.v + gap * (dt * 9.).min(1.);
         // Standing still while trying to walk: sidestep and plan again.
         if g.motion.speed < speed * 0.25 {
@@ -845,7 +864,9 @@ impl Game {
         let g = &self.guards[i];
         let route = &level().cast[g.spawn].route;
         let post = route[g.leg % route.len()];
-        let speed = g.role.stats().walk * if self.heat > 1 { 1.25 } else { 1. };
+        // Guards keep the pace of their orders, everybody else has one of their own.
+        let usual = if g.civilian() { tread::ease(g.look, (i % 255) as u8 + 1) } else { g.role.stats().walk };
+        let speed = usual * if self.heat > 1 { 1.25 } else { 1. };
         // Someone with a single post stays at home, wherever that is.
         let to = if route.len() == 1 { g.home } else { post.p };
         if !self.go(i, to, speed, dt) {
@@ -1104,12 +1125,7 @@ impl Game {
             if g.fire <= 0. {
                 g.motion.set(Act::Strike);
                 g.aim += dt;
-                let windup = match g.role {
-                    Role::Enforcer => 0.6,
-                    Role::Hunter => 0.38,
-                    Role::Protector => 0.4,
-                    _ => 0.45,
-                };
+                let windup = drill::windup(g.role);
                 if g.aim > windup {
                     g.aim = 0.;
                     g.fire = 1.3;
@@ -1253,11 +1269,20 @@ impl Game {
         let g = &mut self.guards[i];
         let moved = g.b.p - before;
         g.gait.advance(moved, g.face, g.b.ground, false, dt);
+        self.bear(i);
+        let g = &mut self.guards[i];
         // Footsteps give patrols away through walls and around corners.
         let steps = |t: f32| (t / 0.75) as i32;
         let old = steps(g.motion.travel);
+        g.motion.tread.suit(g.look, (i % 255) as u8 + 1);
         g.motion.advance(moved, g.face, dt);
-        let loud = g.up() && !g.machine() && steps(g.motion.travel) != old;
+        if g.motion.tread.manner > 0 && g.up() {
+            g.motion.tread.settle(&level().nav, g.b.p, moved.1, dt);
+        }
+        // Heard when the foot is seen to land, as far as people have feet that are watched.
+        let tread = &g.motion.tread;
+        let step = if tread.hold > 0.5 { tread.landed && g.motion.speed > 0.4 } else { steps(g.motion.travel) != old };
+        let loud = g.up() && !g.machine() && step;
         let (at, ground, down) = (g.b.p, g.b.ground, !g.up());
         if ground {
             let drag = if down { 8. } else { 1. };
