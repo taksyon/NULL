@@ -280,6 +280,7 @@ impl Game {
         if let Some(k) = level().lamps.iter().position(|l| (l.p - at).len() < 0.55 && l.flicker >= 0.) {
             if !self.dark[k] {
                 self.dark[k] = true;
+                self.changed(at, vigil::What::Lamp);
                 self.sounds.push(Cue::Spark(at));
                 self.noise.push((at, 7.));
             }
@@ -330,8 +331,8 @@ impl Game {
             return;
         }
         if !blade && self.grapple.out() {
-            // The launcher holds the line.
-            return;
+            // The launcher holds the line. A claw that has missed can be called back.
+            return self.call_back();
         }
         if !blade && self.round == HOOK {
             return self.cast_line();
@@ -533,6 +534,7 @@ impl Game {
         }
         self.drain(p, 6.);
         self.demagnetise(p, 7.);
+        self.silence_radios(p, 7.);
         self.shock(p - d * 0.1, O, shock::Blow::Pulse);
         self.sounds.push(Cue::Spark(p));
         self.say("EMP   /   CIRCUITS JAMMED");

@@ -40,16 +40,17 @@ GLSL 1.20 for every card since 2006, checked by the strictest compiler we have:
   a black or striped picture on one card and look fine on the other. The fixed names of textures
   (`grep -n 'u32 = [0-9]*;' src/*.rs`) have to be different as well: two files that share one paint
   over each other, and nobody notices until both are at work.
-- Drawing onto a sheet of its own in the middle of a picture (`expose` in `src/cryptogram.rs`): bind
+- Drawing onto a sheet of its own in the middle of a picture: bind
   the old target again before `glPopAttrib`, which also brings back what that target draws to.
 - Random numbers come from position and time, not from a sequence. What must repeat uses a hash.
 - A varying wobbles in its last digit even if all corners carry the same number. Round it before
   `hash()` or `floor()`, or the result is noise from pixel to pixel.
+- `long`, `half`, `input`, `output`, `filter` and `common` are reserved words: NVIDIA takes them as names, Mesa does not.
 - `smoothstep(1.,.9,x)` is 0 for x = 1 and not 1, because the first edge is the one that gives 0.
 - Noise per pixel is expensive at 2560x1600. Look things up in the wear texture where possible.
 - Patterns measured in dots of the display (`gl_FragCoord`) look different with another number of
   lines. `--large` has 1440 of them, the game is played with 1600. Let the size of a dot follow the
-  size of the thing on the display (`dots` in `src/cryptogram.rs`), not the height of the picture.
+  size of the thing on the display (`square` in `src/mist.rs`), not the height of the picture.
 - `texture2DLod` in a fragment shader (so everything with `echo.glsl`) needs the line
   `#extension GL_ARB_shader_texture_lod : enable`. Without it only the slow card complains, and a
   test in `src/slots.rs`.

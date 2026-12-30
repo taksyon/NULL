@@ -57,6 +57,8 @@ pub(super) struct Post {
     soothe: u32,
     fb: u32,
     size: (i32, i32),
+    /// The size of the picture whose corners are looked at. steady.rs may make a larger one of it.
+    seen: (i32, i32),
     /// When the brightness was last measured.
     clock: Option<f32>,
 }
@@ -83,11 +85,16 @@ impl Post {
             soothe: compile(vertex, include_str!("soothe.frag")),
             fb,
             size: (0, 0),
+            seen: (0, 0),
             clock: None,
         }
     }
     fn step(&self, i: usize) -> (i32, i32) {
         ((self.size.0 >> (i + 1)).max(1), (self.size.1 >> (i + 1)).max(1))
+    }
+    /// The gloom in corners is half as large as the picture it is made from.
+    fn half(&self) -> (i32, i32) {
+        ((self.seen.0 / 2).max(1), (self.seen.1 / 2).max(1))
     }
     unsafe fn resize(&mut self, w: i32, h: i32) {
         if self.size == (w, h) {
@@ -95,12 +102,15 @@ impl Post {
         }
         self.size = (w, h);
         glBindFramebuffer(FBO, self.fb);
-        // Half floats for light, ten bits for the finished picture (eight would show
-        // as bands in dark walls), and two half floats for the corners.
+        // Half floats for light, and ten bits for the finished picture (eight would show
+        // as bands in dark walls).
         let mut list = (0..STEPS).map(|i| (FIRST + i as u32, self.step(i), 0x881a)).collect::<Vec<_>>();
-        let half = self.step(0);
-        list.extend([(PICTURE, (w, h), 0x8059), (NOOKS, half, 0x822f), (NOOKS + 1, half, 0x822f)]);
-        for (texture, (w, h), format) in list {
+        list.push((PICTURE, (w, h), 0x8059));
+        Self::make(&list);
+    }
+    /// Make room for pictures: name, size, format. Our own target is bound.
+    unsafe fn make(list: &[(u32, (i32, i32), i32)]) {
+        for &(texture, (w, h), format) in list {
             glBindTexture(3553, texture);
             for key in [10240, 10241] {
                 glTexParameteri(3553, key, 9729);
@@ -152,11 +162,15 @@ impl Post {
     /// Find the dark corners from the `depth` of the picture. `slope` is the tangent of
     /// half the vertical field of view.
     pub unsafe fn corners(&mut self, depth: u32, w: i32, h: i32, slope: f32) {
-        self.resize(w, h);
         glDisable(3042);
         glDisable(2929);
         glBindFramebuffer(FBO, self.fb);
-        let (tw, th) = self.step(0);
+        if self.seen != (w, h) {
+            self.seen = (w, h);
+            // Two half floats: gloom and distance.
+            Self::make(&[(NOOKS, self.half(), 0x822f), (NOOKS + 1, self.half(), 0x822f)]);
+        }
+        let (tw, th) = self.half();
         self.pass(self.nooks, (depth, w, h), (NOOKS, tw, th), slope);
         self.pass(self.soothe, (NOOKS, tw, th), (NOOKS + 1, tw, th), 0.);
         self.pass(self.soothe, (NOOKS + 1, tw, th), (NOOKS, tw, th), 1.);
@@ -215,7 +229,7 @@ impl Post {
         surface::sampler(program, "veil", VEIL_UNIT as i32);
     }
     /// Copy a finished picture to the window, softening jagged edges.
-    pub unsafe fn present(&self, picture: u32, size: (i32, i32), window: (i32, i32), clock: f32, averaged: bool) {
+    pub unsafe fn present(&self, picture: u32, size: (i32, i32), window: (i32, i32), clock: f32, averaged: bool, grown: bool) {
         glBindFramebuffer(FBO, 0);
         glColorMask(1, 1, 1, 1);
         glDisable(2929);
@@ -233,6 +247,7 @@ impl Post {
         let moment = (clock * 47.).floor().rem_euclid(97.);
         glUniform1f(glGetUniformLocation(self.smooth, b"moment\0".as_ptr()), moment);
         glUniform1f(glGetUniformLocation(self.smooth, b"averaged\0".as_ptr()), averaged as u8 as f32);
+        glUniform1f(glGetUniformLocation(self.smooth, b"grown\0".as_ptr()), grown as u8 as f32);
         cover();
         glUseProgram(0);
     }

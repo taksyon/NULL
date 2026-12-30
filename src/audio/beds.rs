@@ -11,7 +11,7 @@ use super::bank::{bank, Clip};
 use super::cues::Shot;
 use super::dsp::{cutoff, smoothstep, Dice, Glide, OnePole, Svf, Tune, BLOCK, RATE};
 use super::voice::{hear, Placement};
-use super::{Ambience, Hum, Listener};
+use super::{stations, Ambience, Hum, Listener};
 use std::f32::consts::TAU;
 
 /// A playhead going round a looped recording.
@@ -92,7 +92,7 @@ impl Wander {
 /// played at the combined volume of all of them. A server hall with thirty racks
 /// costs the same as one rack, and it doesn't matter in what order the
 /// simulation lists them.
-const KINDS: [Hum; 11] = [
+const KINDS: [Hum; 15] = [
     Hum::Fan,
     Hum::Transformer,
     Hum::Servers,
@@ -100,7 +100,11 @@ const KINDS: [Hum; 11] = [
     Hum::Water,
     Hum::Steam,
     Hum::Fire,
-    Hum::Tape,
+    Hum::Radio(0),
+    Hum::Radio(1),
+    Hum::Radio(2),
+    Hum::Radio(3),
+    Hum::Crackle,
     Hum::Alarm,
     Hum::Bell,
     Hum::Shower,
@@ -128,7 +132,9 @@ pub struct Beds {
     water: Looper,
     steam: Looper,
     fire: Looper,
-    tape: Looper,
+    /// Frames that the radio stations have been on the air. They do not wait for listeners.
+    air: f64,
+    crackle: stations::Crackle,
     alarm: Looper,
     bell: Looper,
     shower: Looper,
@@ -190,7 +196,8 @@ impl Default for Beds {
             water: Looper::new("loop_water", 0.),
             steam: Looper::new("loop_steam", 0.),
             fire: Looper::new("loop_fire", 0.),
-            tape: Looper::new("loop_tape", 0.),
+            air: 0.,
+            crackle: stations::Crackle::default(),
             alarm: Looper::new("alarm", 0.),
             bell: Looper::new("loop_bell", 0.),
             shower: Looper::new("loop_shower", 0.),
@@ -407,6 +414,7 @@ impl Beds {
             ear: scene.ear,
             yaw: scene.yaw,
         };
+        self.air += frames as f64 * pace as f64;
         for (kind, bus) in KINDS.iter().zip(&mut self.hums) {
             // Add up what every machine of this kind contributes at each ear.
             let mut clear = [0f32; 2];
@@ -439,7 +447,8 @@ impl Beds {
                 continue;
             }
             let tone = cutoff(420.);
-            for (frame, echo) in out.iter_mut().zip(echo.iter_mut()) {
+            let program = if let Hum::Radio(k) = kind { stations::clip(*k) } else { None };
+            for (n, (frame, echo)) in out.iter_mut().zip(echo.iter_mut()).enumerate() {
                 let sound = match kind {
                     Hum::Fan => self.fan.next(pace) * 0.55,
                     Hum::Transformer => self.mains.next(pace) * 0.5,
@@ -448,7 +457,12 @@ impl Beds {
                     Hum::Water => self.water.next(pace) * 0.6,
                     Hum::Steam => self.steam.next(pace) * 0.6,
                     Hum::Fire => self.fire.next(pace) * 0.7,
-                    Hum::Tape => self.tape.next(pace) * 0.5,
+                    Hum::Radio(k) => match &program {
+                        // The stations did not all begin at the same moment.
+                        Some(clip) => stations::sample(clip, self.air + n as f64 * pace as f64 + *k as f64 * 700_000.) * 0.5,
+                        None => self.crackle.next(&mut self.dice) * 0.5,
+                    },
+                    Hum::Crackle => self.crackle.next(&mut self.dice),
                     Hum::Alarm => self.alarm.next(pace) * 0.5,
                     Hum::Bell => self.bell.next(pace) * 0.6,
                     Hum::Shower => self.shower.next(pace) * 0.7,

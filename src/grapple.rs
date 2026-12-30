@@ -10,18 +10,20 @@
 //! * Whoever is light loses their footing and comes along the floor. The heavy ones
 //!   stay, and the player goes to them.
 //! * Crates slide, small things fly into the hand, grilles and cameras come off.
-//! * Nothing to hold on to: the claw comes back, and so does the round.
+//! * Nothing in reach: the claw falls, and holds on to what it lands on (stray.rs). If
+//!   there is nothing either, it comes back, and so does the round.
 //!
 //! JUMP lets go and keeps the speed, CROUCH only lets go. The line gives up by itself
 //! as soon as the player gets no closer. Nothing here waits for a picture or a sound.
 use super::*;
 use crate::audio::Winding;
+use crate::stray::Stray;
 
 /// Metres of line, and how fast the claw flies.
 pub const LINE: f32 = 32.;
-const PACE: f32 = 70.;
+pub const PACE: f32 = 70.;
 /// Closer than this there is nothing to pull.
-const CLOSE: f32 = 1.7;
+pub const CLOSE: f32 = 1.7;
 /// The motor: metres per second, and how fast it gets there. For a moment it only
 /// takes up the slack.
 pub const TOP: f32 = 19.;
@@ -62,6 +64,8 @@ data! {
         Fetch,
         /// It winds back in.
         Back,
+        /// The claw has missed and falls (stray.rs).
+        Fall,
     }
 }
 data! {
@@ -134,6 +138,8 @@ data! {
         rush: f32,
         /// Where the player was after the last step. A leap means a Glitch or the like.
         last: V,
+        /// How it falls after a miss, and where the line is bent since then.
+        stray: Stray,
         /// Where it has bitten: place and the way the surface looks.
         marks: Vec<(V, V)>,
     }
@@ -154,7 +160,7 @@ impl Grapple {
             _ => (self.free > 0.).then_some(1.2),
         }
     }
-    fn turn(&mut self, phase: Phase) {
+    pub fn turn(&mut self, phase: Phase) {
         (self.phase, self.t, self.stuck, self.best) = (phase, 0., 0., 999.);
     }
 }
@@ -174,6 +180,8 @@ pub struct Prospect {
     pub over: Option<Edge>,
     /// Under a ceiling: there is enough air below it to hang in.
     pub hangs: bool,
+    /// It misses, and this is where the claw falls (stray.rs).
+    pub falls: bool,
     /// Why it would hold nothing.
     pub why: &'static str,
 }
@@ -211,14 +219,14 @@ pub fn stuff(kind: Kind) -> Stuff {
     }
 }
 /// Too heavy to be pulled off their feet.
-fn heavy(g: &Guard) -> bool {
+pub fn heavy(g: &Guard) -> bool {
     g.boss || matches!(g.role, Role::Enforcer | Role::Turret | Role::Warden | Role::Protector | Role::Hunter)
 }
 
 impl Game {
     /// Where the line ends on the player's side, for the rules: the left shoulder's height
     /// in the middle of the body. The picture lets it start at the launcher.
-    fn reel_in(&self) -> V {
+    pub fn reel_in(&self) -> V {
         self.b.p + Y * (1.3 - 0.5 * self.low)
     }
 
@@ -226,10 +234,23 @@ impl Game {
 
     /// What the crosshair is on, as the claw would see it.
     pub fn prospect(&self) -> Prospect {
+        let (e, d, w) = (self.eye(), self.shot(), self.scene());
+        let p = self.seek(e, d, &w);
+        // Nothing there that it could hold on to: then it falls, and what is below counts.
+        if !self.would_fall(&p) {
+            return p;
+        }
+        self.foresee(e, d, p.far, (p.far <= LINE).then_some(p.normal), &w).unwrap_or_else(|why| Prospect { why, ..p })
+    }
+    /// The same without a look at where a claw falls that has missed.
+    pub fn at_once(&self) -> Prospect {
         self.seek(self.eye(), self.shot(), &self.scene())
     }
+    pub fn would_fall(&self, p: &Prospect) -> bool {
+        !p.good() && p.far >= CLOSE && p.why != "TOO CLOSE"
+    }
     fn seek(&self, e: V, d: V, w: &[Block]) -> Prospect {
-        let none = |why, far| Prospect { what: Catch::Nothing, index: 0, at: e + d * far, normal: d * -1., far, glass: false, over: None, hangs: false, why };
+        let none = |why, far| Prospect { what: Catch::Nothing, index: 0, at: e + d * far, normal: d * -1., far, glass: false, over: None, hangs: false, falls: false, why };
         let (mut far, mut block) = (999f32, None);
         let mut pane = 999f32;
         for (i, b) in w.iter().enumerate() {
@@ -257,7 +278,7 @@ impl Game {
         let loot = (0..self.loot.len())
             .filter(|&i| small(self.loot[i].p + Y * 0.3, 0.45))
             .min_by(|a, b| along(self.loot[*a].p).total_cmp(&along(self.loot[*b].p)));
-        let find = |what, index, at: V, normal| Prospect { what, index, at, normal, far: (at - e).len(), glass: pane < (at - e).len(), over: None, hangs: false, why: "" };
+        let find = |what, index, at: V, normal| Prospect { what, index, at, normal, far: (at - e).len(), glass: pane < (at - e).len(), over: None, hangs: false, falls: false, why: "" };
         if let Some(i) = loot {
             return find(Catch::Loot, i, self.loot[i].p + Y * 0.12, Y);
         }
@@ -266,7 +287,7 @@ impl Game {
             return find(Catch::Camera, i, self.cams[i].p, d * -1.);
         }
         if far > LINE {
-            return none("OUT OF REACH", far.min(99.));
+            return none("NOTHING IN REACH", far.min(99.));
         }
         let at = e + d * far;
         if let Some(i) = who {
@@ -278,7 +299,7 @@ impl Game {
             };
             return Prospect { glass, ..find(what, i, at, d * -1.) };
         }
-        let Some(i) = block else { return none("OUT OF REACH", 99.) };
+        let Some(i) = block else { return none("NOTHING IN REACH", 99.) };
         let normal = w[i].face(at, d);
         if let Some(k) = i.checked_sub(self.w.len()) {
             // Nobody can fetch what they stand on.
@@ -288,7 +309,7 @@ impl Game {
             return find(Catch::Crate, k, at, normal);
         }
         match w[i].kind {
-            Kind::City => none("NOTHING TO HOLD ON TO", far),
+            Kind::City => Prospect { normal, ..none("NOTHING TO HOLD ON TO", far) },
             Kind::Vent => find(Catch::Grille, i, at, normal),
             _ if far < CLOSE => none("TOO CLOSE", far),
             _ => Prospect { over: self.edge_above(i, at, normal, w), hangs: normal.1 < -0.5 && below(w, at - Y * 0.05, 3.6) > 3.5, ..find(Catch::Solid, i, at, normal) },
@@ -296,7 +317,7 @@ impl Game {
     }
     /// The edge above a place on a wall, if it is within reach and there is room up there and
     /// on the way.
-    fn edge_above(&self, i: usize, at: V, n: V, w: &[Block]) -> Option<Edge> {
+    pub fn edge_above(&self, i: usize, at: V, n: V, w: &[Block]) -> Option<Edge> {
         if n.1.abs() > 0.5 {
             return None;
         }
@@ -349,6 +370,7 @@ impl Game {
             return;
         }
         self.ammo[HOOK] -= 1;
+        self.tally.casts[5] += 1;
         self.poise.shoots();
         self.poise.drum += 1.;
         self.cool = if self.has(Upgrade::Cycle) { 0.28 } else { 0.55 };
@@ -365,6 +387,7 @@ impl Game {
         g.turn(Phase::Flight);
         (g.tip, g.way, g.out, g.speed, g.load, g.free) = (e + d * 0.25, d, 0.25, PACE, 0., 0.);
         (g.what, g.index, g.spare, g.taut, g.last) = (p.what, p.index, false, 9., self.b.p);
+        g.stray = Stray::default();
     }
     /// The place on what the claw is after. People walk on while it flies.
     fn after_what(&self) -> Option<V> {
@@ -411,26 +434,30 @@ impl Game {
         g.taut += dt;
         // Somewhere else all of a sudden: nobody pulls a line through a Glitch.
         let elsewhere = jumped || self.remote.is_some();
-        // Both arms are needed, or somebody else decides where the player goes.
-        let busy = self.carry.is_some() || self.grab.is_some() || self.pounce.is_some() || self.haul.is_some() || self.staged() || self.slays();
+        let busy = self.line_busy();
         let g = &self.grapple;
-        if g.pulls() && (elsewhere || busy) || elsewhere && g.phase == Phase::Fetch {
-            self.wind_in(false);
+        if g.pulls() && (elsewhere || busy) || elsewhere && matches!(g.phase, Phase::Fetch | Phase::Fall) {
+            self.wind_in(g.phase == Phase::Fall);
         }
         match self.grapple.phase {
             Phase::Idle => {}
             Phase::Flight => self.claw_flies(dt, w),
             Phase::Pull => self.pulled(dt, wish, (leaps, drops), w),
             Phase::Hang => self.hanging(dt, f, wish, (leaps, drops), w),
-            Phase::Fetch => self.fetching(dt),
+            Phase::Fetch => self.fetching(dt, w),
+            Phase::Fall => self.claw_falls(dt, drops, w),
             Phase::Back => {
                 let home = self.reel_in();
                 let g = &mut self.grapple;
                 g.speed = (g.speed + 160. * dt).clamp(18., 60.);
                 g.load = 0.;
-                let d = home - g.tip;
+                // Back over the corners that it lies on.
+                if g.stray.bends.last().is_some_and(|b| (b.at - g.tip).len() < 0.2 + g.speed * dt) {
+                    g.tip = g.stray.bends.pop().unwrap().at;
+                }
+                let d = g.stray.bends.last().map_or(home, |b| b.at) - g.tip;
                 g.out = d.len();
-                if d.len() < 0.35 + g.speed * dt || g.t > 1.4 {
+                if g.stray.bends.is_empty() && d.len() < 0.35 + g.speed * dt || g.t > 1.4 {
                     self.stow();
                 } else {
                     (g.way, g.tip) = (d.unit(), g.tip + d.unit() * (g.speed * dt));
@@ -441,7 +468,11 @@ impl Game {
     /// What the winch on the wrist is heard doing (audio/winch.rs).
     pub fn winch_runs(&self) -> Option<Winding> {
         let g = &self.grapple;
-        g.out().then(|| Winding { speed: g.speed, load: g.load, motor: g.phase != Phase::Flight })
+        g.out().then(|| Winding { speed: g.speed, load: g.load, motor: g.phase != Phase::Flight && (g.phase != Phase::Fall || g.stray.lies > 0.) })
+    }
+    /// Both arms are needed, or somebody else decides where the player goes.
+    pub fn line_busy(&self) -> bool {
+        self.carry.is_some() || self.grab.is_some() || self.pounce.is_some() || self.haul.is_some() || self.staged() || self.slays()
     }
     /// The claw is back in the launcher.
     fn stow(&mut self) {
@@ -451,6 +482,7 @@ impl Game {
         }
         (g.phase, g.spare, g.what, g.speed, g.out) = (Phase::Idle, false, Catch::Nothing, 0., 0.);
         g.load = 0.;
+        g.stray = Stray::default();
         self.sounds.push(Cue::Latch);
     }
     /// At once and without a sound: death, or the player is put somewhere else.
@@ -472,11 +504,11 @@ impl Game {
         let (d, r) = (self.dir(), self.right());
         let up = V(r.1 * d.2 - r.2 * d.1, r.2 * d.0 - r.0 * d.2, r.0 * d.1 - r.1 * d.0);
         let mut n = Nod::NONE;
-        if matches!(l.phase, Phase::Pull | Phase::Hang | Phase::Fetch) {
-            let way = (l.tip - self.eye()).unit();
+        if matches!(l.phase, Phase::Pull | Phase::Hang | Phase::Fetch | Phase::Fall) {
+            let way = (l.hold() - self.eye()).unit();
             // The left shoulder goes first, and the head swings back once.
             let t = l.taut;
-            let k = (t / 0.03).min(1.) * (-t * 8.).exp() * (t * 17.).cos();
+            let k = (t / 0.03).min(1.) * (-t * 8.).exp() * (t * 17.).cos() * if l.phase == Phase::Fall { 0.45 } else { 1. };
             n.shift = V(way.dot(r), way.dot(up), way.dot(d)) * (0.045 * k);
             n.roll = -0.030 * k;
             n.turn = -0.010 * k;
@@ -492,7 +524,7 @@ impl Game {
         n
     }
     /// Let go of whatever it is. With `spare` the shot costs nothing.
-    fn wind_in(&mut self, spare: bool) {
+    pub fn wind_in(&mut self, spare: bool) {
         let g = &mut self.grapple;
         g.spare |= spare;
         g.speed = 6.;
@@ -519,13 +551,13 @@ impl Game {
                 self.shatter(i, shards::Blow::new(at, way * 11., 0.10));
             }
         }
-        let solid = w
+        let ahead = w
             .iter()
             .enumerate()
             .filter(|(_, b)| b.kind != Kind::Glass)
             .map(|(i, b)| (b.ray(tip, way), i))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .filter(|s| s.0 <= reach);
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let solid = ahead.filter(|s| s.0 <= reach);
         let person = (0..self.guards.len())
             .filter(|&i| !self.guards[i].dormant && self.carry != Some(i))
             .map(|i| (self.figure(i).ray(tip, way), i))
@@ -553,21 +585,30 @@ impl Game {
             return match i.checked_sub(self.w.len()) {
                 Some(k) => self.bite(at, Catch::Crate, k, w),
                 None if w[i].kind == Kind::Vent => self.bite(at, Catch::Grille, i, w),
-                None if w[i].kind == Kind::City => self.bite(at, Catch::Nothing, i, w),
+                None if w[i].kind == Kind::City => {
+                    // Too smooth. It rebounds, and falls.
+                    let n = self.grapple.normal;
+                    self.sounds.push(Cue::Clatter(at, stuff(w[i].kind), 1.));
+                    self.sparks_fly(at, n, stuff(w[i].kind));
+                    self.noise.push((at, 6.));
+                    self.grapple.tip = at + n * 0.012;
+                    self.goes_astray(Some(n))
+                }
                 None if self.grapple.out < CLOSE => self.bite(at, Catch::Nothing, i, w),
                 None => self.bite(at, Catch::Solid, i, w),
             };
         }
         let g = &mut self.grapple;
         (g.tip, g.out) = (tip + way * reach, g.out + reach);
-        if g.out >= LINE {
-            self.say("OUT OF REACH");
-            self.wind_in(true);
+        // Whatever it was meant for, there is nothing left ahead.
+        let next = if g.what == Catch::Nothing { ahead.map_or(999., |a| a.0 - reach) } else { 0. };
+        if Stray::begins(g.out, next) {
+            self.goes_astray(None);
         }
     }
 
     /// The claw closes on something.
-    fn bite(&mut self, at: V, what: Catch, i: usize, w: &[Block]) {
+    pub fn bite(&mut self, at: V, what: Catch, i: usize, w: &[Block]) {
         let way = self.grapple.way;
         {
             let g = &mut self.grapple;
@@ -580,7 +621,7 @@ impl Game {
                 self.sounds.push(Cue::Bite(at, stuff(w[i].kind)));
                 self.sparks_fly(at, n, stuff(w[i].kind));
                 self.noise.push((at, 5.));
-                self.say(if w[i].kind == Kind::City { "NOTHING TO HOLD ON TO" } else { "TOO CLOSE" });
+                self.say("TOO CLOSE");
                 return self.wind_in(true);
             }
             Catch::Solid => {
@@ -716,7 +757,7 @@ impl Game {
         }
     }
     /// Sparks from metal, dust from stone, splinters from wood.
-    fn sparks_fly(&mut self, at: V, n: V, made: Stuff) {
+    pub fn sparks_fly(&mut self, at: V, n: V, made: Stuff) {
         let r = |k: u32| chance(self.beat.wrapping_mul(17).wrapping_add(k)) * 2. - 1.;
         let (hot, dust, color) = match made {
             Stuff::Metal => (9, 3, 0x9aa4b0),
@@ -761,8 +802,9 @@ impl Game {
         if drops || self.grapple.t > LONGEST {
             return self.wind_in(false);
         }
+        self.unbend(w);
         let home = self.reel_in();
-        self.grapple.out = (self.grapple.tip - home).len();
+        self.grapple.out = (self.grapple.hold() - home).len();
         self.b.ground = false;
         self.jump_grace = 0.;
         // For a moment the line only gets tight. The feet leave the floor with the first tug.
@@ -772,8 +814,10 @@ impl Game {
         }
         let g = &self.grapple;
         let feet = self.b.p;
+        let bent = !g.stray.bends.is_empty();
         let goal = match (g.what, g.over) {
-            (Catch::Heavy, _) => {
+            (_, None) if bent => self.pass_by(),
+            (Catch::Heavy, _) if !bent => {
                 let from = (feet - g.tip).flat().unit();
                 self.guards[g.index].b.p + from * 1.5 + Y * 0.1
             }
@@ -802,7 +846,7 @@ impl Game {
             self.sounds.push(Cue::Haul);
             return self.wind_in(false);
         }
-        if far < 0.35 && over.is_none() {
+        if far < 0.35 && over.is_none() && !bent {
             return self.pull_ends(u, w);
         }
 
@@ -876,7 +920,7 @@ impl Game {
     fn pull_ends(&mut self, u: V, w: &[Block]) {
         let n = self.grapple.normal;
         let what = self.grapple.what;
-        let ahead = if n.1.abs() < 0.5 && what == Catch::Solid { n * -1. } else { u.flat().unit() };
+        let ahead = if n.1.abs() < 0.5 && (what == Catch::Solid || !self.grapple.stray.bends.is_empty()) { n * -1. } else { u.flat().unit() };
         let short = self.grapple.stuck > SNAG && self.grapple.t < SLACK + SNAG + 0.1;
         if self.carry.is_none() {
             if let Some((goal, low)) = mantle_goal(self.b.p, ahead, w).filter(|m| m.0.1 > self.b.p.1 + 0.3) {
@@ -890,7 +934,7 @@ impl Game {
         }
         // Nothing to stand on: the line stays, and the player hangs on it.
         if what == Catch::Solid && n.1 < 0.5 && below(w, self.b.p + Y * 0.05, 1.4) > 1.4 && !short {
-            let long = (self.grapple.tip - self.reel_in()).len().clamp(0.7, LINE);
+            let long = (self.grapple.hold() - self.reel_in()).len().clamp(0.7, LINE);
             let g = &mut self.grapple;
             g.turn(Phase::Hang);
             (g.long, g.stood, g.speed, g.load) = (long, 0., 0., 0.4);
@@ -918,6 +962,7 @@ impl Game {
         if !self.still_holds() || drops {
             return self.wind_in(false);
         }
+        self.unbend(w);
         if leaps {
             // Off the wall or out of the swing, the way the player looks.
             self.b.v = self.b.v + f * 5. + Y * 1.5;
@@ -930,7 +975,7 @@ impl Game {
             return self.wind_in(false);
         }
         let hand = self.reel_in();
-        let to = self.grapple.tip - hand;
+        let to = self.grapple.hold() - hand;
         let u = to.unit();
         // Ahead and back wind the line, to the sides is a push.
         let wind = if wish == O { 0. } else { wish.unit().dot(f) };
@@ -973,7 +1018,7 @@ impl Game {
 
     // --- somebody or something on the line -----------------------------------
 
-    fn fetching(&mut self, dt: f32) {
+    fn fetching(&mut self, dt: f32, w: &[Block]) {
         let (what, i) = (self.grapple.what, self.grapple.index);
         // Things move up in their list when another one is taken.
         if what == Catch::Loot && self.loot.get(i).is_none_or(|l| (l.p + Y * 0.12 - self.grapple.tip).len() > 0.6) {
@@ -985,7 +1030,9 @@ impl Game {
         }
         let i = if what == Catch::Loot { self.grapple.index } else { i };
         let Some(at) = self.after_what().filter(|_| self.carry != Some(i) || what == Catch::Loot || what == Catch::Crate) else { return self.wind_in(false) };
-        let home = self.reel_in();
+        let home = self.drag_to(at, w);
+        // Around a corner it goes on at full speed. Only at the feet it has to stop.
+        let bent = !self.grapple.stray.bends.is_empty();
         let f = self.dir().flat().unit();
         let g = &mut self.grapple;
         g.tip = at;
@@ -1007,7 +1054,7 @@ impl Game {
             Catch::Loot => {
                 let speed = ramp(HANDS, 90.);
                 (g.speed, g.load) = (speed, 0.25);
-                if to.len() < 0.55 + speed * dt || g.t > 3. {
+                if to.len() < 0.55 + speed * dt && !bent || g.t > 3. {
                     self.wind_in(false);
                     // Whatever is used up at once waits at the feet until it is wanted.
                     if matches!(self.loot[i].item, Item::Supplies | Item::Cell | Item::Note) {
@@ -1019,9 +1066,9 @@ impl Game {
                 self.loot[i].p = self.loot[i].p + to.unit() * (speed * dt);
             }
             Catch::Crate => {
-                let speed = ramp(SLIDES, 30.).min(3. + (far - EDGE).max(0.) * 4.);
+                let speed = ramp(SLIDES, 30.).min(3. + (far - EDGE).max(0.) * 4. + if bent { 5. } else { 0. });
                 (g.speed, g.load) = (speed, 0.8);
-                if far < EDGE || stuck {
+                if far < EDGE && !bent || stuck {
                     return self.wind_in(false);
                 }
                 let b = &mut self.boxes[i];
@@ -1033,10 +1080,10 @@ impl Game {
                 }
             }
             _ => {
-                let speed = ramp(DRAGS, 46.).min(2.5 + (far - FEET).max(0.) * 5.);
+                let speed = ramp(DRAGS, 46.).min(2.5 + (far - FEET).max(0.) * 5. + if bent { 6. } else { 0. });
                 (g.speed, g.load) = (speed, 0.7);
-                if far < FEET + 0.1 && to.1.abs() < 2. || stuck {
-                    if what == Catch::Person {
+                if far < FEET + 0.1 && to.1.abs() < 2. && !bent || stuck {
+                    if what == Catch::Person && !bent {
                         self.say("REELED IN   /   STRIKE NOW");
                     }
                     return self.wind_in(false);
@@ -1073,7 +1120,7 @@ pub mod tests {
 
     /// A yard high above the town: a floor of 60 by 60 metres, nobody around but one guard,
     /// and whatever the test puts there.
-    fn yard(more: &[Block]) -> Game {
+    pub fn yard(more: &[Block]) -> Game {
         let mut g = Game::new();
         g.menu = false;
         g.round = HOOK;
@@ -1093,12 +1140,12 @@ pub mod tests {
         g.spend(0.1, &[]);
         g
     }
-    fn look(g: &mut Game, at: V) {
+    pub fn look(g: &mut Game, at: V) {
         let d = (at - g.eye()).unit();
         (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());
     }
     impl Game {
-        fn spend(&mut self, seconds: f32, keys: &[usize]) {
+        pub fn spend(&mut self, seconds: f32, keys: &[usize]) {
             let mut down = [0; 512];
             keys.iter().for_each(|&k| down[k] = 1);
             for _ in 0..(seconds / DT).round() as usize {
@@ -1106,7 +1153,7 @@ pub mod tests {
             }
         }
         /// Until the line is where it belongs, and how long that took.
-        fn wait_home(&mut self) -> f32 {
+        pub fn wait_home(&mut self) -> f32 {
             for i in 0..1200 {
                 if !self.grapple.out() {
                     return i as f32 * DT;
@@ -1115,7 +1162,7 @@ pub mod tests {
             }
             panic!("the line never comes home: {:?} at {:?}", self.grapple, self.b);
         }
-        fn wait_for(&mut self, phase: Phase) {
+        pub fn wait_for(&mut self, phase: Phase) {
             for _ in 0..600 {
                 if self.grapple.phase == phase {
                     return;
@@ -1126,7 +1173,7 @@ pub mod tests {
         }
     }
     /// A block of flats, `tall` metres high, whose front is twelve metres to the north.
-    fn house(tall: f32) -> Block {
+    pub fn house(tall: f32) -> Block {
         Block::new(V(0., 200. + tall * 0.5, -18.), V(8., tall * 0.5, 6.))
     }
 
@@ -1259,23 +1306,7 @@ pub mod tests {
     }
 
     #[test]
-    fn a_miss_brings_the_claw_and_the_round_back() {
-        // Into the sky, and at the towers across the street.
-        for (tower, words) in [(false, "OUT OF REACH"), (true, "NOTHING TO HOLD ON TO")] {
-            let mut g = yard(&[]);
-            if tower {
-                g.w.push(Block { kind: Kind::City, ..house(20.) });
-            }
-            look(&mut g, V(0., 206., -12.));
-            let p = g.prospect();
-            assert!(!p.good() && p.words() == words, "{p:?}");
-            g.attack(false);
-            assert_eq!(g.ammo[HOOK], 2);
-            let long = g.wait_home();
-            assert!(g.ammo[HOOK] == 3 && long > 0.3 && long < 2.4, "{} rounds, {long} s", g.ammo[HOOK]);
-            assert!((g.b.p - V(0., 200., 0.)).len() < 0.01);
-        }
-        // A pull that ends before it began costs nothing either.
+    fn a_shot_from_too_close_costs_nothing() {
         let mut g = yard(&[house(20.)]);
         g.b.p.2 = -11.;
         look(&mut g, V(0., 201.6, -12.));

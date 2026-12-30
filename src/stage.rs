@@ -92,6 +92,11 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                 who: (i % 255) as u8 + 1,
                 mood: if held { [0, own[0]] } else { own },
                 guest: (b.civilian() && b.mind == Mind::Routine && g.cloak <= 0.).then_some(g.b.p + Y * 1.6),
+                alarm: match b.mind {
+                    Mind::Combat | Mind::Search => 1.,
+                    Mind::Suspicious | Mind::Investigate => 0.6,
+                    _ => 0.,
+                },
             };
             actor
         })

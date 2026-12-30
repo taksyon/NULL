@@ -14,6 +14,9 @@ pub(super) mod feed;
 // The card with the keys, shown when a mission begins.
 #[path = "briefing.rs"]
 mod briefing;
+// The page after the mission, and the best results.
+#[path = "debrief.rs"]
+pub(super) mod debrief;
 // At the grand piano.
 #[path = "concert.rs"]
 mod concert;
@@ -287,7 +290,7 @@ pub(super) unsafe fn draw(
     letters::begin();
     glBegin(7);
     if g.won || g.hp <= 0. {
-        ending(g, width);
+        debrief::draw(g, &view.debrief, width);
     } else if g.menu {
         menu(g, ui, set, width);
     } else if g.shop {
@@ -473,40 +476,6 @@ unsafe fn shop(g: &Game, set: &Settings, width: f32) {
     text(56., 676., &set.keys.spell("CLICK, OR ARROWS AND ENTER TO INSTALL   /   [UPGRADES] TO RETURN"), 1.8, GOLD);
 }
 
-unsafe fn ending(g: &Game, width: f32) {
-    title(width, "MISSION 01   /   A DEBT OF MEMORY");
-    let c = if g.won { ICE } else { RED };
-    text(56., 270., if g.won { "EXTRACTED" } else { "SIGNAL LOST" }, 6., c);
-    if g.won {
-        text(56., 330., g.verdict(), 3., GOLD);
-    }
-    let t = &g.tally;
-    let rows = [
-        ("TIME", format!("{}:{:02}", t.time as i32 / 60, t.time as i32 % 60)),
-        (
-            "VOSS",
-            match g.fate {
-                Fate::Active => "AT LARGE",
-                Fate::Killed => "KILLED",
-                Fate::Severed => "SEVERED",
-            }
-            .into(),
-        ),
-        ("KILLS", t.kills.to_string()),
-        ("CIVILIANS KILLED", t.civilians.to_string()),
-        ("SUBDUED", t.subdued.to_string()),
-        ("TIMES SPOTTED", t.spotted.to_string()),
-        ("BODIES FOUND", t.found.to_string()),
-        ("SUBJECTS FREED", t.rescued.to_string()),
-    ];
-    for (i, (name, value)) in rows.iter().enumerate() {
-        let y = 384. + i as f32 * 27.;
-        text(57., y, name, 1.9, WHITE);
-        text(330., y, value, 1.9, GOLD);
-    }
-    text(56., 640., "R   /   REPLAY        F8   /   LOAD QUICKSAVE", 2., GOLD);
-}
-
 unsafe fn document(i: usize, set: &Settings, width: f32) {
     let (heading, lines) = NOTES[i];
     let x = width / 2. - 360.;
@@ -572,6 +541,21 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         concert::draw(g, set, lens);
         if g.timer > 0. {
             plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
+        }
+        return;
+    }
+
+    // Nor at the arcade machine, whose own display says the rest.
+    if g.at_cabinet() {
+        awareness(g, lens);
+        if g.cabinet.held {
+            plate(x, 676., &set.keys.spell(if g.cabinet.moth.running() { "[FORWARD] [LEFT] [BACK] [RIGHT]  /  FLY      [JUMP]  /  FOLD WINGS      [USE]  /  LET GO" } else { "[JUMP]  /  START      [USE]  /  LET GO" }), 1.5, 0xa9c6d4);
+        }
+        if g.timer > 0. {
+            plate(x, 640., &set.keys.spell(&g.msg), 2., WHITE);
+        }
+        if set.subtitles {
+            subtitles(g, x);
         }
         return;
     }

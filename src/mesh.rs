@@ -61,11 +61,13 @@ pub(super) fn prism(batch: &mut Batch, a: V, b: V, r: f32, end: f32, c: u32, cou
 }
 pub(super) fn oval(batch: &mut Batch, p: V, r: V, c: u32) {
     batch.color(c, 1.);
+    // Every angle is needed eight times and more, so they are worked out once.
+    let round: [(f32, f32); 26] = std::array::from_fn(|k| ((k as i32 - 5) as f32 * TAU / 20.).sin_cos());
     for i in 0..20 {
         for j in -5..5 {
             for (a, b) in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] {
-                let (s, t) = (a as f32 * TAU / 20.).sin_cos();
-                let (y, h) = (b as f32 * TAU / 20.).sin_cos();
+                let (s, t) = round[(a + 5) as usize];
+                let (y, h) = round[(b + 5) as usize];
                 let v = V(s * h, y, t * h);
                 emit(
                     batch,

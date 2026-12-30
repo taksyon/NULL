@@ -18,6 +18,7 @@
 //!             ├─> arcing.rs the ARC while it burns ─────────────────────┤
 //!             ├─> rush.rs   wind in the ears of a falling player ───────┤
 //!             ├─> winch.rs  the motor of the grapple ───────────────────┤
+//!             ├─> shimmer.rs the mist at the target of a Glitch ───────┤
 //!             ├─> piano.rs  the grand piano, recorded in grand.rs ───────┤
 //!             │                                                        ├─> mixer.rs ─> speakers
 //!             ├─> reverb.rs  echoes of the current room ───────────────┤
@@ -45,8 +46,10 @@ mod mixer;
 mod piano;
 mod reverb;
 mod rush;
+mod shimmer;
 mod score;
 mod speaker;
+pub mod stations;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -222,6 +225,11 @@ pub enum Cue {
     Taut,
     Unhook(V),
     Latch,
+    /// A shot that has missed (stray.rs): the drum brakes the line, the claw knocks against
+    /// something, 0..1 for how hard, and is dragged along it.
+    Brake,
+    Clatter(V, Stuff, f32),
+    Scrape(V, Stuff),
     /// The Retriever: let loose or on the attack, angry, and on the trail.
     Howl(V),
     Snarl(V),
@@ -244,6 +252,8 @@ pub enum Cue {
     /// A vending machine at work, and one that has been kicked.
     Vend(V),
     Dent(V),
+    /// The dial of a radio (radio.rs).
+    Dial(V),
     /// A cable breaking, one that bears a swinging load, and that load arriving (loads.rs).
     Snap(V),
     Creak(V),
@@ -258,6 +268,8 @@ pub enum Cue {
     Say(Option<V>, &'static str),
     /// Break that line off.
     Hush(&'static str),
+    /// The arcade machine (moth.rs): a half tone from its middle note, and whether it is long.
+    Chip(V, i32, bool),
     /// The grand piano on the fifth floor: a key or the pedal (piano.rs).
     Piano(V, Touch),
 }
@@ -276,6 +288,9 @@ impl Cue {
             | Glass(p, ..)
             | Bite(p, _)
             | Unhook(p)
+            | Clatter(p, ..)
+            | Chip(p, ..)
+            | Scrape(p, _)
             | Hail(p, _)
             | Shard(p, _)
             | Mesh(p, _)
@@ -307,6 +322,7 @@ impl Cue {
             | Ignite(p)
             | Powder(p)
             | Vend(p)
+            | Dial(p)
             | Dent(p)
             | Snap(p)
             | Creak(p)
@@ -350,8 +366,9 @@ pub enum Hum {
     Steam,
     /// Wood burning in a drum.
     Fire,
-    /// A slow tune from somebody's boombox.
-    Tape,
+    /// A radio that is tuned to this station (radio.rs), and one between two stations.
+    Radio(usize),
+    Crackle,
     Alarm,
     /// A fire bell, and a sprinkler (sprinkle.rs).
     Bell,
@@ -399,6 +416,8 @@ pub struct Ambience {
     pub rush: f32,
     /// The winch of the grapple, while its line is out.
     pub winch: Option<Winding>,
+    /// How strongly the mist rises where a Glitch would end, 0..1 (audio/shimmer.rs).
+    pub mist: f32,
     /// The grand piano: `Some` when it is close enough to be played soon, true while the player
     /// sits at it. Then the score holds its breath.
     pub piano: Option<bool>,

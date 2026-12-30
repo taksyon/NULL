@@ -397,6 +397,19 @@ impl Game {
             }
         }
     }
+    /// What the closing screen wants to know and nobody else keeps (debrief.rs).
+    pub fn take_note(&mut self) {
+        self.tally.tested |= self.cheats.at_work();
+        if self.tally.entry.is_some() || !self.beat.is_multiple_of(30) {
+            return;
+        }
+        // The rooms of the tower lie between these walls. The street and its roofs are open.
+        let p = self.b.p;
+        if p.0.abs() < 19. && (-71. ..-34.).contains(&p.2) {
+            let chest = p + Y;
+            self.tally.entry = level().zones.iter().position(|z| z.holds(chest)).filter(|&i| level().zones[i].open < 0.5);
+        }
+    }
     /// Title for the closing screen, from how the mission was played.
     pub fn verdict(&self) -> &'static str {
         let t = &self.tally;

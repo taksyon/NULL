@@ -115,26 +115,36 @@ impl Tracer {
         }
         let mut start = Vec::with_capacity(count + 1);
         let mut items = Vec::new();
-        let mut reach = Vec::with_capacity(count);
-        let mut near = Vec::new();
-        for (i, list) in lists.iter().enumerate() {
+        for list in &lists {
             start.push(items.len() as u32);
             items.extend(list);
-            let i = i as i32;
-            let cube = V(
-                (i % size[0]) as f32,
-                (i / size[0] % size[1]) as f32,
-                (i / size[0] / size[1]) as f32,
-            ) + low;
-            let first = near.len() as u32;
-            for (k, l) in lights.iter().enumerate() {
-                if lamps::gap(l.p, cube, cube + V(1., 1., 1.)) < l.reach {
-                    near.push(k as u16);
-                }
-            }
-            reach.push((first, near.len() as u32));
         }
         start.push(items.len() as u32);
+        // A million cubes and hundreds of lamps: row by row on all cores, and most lamps are
+        // too far from the whole row.
+        let one = V(1., 1., 1.);
+        let rows = parallel((size[1] * size[2]) as usize, |r| {
+            let at = low + V(0., (r as i32 % size[1]) as f32, (r as i32 / size[1]) as f32);
+            let close: Vec<u16> = (0..lights.len()).filter(|&k| lamps::gap(lights[k].p, at, at + one + X * size[0] as f32) < lights[k].reach + 0.01).map(|k| k as u16).collect();
+            let (mut ends, mut near) = (Vec::with_capacity(size[0] as usize), Vec::new());
+            for x in 0..size[0] {
+                let cube = at + X * x as f32;
+                near.extend(close.iter().copied().filter(|&k| lamps::gap(lights[k as usize].p, cube, cube + one) < lights[k as usize].reach));
+                ends.push(near.len() as u32);
+            }
+            (ends, near)
+        });
+        let mut reach = Vec::with_capacity(count);
+        let mut near = Vec::new();
+        for (ends, list) in rows {
+            let mut first = near.len() as u32;
+            let base = first;
+            for end in ends {
+                reach.push((first, base + end));
+                first = base + end;
+            }
+            near.extend(list);
+        }
         Self { solids, low, size, start, items, lamps: reach, near }
     }
 
@@ -476,30 +486,56 @@ pub(super) fn parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -
     done.into_iter().map(|(_, r)| r).collect()
 }
 
-/// Bake everything: fills in the texture coordinates of the scenery and returns
-/// the lightmap.
-pub(super) fn run(b: &mut Builder) -> Light {
-    let clock = Instant::now();
-    let tracer = Tracer::new(std::mem::take(&mut b.solids_for_light), &level().lamps);
-    let gleams = Gleams::new(b, &tracer, &level().lamps);
-    let keys: Vec<Key> = b.cells.keys().copied().collect();
-    let chunks: Vec<&Vec<Patch>> = keys.iter().map(|k| &b.cells[k].patches).collect();
-    let traces = b.traces.take().unwrap_or_else(|| traces::Traces::new(level()));
-    let results = parallel(keys.len(), |i| {
-        let c = &b.cells[&keys[i]];
-        chunk(&tracer, &gleams, &traces, chunks[i], c.low, c.high)
-    });
-
-    let sizes: Vec<(usize, usize)> = chunks.iter().flat_map(|c| c.iter().map(Patch::size)).collect();
-    let (places, height) = pack(&sizes);
+/// Everything that decides what the light looks like, as one number (kept.rs). The program
+/// itself is added there: whatever this forgets has to come out of its source.
+fn key(b: &Builder, tracer: &Tracer) -> kept::Sum {
+    let mut all = kept::Sum::default();
+    for s in &tracer.solids {
+        [s.low, s.high, s.tint, s.glow].into_iter().for_each(|v| all.v(v));
+    }
+    let lights = |all: &mut kept::Sum, list: &[level::Lamp]| for l in list {
+        [l.p, l.min, l.max].into_iter().for_each(|v| all.v(v));
+        [l.color, l.reach.to_bits(), l.power.to_bits(), l.flicker.to_bits(), l.form as u32].into_iter().for_each(|x| all.add(x as u64));
+    };
+    lights(&mut all, &level().lamps);
+    lights(&mut all, lamps::drawn());
+    let cells: Vec<_> = b.cells.iter().collect();
+    for sum in parallel(cells.len(), |i| {
+        let (key, c) = &cells[i];
+        let mut s = kept::Sum::default();
+        [key.0, key.1, key.2].into_iter().for_each(|k| s.add(k as u64));
+        s.v(c.low);
+        s.v(c.high);
+        s.bytes(c.batch.bytes());
+        for p in &c.patches {
+            s.add((p.first as u64) << 32 | p.count as u64);
+            match p.shape {
+                Shape::Flat { p, u, v, n, step } => {
+                    [p, u, v, n].into_iter().for_each(|v| s.v(v));
+                    s.add(step.to_bits() as u64);
+                }
+                Shape::Line { a, b } => [a, b].into_iter().for_each(|v| s.v(v)),
+            }
+        }
+        s.total()
+    }) {
+        all.add(sum);
+    }
+    // The signs of the city shine, too, and paths lead where people walk.
+    all.bytes(format!("{:?}", b.signs).as_bytes());
+    all
+}
+/// Trace everything: the pictures of the lightmap, the lamps of every chunk, the light in the air.
+fn trace(b: &Builder, tracer: &Tracer, traces: &traces::Traces, places: &[(usize, usize)], sizes: &[(usize, usize)], height: usize) -> kept::Kept {
+    let gleams = Gleams::new(b, tracer, &level().lamps);
+    let cells: Vec<_> = b.cells.values().collect();
+    let results = parallel(cells.len(), |i| chunk(tracer, &gleams, traces, &cells[i].patches, cells[i].low, cells[i].high));
     let mut layers = vec![vec![0u8; WIDTH * height * 4]; CHANNELS / 4];
-    let mut lists = HashMap::new();
-    let mut at = 0;
-    for (key, (list, texels)) in keys.iter().zip(results) {
-        lists.insert(*key, list);
+    let (mut lists, mut at) = (Vec::new(), 0);
+    for (cell, (list, texels)) in cells.iter().zip(results) {
+        lists.push(list);
         let mut from = texels.into_iter();
-        let cell = b.cells.get_mut(key).unwrap();
-        for patch in &cell.patches {
+        for _ in &cell.patches {
             let ((x, y), (w, h)) = (places[at], sizes[at]);
             at += 1;
             for j in 0..h {
@@ -511,6 +547,41 @@ pub(super) fn run(b: &mut Builder) -> Light {
                     }
                 }
             }
+        }
+    }
+    kept::Kept { height, layers, lists, cells: probes(tracer, &gleams).cells }
+}
+/// The key and the light that belongs to it, without looking for a file.
+#[cfg(test)]
+pub(super) fn work_out(b: &mut Builder) -> (kept::Sum, kept::Kept) {
+    let tracer = Tracer::new(std::mem::take(&mut b.solids_for_light), &level().lamps);
+    let sizes: Vec<(usize, usize)> = b.cells.values().flat_map(|c| c.patches.iter().map(Patch::size)).collect();
+    let (places, height) = pack(&sizes);
+    let traces = b.traces.take().unwrap_or_else(|| traces::Traces::new(level()));
+    (key(b, &tracer), trace(b, &tracer, &traces, &places, &sizes, height))
+}
+
+/// Bake everything: fills in the texture coordinates of the scenery and returns
+/// the lightmap.
+pub(super) fn run(b: &mut Builder) -> Light {
+    let clock = Instant::now();
+    let tracer = Tracer::new(std::mem::take(&mut b.solids_for_light), &level().lamps);
+    let sizes: Vec<(usize, usize)> = b.cells.values().flat_map(|c| c.patches.iter().map(Patch::size)).collect();
+    let (places, height) = pack(&sizes);
+    let traces = b.traces.take();
+    let kept = kept::light(key(b, &tracer), || {
+        let own;
+        let traces = match &traces {
+            Some(t) => t,
+            None => { own = traces::Traces::new(level()); &own }
+        };
+        trace(b, &tracer, traces, &places, &sizes, height)
+    });
+    let mut at = 0;
+    for cell in b.cells.values_mut() {
+        for patch in &cell.patches {
+            let ((x, y), (w, h)) = (places[at], sizes[at]);
+            at += 1;
             // Vertices point at the centres of the outermost texels.
             let spot = |s: f32, t: f32| {
                 [
@@ -542,18 +613,18 @@ pub(super) fn run(b: &mut Builder) -> Light {
             }
         }
     }
-    let probes = probes(&tracer, &gleams);
+    let lists = b.cells.keys().copied().zip(kept.lists).collect();
+    let probes = Probes { cells: kept.cells, ..Probes::empty() };
     if std::env::args().any(|a| a == "--tour" || a == "--benchmark") {
         println!(
-            "Light: {} surfaces, {} boxes, {} that glow, {WIDTH}x{height} texels in {:.2} s",
+            "Light: {} surfaces, {} boxes, {WIDTH}x{height} texels in {:.2} s",
             sizes.len(),
             tracer.solids.len(),
-            gleams.len(),
             clock.elapsed().as_secs_f32()
         );
     }
     AIR.set(Air { tracer, probes }).ok();
-    Light { height, layers, lamps: lists }
+    Light { height: kept.height, layers: kept.layers, lamps: lists }
 }
 
 /// Rays for a spot at the edge of a shadow.
@@ -792,8 +863,7 @@ fn spread(texels: &mut [Texel], mut buried: Vec<bool>, w: usize, h: usize) {
 
 /// Sample the light in the air on a regular grid.
 fn probes(t: &Tracer, gleams: &Gleams) -> Probes {
-    let low = V(-40., -7., -72.);
-    let size = [40, 32, 50];
+    let Probes { low, size, .. } = Probes::empty();
     let cells = parallel(size[2], |k| {
         let mut row = Vec::with_capacity(size[0] * size[1]);
         for j in 0..size[1] {
@@ -813,6 +883,9 @@ fn probes(t: &Tracer, gleams: &Gleams) -> Probes {
     Probes { low, size, cells: cells.concat() }
 }
 impl Probes {
+    fn empty() -> Self {
+        Self { low: V(-40., -7., -72.), size: [40, 32, 50], cells: Vec::new() }
+    }
     /// Bounced light and sky at a point, blended from the probes around it.
     /// Probes behind a wall are left out by checking the line of sight.
     pub fn at(&self, t: &Tracer, p: V) -> (V, f32) {

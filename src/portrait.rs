@@ -1486,11 +1486,20 @@ fn after<const SLIP: u32, const PLACE: u32>(s: &mut Scenery) {
         }
     }
 }
-/// The echo of the body at the place that was left, seen after turning round.
+/// The echo of the player at the place that was left, seen after turning round.
 fn echo<const MS: u32>(s: &mut Scenery) {
     jump::<0, 0, 0>(s);
+    // It keeps away from guards.
+    s.g.guards.clear();
     s.hold(&[], MS as f32 / 1000.);
     s.g.yaw += std::f32::consts::PI;
+}
+/// What falls off the player just after a jump.
+fn shed<const MS: u32>(s: &mut Scenery) {
+    jump::<0, 0, 0>(s);
+    s.g.guards.clear();
+    s.hold(&[], MS as f32 / 1000.);
+    s.g.pitch = -0.5;
 }
 /// A jump in eight moments, in two places, and every visitor once.
 fn jumps() -> Vec<Shot> {
@@ -1638,6 +1647,8 @@ fn jumps() -> Vec<Shot> {
         shot("glitch-after-hall-4", after::<4, 1>),
         shot("glitch-after-5", after::<5, 0>),
         shot("glitch-after-hall-5", after::<5, 1>),
+        shot("glitch-shed-1", shed::<400>),
+        shot("glitch-shed-2", shed::<550>),
         shot("glitch-echo-1", echo::<200>),
         shot("glitch-echo-2", echo::<700>),
         shot("glitch-echo-3", echo::<1000>),

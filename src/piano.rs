@@ -168,13 +168,13 @@ impl Game {
     }
 
     /// Has somebody found the player? Then there is no time for music.
-    fn hunted(&self) -> bool {
+    pub fn hunted(&self) -> bool {
         self.guards.iter().any(|g| g.up() && g.hostile() && g.turned <= 0. && g.mind == Mind::Combat && (g.b.p - self.b.p).len() < 40.)
     }
 
     /// The keys are offered to empty hands.
     pub fn playable(&self) -> bool {
-        !self.at_piano() && self.carry.is_none() && self.held.is_none() && self.b.ground
+        !self.at_play() && self.carry.is_none() && self.held.is_none() && self.b.ground
     }
 
     pub fn sit_down(&mut self) {
@@ -185,13 +185,18 @@ impl Game {
         (p.seated, p.gaze, p.third, p.hp) = (true, (self.yaw, self.pitch), self.third, self.hp);
         (p.changed, p.pedal) = (9., false);
         p.fingers.0.clear();
-        (self.third, self.aim, self.block, self.sneak, self.slide) = (false, false, false, false, 0.);
+        self.third = false;
+        self.hands_down();
+        self.sounds.push(Cue::Creak(FOOT + X * 0.5 + Y * 0.45));
+    }
+    /// The hands let go of everything, because something else needs them for a while.
+    pub fn hands_down(&mut self) {
+        (self.aim, self.block, self.sneak, self.slide) = (false, false, false, 0.);
         self.jump_buffer = 0.;
         self.timer = 0.;
         self.arc_out();
         self.drop_line();
         self.fold_now();
-        self.sounds.push(Cue::Creak(FOOT + X * 0.5 + Y * 0.45));
     }
 
     pub fn stand_up(&mut self) {
@@ -351,7 +356,7 @@ impl Game {
 
     /// How far the hands and what they hold have been lowered, in metres.
     pub fn sunk(&self) -> f32 {
-        0.75 * ease((self.piano.lean / HANDS).min(1.))
+        0.75 * ease((self.piano.lean / HANDS).max(self.cabinet.lean / 0.6).min(1.))
     }
 
     /// The eyes on the way to the keys, blended with where they would be otherwise.

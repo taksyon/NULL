@@ -82,6 +82,7 @@ fn busy(g: &Game) -> Vec<String> {
     say(g.assassin.now.is_some(), "assassination");
     say(g.grapple.out() && g.grapple.phase != grapple::Phase::Hang, "line");
     say(g.at_piano(), "piano");
+    say(g.at_cabinet() && !g.cabinet.held, "arcade");
     say(g.windup.is_some(), "windup");
     say(g.grab.is_some(), "grab");
     say(g.climber.line.is_some(), "rope");
@@ -256,6 +257,17 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             g.energy = 100.;
             plan.extend([(0.1, vec![33]), (long * 3., vec![]), (0.1, vec![[key('V'), key('G'), LMB, key('F'), 33][luck.next(5)]]), (1., vec![])]);
             format!("shove {i}")
+        }
+        20 | 21 if g.carry.is_none() && g.grab.is_none() => {
+            // A few seconds at the arcade machine, and away from it in the middle of a move.
+            g.drop_everything();
+            g.b = body(V(16.9, 0.03, 6.2));
+            look_at(g, cabinet::GLASS);
+            let way = |luck: &mut Luck| vec![[key('W'), key('A'), key('S'), key('D')][luck.next(4)], [SPACE, key('W'), key('D'), LMB, CTRL][luck.next(5)]];
+            let (one, two, three) = (way(luck), way(luck), way(luck));
+            let away = [key('F'), key('F'), SPACE, key('V'), 33][luck.next(5)];
+            plan.extend([(0.2, vec![]), (0.1, vec![key('F')]), (0.6, vec![]), (0.1, vec![SPACE]), (long, one), (long, two), (long, three), (0.1, vec![away]), (0.6, vec![SPACE]), (0.1, vec![key('F')]), (0.6, vec![])]);
+            "arcade".into()
         }
         22 | 23 => {
             // In front of a pane of glass, and through it one way or another.
@@ -597,7 +609,7 @@ fn saves_in_the_middle_of_everything() {
                     }
                     let mut now = busy(g);
                     now.extend(g.limps.iter().filter(|l| !l.still || l.rise > 0.).map(|l| if l.rise > 0. { "getting up".to_string() } else { "limp".to_string() }).take(1));
-                    for (on, what) in [(g.breaks.iter().any(|b| g.clock - b.when < 3.), "falling glass"), (g.plunge.armed.is_some(), "blade raised"), (g.climber.on.is_some(), "climbing"), (g.cloak > 0., "veil"), (g.slow > 0., "overclock"), (g.carry.is_some(), "carry"), (g.held.is_some(), "bottle"), (g.remote.is_some(), "camera"), (g.arc.on > 0., "arc on"), (g.plunge.cut > 0. && g.plunge.cut < 1., "falling cut")] {
+                    for (on, what) in [(g.cabinet.held, "at the machine"), (g.breaks.iter().any(|b| g.clock - b.when < 3.), "falling glass"), (g.plunge.armed.is_some(), "blade raised"), (g.climber.on.is_some(), "climbing"), (g.cloak > 0., "veil"), (g.slow > 0., "overclock"), (g.carry.is_some(), "carry"), (g.held.is_some(), "bottle"), (g.remote.is_some(), "camera"), (g.arc.on > 0., "arc on"), (g.plunge.cut > 0. && g.plunge.cut < 1., "falling cut")] {
                         if on {
                             now.push(what.into());
                         }
@@ -713,6 +725,11 @@ fn longest_step() {
             if i == 10 {
                 g.b.p = V(-3.6, 10.1, -50.4);
                 g.blast(V(0., 11.6, -44.4), false);
+            }
+            // The pieces are worked out on other threads while the cracks still run. This test is faster than
+            // the clock and would have to wait for them, which nobody who plays ever does.
+            if (11..240).contains(&i) {
+                std::thread::sleep(std::time::Duration::from_micros(8333));
             }
         }),
         ("Impulse again and again in the lobby", 14, 0, |g, i| {

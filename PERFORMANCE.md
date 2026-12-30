@@ -1,3 +1,31 @@
+# Seventh playtest build, 2026-12-30
+
+2560×1600, no visible window, 240 pictures per mode, sixth build and this one in turns, two rounds, load 1.5 to 4. RTX 4090. All pixels drawn in both. Compare only within this table.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS | ROOMS, 95 % below |
+| --- | --- | ---: | ---: | ---: | ---: |
+| RTX 4090 | sixth | 183, 188 | 266, 266 | 292, 303 | 4.8 ms |
+| RTX 4090 | this one | 219, 214 (+17 %) | 320, 319 (+20 %) | 322, 323 (+8 %) | 4.4 ms |
+
+The gain is processor time: the search for bodies that cast shadows stops early, the floor under a body is looked up once, and people in the light of a flashlight have fewer sides.
+
+**Fewer pixels** (`--share`), 3840×2160, measured before the merge on a machine that was not quiet, mean of two rounds:
+
+| Share of the width | FULL FPS | ROOMS FPS |
+| --- | ---: | ---: |
+| 100 % (SHARP) | 168 | 218 |
+| 80 % (BALANCED) | 184 | 260 |
+| 67 % (FAST, the least that AUTO takes) | 194 | 289 |
+| 50 % (FASTEST) | 191 | 321 |
+
+In the street the processor is the limit on this card (about 1900 draw calls), so pixels hardly matter there. ROOMS shows another place in nearly every picture, and its slowest ones contain the cost of getting there.
+
+**Longest step of the rules** (`dev/test -v longest_step`), sixth build and this one: everybody hunts 22.4 → 1.9 ms, everybody searches 22.1 → 1.9, alarm in the forecourt 9.8 → 2.1. Guards look for a way one after the other now. A blast between the glass walls takes 3.2 ms. The 20 to 28 ms noted earlier were the test itself: it ran faster than the clock and waited for the threads that work out the pieces.
+
+**The forecast of a falling claw** (`src/stray.rs`): 0.37 ms on average, 2.8 at most, every fourth step while the GRAPPLE round aims past everything.
+
+**The start**: light takes 0.12 instead of 1.6 s from the second start on (`src/kept.rs`). Not measured with a cold disk.
+
 # Sixth playtest build beside the fifth, 2026-12-30
 
 2560×1600, no visible window, `dev/bench` (12 pictures per mode), one run each right after the other on an RTX 4090. The laptop of the older tables was not at hand, so compare only within this table.

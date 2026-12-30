@@ -172,6 +172,8 @@ pub struct Life {
     pub mood: [u16; 2],
     /// The eyes of the player, for whoever may notice him.
     pub guest: Option<V>,
+    /// How alarmed they are, 0 to 1. The lamps on their gear show it (beacon.rs).
+    pub alarm: f32,
 }
 
 /// Animation state for one character.

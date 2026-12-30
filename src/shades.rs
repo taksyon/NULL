@@ -187,6 +187,11 @@ fn shaded(lamp: V, reach: f32, mid: V, ball: f32, gap: impl Fn(V) -> f32) -> boo
         if x.min(y) <= 0. {
             return true;
         }
+        // Most shadows pass by with room to spare, and the first look already shows it: one
+        // step along the way brings the edge no closer than the step and the growing width.
+        if x.min(y) - (far + ball) * (b - a) / 3. > 0.1 {
+            return false;
+        }
         if x < y { b = q } else { a = p }
     }
     // A little to be on the safe side, for what the search has not cut away.
@@ -201,6 +206,12 @@ pub(super) fn near(eye: V, light: &lamps::Light, lamps: &[usize], shining: impl 
     if light.wide <= 0. {
         return (out, busy);
     }
+    // A lamp is as wide as in `pastCrowd`, and a tube is longer.
+    let lit: Vec<(usize, &level::Lamp, f32)> = (0..lamps.len())
+        .filter(|n| shining(*n))
+        .map(|n| (n, &level().lamps[lamps[n]]))
+        .map(|(n, l)| (n, l, 0.2 + lamps::tube(l).map_or(0., |t| t.len())))
+        .collect();
     CASTERS.with_borrow(|list| {
         let mut found: Vec<(f32, &Caster, u32)> = list
             .iter()
@@ -215,10 +226,7 @@ pub(super) fn near(eye: V, light: &lamps::Light, lamps: &[usize], shining: impl 
                 }
                 // Which lamps does it stand in front of?
                 let mut ways = 0u32;
-                for (n, &i) in lamps.iter().enumerate().filter(|(n, _)| shining(*n)) {
-                    let l = &level().lamps[i];
-                    // A lamp is as wide as in `pastCrowd`, and a tube is longer.
-                    let wide = 0.2 + lamps::tube(l).map_or(0., |t| t.len());
+                for &(n, l, wide) in &lit {
                     ways |= (shaded(l.p, l.reach + wide, c.mid, c.ball + wide, |p| light.gap(p)) as u32) << n;
                 }
                 // Without any it still darkens what it touches (`besideCrowd`).

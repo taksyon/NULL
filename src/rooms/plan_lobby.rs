@@ -331,7 +331,7 @@ fn security(l: &mut Level) {
         (LockerRow, -14.7, -46.5, N), (Extinguisher, -13.45, -46.6, N), (Boots, -15.5, -47.35, 150.),
         // The table. Black is winning, and it has been black's move for two days.
         (Chess, -11.5, -53.2, 12.), (Thermos, -11.02, -53.46, 0.), (Food, -10.82, -53.1, 97.),
-        (Drawers, -17.3, -56.2, E), (Cabinet, -9.5, -48.55, W), (Kettle, -9.45, -48.5, 250.), (Thermos, -9.5, -48.15, 60.),
+        (Drawers, -17.3, -56.2, E), (Cabinet, -9.5, -48.55, W), (Boombox, -9.45, -48.64, W), (Thermos, -9.5, -48.17, 60.),
         (Chest, -9.6, -55.0, 90.), (Chest, -9.6, -55.0, 87.), (Medkit, -9.6, -55.2, 80.), (Carton, -9.7, -47.6, 0.), (Crt, -9.6, -53.7, W), (StepLadder, -9.75, -51.6, 75.),
     ]);
     hang(l, Y0, &[
@@ -342,7 +342,7 @@ fn security(l: &mut Level) {
 
 fn cafe(l: &mut Level) {
     put(l, Y0, &[
-        (Coffee, 10.5, -57.1, S), (Teaset, 16.45, -56.7, 95.), (Register, 16.4, -55.15, W), (Food, 16.45, -55.85, 80.),
+        (Coffee, 10.5, -57.1, S), (Teaset, 16.45, -56.7, 95.), (Register, 16.4, -55.15, W), (Food, 16.45, -55.85, 80.), (Boombox, 16.5, -52.95, W),
         (Crate, 17.5, -54.1, E), (Crate, 17.5, -54.1, 84.), (Crate, 17.5, -53.4, 95.), (Thermos, 12.25, -53.2, 70.), (Thermos, 15.3, -49.32, 0.),
         (Notebook, 11.85, -52.8, 100.), (Laptop, 15.0, -49.0, W), (Wetfloor, 13.6, -55.6, 70.),
         (SlimBin, 9.45, -48.3, E), (SlimBin, 9.45, -47.6, E), (OfficeTree, 17.3, -46.9, 200.), (ServiceCartB, 12.75, -57.3, 88.),
@@ -417,7 +417,8 @@ mod tests {
             let (a, b) = (V(x * 1.6, Y0, -52. + z * 1.6), V(x * 4.6, Y0, -52. + z * 4.6));
             let way = level().nav.path(a, b).unwrap_or_else(|| panic!("no way out at {a:?}"));
             let long = [a].iter().chain(&way).zip(&way).map(|(p, q)| (*q - *p).len()).sum::<f32>();
-            assert!(long < (b - a).len() * 1.35, "{a:?}: {long}");
+            // Around the planter, which people on their way used to walk through.
+            assert!(long < (b - a).len() * 1.6, "{a:?}: {long}");
         }
     }
 

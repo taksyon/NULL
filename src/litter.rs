@@ -119,7 +119,10 @@ impl Litter {
         let mut bare = vec![true; Piece::ALL.len()];
         let shapes = if imported {
             let read = |(name, bytes)| assets::clutter(bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-            let all: Vec<_> = files.iter().map(|(name, bytes)| read((name, bytes))).collect();
+            let all: Vec<_> = std::thread::scope(|s| {
+                let work: Vec<_> = files.iter().map(|(name, bytes)| s.spawn(move || read((name, bytes)))).collect();
+                work.into_iter().map(|w| w.join().unwrap()).collect()
+            });
             let large: Vec<_> = all.iter().map(|f| f.large).collect();
             let small: Vec<_> = all.iter().map(|f| f.small).collect();
             for (i, p) in [large, small].into_iter().enumerate() {

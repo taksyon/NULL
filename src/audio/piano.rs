@@ -306,7 +306,7 @@ mod tests {
     }
     impl Stage {
         fn new() -> Self {
-            grand::wait();
+            grand::ready();
             let scene = Ambience { indoors: 1., room: 0.4, piano: Some(true), ..Default::default() };
             Self { mixer: Mixer::default(), empty: Mixer::default(), scene, out: Vec::new() }
         }

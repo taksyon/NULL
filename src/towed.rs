@@ -23,7 +23,7 @@ pub(super) fn arm(g: &Game, left: Frame, eye: V) -> Frame {
     let ahead = left.turn.rotate(Z);
     // Around the shoulder.
     let hinge = eye + left.turn.rotate(V(0.17, -0.20, 0.));
-    let way = (l.tip - hinge).unit();
+    let way = (l.hold() - hinge).unit();
     let off = ahead.dot(way).clamp(-1., 1.).acos();
     // Only most of the way: the arm follows the line, it is not a needle.
     let share = 0.8 * w * (WIDEST / off.max(WIDEST));
@@ -41,7 +41,7 @@ pub(super) fn arm(g: &Game, left: Frame, eye: V) -> Frame {
 pub(super) fn body(g: &Game, world: Frame, bones: &mut [Frame; BONES]) {
     let w = smooth(g.grapple.arm);
     if w > 0.001 && g.grapple.out() {
-        let hit = world.turn.inverse().rotate(g.grapple.tip - world.at);
+        let hit = world.turn.inverse().rotate(g.grapple.hold() - world.at);
         point_at(bones, hit, w);
     }
 }

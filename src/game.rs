@@ -70,6 +70,8 @@ impl Game {
                     tilt: 0.,
                     gloom: false,
                     drill: false,
+                    aloft: None,
+                    cover: 0.,
                 }
             })
             .collect::<Vec<_>>();
@@ -93,12 +95,15 @@ impl Game {
             generator: true,
             outage: vec![0.; Circuit::ALL.len()],
             dark: vec![false; l.lamps.len()],
+            ways: 0,
+            changes: Vec::new(),
             props: vec![true; PROPS.len()],
             lures: Vec::new(),
             steam: vec![0.; steam::VALVES.len()],
             embers: vec![0.; hearth::HEARTHS.len()],
             motors: vec![motor::Motor::FULL; motor::CARS.len()],
             automats: vec![vending::Automat::NEW; vending::machines().count()],
+            radios: radio::tuned(),
             slings: loads::hang(l),
             pass: guest::Pass::Missing,
             patience: guest::PATIENCE,
@@ -185,6 +190,7 @@ impl Game {
             glimmer: glimmer::Glimmer::default(),
             remote: None,
             piano: piano::Piano::default(),
+            cabinet: cabinet::Cabinet::default(),
             block: false,
             parry: 0.,
             grab: None,
@@ -234,7 +240,7 @@ impl Game {
             exposed: false,
             forgiven: false,
             located: false,
-            tally: Tally::default(),
+            tally: Tally { tested: rich > 0, ..Tally::default() },
             cheats: Cheats::default(),
             beat: 0,
         }
@@ -257,7 +263,7 @@ impl Game {
         // On stairs the eyes rise evenly although the body jumps from tread to tread.
         let height = 1.62 - 0.62 * self.low + self.motion.trail;
         let usual = self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5);
-        self.seated_eye(self.slay_eye(self.staged_eye(usual)))
+        self.leaning_eye(self.seated_eye(self.slay_eye(self.staged_eye(usual))))
     }
     /// Collision size. Crouching and sliding make the player shorter.
     pub fn stance(&self) -> V {
@@ -308,8 +314,10 @@ impl Game {
         self.beat = self.beat.wrapping_add(1);
         // Whoever plays the piano has no hands left for anything else (piano.rs).
         self.recital(dt);
+        // Nor does whoever stands at the arcade machine (cabinet.rs).
+        self.at_the_machine(dt, keys);
         let still = [0; 512];
-        let keys = if self.at_piano() { &still } else { keys };
+        let keys = if self.at_play() { &still } else { keys };
         for t in [
             &mut self.flash,
             &mut self.slash,
@@ -332,6 +340,7 @@ impl Game {
             self.attack(true);
         }
         self.tally.time += dt;
+        self.take_note();
         if self.rift.step(dt) {
             self.sounds.push(Cue::Rift);
         }
@@ -396,6 +405,7 @@ impl Game {
         self.tend(delta);
         self.honk(delta);
         self.dispense(delta);
+        self.hear_radios(delta);
         self.receive(delta);
         self.leftovers(delta);
         self.picked = (self.picked - dt).max(0.);
@@ -815,6 +825,9 @@ impl Game {
         if self.piano.seated && !self.menu {
             return self.piano_key(k);
         }
+        if self.cabinet.held && !self.menu {
+            return self.cabinet_key(k);
+        }
         if k == 41 || self.menu && k == 40 {
             self.menu = !self.menu;
             self.fold_now();
@@ -869,6 +882,9 @@ impl Game {
     pub fn cycle(&mut self, by: i32) {
         if self.at_piano() {
             return self.octave(-by);
+        }
+        if self.at_cabinet() {
+            return;
         }
         let n = AMMO.len() as i32;
         self.round = (self.round as i32 + by).rem_euclid(n) as usize;

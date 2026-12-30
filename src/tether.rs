@@ -10,6 +10,7 @@ use super::*;
 use crate::grapple::{Catch, Phase};
 use hall::Camera;
 use launcher::claw::{self, Claw, Grip};
+use stray::Drape;
 
 extern "C" {
     fn glUniform1f(at: i32, value: f32);
@@ -37,6 +38,8 @@ pub(super) struct Line {
     knots: Vec<Knot>,
     /// Light in the core, 0..1, and where along the line its pulse is.
     glow: f32,
+    /// Never fainter than this. A line that falls out there has to be followed with the eyes.
+    least: f32,
     pulse: f32,
     /// Where the claw sits: a point and three directions.
     seat: Option<(V, [V; 3], Grip)>,
@@ -69,6 +72,24 @@ fn pose(g: &Game, home: V) -> (V, f32, Grip) {
             let sway = V((l.t * 17.).sin(), (l.t * 21.).cos(), (l.t * 13.).sin()) * (0.55 * wild);
             let shut = soft(1. - (l.out - 0.8) / 3.);
             ((out + sway).unit(), l.t * 11., claw::SPREAD.mix(claw::FOLDED, shut.max(0.35)))
+        }
+        Phase::Fall => {
+            let s = &l.stray;
+            if s.lies > 0. {
+                // On its fingers, the tail towards the line, and hopping once.
+                let to = (s.bends.last().map_or(home, |b| b.at) - l.tip).unit();
+                let hop = (1. - s.lies / 0.16).max(0.);
+                let down = (s.normal * -0.8 - to * 0.55 + V((s.step as f32).sin(), 0., (s.step as f32 * 1.7).cos()) * (0.10 * hop)).unit();
+                return (down, 0.5 + hop * hop * 1.6, claw::SPREAD.mix(claw::SUNK, soft((s.lies - 0.08) / 0.12) * 0.6));
+            }
+            // At the end of the line it is turned over. Then it tumbles, the heavy point
+            // mostly ahead, and the fingers flap in the wind.
+            let t = if s.spent { l.taut } else { 0. };
+            let loose = soft(t / 0.35);
+            let sway = V((t * 7.3).sin(), (t * 5.1).sin() * 0.7, (t * 6.1 + 1.).cos() - 0.54) * (0.85 * loose);
+            let flap = 0.16 * loose * (t * 23.).sin() + 0.3 * (1. - s.knock / 0.2).max(0.);
+            let fly = l.way.mix(out, (1. - loose) * 0.5);
+            ((fly + sway).unit(), 0.5 + l.t * 9. * (1. - loose) + loose * t * 4.5, Grip { open: claw::SPREAD.open + flap, ..claw::SPREAD })
         }
         _ => {
             // It goes in at an angle, but never flat along the wall.
@@ -103,15 +124,19 @@ impl Line {
         let mid = l.tip + ahead * (deep - claw::NOSE * claw::GROWN);
         self.seat = Some((mid, frame(ahead, roll), grip));
         let to = mid + ahead * (claw::TAIL * claw::GROWN);
-        let way = to - from;
-        let long = way.len().max(0.02);
-        let d = way * (1. / long);
+        // From the hand over all corners to the claw. Without any it is one straight way.
+        let path = Drape::new(g, from, to);
+        let way = path.first() - from;
+        let long = path.long;
+        let d = way.unit();
         let [side, up, _] = frame(d, 0.);
 
         // How loose it is: coils on the way out, straight as soon as it is tight.
         let fresh = (1. - l.t * 1.1).clamp(0.4, 1.);
         let (coil, sag, tight) = match l.phase {
             Phase::Flight => (0.085 * fresh, 0.030, 0.),
+            // Slack, and still winding out of its coils.
+            Phase::Fall => (0.05 + 0.10 * (1. - l.stray.v.len() / 40.).clamp(0., 1.) * (1. - l.taut * 1.2).clamp(0.25, 1.), 0., 0.),
             Phase::Back => (0.17 * soft(l.t / 0.10) * (1. - 0.4 * soft(l.t)), 0.05, 0.),
             _ => {
                 let slack = (1. - l.taut / 0.075).max(0.);
@@ -141,11 +166,14 @@ impl Line {
             // Wider in the middle, and never the same twice.
             let wide = coil * soft(ends) * (0.55 + 0.45 * (s * long * 2.3 + l.t * 5.).sin()) * (long / 4.).min(1.);
             let belly = (s * std::f32::consts::PI).sin();
-            let mut p = from.mix(to, s) + (side * cos + up * sin) * wide;
+            // Slack in the air makes wide loops, but not right in front of the eyes.
+            let wide = if l.phase == Phase::Fall { wide * (0.12 + s * long * 0.10).min(1.) } else { wide };
+            let mut p = path.at(s) + (side * cos + up * sin) * wide;
             p = p - Y * (sag * long * belly);
             p = p + up * (first * belly + motor * belly) + side * (second * (s * std::f32::consts::TAU).sin());
             // It leaves the way the port points.
             p = p + (out - d * out.dot(d)) * (0.10 * (s * long).min(1.) * (1. - (s * long / 0.9).min(1.)));
+            let p = path.settle(p, s);
             let q = p - eye;
             let z = q.dot(camera.forward);
             let deep = z.max(0.01);
@@ -169,9 +197,10 @@ impl Line {
         // The light: weak while nothing pulls, bright under load, with a pulse that runs out
         // to the claw and comes back with the line.
         let work = 0.35 + 0.65 * l.load.min(1.);
+        self.least = if l.phase == Phase::Fall { 0.62 } else { 0. };
         self.glow = match l.phase {
             Phase::Back => 0.35,
-            Phase::Flight => 0.7,
+            Phase::Flight | Phase::Fall => 0.7,
             _ => work + 0.5 * (-l.taut * 8.).exp() * if calm { 0.3 } else { 1. },
         };
         let run = if calm { 4. } else { 13. };
@@ -223,7 +252,7 @@ impl Tether {
                 // thinner than a pixel.
                 let true_ = THICK * h * 0.5 / (camera.tall * knot.at[2]);
                 let half = true_.clamp(LEAST, 40.);
-                let faint = (true_ / half).powf(0.55);
+                let faint = (true_ / half).powf(0.55).max(line.least);
                 let reach = half + 1.;
                 // One pulse every four metres.
                 let beat = ((knot.way - line.pulse) / 4.).rem_euclid(1.);
@@ -264,13 +293,16 @@ impl Tether {
         glBlendFunc(1, 1);
         glDepthMask(0);
         // A flash when it bites, and otherwise a small steady light.
-        let hit = if matches!(g.grapple.phase, Phase::Flight | Phase::Back) { 0. } else { (-g.grapple.taut * 26.).exp() * if calm { 0.3 } else { 1.4 } };
+        let hit = if matches!(g.grapple.phase, Phase::Flight | Phase::Back | Phase::Fall) { 0. } else { (-g.grapple.taut * 26.).exp() * if calm { 0.3 } else { 1.4 } };
         let far = camera.away(at);
-        let wide = 0.050 + 0.07 * hit + 0.0045 * far;
+        // While it falls it can be thirty metres away, against the sky. Its lamp blinks then.
+        let lost = if g.grapple.phase == Phase::Fall { 1. - soft(g.grapple.stray.lies * 6.) } else { 0. };
+        let blink = if calm { 0.7 } else { 0.55 + 0.45 * (g.grapple.t * 30.).sin() };
+        let wide = 0.050 + 0.07 * hit + (0.0045 + 0.0130 * lost) * far;
         let (u, v) = (camera.right * wide, camera.up() * wide);
         let at = at + (camera.eye - at).unit() * 0.06;
         let b = &mut stream.batch;
-        let power = (0.34 + 0.8 * hit) * if full { 1. } else { 0.5 };
+        let power = (0.34 + 0.8 * hit + 1.3 * lost * blink) * if full { 1. } else { 0.5 };
         b.tint([0.16 * power, 0.62 * power, 0.95 * power, 1.]);
         for (s, t) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
             b.tag([s, t, 0., 2.]);

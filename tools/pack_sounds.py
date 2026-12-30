@@ -310,7 +310,7 @@ BALANCE = {
     "hurt": -21.1, "pickup": -18.4, "objective": -15., "denied": -22.5, "overclock_on": -15.9,
     "overclock_off": -16.2, "blackout_on": -18.6, "blackout_off": -19.4, "body": -21.2,
     "honk": -14., "chirp": -17., "douse": -20., "kindle": -23., "ignite": -17., "powder": -15.5, "puff": -21., "loop_mains": -13., "loop_tubes": -15., "loop_sizzle": -16., "loop_fire": -27., "loop_bell": -18., "loop_shower": -24., "loop_tape": -24., "door_open": -15.8, "door_shut": -17.6, "lift_go": -17.4, "lift_stop": -17.2, "breaker_on": -16.2,
-    "cast": -17., "bite_metal": -17., "bite_stone": -17., "bite_wood": -17.5, "bite_soft": -19.5, "taut": -18.5, "unhook": -22., "latch": -23.,
+    "cast": -17., "bite_metal": -17., "bite_stone": -17., "bite_wood": -17.5, "bite_soft": -19.5, "taut": -18.5, "unhook": -22., "latch": -23., "clatter": -19., "scrape": -23., "chip": -20., "chip_long": -20.,
     "optic_on": -25., "optic_off": -26., "optic_step": -28., "loop_winch": -18., "loop_spool": -20., "breaker_off": -17.9, "alarm": -14.3, "blast": -20.6, "spark": -15.7,
 }
 
@@ -1188,6 +1188,31 @@ CUES |= {
     ]
     for i, (speed, start, whip) in enumerate([(1, 4495, 985), (.92, 6255, 2540)])
 }
+# A claw that has missed: it rattles down with loose fingers, and is dragged over the ground.
+CUES |= {
+    f"clatter_{i}": [
+        L("freesound/steel_junk_drop", .7, 1.35 * speed, 0, start=0, length=130, high=350, fade=100),
+        L("freesound/climbing_gear", .9, 1.15 * speed, 26, start=start, length=230, high=700, fade=150),
+        L("freesound/metal_taps", .5, 1.3 * speed, 74 + 18 * i, start=tap, length=170, high=800, fade=120),
+        L("freesound/steel_chain_drop", .4, 1.5 * speed, 120 - 14 * i, start=20, length=150, high=900, fade=120),
+    ]
+    for i, (speed, start, tap) in enumerate([(1, 4495, 0), (.91, 6255, 480), (1.09, 5985, 680)])
+}
+CUES |= {
+    f"scrape_{i}": [
+        L("freesound/knife_scrape", 1, .62 * speed, 0, start=195, length=300, high=300, low=7000, rise=20, fade=140),
+        L("freesound/crane_roll", .5, 1.7 * speed, 0, start=start, length=520, high=400, low=5000, rise=30, fade=260),
+        L("freesound/climbing_gear", .25, .9 * speed, 60, start=gear, length=260, high=900, fade=200),
+    ]
+    for i, (speed, start, gear) in enumerate([(1, 1500, 5985), (.88, 2700, 4495), (1.1, 3600, 6255)])
+}
+# The arcade machine: one note. The game plays it higher and lower (cues.rs).
+CUES |= {
+    f"chip{name}_0": [
+        L("synth/chip", 1, 1., start=0, length=length, low=5200, high=180, rise=2, fade=fade),
+    ]
+    for name, length, fade in (("", 95, 60), ("_long", 330, 240))
+}
 # The claw comes home: the last turns, and a bolt that holds it.
 CUES |= {
     f"latch_{i}": [
@@ -1348,7 +1373,16 @@ def thump():
 
 
 # Only weight under footsteps is calculated. Everything else is a recording.
-SYNTHS = {"thump": thump}
+def chip():
+    """A pulse wave, a quarter up and the rest down: the voice of old arcade machines."""
+    tone, size = 523.25, round(RATE * .5)
+    def wave(t):
+        # Built from its overtones, or it would whistle above what the rate can hold.
+        return sum(math.sin(math.pi * n / 4) / n * math.cos(math.tau * tone * n * t) for n in range(1, 13))
+    return array("f", (wave(i / RATE) * math.exp(-5.5 * i / RATE) * .5 for i in range(size)))
+
+
+SYNTHS = {"thump": thump, "chip": chip}
 
 # --- Signal helpers --------------------------------------------------------
 

@@ -96,7 +96,7 @@ void main(){
             rgb=mix(vec3(.85,.018,.022),vec3(1.,.09,.07),ink)*max(level,.6)*sign_(at.xy,dot_,.6*unit);
         }else{
             float ice=sign_(at.xy+aside,dot_,0.),hot=sign_(at.xy-aside,dot_,0.);
-            // Ice on the left and pink on the right as the player sees it, like the figure above
+            // Ice on the left and pink on the right as the player sees it, like the mist above
             // it. Both on every line would melt into white a few metres away, and the sign would
             // have no colour at all. The other colour is left as a thin edge, out of register.
             float right=step(0.,dot(at.xy,dFdx(at.xy)));

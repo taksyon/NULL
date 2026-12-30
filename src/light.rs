@@ -35,9 +35,16 @@ const COLOR: u32 = 0x8ce0;
 const MAP: i32 = 2048;
 #[derive(Default)]
 pub(super) struct Passes {
-    fb: [u32; 2],
-    tex: [u32; 3],
+    /// For shadows, for the picture as it is drawn, and for the picture in the size of the
+    /// screen if that is larger (`large`).
+    fb: [u32; 3],
+    /// Shadows, then light and distances of the picture, then both of the larger one.
+    tex: [u32; 5],
     size: (i32, i32),
+    /// The size that steady.rs makes of the picture. The same as `size` if everything is
+    /// drawn as fine as the screen can show it.
+    pub(super) large: (i32, i32),
+    made: (i32, i32),
     /// The shadows of all that never moves, kept from picture to picture, and the place
     /// and props they were drawn for.
     still: (u32, u32),
@@ -73,13 +80,21 @@ unsafe fn attach(texture: u32, w: i32, h: i32, depth: bool) {
     glFramebufferTexture2D(FBO, if depth { DEPTH } else { COLOR }, 3553, texture, 0);
 }
 impl Passes {
+    /// Does steady.rs make a larger picture out of this one?
+    fn grows(&self) -> bool {
+        self.large.0 > self.size.0
+    }
+    /// Everything from the averaging on: its target, its light and its distances.
+    fn front(&self) -> (u32, u32, u32, (i32, i32)) {
+        if self.grows() { (self.fb[2], self.tex[3], self.tex[4], self.large) } else { (self.fb[1], self.tex[1], self.tex[2], self.size) }
+    }
     unsafe fn resize(&mut self, w: i32, h: i32) {
-        if self.size == (w, h) {
+        if self.size == (w, h) && (!self.grows() || self.made == self.large) {
             return;
         }
         if self.fb[0] == 0 {
-            glGenFramebuffers(2, self.fb.as_mut_ptr());
-            glGenTextures(3, self.tex.as_mut_ptr());
+            glGenFramebuffers(3, self.fb.as_mut_ptr());
+            glGenTextures(5, self.tex.as_mut_ptr());
             glBindFramebuffer(FBO, self.fb[0]);
             glDrawBuffer(0);
             glReadBuffer(0);
@@ -105,6 +120,13 @@ impl Passes {
         attach(self.tex[2], w, h, true);
         assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "HDR framebuffer");
         self.size = (w, h);
+        if self.grows() && self.made != self.large {
+            self.made = self.large;
+            glBindFramebuffer(FBO, self.fb[2]);
+            attach(self.tex[3], self.large.0, self.large.1, false);
+            attach(self.tex[4], self.large.0, self.large.1, true);
+            assert_eq!(glCheckFramebufferStatus(FBO), 0x8cd5, "large framebuffer");
+        }
     }
     pub(super) unsafe fn start(
         &mut self,
@@ -216,6 +238,9 @@ impl Passes {
         // Reserve a depth interval for first-person hands. The AO pass
         // ignores this interval, while world depth survives weapon drawing.
         glDepthRange(0.12, 1.);
+        if self.grows() {
+            steady::sharpen(self.size.0 as f32 / self.large.0 as f32);
+        }
     }
     pub(super) unsafe fn hands(&self) {
         glDepthRange(0., 0.1);
@@ -232,7 +257,7 @@ impl Passes {
     }
     /// The end of a frame begun with `small`.
     pub(super) unsafe fn stretch(&mut self, window: (i32, i32), clock: f32) {
-        self.post.get_or_insert_with(|| post::Post::load()).present(self.tex[1], self.size, window, clock, false);
+        self.post.get_or_insert_with(|| post::Post::load()).present(self.tex[1], self.size, window, clock, false, false);
         glBindTexture(3553, 1);
     }
     /// How bright the picture was, as lens.frag knows it. For the tour's report.
@@ -248,28 +273,33 @@ impl Passes {
         meter::mark("haze");
         self.murk.get_or_insert_with(|| murk::Murk::load()).draw(g, &camera, self.size);
         meter::mark("averaging");
-        steady.settle(self.tex[1], self.tex[2], self.size, camera, beams, shelter);
+        if self.grows() {
+            steady::sharpen(1.);
+        }
+        let (target, light, depth, large) = self.front();
+        steady.settle((self.tex[1], self.tex[2], self.size), (light, depth, large), camera, beams, shelter);
         // Where the shaders of the world expect the grain of concrete and the shadows.
         glActiveTexture(33985);
         glBindTexture(3553, 2);
         glActiveTexture(33984);
         glBindTexture(3553, self.tex[0]);
-        glBindFramebuffer(FBO, self.fb[1]);
+        glBindFramebuffer(FBO, target);
         glDepthRange(0.12, 1.);
         glColorMask(1, 1, 1, 0);
     }
     /// `clock` paces the slow adjustment to bright and dark; `still` skips the
     /// wait, for a single picture.
     pub(super) unsafe fn resolve(&mut self, program: u32, clock: f32, still: bool) {
+        let (_, light, depth, large) = self.front();
         glDepthRange(0., 1.);
         glColorMask(1, 1, 1, 1);
         let post = self.post.get_or_insert_with(|| post::Post::load());
-        post.adapt(self.tex[1], clock, still);
+        post.adapt(light, clock, still);
         meter::mark("glow");
-        post.glow(self.tex[1], self.size.0, self.size.1);
-        glBindTexture(3553, self.tex[1]);
+        post.glow(light, large.0, large.1);
+        glBindTexture(3553, light);
         glActiveTexture(33985);
-        glBindTexture(3553, self.tex[2]);
+        glBindTexture(3553, depth);
         glActiveTexture(33984);
         glUseProgram(program);
         surface::sampler(program, "depthMap", 1);
@@ -277,11 +307,12 @@ impl Passes {
     }
     /// Keep the light of this picture for the reflections of the next one.
     pub(super) unsafe fn keep(&self, echo: &mut echo::Echo, camera: hall::Camera) {
-        echo.keep(self.tex[1], self.tex[2], self.size, camera);
+        let (_, light, depth, large) = self.front();
+        echo.keep(light, depth, large, camera);
     }
     pub(super) unsafe fn finish(&self, window: (i32, i32), clock: f32) {
         if let Some(post) = &self.post {
-            post.present(post::PICTURE, self.size, window, clock, true);
+            post.present(post::PICTURE, self.front().3, window, clock, true, self.grows());
         }
         glActiveTexture(33985);
         glBindTexture(3553, 2);
@@ -293,8 +324,8 @@ impl Drop for Passes {
     fn drop(&mut self) {
         if self.fb[0] != 0 {
             unsafe {
-                glDeleteFramebuffers(2, self.fb.as_ptr());
-                glDeleteTextures(3, self.tex.as_ptr());
+                glDeleteFramebuffers(3, self.fb.as_ptr());
+                glDeleteTextures(5, self.tex.as_ptr());
                 glDeleteFramebuffers(1, &self.still.0);
                 glDeleteTextures(1, &self.still.1);
             }

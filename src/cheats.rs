@@ -63,6 +63,10 @@ impl Cheats {
     pub fn rate(&self) -> f64 {
         self.pace.clamp(PACES[0], PACES[3]) as f64 / 100.
     }
+    /// Is anything on that makes the mission easier or different?
+    pub fn at_work(&self) -> bool {
+        self.god || self.fly || self.unseen || self.endless || self.pace != 100
+    }
     /// What is left of the switches after a restart.
     pub fn after_restart(&self) -> Self {
         let safe = START;
@@ -86,7 +90,7 @@ impl Cheats {
 pub struct Place(pub &'static str, pub V, pub V);
 /// The places on the page TESTING: first the districts from the bottom to the top,
 /// then the ways into and around the tower.
-pub const PLACES: [Place; 34] = [
+pub const PLACES: [Place; 35] = [
     Place("THE START", START, V(0., 4., 0.)),
     Place("PUMP HALL", V(-9., 0., 5.4), V(-17., 2.6, 5.)),
     Place("CANTEEN", V(-8.6, 0., 12.4), V(-14., 1.4, 15.)),
@@ -121,6 +125,7 @@ pub const PLACES: [Place; 34] = [
     Place("THE CRANE", V(30., 26., -36.1), V(20., 25., -37.)),
     Place("MEMORY TREE", V(0., 3.2, -50.3), V(0., 7., -53.)),
     Place("EXIT, LANDING PAD", EXIT, V(12., 17., 0.)),
+    Place("LANTERN ARCADE, MOTH", V(16.9, 0., 6.2), V(16.9, 1.3, 7.26)),
 ];
 
 /// "GOD MODE   /   ON"
@@ -149,6 +154,7 @@ impl Game {
     }
     /// Health, Flux, all rounds and the batteries of the cars. Also wakes the dead.
     pub fn refill(&mut self) {
+        self.tally.tested = true;
         if self.hp <= 0. {
             self.drop_everything();
             self.touch_down();
@@ -205,6 +211,7 @@ impl Game {
     }
     /// Install every upgrade. If they all are, take them out again.
     pub fn all_upgrades(&mut self) {
+        self.tally.tested = true;
         let on = self.owned.iter().any(|o| !o);
         self.owned.fill(on);
         self.hp = if on { self.vitality() } else { self.hp.min(self.vitality()) };
@@ -212,6 +219,7 @@ impl Game {
         self.say(if on { "ALL UPGRADES INSTALLED" } else { "ALL UPGRADES REMOVED" });
     }
     pub fn windfall(&mut self) {
+        self.tally.tested = true;
         self.credits += 1000;
         self.shards += 10;
         self.plans += 4;
@@ -230,12 +238,13 @@ impl Game {
         for &i in &all {
             self.strike(i, 99, O, false);
         }
-        self.tally = tally;
+        self.tally = Tally { tested: true, ..tally };
         self.noise.truncate(quiet);
         self.say(&format!("{} KILLED", all.len()));
     }
     /// Back on their feet: the sleeping and the dead.
     pub fn wake_near(&mut self) {
+        self.tally.tested = true;
         let all = self.guards_near(false);
         for &i in &all {
             self.think(i, Mind::Routine);
@@ -263,6 +272,7 @@ impl Game {
     }
     /// Jump to one of the [`PLACES`].
     pub fn teleport(&mut self, i: usize) {
+        self.tally.tested = true;
         let Some(Place(name, feet, look)) = PLACES.get(i) else { return };
         // The dead would only see the end of the mission from another side.
         if self.hp <= 0. {

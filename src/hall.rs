@@ -545,9 +545,19 @@ impl Hall {
             self.begin_at(g, looks::grand::LAP);
             stream.flush(self.legacy);
         }
+        if near(cabinet::GLASS, 1.) && looks::tube::show(&mut stream.batch, g, camera.eye) {
+            self.begin_at(g, cabinet::GLASS - Z * 0.3);
+            stream.flush(self.legacy);
+        }
         // The rest is too small for the mirror picture in a window, which does not look far.
         if far < 30. {
             return;
+        }
+        for i in 0..g.radios.len() {
+            if near(radio::heart(i), 0.5) && looks::dial::show(&mut stream.batch, g, i, camera.eye) {
+                self.begin_at(g, radio::heart(i));
+                stream.flush(self.legacy);
+            }
         }
         for b in g.w.iter().filter(|b| b.kind == Kind::Vent) {
             if near(b.p, 1.) {

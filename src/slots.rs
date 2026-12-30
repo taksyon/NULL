@@ -63,7 +63,9 @@ slots! {
     /// Gloom in corners, and stray light in the lens (post.rs).
     NOOKS 40 + 2, 921 + 1;
     /// The average of the last pictures (steady.rs). actor.rs looks at it, too.
-    STEADY 42 + 1, 1020 + 3;
+    STEADY 42 + 1, 1020 + 2;
+    /// The last three pictures by themselves (steady.rs).
+    LATEST 70 + 2, 1022 + 3;
     /// The grain of broken glass: crumbs and splinters (splinters.rs).
     GRAIN 43 + 1, 940 + 2;
     /// The player as a hologram (hologram.rs).
@@ -90,8 +92,8 @@ slots! {
     OUTLOOK 62 + 1, 1063 + 1;
     /// The ground of the streets (paving.rs).
     PAVING 63 + 4, 1036 + 4;
-    /// Where a Glitch would end (cryptogram.rs).
-    CIPHER 67 + 3, 1040 + 2;
+    /// What stands behind the place where a Glitch would end (mist.rs).
+    MARKER 67 + 1, 1040 + 0;
     /// Letters of the overlay (letters.rs). They are only ever used through unit 0.
     LETTERS 0 + 0, 980 + 1;
 }

@@ -14,6 +14,7 @@ mod footage;
 
 /// A place to stand and a point to look at. The mission runs for a few seconds
 /// first, so that people are on their way and doors have settled.
+#[derive(Clone, Copy)]
 struct Stop {
     name: &'static str,
     eye: V,
@@ -876,7 +877,7 @@ fn stops() -> Vec<Stop> {
             look_at: V(-6., 6.2, 4.),
             setup: |g| g.aim = true,
         },
-        // The marker itself, twice each: as it is most of the time (-a), and while the figure
+        // The marker itself, twice each: as it is most of the time (-a), and while the signal
         // breaks through (-b).
         Stop {
             name: "marker-street-a",
@@ -1014,7 +1015,7 @@ fn stops() -> Vec<Stop> {
         Stop { setup: |g| g.aim = true, ..stop("marker-street-calm", V(0., 1.6, 19.), V(1.2, 0., 13.)) },
         Stop { setup: |g| g.aim = true, ..stop("marker-street-low", V(0., 1.6, 19.), V(1.2, 0., 13.)) },
         Stop { setup: |g| broken(g, 1), ..stop("marker-burst-low", V(0., 1.6, 19.), V(1., 0., 14.6)) },
-        // Single interrupts of the figure (cipher.rs), and the moment when the key fits.
+        // Single interrupts (cipher.rs), each with other filaments.
         Stop { setup: |g| broken(g, 1), ..stop("marker-burst-1", V(0., 1.6, 19.), V(1., 0., 14.6)) },
         Stop { setup: |g| broken(g, 2), ..stop("marker-burst-2", V(0., 1.6, 19.), V(1., 0., 14.6)) },
         Stop { setup: |g| broken(g, 3), ..stop("marker-burst-3", V(0., 1.6, 19.), V(1., 0., 14.6)) },
@@ -1023,17 +1024,15 @@ fn stops() -> Vec<Stop> {
         Stop { setup: |g| broken(g, 6), ..stop("marker-burst-6", V(0., 1.6, 19.), V(1., 0., 14.6)) },
         Stop { setup: |g| broken(g, 7), ..stop("marker-burst-7", V(0., 1.6, 19.), V(1., 0., 14.6)) },
         Stop { setup: |g| broken(g, 8), ..stop("marker-burst-8", V(0., 1.6, 19.), V(1., 0., 14.6)) },
-        Stop { setup: |g| solved(g), ..stop("marker-whole", V(0., 1.6, 19.), V(1., 0., 14.6)) },
-        Stop { setup: |g| { solved(g); lid(g); }, ..stop("marker-whole-crouch", V(0., 1.6, 19.), V(0., 3.7, 12.)) },
-        Stop { setup: |g| solved(g), ..stop("marker-whole-air", V(0., 5.6, 11.), V(-6., 6.2, 4.)) },
-        Stop { setup: |g| solved(g), ..stop("marker-whole-pipe", V(-23., 1.6, -30.4), V(-18.87, 2.60, -33.03)) },
         // The first pictures of a jump: the marker flies apart. And too little Flux in midair and
         // on a pipe.
         Stop { setup: |g| flung(g), ..stop("marker-flung", V(0., 1.6, 19.), V(1.2, 0., 13.)) },
         Stop { setup: |g| { g.aim = true; g.energy = 0.; }, ..stop("marker-poor-air", V(0., 5.6, 11.), V(-6., 6.2, 4.)) },
         Stop { setup: |g| { g.aim = true; g.energy = 0.; }, ..stop("marker-poor-pipe", V(-23.20, 1.6, 7.70), V(-20.60, 2.60, 8.60)) },
+        // In midair with a long way down: part of the mist trickles away below the feet.
+        Stop { setup: |g| calm(g, 3), ..stop("marker-deep", V(-9., 13.6, 1.), V(-2., 12.9, 5.)) },
         // Straight ahead and as far as possible, the most common aim of all: the crosshair is
-        // in the middle of a small figure.
+        // in the middle of a small mist.
         Stop { setup: |g| calm(g, 1), ..stop("marker-level-a", V(-0.7, 1.6, -11.6), V(-0.7, 1.08, -21.6)) },
         Stop { setup: |g| broken(g, 2), ..stop("marker-level-b", V(-0.7, 1.6, -11.6), V(-0.7, 1.08, -21.6)) },
         // Behind a desk, on a railing, and on a pipe seen from the side.
@@ -1147,6 +1146,23 @@ fn stops() -> Vec<Stop> {
                 g.fate = Fate::Severed;
             },
         },
+        // A mission in which something happened, and the same without a good end.
+        Stop {
+            name: "player-screen-end-full",
+            eye: V(-24., 2.4, 22.),
+            look_at: V(-4., 6., -20.),
+            setup: |g| {
+                (g.won, g.fate, g.exposed, g.forgiven) = (true, Fate::Severed, true, true);
+                g.tally = Tally { time: 1274., subdued: 7, found: 1, casts: [22, 3, 9, 4, 2, 31], entry: level().zones.iter().position(|z| z.name == "GENERATOR HALL"), ..Tally::default() };
+                g.notes.push(NOTE_NULL);
+            },
+        },
+        Stop {
+            name: "player-screen-lost",
+            eye: V(-24., 2.4, 22.),
+            look_at: V(-4., 6., -20.),
+            setup: |g| g.tally = Tally { time: 412., spotted: 3, alarms: 1, kills: 4, casts: [3, 0, 0, 1, 0, 2], ..Tally::default() },
+        },
         // Two people talking, seen by somebody who should not be there.
         Stop {
             name: "player-talk",
@@ -1226,6 +1242,62 @@ fn pushed(g: &mut Game, ago: f32) {
 }
 /// The moments of one Impulse, seconds after the cast.
 const MOMENTS: [f32; 8] = [0.04, 0.075, 0.12, 0.17, 0.23, 0.32, 0.45, 0.65];
+/// One guard far off in the dark, to judge how much of him shines: afar-street-05 to -40 in the
+/// dark street, the same in the lobby and the labs (34 metres is all there is). He stands there quietly without his flashlight.
+/// afar-wary has noticed something, afar-torch looks to the side with his flashlight on,
+/// afar-ranks is everybody in uniform next to each other.
+fn afar() -> Vec<Stop> {
+    const PLACES: [(V, V); 3] = [(V(-1.2, 0., -21.6), V(0.15, 0., 1.)), (V(-16.5, 0.3, -42.2), V(1., 0., 0.15)), (V(-16.5, 10., -60.), V(1., 0., 0.15))];
+    fn alone<const PLACE: usize, const HOW: usize>(g: &mut Game) {
+        let looks: &[Look] = if HOW == 3 { &[Look::Guard, Look::Enforcer, Look::Marksman, Look::Warden, Look::Hunter, Look::Protector] } else { &[Look::Guard] };
+        let (at, to) = PLACES[PLACE];
+        g.cheats.unseen = true;
+        g.guards.iter_mut().filter(|b| b.b.p.1 < at.1 + 4.5).for_each(|b| b.b.p = V(0., -60., 0.));
+        let face = to.unit();
+        lined_up(g, looks, at, if HOW == 2 { V(face.2, 0., -face.0) } else { face }, 0.75);
+        for b in g.guards.iter_mut().filter(|b| b.b.p.1 > -50. && (b.b.p - at).len() < 3.) {
+            // Without a flashlight of his own nobody switches it on.
+            (b.role, b.torch, b.gloom, b.home, b.wait) = (if HOW == 2 { Role::Guard } else { Role::Marksman }, 0., HOW == 2, b.b.p, 99.);
+            (b.path, b.goal, b.stun, b.leg) = (Vec::new(), b.b.p, 0., 0);
+            if HOW == 1 {
+                (b.mind, b.since, b.focus, b.attention) = (Mind::Suspicious, 0., at + face * 9. + Y, 9.);
+            }
+        }
+    }
+    let stop = |name, place: usize, far: f32, setup| {
+        let (at, to) = PLACES[place];
+        let to = V(to.0.round(), 0., to.2.round());
+        Stop { name, eye: at + to * far + Y * 1.66, look_at: at + Y * 1.66, setup }
+    };
+    macro_rules! row {
+        ($name:literal, $place:literal, $how:literal) => {
+            vec![
+                stop(concat!($name, "-05"), $place, 5., alone::<$place, $how> as fn(&mut Game)),
+                stop(concat!($name, "-10"), $place, 10., alone::<$place, $how>),
+                stop(concat!($name, "-15"), $place, 15., alone::<$place, $how>),
+                stop(concat!($name, "-25"), $place, 25., alone::<$place, $how>),
+                stop(concat!($name, "-40"), $place, if $place == 0 { 39. } else { 34. }, alone::<$place, $how>),
+            ]
+        };
+    }
+    [row!("afar-street", 0, 0), row!("afar-lobby", 1, 0), row!("afar-lab", 2, 0), row!("afar-wary", 0, 1), row!("afar-torch", 0, 2), row!("afar-ranks", 0, 3)].concat()
+}
+/// Two guards who search the lobby together, for a film: `dev/film guards-search 0.4 16`. One
+/// walks, the other watches his back, and now and then a light goes along the beams (vigil.rs).
+fn searching() -> Vec<Stop> {
+    fn two(g: &mut Game) {
+        g.cheats.unseen = true;
+        lined_up(g, &[Look::Guard, Look::Guard], V(-6.5, 0.3, -41.), Z, 3.);
+        for b in g.guards.iter_mut().filter(|b| b.motion.blend == 1. && (b.b.p - V(-6.5, 0.3, -41.)).len() < 2.) {
+            (b.role, b.mind, b.known, b.checked, b.since, b.lost, b.wait) = (Role::Guard, Mind::Search, V(-7., 0.3, -41.), 1, 3., 60., 0.);
+            (b.path, b.stun, b.seated) = (Vec::new(), 0., 0.);
+        }
+    }
+    vec![
+        Stop { name: "guards-search", eye: V(-13., 2.2, -41.8), look_at: V(-2., 2.4, -41.), setup: two },
+        Stop { name: "guards-search-above", eye: V(-9., 2.4, -36.), look_at: V(-6., 2.2, -43.), setup: two },
+    ]
+}
 /// Photographs Impulse as the player sees it: in the street among guards, in a room,
 /// and the pull. The tour lets half a second pass, so the cast is still to come.
 /// Everybody in uniform from four sides, whole and close up: people-turn-guard-0 to -3 and
@@ -1328,7 +1400,7 @@ fn pulsed(g: &mut Game, ago: f32) {
 fn broken(g: &mut Game, n: usize) {
     g.aim = true;
     // Half a second passes before the picture.
-    g.cipher.seek(n + 2, 0.5, |b| !b.whole);
+    g.cipher.seek(n + 2, 0.5);
 }
 
 /// A Glitch has just begun and has not carried the eye anywhere yet.
@@ -1343,12 +1415,6 @@ fn flung(g: &mut Game) {
 fn calm(g: &mut Game, n: usize) {
     g.aim = true;
     g.cipher.lull(n, 0.5);
-}
-
-/// The same for the moment in which the key fits and the whole body is there.
-fn solved(g: &mut Game) {
-    g.aim = true;
-    g.cipher.seek(0, 0.5, |b| b.whole);
 }
 
 /// An invisible lid over the ledge that marker-crouch-* aims at.
@@ -1636,7 +1702,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         calm.tick(1. / 120., &[0; 512]);
     }
     // Whole turns of single people are for checks. They only come when somebody asks for them.
-    let round = || if wanted.is_empty() { Vec::new() } else { turning() };
+    let round = || if wanted.is_empty() { Vec::new() } else { turning().into_iter().chain(afar()).chain(searching()).collect() };
     let all = || stops().into_iter().chain(impulses()).chain(east()).chain(glass()).chain(outside()).chain(portraits()).chain(round());
     let mut list: Vec<Stop> = all().filter(|s| wanted.is_empty() || wanted.iter().any(|w| fits(s.name, w))).collect();
     if let Some(seed) = wanted.iter().find_map(|w| w.strip_prefix("roam=")?.parse().ok()) {
@@ -1689,6 +1755,8 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
                 (0..row).for_each(|_| { view.ui.key(81, &mut g, &mut view.settings); });
                 view.ui.key(40, &mut g, &mut view.settings);
             }
+            "player-screen-end-full" => view.debrief.sample(&g),
+            "player-screen-lost" => g.hp = 0.,
             "player-fov-75" => (0..10).for_each(|_| view.settings.widen(-1)),
             "player-fov-120" => (0..10).for_each(|_| view.settings.widen(1)),
             "player-hands-70" => view.settings.hands = 70,
@@ -1696,7 +1764,7 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
             _ => {}
         }
         if stop.name.starts_with("player-small") {
-            view.settings.scale = 50;
+            view.settings.detail = settings::Detail::Fastest;
         }
         view.settings.flashes = !stop.name.ends_with("-calm");
         let post = if stop.name.ends_with("-low") { 0 } else { post };

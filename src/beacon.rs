@@ -1,10 +1,13 @@
 //! The status lights on guards and machines: the soft halo around a small, bright lamp.
 //!
-//! A guard in black stands in a dark street, and what one sees first is a red point. The lamp
-//! itself is part of the mesh and hardly larger than a thumbnail (actor.frag, `part`).
-//! From twenty metres that is less than a pixel, but every lens and every eye spreads
-//! strong light a little. This file adds that spread on top of the finished world, and the
-//! glare of flashlights, which blind whoever looks into them.
+//! The lamp itself is part of the mesh and hardly larger than a thumbnail (actor.frag, `part`).
+//! Every lens and every eye spreads strong light a little. This file adds that spread on top of
+//! the finished world, and the glare of flashlights, which blind whoever looks into them.
+//!
+//! For a long time these lamps were made to be seen from everywhere, and a guard forty metres
+//! off was two red eyes in the night. Nobody had to look for him. Now they are made for those
+//! who stand next to him ([`presence`]): across a street he is a dark shape in the dark, and
+//! what gives him away is his flashlight, his steps, and the light of the place behind him.
 use super::*;
 
 /// One lamp: where it is, the way it shines, its colour and how strongly it is on.
@@ -14,6 +17,37 @@ pub(super) struct Light {
     pub out: V,
     pub color: u32,
     pub on: f32,
+    pub reach: Reach,
+}
+
+/// Whom a lamp is meant for, and so how soon it is lost in the dark.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Reach {
+    /// On somebody's gear. How alarmed its owner is, 0 to 1: they turn it up to find each
+    /// other, so from the middle distance the light also says that something is wrong.
+    Worn(f32),
+    /// On a camera or a sentry gun. It hangs there to be noticed, or it would deter nobody, and
+    /// whoever plans a way has to be able to count them.
+    Fixed,
+}
+
+/// Up to so many metres a lamp is as bright as it was made.
+const NEAR: f32 = 6.;
+/// Beyond that it falls to a third every so many metres: on somebody calm, and on somebody
+/// alarmed. At 15 metres that leaves a hint of the one and a glow of the other.
+const FADES: (f32, f32) = (2.9, 5.);
+/// The same for a machine on a wall, and what is always left of its light.
+const FIXED: (f32, f32) = (9., 0.3);
+
+/// How much of a lamp's light is left for an eye `far` metres away, 0 to 1. The lens in the mask
+/// brings the lamp closer, but only as far as the root of its power: a guard forty metres off
+/// then has a light again, and it is still not what one finds him by.
+pub(super) fn presence(reach: Reach, far: f32) -> f32 {
+    let beyond = (far / closer::power().sqrt() - NEAR).max(0.);
+    match reach {
+        Reach::Worn(alarm) => (-beyond / (FADES.0 + (FADES.1 - FADES.0) * alarm)).exp(),
+        Reach::Fixed => FIXED.1 + (1. - FIXED.1) * (-beyond / FIXED.0).exp(),
+    }
 }
 
 /// A square around each lamp, and in it the light, which is strong in the middle, falls off
@@ -72,7 +106,7 @@ fn size(far: f32) -> f32 {
 pub(super) fn strength(l: &Light, to_eye: V, far: f32) -> f32 {
     let side = (l.out.dot(to_eye) * 1.1 + 0.25).clamp(0., 1.);
     // Air full of rain swallows it at last.
-    l.on * side * side * (0.34 + 0.05 * far.min(14.)) * (-far / 70.).exp()
+    l.on * presence(l.reach, far) * side * side * (0.34 + 0.05 * far.min(14.)) * (-far / 70.).exp()
 }
 
 /// The little program that draws them.
@@ -118,7 +152,11 @@ impl Halos {
                 }
             }
         }
-        for l in lights {
+        for (n, l) in lights.iter().enumerate() {
+            // Somebody next to a mirror was drawn twice, but has the lamp only once.
+            if lights[..n].iter().any(|o| (o.at - l.at).len() < 0.002) {
+                continue;
+            }
             let way = camera.eye - l.at;
             let far = way.len();
             if far < 0.05 || far > 90. || !camera.sees(l.at, 0.5) {
@@ -150,16 +188,34 @@ mod tests {
         assert_eq!(strongest(V(0.3, 0., -1.)), 0., "seen through its owner");
     }
 
-    /// A guard has to be readable as one from twenty metres in the dark, by the light alone.
+    fn worn(alarm: f32) -> Light {
+        Light { at: O, out: Z, color: 0xff2a1c, on: 1., reach: Reach::Worn(alarm) }
+    }
     #[test]
-    fn a_status_light_is_still_seen_from_twenty_metres() {
-        let l = Light { at: O, out: Z, color: 0xff2a1c, on: 1. };
-        let near = strength(&l, Z, 2.);
-        let far = strength(&l, Z, 20.);
-        assert!(far > near && far > 0.5, "{near} {far}");
-        // In pixels of a picture 1440 high it stays a point with a halo around it.
-        let pixels = size(20.) / 20. * 720.;
-        assert!((10. ..30.).contains(&pixels), "{pixels}");
+    fn a_status_light_belongs_to_the_eyes_next_to_it() {
+        let l = worn(0.);
+        let near = strength(&l, Z, 5.);
+        assert!(near > 0.5, "{near}");
+        assert!(strength(&l, Z, 15.) < near * 0.12, "a beacon at fifteen metres");
+        assert!(strength(&l, Z, 25.) < 0.004 && strength(&l, Z, 40.) < 0.004, "nobody has to look for him");
         assert_eq!(strength(&l, Z * -1., 5.), 0., "seen through its owner");
+    }
+    #[test]
+    fn an_alarmed_guard_shines_farther_than_a_calm_one_but_not_across_the_street() {
+        let (calm, alarmed) = (worn(0.), worn(1.));
+        assert_eq!(strength(&calm, Z, 4.), strength(&alarmed, Z, 4.));
+        assert!(strength(&alarmed, Z, 15.) > 2.5 * strength(&calm, Z, 15.));
+        assert!(strength(&alarmed, Z, 40.) < 0.004);
+    }
+    #[test]
+    fn the_lens_in_the_mask_shows_the_light_again_and_not_all_of_it() {
+        closer::set(8.);
+        let left = presence(Reach::Worn(0.), 40.);
+        closer::set(1.);
+        assert!((0.02..0.3).contains(&left), "{left}");
+    }
+    #[test]
+    fn a_camera_is_still_found_from_across_the_lobby() {
+        assert!(presence(Reach::Fixed, 30.) > 0.3);
     }
 }

@@ -159,7 +159,7 @@ impl Game {
     /// in front of the eyes is the body always there.
     pub(in super::super::super) fn sees_own_body(&self) -> bool {
         let legs_up = self.slide > 0. || self.mantle.is_some() || self.staged() || self.holding();
-        (self.pitch < LEVEL || legs_up) && !self.third && !self.menu && self.remote.is_none() && !self.at_piano() && self.warping() <= 0. && self.hp > 0.
+        (self.pitch < LEVEL || legs_up) && !self.third && !self.menu && self.remote.is_none() && !self.at_play() && self.warping() <= 0. && self.hp > 0.
     }
 }
 

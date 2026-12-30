@@ -675,6 +675,7 @@ mod tests {
         g.guards[i].b.p = from;
         for _ in 0..(12. / DT) as usize {
             g.beat += 1;
+            g.ways = 1;
             let w = g.scene();
             if g.go(i, to, 2.2, DT) {
                 break;

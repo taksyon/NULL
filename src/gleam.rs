@@ -285,9 +285,6 @@ impl Gleams {
             .collect();
         places.map(|at| at.map_or(O, |(p, n)| if list.is_empty() { O } else { self.at(t, &list, p, n, (blur * 0.35).powi(2)) })).collect()
     }
-    pub fn len(&self) -> usize {
-        self.fine.len()
-    }
 }
 /// The side that a surface faces most.
 fn main_side(n: V) -> usize {

@@ -18,6 +18,8 @@ const CELL: f32 = 3.;
 const GIRTH: f32 = 0.36;
 /// Largest height change that can be walked without jumping.
 const RISE: f32 = 0.45;
+/// A step across something knee-high counts as if it were this much longer, in centimetres.
+const DETOUR: u32 = 800;
 
 #[derive(Default)]
 pub struct Nav {
@@ -25,6 +27,8 @@ pub struct Nav {
     pub nodes: Vec<V>,
     /// Walkable neighbours of each node.
     links: Vec<Vec<u32>>,
+    /// Which of them lead across a low table or a box: one bit for each neighbour.
+    stubs: Vec<u32>,
     /// Nodes with the same number can reach each other.
     island: Vec<u32>,
     /// Nodes per grid column, for quick lookups by position.
@@ -58,6 +62,14 @@ impl Nav {
             for z in min.2.ceil() as i32..=max.2.floor() as i32 {
                 for y in nav.floors(x as f32, z as f32) {
                     let p = V(x as f32, y, z as f32);
+                    // Half in a low table? Then rather a little beside it.
+                    let beside = |(dx, dz): (f32, f32)| {
+                        let q = p + V(dx, 0., dz);
+                        let firm = nav.floors(q.0, q.2).iter().any(|f| (f - y).abs() < 0.02);
+                        (firm && nav.free(q) && !nav.stubbed(q, q)).then_some(q)
+                    };
+                    let better = if nav.stubbed(p, p) { [(0.3, 0.), (-0.3, 0.), (0., 0.3), (0., -0.3)].into_iter().find_map(beside) } else { None };
+                    let p = better.unwrap_or(p);
                     if nav.free(p) {
                         nav.columns
                             .entry((x, z))
@@ -73,7 +85,7 @@ impl Nav {
                 let p = nav.nodes[i];
                 let mut out = Vec::new();
                 for (dx, dz) in [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
-                    let key = (p.0 as i32 + dx, p.2 as i32 + dz);
+                    let key = (p.0.round() as i32 + dx, p.2.round() as i32 + dz);
                     for &j in nav.columns.get(&key).into_iter().flatten() {
                         let q = nav.nodes[j as usize];
                         if (q.1 - p.1).abs() < 1.3 && nav.walkable(p, q) {
@@ -83,6 +95,9 @@ impl Nav {
                 }
                 out
             })
+            .collect();
+        nav.stubs = (0..nav.nodes.len())
+            .map(|i| nav.links[i].iter().enumerate().fold(0, |all, (k, &j)| all | (nav.stubbed(nav.nodes[i], nav.nodes[j as usize]) as u32) << k.min(31)))
             .collect();
         nav.label();
         nav
@@ -185,6 +200,19 @@ impl Nav {
         (y - b.1).abs() < 0.3
     }
 
+    /// Is there something on the straight way that is too high for a step and too low to be in the
+    /// way of a body as `free` sees it? A low table on a terrace held up everybody who
+    /// searched there, because on the map it was not there. It does not close a way, as some
+    /// kitchens are full of such things, but any other way is better.
+    fn stubbed(&self, a: V, b: V) -> bool {
+        let n = ((b - a).flat().len() / 0.25).ceil().max(1.) as i32;
+        (0..=n).any(|i| {
+            let p = a + (b - a) * (i as f32 / n as f32);
+            let shins = Block { p: p + Y * (CLIMB + 0.5) * 0.5, h: V(HUMAN.0, (0.5 - CLIMB) * 0.5, HUMAN.2), kind: Kind::Body };
+            self.around(p.0, p.2).iter().any(|b| !b.kind.floor() && b.overlaps(shins))
+        })
+    }
+
     /// Closest node on the same storey as `p`.
     pub fn nearest(&self, p: V) -> Option<usize> {
         let (x, z) = (p.0.round() as i32, p.2.round() as i32);
@@ -270,9 +298,10 @@ impl Nav {
             if estimate > so_far + guess(i as usize) {
                 continue;
             }
-            for &j in &self.links[i as usize] {
+            let stubs = self.stubs[i as usize];
+            for (k, &j) in self.links[i as usize].iter().enumerate() {
                 let hop = (self.nodes[i as usize] - self.nodes[j as usize]).len() * 100.;
-                let next = so_far + hop as u32;
+                let next = so_far + hop as u32 + if stubs >> k.min(31) & 1 == 1 { DETOUR } else { 0 };
                 // Obstacles last: there are many of them, and most ways are no shorter.
                 if next < cost[j as usize].0 && !bad(self.nodes[j as usize]) {
                     cost[j as usize] = (next, i);
@@ -309,7 +338,7 @@ impl Nav {
                 .rev()
                 .find(|&j| {
                     let straight = || (1..8).all(|k| !bad(at + (points[j] - at) * (k as f32 / 8.)));
-                    j == i || straight() && self.walkable(at, points[j])
+                    j == i || straight() && self.walkable(at, points[j]) && !self.stubbed(at, points[j])
                 })
                 .unwrap_or(i);
             at = points[far];

@@ -28,28 +28,22 @@
 //! All sizes follow the size on the display and not the distance alone ([`Pen::far`]). Seen
 //! through a lens that brings everything closer, the lines stay as thin as they are.
 //!
-//! The other half is the figure that stands there and does not (cryptogram.rs, cipher.rs). Two more bodies belong to the
-//! jump itself: the one at the target in its first pictures (`solved`), and the ghost that
-//! stays where it began (`echo`, afterimage.rs).
+//! The other half is the mist that rises from it (mist.rs, cipher.rs): as high as the body will
+//! be that stands there. The last of the same mist stays behind for a moment where the jump began.
 use super::*;
-use actor::hero::afterimage::{Arrival, Shade};
-use cryptogram::{Cryptogram, Sitter};
+use mist::{Bed, Mist};
 use fault::Fault;
 use std::cell::Cell;
 #[path = "fault.rs"]
 mod fault;
-#[path = "cryptogram.rs"]
-mod cryptogram;
+#[path = "mist.rs"]
+mod mist;
 extern "C" {
     fn glPushAttrib(bits: u32);
     fn glPopAttrib();
 }
 
-/// Seconds after the button is let go in which somebody stands at the target for real, and
-/// how close the eye may have come to them.
-const SOLVED: f32 = 0.060;
-const CLOSE: f32 = 2.2;
-/// Seconds for which the marker flies apart after that, and how close the eye may be to it.
+/// Seconds for which the marker flies apart after the button is let go, and how close the eye may be to it.
 const FLUNG: f32 = 0.085;
 const FACE: f32 = 1.3;
 /// Arrows on a wall at the same time, and the distance between two of them.
@@ -61,6 +55,10 @@ const HOME: f32 = 0.79;
 /// Half the width of the mark on the floor, up to six metres away. Farther away it grows, and
 /// right in front of the player it is smaller, or it would be the largest thing in the picture.
 const MARK: f32 = 0.20;
+/// How strong the lines of the mark are, close by and twelve metres away. At full strength they
+/// were what one looked at first, and at half of it nobody found them on a wet street. Far away
+/// they are small, and need nearly all of it.
+const SOFT: [f32; 2] = [0.62, 0.88];
 /// Something that is less than twice as wide as this is no floor but a railing or a pipe.
 const NARROW: f32 = 0.16;
 /// Room around a sign for its seam and its colours when they are farthest apart, at a distance
@@ -90,8 +88,7 @@ enum Sign {
 /// Loaded once.
 pub(super) struct Marker {
     signs: u32,
-    figure: Cryptogram,
-    ghost: Shade,
+    mist: Mist,
 }
 
 impl Marker {
@@ -99,26 +96,19 @@ impl Marker {
         let ink = |s: &str| s.replace("// SHARED_INK", include_str!("glitchink.glsl"));
         let signs = compile(include_str!("marker.vert"), &ink(include_str!("marker.frag")));
         glUseProgram(signs);
-        surface::sampler(signs, "behind", cryptogram::BEHIND as i32);
+        surface::sampler(signs, "behind", mist::BEHIND as i32);
         glUseProgram(0);
-        Self { signs, figure: Cryptogram::load(), ghost: Shade::load(&ink(include_str!("marker.glsl"))) }
+        Self { signs, mist: Mist::load(ink) }
     }
 
     /// Draw it over the finished people and rooms. `behind` is the texture with the picture
     /// as it is without it, or 0. Leaves blending on and no program.
     pub(super) unsafe fn draw(&self, stream: &mut geometry::Stream, scene: &Scene, g: &Game, r: &Reach, f: &Frame, behind: u32) {
         let eye = f.camera.eye;
-        // On a pipe the body holds on and faces the wall. Elsewhere it looks ahead.
         let hold = held(r);
-        let how = match r {
-            _ if hold.is_some() => Arrival::Hanging,
-            _ if r.low => Arrival::Crouched,
-            _ if r.ground => Arrival::Landing,
-            _ => Arrival::Falling,
-        };
         if g.energy >= g.glitch_cost() {
-            let who = Sitter { how, feet: r.p, way: hold.map_or(g.dir().flat().unit(), |h| h.out * -1.) };
-            self.figure.draw(stream, scene, g, f, &who, behind, lens(&f.camera));
+            let bed = bed(r.p, r.ground, r.low, r.ledge, hold);
+            self.mist.draw(stream, scene, g, f, r.p, bed, (r.p + Y * 0.9 - eye).len() * lens(&f.camera), behind);
         }
         let fault = if g.energy < g.glitch_cost() { Fault::none() } else { Fault::now(&g.cipher, f.calm, g.frozen()) };
         let pen = Pen::new(g, &f.camera, fault);
@@ -137,7 +127,7 @@ impl Marker {
         glDepthMask(0);
         glUseProgram(self.signs);
         let at = |name: &[u8]| glGetUniformLocation(self.signs, name.as_ptr());
-        cryptogram::bind(behind);
+        mist::bind(behind);
         glPushAttrib(0x100);
         for hidden in [false, true] {
             if hidden && !twice {
@@ -157,81 +147,33 @@ impl Marker {
         glDepthMask(1);
     }
 
-    /// The button came up: the marker flies apart. This is part of the scene, like the body
-    /// next to it (`solved`), so the picture tears together with it and the shards are what
-    /// the tearing begins with. With LIGHTNING / SOFT it only fades.
+    /// Over the head of whoever stands with their feet there and can be hit from above.
+    pub(super) unsafe fn prey(&self, stream: &mut geometry::Stream, scene: &Scene, g: &Game, f: &Frame, feet: V, behind: u32) {
+        let mut pen = Pen::new(g, &f.camera, Fault::none());
+        pen.dead = true;
+        self.print(stream, scene, f, behind, &pen, false, |batch| prey(batch, &pen, feet, g.clock % 600.));
+        self.mist.prey(stream, scene, g, f, feet, behind);
+    }
+
+    /// The button came up: the marker flies apart. This is part of the scene, like the mist
+    /// that shoots up from it, so the picture tears together with both, and they are what the
+    /// tearing begins with. With LIGHTNING / SOFT it only fades.
     pub(super) unsafe fn burst(&self, stream: &mut geometry::Stream, scene: &Scene, g: &Game, f: &Frame, behind: u32) {
         let r = &g.rift;
+        self.mist.echo(stream, scene, g, f, behind);
+        self.mist.shed(stream, scene, g, f, behind);
         let far = (r.at + Y * 0.4 - f.camera.eye).len();
         if r.age >= FLUNG || f.seen || g.frozen() || far < FACE {
             return;
         }
+        let hold = if g.b.ground { None } else { route(r.at) };
+        self.mist.flung(stream, scene, g, f, r.at, bed(r.at, g.b.ground, g.low > 0.5, None, hold), far * lens(&f.camera), behind, (r.age / FLUNG).max(0.));
         let fault = if f.calm { Fault::now(&g.cipher, true, false) } else { Fault::flung(r.seed) };
         let pen = Pen::new(g, &f.camera, fault);
         // In whole steps, like everything else that flies.
         let step = (r.age * 30.).floor();
         let left = if f.calm { 1. - r.age / FLUNG } else { 1. - 0.22 * step };
         self.print(stream, scene, f, behind, &pen, false, |batch| pen.flung(batch, r.at, step, left, f.calm));
-    }
-
-    /// The button was let go and the key fits: for a few pictures somebody stands at the
-    /// target, whole and right, and the eye flies towards them. This body is part of the
-    /// scene, so it falls apart together with it (nightmare.rs).
-    pub(super) unsafe fn solved(&self, scene: &Scene, g: &Game, f: &Frame) {
-        let r = &g.rift;
-        // Seen from outside, the player is there already.
-        if r.age >= SOLVED || f.calm || f.seen || g.frozen() || (r.at + Y * 0.9 - f.camera.eye).len() < CLOSE {
-            return;
-        }
-        let hold = if g.b.ground { None } else { route(r.at) };
-        let how = match () {
-            _ if hold.is_some() => Arrival::Hanging,
-            _ if g.low > 0.5 => Arrival::Crouched,
-            _ if g.b.ground => Arrival::Landing,
-            _ => Arrival::Falling,
-        };
-        let way = hold.map_or(V(r.yaw.sin(), 0., -r.yaw.cos()), |h| h.out * -1.);
-        glDisable(3042);
-        cryptogram::stand(scene, g, &Sitter { how, feet: r.at, way }, f.camera.eye);
-        glEnable(3042);
-    }
-
-    /// The echo of the player's body at the place a Glitch left: it stands there for a
-    /// second, comes apart sideways and is gone.
-    pub(super) unsafe fn echo(&self, cast: &actor::Cast, g: &Game, f: &Frame) {
-        let (r, camera) = (&g.rift, &f.camera);
-        // A real hologram (AFTERIMAGE) takes its place.
-        if !(rift::LANDING..rift::ECHO).contains(&r.age) || g.decoy.is_some() || !camera.sees(r.from + Y, 1.6) {
-            return;
-        }
-        let t = (r.age - rift::LANDING) / (rift::ECHO - rift::LANDING);
-        // Whole for a moment, then pulled apart faster and faster.
-        let pull = ((t - 0.25) / 0.75).max(0.).powi(2);
-        let far = (r.from + Y - camera.eye).len();
-        // After a very short jump the player would stand in the middle of it.
-        let near = ((far - 1.6) / 1.4).clamp(0., 1.);
-        if near == 0. {
-            return;
-        }
-        glEnable(3042);
-        glBlendFunc(1, 771);
-        glDepthMask(0);
-        self.ghost.bind();
-        glUniform3f(self.ghost.beat, g.clock % 600., f.calm as u8 as f32, 0.);
-        glUniform3f(self.ghost.light, (1.5 + 0.04 * far.min(20.)) * (1. - t).powf(0.7) * near, f.plain as u8 as f32, pull * 2.4);
-        let how = if r.squat { Arrival::Crouched } else { Arrival::Landing };
-        let way = V(r.yaw.sin(), 0., -r.yaw.cos());
-        // Its slices grow with the distance, or they would melt into a grey blur. In three
-        // steps rather than smoothly, so that nothing crawls while the player walks.
-        let coarse = match far {
-            f if f < 6. => 1.,
-            f if f < 11. => 1.4,
-            _ => 1.7,
-        };
-        cast.afterimage(&self.ghost, how, r.from, way, g, camera.eye, coarse, 0.02 + 0.002 * far + 0.10 * pull);
-        glUseProgram(0);
-        glDepthMask(1);
-        glBlendFunc(770, 771);
     }
 }
 
@@ -243,6 +185,16 @@ fn route(p: V) -> Option<&'static pipes::Route> {
 /// The same for the end of a jump.
 pub(super) fn held(r: &Reach) -> Option<&'static pipes::Route> {
     if r.ground || r.ledge.is_some() { None } else { route(r.p) }
+}
+
+/// What the mist rises from at such a place.
+fn bed(p: V, ground: bool, low: bool, ledge: Option<(V, V)>, hold: Option<&pipes::Route>) -> Bed {
+    match (ledge, hold) {
+        (Some((lip, face)), _) => Bed::Edge { lip, face, low },
+        (_, Some(h)) => Bed::Pipe { axis: V(h.foot.0, p.1, h.foot.2) + h.out * pipes::OFF, out: h.out },
+        _ if ground => Bed::Floor { low },
+        _ => Bed::Air,
+    }
 }
 
 /// Every solid that touches a box, crates included.
@@ -293,6 +245,10 @@ impl Cover {
 /// except for the arrows, which climb the wall. What of them is broken is up to `pen.fault`.
 fn signs(batch: &mut Batch, g: &Game, r: &Reach, hold: Option<&pipes::Route>, pen: &Pen, cover: &Cover) {
     let far = pen.far(r.p + Y * 0.9);
+    // Whoever cannot jump has to see that at once.
+    if !pen.dead {
+        pen.ink.set(SOFT[0] + (SOFT[1] - SOFT[0]) * ((far - 4.) / 8.).clamp(0., 1.));
+    }
     if r.ground {
         pen.spot(batch, g, r.p, 1.);
         // Above an edge there are the arrows already, see below.
@@ -368,6 +324,8 @@ struct Pen {
     hand: Cell<f32>,
     /// This time only what is hidden behind something is drawn.
     covered: Cell<bool>,
+    /// How strong the lines are: see [`SOFT`], or 1 for what has to be seen in any case.
+    ink: Cell<f32>,
 }
 
 impl Pen {
@@ -384,6 +342,7 @@ impl Pen {
             count: Cell::new(0),
             hand: Cell::new(0.),
             covered: Cell::new(false),
+            ink: Cell::new(1.),
         }
     }
     /// How far away something seems to be: a lens that makes it four times as large brings it
@@ -403,7 +362,7 @@ impl Pen {
     #[allow(clippy::too_many_arguments)]
     fn piece(&self, batch: &mut Batch, sign: Sign, p: V, u: V, v: V, size: [f32; 2], shape: [f32; 4], strength: f32, part: [f32; 4]) {
         // While it flies apart it is no longer a question of Flux.
-        batch.normal(sign as u8 as f32, (self.dead && self.fault.whole) as u8 as f32, strength);
+        batch.normal(sign as u8 as f32, (self.dead && self.fault.whole) as u8 as f32, strength * self.ink.get());
         batch.tint(shape);
         for (a, b) in [(part[0], part[1]), (part[2], part[1]), (part[2], part[3]), (part[0], part[3])] {
             batch.tag([a * size[0], b * size[1], 0., 1.]);
@@ -476,7 +435,7 @@ impl Pen {
             if self.aimed(mid) || !room(mid) {
                 continue;
             }
-            let long = (0.0065 + 0.0055 * luck(2)) * far;
+            let long = (0.0052 + 0.0042 * luck(2)) * far;
             self.shard(batch, mid, long, 0.20 + 0.16 * luck(3), luck(4) * 6.28, ((i + f.number(3)) % 3) as f32, 1.);
         }
     }
@@ -668,6 +627,8 @@ impl Pen {
     /// Up the wall and over its edge.
     fn climb(&self, batch: &mut Batch, lip: V, face: V, clock: f32) {
         let side = V(face.2.abs(), 0., face.0.abs());
+        // The arrows and the edge are what one climbs by.
+        let ink = self.ink.replace(1.);
         let far = (lip - self.eye).len();
         // Far away they would be too small to read, so they grow with distance.
         let size = (far * 0.12).clamp((far * 0.35).min(0.85), 2.);
@@ -698,6 +659,7 @@ impl Pen {
         if self.dead {
             self.no(batch, edge + Y * (0.10 * size + 0.016 * far), far);
         }
+        self.ink.set(ink);
     }
     /// In midair: a line down to whatever lies below, and the mark there.
     fn plumb(&self, batch: &mut Batch, g: &Game, p: V, far: f32) {
@@ -741,24 +703,21 @@ fn below(g: &Game, p: V) -> f32 {
         .fold(p.1 - 30., f32::max)
 }
 
-/// Two arrows sinking onto the head of whoever can be hit from above.
-pub(super) fn prey(batch: &mut Batch, g: &Game, feet: V) {
-    let side = g.right();
-    batch.color(RED, 1.);
-    batch.normal(0., 0., 1.);
+/// Two arrows sinking onto the head of whoever can be hit from above: those that climb a wall
+/// the other way round, and red, because this one is not for the player.
+fn prey(batch: &mut Batch, pen: &Pen, feet: V, clock: f32) {
+    let far = pen.far(feet + Y * 2.);
+    let size = (far * 0.12).clamp(0.75, 2.);
+    let (wing, drop) = (0.17 * size, 0.12 * size);
+    let room = 0.02 * size + MARGIN * far;
+    let (u, v) = (wing + room, drop * 0.5 + room);
     for i in 0..2 {
-        let t = (g.clock * 1.4 + i as f32 * 0.5).fract();
+        // 0 where it begins, 1 on the head. In small steps, like the others.
+        let t = (((clock * 1.4 + i as f32 * 0.5).fract() * 12.).floor() + 0.5) / 12.;
         let tip = feet + Y * (2.35 - 0.4 * t);
-        let thick = 0.055 * (t * 4.).min((1. - t) * 4.).clamp(0., 1.);
-        for s in [-1., 1.] {
-            let wing = tip + side * (s * 0.17) + Y * 0.12;
-            for q in [tip, tip + Y * thick, wing + Y * thick, wing] {
-                batch.vertex(q);
-            }
-            for q in [wing, wing + Y * thick, tip + Y * thick, tip] {
-                batch.vertex(q);
-            }
-        }
+        let swell = (t * 4.).min((1. - t) * 4.).clamp(0., 1.);
+        let shape = [wing, drop * 0.5, (0.0085 * size).min(0.0011 * far), 0.];
+        pen.quad(batch, Sign::Arrow, tip + Y * (drop * 0.5), pen.side * u, Y * -v, [u, v], shape, swell);
     }
 }
 
@@ -1002,6 +961,26 @@ mod tests {
         g.energy = 0.;
         for r in &all {
             assert!(kinds(&g, r).iter().all(|k| k.1 == 1), "all of it is red without Flux");
+        }
+    }
+
+    /// The arrows onto somebody's head are above it, point down, and are red to the last one.
+    #[test]
+    fn arrows_sink_onto_the_head_of_the_prey() {
+        let g = Game::new();
+        let feet = V(1., 0., 14.);
+        let mut pen = pen(&g, V(0., 3.6, 19.), Fault::none(), 1.);
+        pen.dead = true;
+        let mut before = f32::MAX;
+        for i in 0..8 {
+            let mut batch = Batch::default();
+            prey(&mut batch, &pen, feet, i as f32 * 0.04);
+            let all: Vec<Corner> = batch.corners().collect();
+            assert!(all.len() == 8 && all.iter().all(|c| c.1[1] == 1. && c.0[1] > 1.85 && c.0[1] < 2.7), "{all:?}");
+            // The first corner of a quad is the side of the point.
+            assert!(all.chunks(4).all(|q| q[0].0[1] > q[2].0[1]));
+            assert!(all[0].0[1] <= before);
+            before = all[0].0[1];
         }
     }
 

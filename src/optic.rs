@@ -121,7 +121,7 @@ impl Game {
         !(self.slash > 0. || self.hit > 0. || self.aim || self.block || self.grab.is_some() || self.pounce.is_some()
             || self.haul.is_some() || self.windup.is_some() || self.mantle.is_some() || self.climber.on.is_some()
             || self.climber.line.is_some() || self.grapple.pulls() || self.remote.is_some() || self.staged() || self.slays()
-            || self.at_piano() || self.warp.1 > 0. || self.frozen())
+            || self.at_play() || self.warp.1 > 0. || self.frozen())
     }
     /// Put the glass away. It takes a moment to fold.
     fn fold(&mut self) {

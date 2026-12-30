@@ -86,6 +86,11 @@ impl Default for Batch {
     }
 }
 impl Batch {
+    /// All corners as plain bytes, to find out whether anything has changed (kept.rs).
+    pub(super) fn bytes(&self) -> &[u8] {
+        // A Vertex is nothing but numbers without gaps.
+        unsafe { std::slice::from_raw_parts(self.vertices.as_ptr().cast(), std::mem::size_of_val(&self.vertices[..])) }
+    }
     pub(super) fn color(&mut self, c: u32, a: f32) {
         self.template.color = [
             (c >> 16) as f32 / 255.,

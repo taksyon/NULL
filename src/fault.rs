@@ -1,7 +1,7 @@
-//! What is broken about the Glitch marker and the figure on it right now: which parts are off
+//! What is broken about the Glitch marker right now: which parts are off
 //! their place, how far apart the colours are, and where the shards fly.
 //!
-//! Both follow the interrupts of cipher.rs, so they break in the same picture. Between two
+//! It follows the interrupts of cipher.rs, so it breaks in the picture in which the mist surges. Between two
 //! interrupts all of it holds still, broken as it is. When one comes, everything jumps: three
 //! hard steps of a thirtieth of a second out and back, and then it lies there in another way.
 //! There is no smooth movement in between, just as there is none in the jump that follows.

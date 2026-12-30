@@ -41,7 +41,7 @@ impl Game {
     /// Everything that moves the head right now. Nothing in third person, in a stolen
     /// camera or behind a menu.
     pub fn nod(&self) -> Nod {
-        if self.third || self.remote.is_some() || self.menu || self.at_piano() {
+        if self.third || self.remote.is_some() || self.menu || self.at_play() {
             return Nod::NONE;
         }
         let (up, back) = self.recoil();

@@ -178,7 +178,7 @@ impl Cast {
             if s.on > 0. {
                 // The ring of diodes is one lamp for the eye.
                 let f = s.parts[1];
-                self.shining.borrow_mut().push(beacon::Light { at: f.at + f.turn.rotate(LENS), out: f.turn.rotate(Z), color: s.color, on: 0.8 });
+                self.shining.borrow_mut().push(beacon::Light { at: f.at + f.turn.rotate(LENS), out: f.turn.rotate(Z), color: s.color, on: 0.8, reach: beacon::Reach::Fixed });
             }
         }
         for (i, v) in g.guards.iter().enumerate() {
@@ -203,7 +203,9 @@ impl Cast {
             palette.extend([[x.0, y.0, z.0, f.at.0], [x.1, y.1, z.1, f.at.1], [x.2, y.2, z.2, f.at.2]]);
         }
         glUniform4fv(program.bones, palette.len() as i32, palette.as_ptr());
-        glUniform3f(program.torn, 0., 0., 1. - s.on);
+        // A drone flies about like a guard walks, the others hang where they are.
+        let reach = if m.kind == Kind::Drone { beacon::Reach::Worn(1.) } else { beacon::Reach::Fixed };
+        glUniform3f(program.torn, 0., 0., 1. - s.on * beacon::presence(reach, (s.parts[0].at - eye).len()));
         glUniform4fv(program.alive, 1, &[0., s.turning, 0., 0.]);
         glUniform3f(program.eye, eye.0, eye.1, eye.2);
         // Nobody has arms here that could throw a shadow on the rest.
@@ -214,7 +216,7 @@ impl Cast {
         let lamps = m.lamps.iter().map(|l| {
             let at = carried(&palette, l.bone, l.at);
             let color = if l.color == STATE { s.color } else { l.color };
-            beacon::Light { at, out: (carried(&palette, l.bone, l.at + l.out) - at).unit(), color, on: s.on }
+            beacon::Light { at, out: (carried(&palette, l.bone, l.at + l.out) - at).unit(), color, on: s.on, reach }
         });
         // One lamp shines on the machine itself: the ring of a camera, the red one of the others.
         let near = if m.kind == Kind::Camera {

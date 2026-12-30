@@ -12,6 +12,8 @@ description: Measure and improve the speed of NULL - frame rate, slow places, hi
     dev/bench --profile-passes                 # also how long every part of a picture takes
     dev/bench --only=FULL,TURN                 # one or some of the modes. TURN spins: hiccups
     dev/slow bench                             # on the card inside the processor
+    dev/bench --size=3840x2160 --share=67      # another display, and fewer pixels (default 100)
+    LINES_MAX=60 dev/bench --only=PLACES       # 293 places indoors, the most expensive ones listed
     NULL_START=1 dev/bench --quick --only=LOW  # how long every part of the start takes
     dev/inside "cd shots && ../target/release/null --tour lobby. --meter"   # the parts of one view
                                                # --stare=40 takes 40 pictures, --large 2560x1440
@@ -20,6 +22,10 @@ description: Measure and improve the speed of NULL - frame rate, slow places, hi
 
 For one effect in a prepared view: `NULL_COST=1` with `--tour glass-row.` draws the same moment with and
 without it in turns, and that stays honest on a busy machine (`src/portrait.rs`, now Glitch and glass).
+
+The last line of `--meter` and of `--profile-passes` contains the wait for the card in its processor column.
+The light of the city is kept between starts: `NULL_CACHE=off` works it out anew, `NULL_CACHE=check` does so and
+compares every byte with the file.
 
 `--meter` also works for moments with the player in them (`--tour drop-7. --meter --stare=60`), and
 `NULL_COST=1` in front of it takes such a picture in turns with and without Glitch, streaks and blood.

@@ -36,9 +36,9 @@ pub struct Settings {
     pub blood: bool,
     /// Off: no shadows, reflections or glow, for slower machines.
     pub quality: bool,
-    /// Size of the picture before it is stretched to the window, in percent. The
+    /// How many pixels are drawn before steady.rs makes a full picture out of them. The
     /// text and symbols on top always stay sharp.
-    pub scale: i32,
+    pub detail: Detail,
     pub keys: Keys,
 }
 impl Default for Settings {
@@ -59,9 +59,45 @@ impl Default for Settings {
             flashes: true,
             blood: true,
             quality: true,
-            scale: 100,
+            detail: Detail::Auto,
             keys: Keys::default(),
         }
+    }
+}
+/// The option RESOLUTION.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Detail {
+    /// As many pixels as the graphics card can draw as often as the screen shows them (pace.rs).
+    Auto,
+    Sharp,
+    Balanced,
+    Fast,
+    Fastest,
+}
+impl Detail {
+    const ALL: [(Self, &'static str, i32); 5] = [
+        (Self::Auto, "AUTO", 100),
+        (Self::Sharp, "SHARP", 100),
+        (Self::Balanced, "BALANCED", 80),
+        (Self::Fast, "FAST", 67),
+        (Self::Fastest, "FASTEST", 50),
+    ];
+    fn place(self) -> usize {
+        Self::ALL.iter().position(|d| d.0 == self).unwrap_or(0)
+    }
+    pub fn name(self) -> &'static str {
+        Self::ALL[self.place()].1
+    }
+    /// Width of the drawn picture in percent of the window. For AUTO that is where it begins.
+    pub fn share(self) -> i32 {
+        Self::ALL[self.place()].2
+    }
+    /// Up to more pixels, down to fewer. AUTO is above SHARP.
+    fn step(self, by: i32) -> Self {
+        Self::ALL[(self.place() as i32 - by).clamp(0, Self::ALL.len() as i32 - 1) as usize].0
+    }
+    fn read(name: &str) -> Option<Self> {
+        Self::ALL.iter().find(|d| d.1.eq_ignore_ascii_case(name)).map(|d| d.0)
     }
 }
 /// Number of lines in the options screen.
@@ -99,7 +135,10 @@ impl Settings {
             12 => ("BLOOD", switch(self.blood)),
             13 => ("HEAD MOVEMENT", format!("{} %", self.nodding)),
             14 => ("HIGH QUALITY", switch(self.quality)),
-            _ => ("RESOLUTION", format!("{} %", self.scale)),
+            _ => ("RESOLUTION", match self.detail {
+                Detail::Auto => "AUTO".to_string(),
+                d => format!("{}, {} %", d.name(), d.share()),
+            }),
         }
     }
     /// Wider (`by` = 1) or narrower (`by` = -1), in steps of five degrees. Also on
@@ -136,19 +175,19 @@ impl Settings {
             12 => self.blood = !self.blood,
             13 => self.nodding = (self.nodding + by * 10).clamp(0, 100),
             14 => self.quality = !self.quality,
-            _ => self.scale = (self.scale + by * 10).clamp(50, 100),
+            _ => self.detail = self.detail.step(by),
         }
     }
     fn write(&self) -> String {
         format!(
-            "mouse {}\ninvert {}\nfov {}\nhands {}\nnodding {}\ndistance {}\nscale {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nblood {}\nquality {}\n{}",
+            "mouse {}\ninvert {}\nfov {}\nhands {}\nnodding {}\ndistance {}\ndetail {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nblood {}\nquality {}\n{}",
             self.mouse,
             self.invert,
             self.fov,
             self.hands,
             self.nodding,
             self.distance,
-            self.scale,
+            self.detail.name(),
             self.effects,
             self.voices,
             self.music,
@@ -176,7 +215,9 @@ impl Settings {
                 ("hands", Some(n)) => s.hands = (n as i32).clamp(70, 130),
                 ("nodding", Some(n)) => s.nodding = (n as i32).clamp(0, 100),
                 ("distance", Some(n)) => s.distance = n.clamp(boom::LENGTHS.0, boom::LENGTHS.1),
-                ("scale", Some(n)) => s.scale = (n as i32).clamp(50, 100),
+                ("detail", _) => s.detail = Detail::read(value).unwrap_or(s.detail),
+                // Up to the sixth build it was a number, and the whole picture was the default.
+                ("scale", Some(n)) if n < 100. => s.detail = if n < 60. { Detail::Fastest } else if n < 75. { Detail::Fast } else { Detail::Balanced },
                 ("effects", Some(n)) => s.effects = (n as i32).clamp(0, 10),
                 ("voices", Some(n)) => s.voices = (n as i32).clamp(0, 10),
                 ("music", Some(n)) => s.music = (n as i32).clamp(0, 10),
@@ -203,6 +244,13 @@ impl Settings {
     }
 }
 
+/// A small file of ours beside the options, or None if there is none.
+pub fn kept(name: &str) -> Option<String> {
+    std::fs::read_to_string(folder()?.join(name)).ok()
+}
+pub fn keep(name: &str, bytes: &[u8]) -> bool {
+    store_file(name, bytes)
+}
 fn folder() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("XDG_CONFIG_HOME").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p).join("null"));
@@ -263,6 +311,7 @@ impl Game {
             && self.embers.len() == hearth::HEARTHS.len()
             && self.motors.len() == motor::CARS.len()
             && self.automats.len() == vending::machines().count()
+            && self.radios.len() == radio::sets().len()
             && self.slings.len() == loads::RIGS.len()
             && self.limps.iter().all(|l| l.who < self.guards.len())
             && self.climber.line.is_none_or(|(i, _)| i < lines::LINES.len())
@@ -286,6 +335,13 @@ mod tests {
         assert_eq!(Settings::read(&s.write()), s);
         let odd = Settings::read("fov 9000\nhands 5\nmouse NaN\nnonsense\nmusic -4");
         assert_eq!((odd.line(0).1.as_str(), odd.hands, odd.mouse, odd.music), ("120", 70, 1., 0));
+    }
+
+    #[test]
+    fn the_resolution_of_an_older_version_is_understood() {
+        let read = |text: &str| Settings::read(text).detail;
+        assert_eq!([read(""), read("scale 100"), read("detail nonsense")], [Detail::Auto; 3]);
+        assert_eq!([read("scale 85"), read("scale 67"), read("scale 50")], [Detail::Balanced, Detail::Fast, Detail::Fastest]);
     }
 
     /// The way over the disk, beginning without a folder. Everything else about saves is

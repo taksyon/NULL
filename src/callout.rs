@@ -1,14 +1,14 @@
 //! The words beside the crosshair while a Glitch is aimed: how far it goes, and what is
 //! special about the place where it ends.
 //!
-//! The place itself is shown by the mark on the floor and by the figure that stands on it
+//! The place itself is shown by the mark on the floor and by the mist that rises from it
 //! (marker.rs). Whoever looks straight ahead has both of them right under the crosshair, and
 //! small, so a line of text there would cover them. That is why the words keep to the right of
 //! them, and why an ordinary floor gets no word at all.
 use super::*;
 
 /// From the middle of the crosshair to the words: at least, and at most. Whoever stands so
-/// close that this is not enough shows hardly anything of the figure.
+/// close that this is not enough shows hardly anything of the mist.
 const CLEAR: f32 = 30.;
 const WIDEST: f32 = 120.;
 /// Half the width in metres of what has to stay free, the mark or a body with its coat, and
@@ -21,6 +21,9 @@ const SIZE: f32 = 1.5;
 /// The distance has the pale steel of the mark, not the colour of the crosshair: it is there
 /// all the time and says nothing new.
 const STEEL: u32 = 0x9db4bc;
+
+/// The dark ice and the dark pink behind a word.
+const SHADE: [u32; 2] = [0x1f7f78, 0xa81e55];
 
 /// What is special about the end of a jump, if anything is, and how far away it is.
 fn words(g: &Game, reach: &Option<Reach>) -> (&'static str, String) {
@@ -64,6 +67,12 @@ pub(super) unsafe fn draw(g: &Game, lens: &Lens, reach: &Option<Reach>, goal: Op
         if mx + 26. > x && mx - 26. < x + gap + measure(&far, SIZE) && my - 14. < y && my + 38. > y {
             y = my + 38.;
         }
+    }
+    if g.energy >= g.glitch_cost() {
+        // Its colours do not quite meet, like those of the mark: ice sticks out on the left, pink
+        // on the right. Half a line is enough, the word has to be read.
+        text(x - 0.9, y, what, SIZE, SHADE[0]);
+        text(x + 0.9, y, what, SIZE, SHADE[1]);
     }
     text(x, y, what, SIZE, aim_tint(g, reach));
     text(x + gap, y, &far, SIZE, STEEL);

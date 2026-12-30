@@ -8,6 +8,7 @@ use super::far::Far;
 use super::reverb::Reverb;
 use super::piano::{Piano, Touch};
 use super::rush::Rush;
+use super::shimmer::Shimmer;
 use super::winch::Winch;
 use super::score::Score;
 use super::voice::{Placement, Voice};
@@ -44,6 +45,7 @@ pub struct Mixer {
     arcing: Arcing,
     rush: Rush,
     winch: Winch,
+    shimmer: Shimmer,
     pub(super) piano: Piano,
     reverb: Reverb,
     score: Score,
@@ -86,6 +88,7 @@ impl Default for Mixer {
             arcing: Arcing::default(),
             rush: Rush::default(),
             winch: Winch::default(),
+            shimmer: Shimmer::default(),
             piano: Piano::default(),
             reverb: Reverb::default(),
             score: Score::default(),
@@ -267,6 +270,7 @@ impl Mixer {
         self.arcing.mix(world, echo, scene);
         self.rush.mix(world, scene, pace);
         self.winch.mix(world, echo, scene, pace);
+        self.shimmer.mix(world, echo, scene);
         self.piano.mix(world, echo, &listener, scene.piano.is_some());
         self.voices
             .retain_mut(|voice| voice.mix(world, echo, &listener, pace));

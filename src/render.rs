@@ -67,6 +67,8 @@ mod rigging;
 // Shadows and bounced light, computed at start-up.
 #[path = "bake.rs"]
 mod bake;
+#[path = "kept.rs"]
+mod kept;
 // Where people walk and what they touch.
 #[path = "traces.rs"]
 mod traces;
@@ -95,6 +97,12 @@ mod murk;
 // Measures how long the parts of a picture take.
 #[path = "meter.rs"]
 mod meter;
+// How many pixels are drawn, so that the picture is fluent.
+#[path = "pace.rs"]
+mod pace;
+// How the arms moved since the last picture.
+#[path = "wrists.rs"]
+mod wrists;
 #[path = "skin.rs"]
 mod skin;
 #[path = "stage.rs"]
@@ -751,7 +759,7 @@ impl Scene {
 /// `live` is false while a menu or a document is open.
 fn press(g: &mut Game, code: i32, live: bool) {
     match code {
-        keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if !live || g.remote.is_some() || g.at_piano() => {}
+        keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if !live || g.remote.is_some() || g.at_play() => {}
         keys::FIRE => g.attack(false),
         keys::AIM => g.aim = true,
         keys::BLOCK | keys::BLOCK_TOO => g.guard_up(true),
@@ -779,6 +787,10 @@ struct View {
     ui: hud::Ui,
     /// A thumb button on its way from a tap to a hold.
     thumb: keys::Thumb,
+    /// Chooses how many pixels are drawn, for the option AUTO.
+    pace: pace::Pace,
+    /// The best results of all missions.
+    debrief: hud::debrief::Records,
 }
 impl View {
     /// Tangent of half the vertical field of view: how far the picture spreads
@@ -956,10 +968,15 @@ unsafe fn draw(
 ) {
     meter::mark("prepare");
     let aspect = w as f32 / h as f32;
-    // The scene can be drawn smaller than the window and stretched at the end.
+    // The scene can be drawn smaller than the window. steady.rs then makes a picture in full
+    // size out of the last ones, and in LOW a small one is stretched at the end.
     let window = (w, h);
-    let shrink = view.settings.scale.min(100);
+    let single = (targets.photo || targets.sharp_eyes) && !targets.lively;
+    let shrink = view.share(post != 0, single);
     let (w, h) = ((w * shrink / 100).max(2), (h * shrink / 100).max(2));
+    // The size of whatever is drawn after the averaging.
+    let large = if post != 0 { window } else { (w, h) };
+    targets.passes.large = large;
     // The view widens for an instant during a Glitch, like a gulp of air, and on the way
     // down onto somebody.
     let slope = view.slope() * (1. + 0.22 * g.gulp() + gore::gulp(g) + 0.13 * g.grapple.rush) / g.oculus.power();
@@ -1005,10 +1022,9 @@ unsafe fn draw(
     };
     let (forward, right) = (camera.forward, camera.right);
     // Every picture is taken from a slightly different place within one pixel.
-    let single = (targets.photo || targets.sharp_eyes) && !targets.lively;
     // Everybody's place, and as the last one the player's own.
     let places = targets.actors.iter().map(|a| a.p).chain([g.b.p]);
-    let nudge = targets.steady.nudge(post != 0 && !single, places);
+    let nudge = targets.steady.nudge(post != 0 && !single, shrink, places);
     targets.echo.grain = targets.steady.grain();
     // The same shift as a part of the picture's half width and height.
     let nudge = (2. * nudge.0 as f64 / w as f64, 2. * nudge.1 as f64 / h as f64);
@@ -1231,9 +1247,6 @@ unsafe fn draw(
     }
     // Ask once per frame. The marker and the HUD show the same answer.
     let reach = if g.aim { g.reach() } else { None };
-    if let Some(i) = g.doomed() {
-        marker::prey(batch, g, g.guards[i].b.p);
-    }
     targets.effects.flush(scene.legacy);
     for r in g.rats.iter().filter(|r| r.hidden <= 0. && (r.p - camera.eye).len() < 24.) {
         // Bounding along, or sitting up to sniff. The dead lie on their backs.
@@ -1317,7 +1330,7 @@ unsafe fn draw(
     }
     glEnable(3042);
     meter::mark("glass, smoke");
-    targets.piles.plan(&scene.splinters, g, &camera, h, post != 0, &scene.panes);
+    targets.piles.plan(&scene.splinters, g, &camera, large.1, post != 0, &scene.panes);
     if targets.piles.any() {
         for p in scene.splinters.programs() {
             targets.beams.feed(p);
@@ -1334,7 +1347,7 @@ unsafe fn draw(
     }
     // The electric arc and its sparks. In first person the part near the eye is drawn with
     // the hands. `slim` is their lens.
-    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none() && g.piano.lean < piano::HANDS;
+    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none() && g.piano.lean < piano::HANDS && g.cabinet.lean < 0.6;
     // Without the files of the arms, simple hands appear.
     let armed = hands && g.optic < 0.97 && scene.people.is_some() && own.is_some_and(|c| c.has_arms());
     let slim = SLOPE as f32 * 100. / view.settings.hands.max(1) as f32;
@@ -1349,8 +1362,8 @@ unsafe fn draw(
         }
         let nozzle = arclight::Nozzle::new(&targets.figure.launcher, &camera, if armed { slope / slim } else { 1. });
         let limbs = [g.arc.who, g.arc.side].map(|i| scene.limbs(g, i, &targets.actors));
-        targets.strokes.plan(g, &camera, (w, h), nozzle, !view.settings.flashes, &limbs);
-        targets.tether.plan(g, &camera, (w, h), nozzle.at, nozzle.out, !view.settings.flashes);
+        targets.strokes.plan(g, &camera, large, nozzle, !view.settings.flashes, &limbs);
+        targets.tether.plan(g, &camera, large, nozzle.at, nozzle.out, !view.settings.flashes);
         if armed { arclight::Part::Far } else { arclight::Part::Whole }
     });
     if post == 0 {
@@ -1398,6 +1411,9 @@ unsafe fn draw(
     if armed && !late {
         arms(nudge);
         own_arms(targets, scene, g, &frame, &here);
+        let away = g.optic * g.optic * (3. - 2. * g.optic);
+        let sunk = V(0., -0.42 * away, 0.10 * away);
+        targets.steady.arms = Some(wrists::Pose { parts: targets.figure.parts, camera: hall::Camera { eye: e + Y * g.sunk(), ..camera }, sunk, lens: frame.lens });
         glLoadIdentity();
     }
     if armed && post == 0 {
@@ -1416,11 +1432,12 @@ unsafe fn draw(
         // The same goes for a hologram that flickers.
         meter::mark("rain, light, hologram");
         world((0., 0.));
+        frame.size = large;
         glEnable(2929);
         if itself && late {
             own_body(targets, scene, g, &frame);
         }
-        scene.rain.draw(g, &camera, h, false);
+        scene.rain.draw(g, &camera, large.1, false);
         leaks(g, e, view);
         fast(targets, scene, g, &frame, reach.as_ref());
         if armed {
@@ -1445,11 +1462,11 @@ unsafe fn draw(
         targets.beams.lens(post, &camera, here.shelter);
         glUniform3f(
             glGetUniformLocation(post, b"lens\0".as_ptr()),
-            w as f32,
-            h as f32,
+            large.0 as f32,
+            large.1 as f32,
             g.flash,
         );
-        nightmare::tell(post, g, (w, h), &camera, view.settings.flashes);
+        nightmare::tell(post, g, large, &camera, view.settings.flashes);
         gravity::tell(post, g, &camera, !view.settings.flashes);
         gore::tell(post, g, &camera, view.settings.flashes);
         hud::feed::tell(post, g, !view.settings.flashes, aspect);
@@ -1609,15 +1626,13 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
         scene.arc.draw(&targets.strokes, camera, (camera.wide, camera.tall), f.size, part, !f.plain, &mut targets.effects);
         glBlendFunc(1, 771);
     }
-    // Where the player was a moment ago, something is still standing. And where the jump
-    // ends, somebody is there before the eye is.
-    if let Some(cast) = &scene.cast {
-        scene.marker.echo(cast, g, f);
-    }
-    scene.marker.solved(scene, g, f);
     // Over everything else, or steam and dust would swallow it.
+    meter::mark("marker");
     let behind = if f.plain { 0 } else { targets.steady.picture() };
     scene.marker.burst(&mut targets.effects, scene, g, f, behind);
+    if let Some(i) = g.doomed() {
+        scene.marker.prey(&mut targets.effects, scene, g, f, g.guards[i].b.p, behind);
+    }
     if let Some(r) = reach {
         scene.marker.draw(&mut targets.effects, scene, g, r, f, behind);
     }
@@ -1680,6 +1695,48 @@ unsafe fn leaks(g: &Game, e: V, view: &View) {
     glEnd();
     glDepthMask(1);
 }
+/// Every viewpoint indoors for a while: where is a picture expensive, and is it the place or
+/// only the jump to it?
+unsafe fn places(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, targets: &mut Targets, view: &View, rooms: &[(V, V)]) {
+    let mut g = Game::new();
+    g.menu = false;
+    let (mut w, mut h) = (0, 0);
+    SDL_GL_GetDrawableSize(win, &mut w, &mut h);
+    // The picture right after the jump, the fastest of those after it, and its processor part.
+    let mut all = Vec::new();
+    for (n, (eye, look_at)) in rooms.iter().enumerate() {
+        tour::stand(&mut g, *eye, *look_at);
+        let (mut first, mut best, mut own) = (0., f32::MAX, f32::MAX);
+        for i in 0..24 {
+            // Reflections fade in, and guards out of sight are looked for in turns.
+            g.clock += 1. / 60.;
+            let start = Instant::now();
+            draw(targets, &g, view, w, h, id, post, model, scene);
+            let work = start.elapsed().as_secs_f32() * 1000.;
+            glFinish();
+            let took = start.elapsed().as_secs_f32() * 1000.;
+            if i == 0 {
+                first = took;
+            } else {
+                (best, own) = (best.min(took), own.min(work));
+            }
+        }
+        // The very first one loads what everybody needs.
+        if n > 0 {
+            all.push((best, first, own, *eye, *look_at));
+        }
+    }
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let half = &all[all.len() / 2];
+    println!("PLACES {w}x{h}  {} places  median {:.2} ms, of that {:.2} until everything is ordered", all.len(), half.0, half.2);
+    for (best, first, own, e, l) in &all[..all.len().min(16)] {
+        println!("{best:6.2} ms (ordered after {own:5.2}, first {first:6.2})  at={:.1},{:.1},{:.1},{:.1},{:.1},{:.1}", e.0, e.1, e.2, l.0, l.1, l.2);
+    }
+    all.sort_by(|a, b| (b.1 - b.0).total_cmp(&(a.1 - a.0)));
+    for (best, first, _, e, l) in &all[..all.len().min(6)] {
+        println!("after a jump {first:6.2} instead of {best:.2} ms  at={:.1},{:.1},{:.1},{:.1},{:.1},{:.1}", e.0, e.1, e.2, l.0, l.1, l.2);
+    }
+}
 unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, quick: bool) {
     let gpu = CStr::from_ptr(glGetString(7937)).to_string_lossy();
     println!("NULL 0.2  |  {gpu}");
@@ -1727,6 +1784,10 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
         variants.push(("TURN", post));
         variants.retain(|v| only.split(',').any(|o| o == v.0));
     }
+    // --only=PLACES stays at every one of them for a while and names the most expensive.
+    if std::env::args().any(|a| a == "--only=PLACES") {
+        return places(win, id, model, post, scene, &mut targets, &view, &rooms);
+    }
     for (label, mode) in variants {
         if label == "ROOMS" {
             g = Game::new();
@@ -1745,8 +1806,9 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
                     return;
                 }
             }
+            let before = (w, h);
             SDL_GL_GetDrawableSize(win, &mut w, &mut h);
-            assert_eq!((w, h), (2560, 1600), "benchmark drawable resized");
+            assert!(i == 0 || (w, h) == before, "benchmark drawable resized");
             let frame = (i as i32 - 6).max(0) as f32 / n as f32;
             g.clock = if i == 1 { 0.4 } else { frame * 10. };
             g.third = frame >= 0.5 && frame < 0.75;
@@ -1931,7 +1993,14 @@ pub fn run() {
         const SDL_GL_DEPTH_SIZE: i32 = 6;
         assert_eq!(SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24), 0, "{}", err());
         // Hidden, fixed drawable keeps tiling window managers out of benchmark sizing.
-        let (width, height, flags) = if bench {
+        // Any other size with --size=3840x2160.
+        let size = std::env::args().find_map(|a| {
+            let (w, h) = a.strip_prefix("--size=")?.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        });
+        let (width, height, flags) = if let Some((w, h)) = size {
+            (w, h, 2 | 8)
+        } else if bench {
             (2560, 1600, 2 | 8)
         } else if std::env::args().any(|s| s == "--large") {
             // Pictures for checks (tour.rs) in the size of a real screen.
@@ -1973,6 +2042,9 @@ pub fn run() {
         };
         let low = std::env::args().any(|s| s == "--low");
         loading::order(imported, !low);
+        if imported {
+            assets::early(assets::furnishing().chain(actor::files()));
+        }
         let mut g = loading::part("game", Game::new);
         let legacy = std::env::args().any(|s| s == "--legacy-geometry");
         // First whatever only keeps the processor busy, while the driver works on the shaders.
@@ -2049,6 +2121,7 @@ pub fn run() {
         };
         surface::texture(id, model, imported);
         let post = if low { 0 } else { loading::part("effects", || nightmare::load()) };
+        assets::enough();
         loading::end();
         SDL_GL_SetSwapInterval(if bench { 0 } else { 1 });
         glBindTexture(3553, 1);
@@ -2240,6 +2313,7 @@ pub fn run() {
             } else {
                 view.wait(&mut g, passed);
             }
+            view.debrief.follow(&g);
             let active = !preview && !g.frozen();
             if active != locked {
                 locked = active;
@@ -2402,7 +2476,9 @@ pub fn run() {
             if title.take().is_some() {
                 targets = Targets::default();
             }
+            view.pace.begin(win, &view.settings, post != 0);
             draw(&mut targets, &g, &view, w, h, id, post, model, &scene);
+            view.pace.end();
             if preview {
                 assert_eq!(glGetError(), 0, "GL capture error");
                 let mut pixels = vec![0u8; (w * h * 4) as usize];

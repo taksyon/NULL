@@ -87,14 +87,18 @@ impl Contact {
 
 /// Height of whatever is below a point: floor, stairs or a crate.
 fn floor(g: &Game, p: V) -> Option<f32> {
-    const REACH: f32 = 0.95;
+    floor_of(g, &g.w, p)
+}
+const REACH: f32 = 0.95;
+/// The same, if it is already known which solids could be there.
+fn floor_of(g: &Game, solids: &[Block], p: V) -> Option<f32> {
     let from = p + Y * 0.12;
     let crate_ = |b: &Body| {
         let top = b.p.1 + 2. * BOX.1;
         let on = (b.p.0 - p.0).abs() < BOX.0 && (b.p.2 - p.2).abs() < BOX.2 && top < from.1;
         on.then_some(top)
     };
-    let solid = Some(from.1 - below(&g.w, from, REACH)).filter(|y| *y > from.1 - REACH);
+    let solid = Some(from.1 - below(solids, from, REACH)).filter(|y| *y > from.1 - REACH);
     g.boxes.iter().filter_map(crate_).chain(solid).reduce(f32::max)
 }
 
@@ -131,11 +135,25 @@ fn under(g: &Game, rods: &[Rod], left: f32) -> Vec<Blob> {
     let mut out = Vec::new();
     let Some(first) = rods.first() else { return out };
     let dark = left * gloom(g, first[0].0);
+    // A body asks for the floor two dozen times, and the place has thousands of solids. So
+    // look once for those around it.
+    let (mut low, mut high) = (first[0].0, first[0].0);
+    for (p, _) in rods.iter().flatten() {
+        low = V(low.0.min(p.0), low.1.min(p.1), low.2.min(p.2));
+        high = V(high.0.max(p.0), high.1.max(p.1), high.2.max(p.2));
+    }
+    // From the floor below the hips it looks down once more, see `whole`.
+    let (low, high) = (low - V(0.5, 2. * REACH + 0.3, 0.5), high + V(0.5, 0.5, 0.5));
+    let beside = |p: f32, h: f32, low: f32, high: f32| p + h >= low && p - h <= high;
+    let near = |b: &&Block| {
+        beside(b.p.0, b.h.0, low.0, high.0) && beside(b.p.1, b.h.1, low.1, high.1) && beside(b.p.2, b.h.2, low.2, high.2)
+    };
+    let around: Vec<Block> = g.w.iter().filter(near).copied().collect();
     let raise = |(p, r): End, y: f32| (p.1 - r.abs() - y).max(0.);
     for (i, rod) in rods.iter().enumerate() {
         let foot = FEET.contains(&i);
         let low = if rod[0].0 .1 < rod[1].0 .1 { rod[0] } else { rod[1] };
-        let Some(y) = floor(g, if foot { (rod[0].0 + rod[1].0) * 0.5 } else { low.0 }) else { continue };
+        let Some(y) = floor_of(g, &around, if foot { (rod[0].0 + rod[1].0) * 0.5 } else { low.0 }) else { continue };
         if foot {
             // From the heel, a little behind the ankle, to the tip of the boot.
             let [(ankle, r), (toe, s)] = *rod;
@@ -156,11 +174,11 @@ fn under(g: &Game, rods: &[Rod], left: f32) -> Vec<Blob> {
     if let Some([a, b]) = rods.get(FEET).and_then(|f| <&[Rod; 2]>::try_from(f).ok()) {
         let ends = [(a[0].0, 0.), (b[0].0, 0.)];
         let mid = (ends[0].0 + ends[1].0 + first[0].0 * 2.) * 0.25;
-        if let Some(y) = floor(g, V(mid.0, ends[0].0 .1.min(ends[1].0 .1), mid.2)) {
+        if let Some(y) = floor_of(g, &around, V(mid.0, ends[0].0 .1.min(ends[1].0 .1), mid.2)) {
             let hips = first[0].0 .1 - y;
             // At an edge it would hang in the air.
             let whole = [X, X * -1., Z, Z * -1.].iter().all(|d| {
-                floor(g, V(mid.0, y, mid.2) + *d * 0.34).is_some_and(|at| (at - y).abs() < 0.02)
+                floor_of(g, &around, V(mid.0, y, mid.2) + *d * 0.34).is_some_and(|at| (at - y).abs() < 0.02)
             });
             if whole && hips > 0.25 {
                 let mut wide = bar(&ends, y, [0.; 2], 0.04, 0.46, 0.17 * dark * (1.6 - hips).clamp(0.4, 1.));

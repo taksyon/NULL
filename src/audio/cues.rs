@@ -238,6 +238,7 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Kindle(_) => one(shot("kindle", 0.4, 6.).send(0.3)),
         Cue::Ignite(_) => one(shot("ignite", 0.8, 10.).vary(0.08).send(0.5)),
         Cue::Powder(_) => one(shot("powder", 0.9, 11.).send(0.7)),
+        Cue::Dial(_) => one(shot("flick", 0.5, 3.).send(0.15).vary(0.05)),
         Cue::Vend(_) => one(shot("vend", 0.7, 7.).send(0.4)),
         Cue::Dent(_) => one(shot("dent", 0.8, 9.).vary(0.08).send(0.5)),
         Cue::Snap(_) => one(shot("snap", 0.9, 14.).send(0.6)),
@@ -282,6 +283,29 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         }
         Cue::Taut => one(shot("taut", 0.42, 1.).send(0.2).vary(0.05)),
         Cue::Unhook(_) => one(shot("unhook", 0.5, 8.).send(0.4).vary(0.05)),
+        // The same line and the same claw, only without a hold: the drum bites, then it knocks
+        // about, lower than a claw that goes in, with the fingers rattling after it.
+        Cue::Brake => [Some(shot("taut", 0.26, 1.).pitch(0.72).send(0.2).vary(0.05)), Some(shot("gear", 0.20, 1.).pitch(1.25).vary(0.06))],
+        Cue::Clatter(_, stuff, hard) => {
+            let (family, loud) = match stuff {
+                Stuff::Metal => ("bite_metal", 0.62),
+                Stuff::Stone => ("bite_stone", 0.66),
+                Stuff::Wood => ("bite_wood", 0.62),
+                Stuff::Soft => ("bite_soft", 0.45),
+            };
+            let hard = 0.3 + 0.7 * hard;
+            [Some(shot(family, loud * hard, 10.).pitch(0.80).send(0.6).vary(0.09)), Some(shot("clatter", 0.62 * hard, 10.).send(0.5).vary(0.09))]
+        }
+        Cue::Scrape(_, stuff) => {
+            let (loud, pitch) = match stuff {
+                Stuff::Metal => (0.52, 1.08),
+                Stuff::Stone => (0.50, 0.92),
+                Stuff::Wood | Stuff::Soft => (0.36, 0.76),
+            };
+            one(shot("scrape", loud, 7.).pitch(pitch).send(0.4).vary(0.08))
+        }
+        // One tone of a cheap little speaker behind a grille, tuned.
+        Cue::Chip(_, tone, long) => one(shot(if long { "chip_long" } else { "chip" }, if long { 0.30 } else { 0.24 }, 3.2).pitch(2f32.powf(tone as f32 / 12.)).send(0.25).vary(0.)),
         Cue::Latch => one(shot("latch", 0.42, 1.).send(0.1).vary(0.04)),
         // The howl is meant to be heard two floors away.
         Cue::Howl(_) => one(shot("howl", 1.1, 30.).send(1.3).vary(0.03)),

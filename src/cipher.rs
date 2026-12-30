@@ -1,18 +1,17 @@
-//! Keeps time for the figure at the target of a Glitch: a signal that nobody can decrypt.
+//! Keeps time for the mist at the target of a Glitch: a signal that nobody can decrypt.
 //!
-//! While a Glitch is being aimed, somebody stands where it would end and is not there: the
-//! player, a moment from now. cryptogram.rs draws them, this file says when:
+//! While a Glitch is being aimed, a mist of small squares rises where it would end: the player,
+//! a moment from now. mist.rs draws it, this file says when something happens in it:
 //!
-//! * Most of the time somebody can be made out who has been cut into slices. They hold still.
 //! * Now and then the signal breaks through ([`Burst`]), hard on and hard off, for less
-//!   than a tenth of a second. These interrupts come in clusters with pauses in between. A
-//!   regular beat would look like a lamp, and one gets used to a lamp.
+//!   than a tenth of a second: the mist surges, and a filament jumps through it. These
+//!   interrupts come in clusters with pauses in between. A regular beat would look like a
+//!   lamp, and one gets used to a lamp.
 //! * Two of them are certain: the answer to the button, and one just after the hand has come
 //!   to rest. Whoever is in a hurry turns, presses and lets go within a third of a second,
-//!   and would otherwise never find out that anybody is there.
-//! * Once in a long while the key fits, and for a picture or two everything is right.
-//! * Whoever turns the head or walks wants to see the place and not the figure. It backs
-//!   off at once (`rest`), but never quite, and returns when the hand is calm again.
+//!   and has to find the place in that time.
+//! * Whoever turns the head or walks wants to see the place and not the mist. It gets
+//!   thinner at once (`rest`), but is never gone, and returns when the hand is calm again.
 //! * The marker on the floor breaks in the same moments (fault.rs).
 //!
 //! All interrupts follow from the moment the button went down and the moment the hand came
@@ -23,8 +22,8 @@ use super::*;
 data! {
     #[derive(Copy, Debug, Default, PartialEq)]
     struct Cipher {
-        /// Seconds since the button went down, in the player's own time: a figure that
-        /// got slow along with the world would stand there for good. 0 while nobody aims.
+        /// Seconds since the button went down, in the player's own time: a mist that
+        /// got slow along with the world would only hang there. 0 while nobody aims.
         age: f32,
         /// Another number for every time somebody aims, and for every time the hand comes to
         /// rest, so that no two look the same.
@@ -42,10 +41,8 @@ data! {
         owed: bool,
         answer: f32,
         asked: u32,
-        /// Seconds since the last interrupt that was certain to come, and how many of them
-        /// there have been since the game began.
+        /// Seconds since the last interrupt that was certain to come.
         sure: f32,
-        met: u32,
         /// View and place in the step before.
         yaw: f32,
         pitch: f32,
@@ -53,14 +50,14 @@ data! {
     }
 }
 
-/// Turning (radians per second) and moving (metres per second) from which on the figure
-/// backs off. Less than that is a hand that corrects its aim.
+/// Turning (radians per second) and moving (metres per second) from which on the mist
+/// gets thinner. Less than that is a hand that corrects its aim.
 const TURN: f32 = 0.35;
 const WALK: f32 = 0.7;
 /// Whoever turns faster than that when pressing the button gets the answer when the turn is
-/// over. Three pictures of somebody at three different places would only be a smear.
+/// over. Three filaments at three different places would only be a smear.
 const FLICK: f32 = 1.6;
-/// Seconds it takes to back off, and to return.
+/// Seconds it takes to get thinner, and to return.
 const AWAY: f32 = 0.05;
 const BACK: f32 = 0.30;
 /// From the moment the hand comes to rest to the interrupt that is certain. It is left out if
@@ -73,8 +70,6 @@ const FIRST: f32 = 0.24;
 const SPREAD: f32 = 0.34;
 /// Most interrupts within any second, without the answer to the button.
 const MOST: usize = 4;
-/// How many out of a thousand interrupts show the whole body.
-const FITS: f32 = 40.;
 
 /// One moment in which the signal breaks through.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,11 +79,8 @@ pub struct Burst {
     /// Seconds since it began, and how long it lasts.
     pub since: f32,
     pub long: f32,
-    /// The key fits: the whole body, as it is.
-    pub whole: bool,
-    /// One of the certain ones, and which: they are seen more often than all others, so what
-    /// they show is dealt out in turn.
-    pub sure: Option<u32>,
+    /// One of the certain ones. They are seen more often than all others.
+    pub sure: bool,
 }
 
 /// All interrupts of a hand at rest, in order: the second each begins, and what it is. The
@@ -102,10 +94,8 @@ fn signal(key: u32) -> impl Iterator<Item = (f32, Burst)> {
     (0usize..).map(move |n| {
         let start = next.max(before[n % MOST] + 1.);
         before[n % MOST] = start;
-        let whole = n > 2 && luck(n, 3) * 1000. < FITS;
         let long = match n {
             0 => 0.046 + 0.014 * luck(n, 4),
-            _ if whole => 0.032,
             _ => 0.030 + 0.050 * luck(n, 4).powf(1.2),
         };
         left -= 1;
@@ -116,13 +106,13 @@ fn signal(key: u32) -> impl Iterator<Item = (f32, Burst)> {
             0.27 + 1.9 * luck(n, 5).powi(3)
         };
         next = start + long + pause;
-        (start, Burst { number: key.wrapping_mul(977).wrapping_add(n as u32), since: 0., long, whole, sure: None })
+        (start, Burst { number: key.wrapping_mul(977).wrapping_add(n as u32), since: 0., long, sure: false })
     })
 }
 /// The answer to the button.
 fn answer(key: u32) -> Burst {
     let long = 0.046 + 0.014 * chance(key.wrapping_mul(7919).wrapping_add(9));
-    Burst { number: key.wrapping_mul(977).wrapping_add(700), since: 0., long, whole: false, sure: None }
+    Burst { number: key.wrapping_mul(977).wrapping_add(700), since: 0., long, sure: true }
 }
 
 impl Cipher {
@@ -155,12 +145,18 @@ impl Cipher {
         self.age += dt;
         if self.owed && self.spin < FLICK {
             (self.owed, self.answer, self.asked, self.sure) = (false, 0., self.key, 0.);
-            self.met = self.met.wrapping_add(1);
         } else if since == 0. && calm {
             self.key = self.key.wrapping_add(1);
         } else if since < READY && self.calm >= READY && self.sure > AGAIN {
             self.sure = 0.;
-            self.met = self.met.wrapping_add(1);
+        }
+    }
+
+    /// How much of the mist can be heard, from 0 to 1 (audio/shimmer.rs).
+    pub fn heard(&self) -> f32 {
+        match self.age > 0. {
+            true => 0.55 + 0.20 * self.rest + if self.burst().is_some() { 0.25 } else { 0. },
+            false => 0.,
         }
     }
 
@@ -190,7 +186,7 @@ impl Cipher {
         }
         let a = answer(self.asked);
         if self.answer < a.long {
-            return Some(Burst { since: self.answer, sure: Some(self.met.wrapping_sub(1)), ..a });
+            return Some(Burst { since: self.answer, ..a });
         }
         if self.calm <= 0. {
             return None;
@@ -201,14 +197,12 @@ impl Cipher {
         // The first one after a rest is the certain one, unless there was one just before.
         let certain = n == 0 && rested;
         let counts = !certain || self.sure <= since + 0.02;
-        let sure = certain.then(|| self.met.wrapping_sub(1));
-        (since < b.long && counts).then_some(Burst { since, sure, ..b })
+        (since < b.long && counts).then_some(Burst { since, sure: certain, ..b })
     }
 
-    /// For pictures: go to the middle of an interrupt that fits, the `n`th one, or to `early`
-    /// seconds before that.
-    pub fn seek(&mut self, n: usize, early: f32, fits: impl Fn(&Burst) -> bool) {
-        if let Some((start, b)) = signal(self.key).take(9000).filter(|(t, b)| *t > early && fits(b)).nth(n) {
+    /// For pictures: go to the middle of the `n`th interrupt, or to `early` seconds before that.
+    pub fn seek(&mut self, n: usize, early: f32) {
+        if let Some((start, b)) = signal(self.key).take(9000).filter(|(t, _)| *t > early).nth(n) {
             self.go(start + b.long * 0.5 - early);
         }
     }
@@ -280,17 +274,9 @@ mod tests {
         }
     }
 
-    /// The whole body shows up, but one has to wait for it.
-    #[test]
-    fn the_key_fits_once_in_a_long_while() {
-        let whole: usize = all().iter().flatten().filter(|(_, b)| b.whole).count();
-        let every = 600. * 39. / whole as f32;
-        assert!((6. ..20.).contains(&every), "every {every} s");
-    }
-
     /// Every press of the button is answered, however short it is.
     #[test]
-    fn whoever_presses_the_button_sees_somebody_at_once() {
+    fn whoever_presses_the_button_is_answered_at_once() {
         let mut c = Cipher::default();
         let mut keys = Vec::new();
         for _ in 0..30 {
@@ -300,7 +286,7 @@ mod tests {
             for i in 0..60 {
                 c.follow(i < 24, 0., 0., O, DT);
                 let on = (0..5).contains(&i);
-                assert!(!on || c.burst().is_some_and(|b| b.sure.is_some()), "nothing after {i} steps");
+                assert!(!on || c.burst().is_some_and(|b| b.sure), "nothing after {i} steps");
                 // And that is all of it for a jump that takes a fifth of a second.
                 assert!(i < 8 || c.burst().is_none(), "still there after {i} steps");
             }
@@ -313,7 +299,7 @@ mod tests {
     /// Turn, press, turn on, stop and let go: the way one plays. There is an answer when the
     /// turn is slow enough to see it, and another one a moment after the hand has stopped.
     #[test]
-    fn whoever_turns_and_stops_sees_somebody_where_the_turn_ends() {
+    fn whoever_turns_and_stops_is_answered_where_the_turn_ends() {
         for (speed, long) in [(1., 0.5), (2.5, 0.3), (5., 0.2), (8., 0.4)] {
             let mut c = Cipher::default();
             // Turning before the button goes down.
@@ -327,9 +313,9 @@ mod tests {
         }
     }
 
-    /// Turning or walking sends it away at once, and a calm hand brings it back.
+    /// Turning or walking thins it at once, and a calm hand brings it back.
     #[test]
-    fn it_backs_off_while_the_player_moves() {
+    fn it_gets_thinner_while_the_player_moves() {
         let mut c = Cipher::default();
         let calm = played(&mut c, 5., |_| 0.05);
         assert!(c.rest == 1. && calm.len() > 5, "{calm:?}");
@@ -362,7 +348,7 @@ mod tests {
         assert!(on < 420, "{on} of 1200 steps");
     }
 
-    /// The certain ones are dealt out in turn, and every game begins with another series.
+    /// Every game begins with another series.
     #[test]
     fn no_two_games_begin_alike() {
         let mut first = Vec::new();
@@ -371,7 +357,7 @@ mod tests {
             for j in 0..31 {
                 c.follow(j == 30, i as f32 * 0.01, 0., X * i as f32, DT);
             }
-            assert_eq!(c.burst().unwrap().sure, Some(0));
+            assert!(c.burst().unwrap().sure);
             first.push(c.key);
         }
         first.sort();

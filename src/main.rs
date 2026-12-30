@@ -26,7 +26,7 @@
 //! | `gait.rs`, `motion.rs` | animation state derived from movement              |
 //! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
 //! | `veil.rs`      | how much of the player is a hologram during Blackout       |
-//! | `cipher.rs`    | when the figure at the target of a Glitch shows up         |
+//! | `cipher.rs`    | when the mist at the target of a Glitch surges             |
 //! | `lefthand.rs`  | what the left hand does with a shot, a power, or nothing   |
 //! | `righthand.rs` | what is to be seen in the right hand: blade, bottle or can |
 //! | `audio.rs`     | mixer. Turns `Cue` events into sound                       |
@@ -95,9 +95,12 @@ mod alphabet;
 mod latch;
 // The grand piano in the penthouse, for whoever wants to play.
 mod piano;
+mod moth;
+mod cabinet;
 mod airways;
 mod backrooms;
 mod vending;
+mod radio;
 mod loads;
 use level::*;
 mod nav;
@@ -106,6 +109,7 @@ mod outskirts;
 mod abilities;
 use abilities::*;
 mod ai;
+mod vigil;
 mod assets;
 mod audio;
 use audio::{Bark, Cue, Floor};
@@ -127,6 +131,7 @@ mod game;
 mod glazing;
 mod glitch;
 mod grapple;
+mod stray;
 mod optic;
 // Feet on narrow things.
 mod footing;
@@ -147,7 +152,7 @@ use arc::Arc;
 // What Blackout looks like.
 mod veil;
 use veil::Veil;
-// The figure at the target of a Glitch.
+// The mist at the target of a Glitch.
 mod cipher;
 use cipher::Cipher;
 // What hijacked cameras see for the player.
@@ -294,6 +299,10 @@ data! {
         gloom: bool,
         /// Left the desk because of the fire bell, not out of fear (sprinkle.rs).
         drill: bool,
+        /// During a search: the beam or balcony the flashlight goes along right now, and the
+        /// seconds spent on the back of a colleague who is on his way (vigil.rs).
+        aloft: Option<Block>,
+        cover: f32,
     }
 }
 impl Guard {
@@ -368,6 +377,14 @@ data! {
         /// Bodies that guards discovered.
         found: i32,
         rescued: i32,
+        /// Times the alarm began to ring.
+        alarms: i32,
+        /// How often each power was used, in their usual order, and last the grapple.
+        casts: [i32; 6],
+        /// The first room of the tower that the player was in, as its place in `Level::zones`.
+        entry: Option<usize>,
+        /// A test function was on at some time, so this mission is no record (debrief.rs).
+        tested: bool,
         /// Seconds of play.
         time: f32,
     }
@@ -428,6 +445,8 @@ data! {
         motors: Vec<motor::Motor>,
         /// Vending machines, in the order of `vending::machines()`.
         automats: Vec<vending::Automat>,
+        /// Radios, in the order of `radio::sets()`.
+        radios: Vec<radio::Radio>,
         /// Heavy things on cables, in the order of `loads::RIGS`.
         slings: Vec<loads::Sling>,
         /// The appointment card, and how much odd behaviour is still forgiven (guest.rs).
@@ -441,6 +460,10 @@ data! {
         alarm: f32,
         /// Lasting security level, 0..3. Raised by alarms and bodies.
         heat: i32,
+        /// How many ways may still be worked out in this step (`WAYS` in ai.rs).
+        ways: i32,
+        /// What the player broke and no guard has seen yet: where it was (vigil.rs).
+        changes: Vec<vigil::Change>,
         /// Countdown to the next radio roll call.
         rollcall: f32,
         /// Where the player walked, oldest first, and whether water or rain washed
@@ -536,7 +559,7 @@ data! {
         burns: Vec<arc::Burn>,
         /// How much of the player is a hologram (veil.rs). Only for the eye.
         veil: Veil,
-        /// When the figure at the target of a Glitch shows up (cipher.rs). For the eye, too.
+        /// When the mist at the target of a Glitch surges (cipher.rs). For the eye, too.
         cipher: Cipher,
         /// Shock waves on their way (shock.rs). Also only for the eye.
         waves: Vec<shock::Wave>,
@@ -556,6 +579,7 @@ data! {
         remote: Option<usize>,
         /// At the grand piano (piano.rs).
         piano: piano::Piano,
+        cabinet: cabinet::Cabinet,
         /// Holding the blade up, and seconds left to parry perfectly.
         block: bool,
         parry: f32,

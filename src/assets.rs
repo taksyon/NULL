@@ -1,5 +1,8 @@
 //! Offline asset formats produced by tools/pack_assets.py.
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::thread::JoinHandle;
 
 fn root() -> PathBuf {
     if let Some(path) = std::env::var_os("NULL_ASSETS") {
@@ -13,9 +16,32 @@ fn root() -> PathBuf {
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/packed")
 }
+type Fetched = Mutex<BTreeMap<String, JoinHandle<std::io::Result<Vec<u8>>>>>;
+/// Files that are on their way, see [`early`].
+static FETCHED: Fetched = Mutex::new(BTreeMap::new());
+/// Begin to read these files, each on a thread of its own, while the start is busy with
+/// something else. Whoever asks for one of them later gets it from here, once.
+pub fn early(names: impl Iterator<Item = String>) {
+    let mut all = FETCHED.lock().unwrap();
+    for name in names {
+        let path = root().join(&name);
+        // Without a thread it is simply read when it is needed.
+        if let Ok(reader) = std::thread::Builder::new().spawn(move || std::fs::read(path)) {
+            all.insert(name, reader);
+        }
+    }
+}
+/// Everybody has what they wanted. Forget what nobody asked for.
+pub fn enough() {
+    FETCHED.lock().unwrap().clear();
+}
+fn fetch(name: &str) -> std::io::Result<Vec<u8>> {
+    let reader = FETCHED.lock().unwrap().remove(name);
+    reader.and_then(|r| r.join().ok()).unwrap_or_else(|| std::fs::read(root().join(name)))
+}
 pub fn read(name: &str) -> Vec<u8> {
     let path = root().join(name);
-    std::fs::read(&path).unwrap_or_else(|err| {
+    fetch(name).unwrap_or_else(|err| {
         panic!(
             "{}: {err}. Run ./get-assets.sh or use --procedural",
             path.display()
@@ -25,9 +51,15 @@ pub fn read(name: &str) -> Vec<u8> {
 /// All files with furniture and litter: the first one, and those of clutter::EXTRAS that
 /// this copy of the game has.
 pub fn furniture() -> Vec<(String, Vec<u8>)> {
-    let extras = crate::clutter::EXTRAS.iter().map(|name| format!("extra-{name}.ncl"));
-    let there = extras.filter_map(|name| std::fs::read(root().join(&name)).ok().map(|bytes| (name, bytes)));
+    let there = extras().filter_map(|name| fetch(&name).ok().map(|bytes| (name, bytes)));
     std::iter::once(("clutter.ncl".to_string(), read("clutter.ncl"))).chain(there).collect()
+}
+fn extras() -> impl Iterator<Item = String> {
+    crate::clutter::EXTRAS.iter().map(|name| format!("extra-{name}.ncl"))
+}
+/// The names of all files [`furniture`] reads.
+pub fn furnishing() -> impl Iterator<Item = String> {
+    std::iter::once("clutter.ncl".to_string()).chain(extras())
 }
 /// Are the big packed files there? They are too large for git, so a fresh copy of the
 /// project comes without them and starts in its plain look, as with --procedural.
@@ -51,7 +83,7 @@ pub fn lists(file: &str, item: &str) -> bool {
 }
 /// Like [`read`], for files the game can do without.
 pub fn find(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join(name)).ok()
+    fetch(name).ok()
 }
 fn word(data: &[u8], offset: usize) -> Result<usize, &'static str> {
     let bytes = data.get(offset..offset + 4).ok_or("short header")?;

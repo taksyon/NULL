@@ -71,7 +71,7 @@ pub fn furnish(l: &mut Level) {
         (Highstool, 0.5, -39.0, 190.), (Highstool, 5.0, -35.5, 10.), (Toolbox, 6.15, -34.5, 172.), (Meter, 4.15, -34.35, 200.),
         (Openbin, 6.75, -34.8, 0.), (Carton, 7.6, -34.6, 6.), (Carton, 7.6, -34.6, -8.),
         (Steelcart, -5.9, -39.4, 80.), (Stepladder, -10.35, -42.4, 80.), (Tub, -16.6, -35.2, 0.),
-        (Flatcart, 6.6, -39.6, 12.), (Crate, 16.2, -34.9, 5.), (Crate, 16.2, -34.9, -6.), (Handtruck, 16.6, -44.7, S),
+        (Flatcart, 6.6, -39.6, 12.), (Crate, 16.2, -34.9, 5.), (Crate, 16.2, -34.9, -6.), (Boombox, 16.2, -34.85, 172.), (Handtruck, 16.6, -44.7, S),
         (Utility, 17.0, -45.4, S), (Powerbox, 13.6, -45.4, S), (Powerbox, 12.8, -45.4, S), (Circuit, 9.8, -34.8, 20.), (Toolbox, 10.2, -37.7, 60.),
         (Cordage, -9.9, -34.5, S), (Bigfan, 9.4, -38.9, 170.),
         // Network control.

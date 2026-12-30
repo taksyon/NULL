@@ -1757,6 +1757,7 @@ impl Game {
             return;
         }
         self.w[block] = Block::GONE;
+        self.changed(b.p, if b.kind == Kind::Vent { vigil::What::Grille } else { vigil::What::Pane });
         if b.kind == Kind::Vent {
             for i in 0..26u32 {
                 let r = |k: u32| chance(i * 7 + k + block as u32 * 131) * 2. - 1.;

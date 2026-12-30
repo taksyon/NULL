@@ -20,9 +20,6 @@ use crate::poise;
 #[path = "shove.rs"]
 mod shove;
 
-/// The body that arrives before the player does.
-#[path = "afterimage.rs"]
-pub(in super::super) mod afterimage;
 /// The same body, seen by its owner looking down.
 #[path = "ownbody.rs"]
 mod ownbody;
@@ -111,17 +108,6 @@ const LEVEL: f32 = 1.1;
 const LEDGE: f32 = 1.9;
 /// Where the camera sits on the shared rig. EYE in player_poses.py.
 const EYE: V = V(0., 1.62, 0.09);
-
-/// Metres one hand gains with every reach on a ladder, and the share of that spent holding.
-const REACH: f32 = 0.84;
-const HOLD: f32 = 0.62;
-/// Height of a hand above the feet, from its highest hold to its lowest. `offset` 0 is
-/// the left hand, 0.5 the right one, which is half a reach behind.
-fn handhold(g: &Game, offset: f32) -> f32 {
-    let t = (g.climber.climbed / REACH + offset).rem_euclid(1.);
-    let share = if t < HOLD { t / HOLD } else { 1. - smooth((t - HOLD) / (1. - HOLD)) };
-    LEDGE - 0.02 - share * REACH * HOLD
-}
 
 /// Bones of the coat: chains of links, hanging from the belt. The packed file has
 /// to match, see `Coat` in tools/player_shapes.py.
@@ -365,6 +351,8 @@ pub(in super::super) struct Figure {
     /// Where the blade and the launcher arm are. The blade only for the first person.
     pub(in super::super) blade: [f32; 16],
     pub(in super::super) launcher: [f32; 16],
+    /// The stiff parts of the arms in front of the camera (wrists.rs).
+    pub(in super::super) parts: [wrists::Part; wrists::PARTS],
     /// The grip of the right hand, for the third person.
     pub(in super::super) hand: [f32; 16],
     /// Where the edge was during the last few hundredths of a second (streak.rs). Empty
@@ -406,6 +394,7 @@ impl Default for Figure {
             sway: Sway::default(),
             blade: [0.; 16],
             launcher: [0.; 16],
+            parts: [wrists::Part::default(); wrists::PARTS],
             hand: [0.; 16],
             streak: Vec::new(),
             marks: None,
@@ -557,42 +546,6 @@ impl Hero {
                 stand
             }
         }
-    }
-
-    /// Hand over hand up a pipe or a ladder (pipes.rs). Hands and feet take turns: each
-    /// stays where it is on the pipe while the body rises past it, then reaches for the
-    /// next hold. The metres climbed drive all of it, so it runs backwards on the way
-    /// down and stops with the player.
-    fn scale(&self, g: &Game) -> Pose {
-        let clip = self.clip(Play::Climb);
-        let last = (clip.frames.len() - 1) as f32;
-        let up = g.climber.climbed / REACH;
-        let frame = |h: f32| clip.at((1. - h / LEDGE).clamp(0., 1.) * last);
-        // On a rope both hands stay up and the legs dangle.
-        let rides = g.climber.line.is_some();
-        let (left, right) = if rides { (LEDGE, LEDGE - 0.05) } else { (handhold(g, 0.), handhold(g, 0.5)) };
-        let mut pose = frame(1.62);
-        pose.layer(&frame(left), 0., [1., 0.]);
-        pose.layer(&frame(right), 0., [0., 1.]);
-        // The knee on the side of the lower hand comes up.
-        let bones = &self.clips.parents;
-        // Closer together than on a ledge, and with closed fingers.
-        let fist = self.clip(Play::Armed).at(0.);
-        for (arm, inwards) in [(Bone::L_ARM, -0.15), (Bone::R_ARM, 0.15)] {
-            pose.bend(bones, arm + 1, Quat::yaw(inwards));
-            for k in arm + 4..arm + 10 {
-                pose.turn[k] = pose.turn[k].mix(fist.turn[k], 0.8);
-            }
-        }
-        for (leg, h) in [(Bone::L_LEG, right), (Bone::R_LEG, left)] {
-            let lift = if rides { h - LEDGE + 0.45 } else { 1. - (LEDGE - h) / (REACH * HOLD) };
-            pose.bend(bones, leg, Quat::about(X, 0.10 - 0.62 * lift));
-            pose.bend(bones, leg + 1, Quat::about(X, 0.15 + 0.85 * lift));
-        }
-        let sway = (up * std::f32::consts::TAU).cos();
-        pose.root = pose.root + X * (0.03 * sway);
-        pose.bend(bones, Bone::SPINE1, Quat::about(Z, 0.05 * sway));
-        pose
     }
 
     /// Everything the player is doing, as one pose. +Z is the view direction.
@@ -912,6 +865,17 @@ impl Hero {
         let joints: Vec<V> = body.bind.iter().map(|f| f.at).collect();
         let seat = Frame { turn: Quat::from_axes(mount(&joints)), at: joints[Bone::L_ARM + 3] };
         out.launcher = matrix(left.then(bones[Bone::L_ARM + 2].then(elbow.inverse()).then(seat)));
+        // Every part from its own joint to the next one.
+        let part = |side: Frame, bone: usize, next: usize| {
+            let end = bones[bone].inverse().then(bones[next]).at;
+            wrists::Part { place: matrix(side.then(bones[bone])), line: [O, end] }
+        };
+        out.parts = [
+            part(left, LEFT + 2, LEFT + 3),
+            part(left, LEFT + 3, LEFT + 6),
+            part(right, RIGHT + 2, RIGHT + 3),
+            wrists::Part { place: out.blade, line: [Y * -0.08, Y * 0.62] },
+        ];
     }
 }
 

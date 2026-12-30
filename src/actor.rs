@@ -1646,6 +1646,13 @@ unsafe fn upload_mesh(vertices: &[Vertex], indices: &[u32]) -> u32 {
     vao
 }
 
+/// The files [`Cast::load`] reads, as far as they are large.
+pub(super) fn files() -> impl Iterator<Item = String> {
+    let mut names: Vec<&str> = MODELS.iter().map(|(name, _)| *name).collect();
+    names.dedup();
+    ["security", "suit", "clips"].into_iter().chain(names).map(|name| format!("{name}.nac"))
+}
+
 impl Cast {
     /// Read, check and upload every avatar, and build the armoured versions.
     /// Panics on a damaged file, like the other asset loaders.
@@ -1873,6 +1880,10 @@ impl Cast {
         let model = &self.models[role.model];
         let palette = self.posed(look, &role, motion, p, facing);
         let dark = dying(motion).max(cramp::dark(motion));
+        // From afar the lamps on a uniform are lost in the dark, and so is what they shine on.
+        let worn = beacon::Reach::Worn(motion.life.alarm);
+        let uniform = !shadow && (role.armed || !self.lamps(model).is_empty());
+        let left = if uniform { beacon::presence(worn, (p + Y * 1.6 - eye).len()) } else { 1. };
         // Nobody sees in a shadow where the eyes look.
         let eyes = if shadow { [0.; 2] } else { habit::gaze(motion, &role, p, facing.0.atan2(facing.2), self.library.absorbed(motion, &role)).eyes };
         let eyes = alive(motion, role.model + motion.life.who as usize * 7, eyes);
@@ -1880,7 +1891,7 @@ impl Cast {
             let on = (1. - dark).clamp(0., 1.);
             self.shining.borrow_mut().extend(self.lamps(model).iter().map(|l| {
                 let at = carried(&palette, l.bone, l.at);
-                beacon::Light { at, out: (carried(&palette, l.bone, l.at + l.out) - at).unit(), color: l.color, on }
+                beacon::Light { at, out: (carried(&palette, l.bone, l.at + l.out) - at).unit(), color: l.color, on, reach: worn }
             }));
         }
         let own = self.kit(model).filter(|_| !shadow);
@@ -1891,7 +1902,7 @@ impl Cast {
         let phone = own.and_then(|k| k.phone);
         let phone = phone.filter(|_| self.library.habits.as_ref().is_some_and(|h| h.telephone(motion, &role)));
         self.display.set(phone.map(|_| telephone::light(model.body.bind[Bone::R_HAND], role.female, &palette, motion.life.who)));
-        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time, dark], cramp::eyes(motion, eyes));
+        self.submit(model, &palette, role.dye, eye, shadow, [motion.flicker, motion.time, 1. - (1. - dark) * left], cramp::eyes(motion, eyes));
         for (vao, count) in [phone, worklight].into_iter().flatten() {
             glUniform4fv(self.main.lantern, 1, [0f32; 4].as_ptr().cast());
             glBindVertexArray(vao);

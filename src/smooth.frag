@@ -6,9 +6,11 @@
 // picture is also stretched here, with a curve that keeps fine lines crisper than
 // plain blending does.
 uniform sampler2D frame;
+#define KEEN .30                // how much more bite such a picture needs to look the same
 uniform vec3 source,target;     // sizes of the picture and of the window
 uniform float moment;           // a new number for every picture, moves the grain
 uniform float averaged;         // 1: alpha says how calm steady.frag has made a pixel
+uniform float grown;            // 1: steady.frag has made it out of smaller pictures
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
 // Catmull-Rom interpolation. Five smooth samples stand in for sixteen pixels.
 vec3 crisp(vec2 uv){
@@ -52,7 +54,7 @@ void main(){
     float range=high-low;
     // Sharpen a little, never beyond what the neighbours show. Where the contrast is
     // strong already, nothing is left to do.
-    float bite=(calm?.22:.16)*(1.-smoothstep(.10,.45,range));
+    float bite=(calm?mix(.22,KEEN,grown):.16)*(1.-smoothstep(.10,.45,range));
     vec3 keen=clamp(mid+(mid-.25*(cn+cs+ce+cw))*bite*4./(1.+bite),
         min(mid,min(min(cn,cs),min(ce,cw))),max(mid,max(max(cn,cs),max(ce,cw))));
     // Where many pictures were averaged, there are no stairs left to look for.

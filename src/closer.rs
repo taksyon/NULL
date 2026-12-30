@@ -15,6 +15,10 @@ thread_local! {
 pub(super) fn set(power: f32) {
     POWER.set(power.max(1.));
 }
+/// How many times closer everything looks in this picture.
+pub(super) fn power() -> f32 {
+    POWER.get()
+}
 /// Metres as they look.
 pub(super) fn looks(metres: f32) -> f32 {
     metres / POWER.get()

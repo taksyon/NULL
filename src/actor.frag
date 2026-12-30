@@ -204,11 +204,12 @@ vec3 part(vec3 N,vec3 v){
     if(col.a>.27&&col.a<.30)return display(N,v);
     if(col.a>.40){
         // A small lamp under a dome: white hot in the middle, its colour towards the rim.
-        // From afar it is less than a pixel, and still the first thing one sees.
+        // A few steps away it is less than a pixel, so it gets brighter to stay what it is.
+        // How soon it is lost in the dark after that is in torn.z (beacon.rs, presence).
         float face=clamp(dot(N,v),0.,1.),far=length(eye-p);
         // A white one shows what a machine is up to (machines.rs).
         vec3 tint=col.g>.99?lanternColor:linearColor(col.rgb);
-        return .006+(tint*(.7+5.*face*face*face)+vec3(1.,.85,.8)*3.*pow(face,10.))*clamp(far*.35,1.,7.)*(1.-torn.z);
+        return .006+(tint*(.7+5.*face*face*face)+vec3(1.,.85,.8)*3.*pow(face,10.))*clamp(far*.35,1.,2.1)*(1.-torn.z);
     }
     // In low quality nothing smooths the picture afterwards, and bare edges would sparkle.
     float blur=quality.x>0.?0.:1.3;

@@ -30,7 +30,7 @@ pub const LENGTH: f32 = 0.42;
 pub const LANDING: f32 = 0.165;
 /// Seconds from the press after which no aftershock begins any more.
 pub const QUIET: f32 = 3.3;
-/// How long the echo of the body stays at the place the player left.
+/// How long an echo of the player stays at the place that was left (mist.rs).
 pub const ECHO: f32 = 1.15;
 
 /// Who shows up in the third beat. The numbers are those in visitors.glsl.

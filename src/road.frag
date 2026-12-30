@@ -147,7 +147,9 @@ void main(){
     float depth=(.5-place.r)*.085-(stones-.5)*.006-(fine.r-.5)*.004;
     if(paper)depth-=.006;
     else if(lid)depth-=.009-.016*smoothstep(.10,.02,dot(c.rgb,vec3(.33)));      // iron stands higher than the road, only its holes are full
-    float water=smoothstep(-.0006,.0022,depth)*smoothstep(.3,.6,soaked);
+    // Its shore is a hand's breadth wide. Where still water began from one stone to the next, the glow of a lamp
+    // on the wet road ended there as if cut with scissors.
+    float water=smoothstep(-.0030,.0062,depth)*smoothstep(.3,.6,soaked);
     float film=soaked*mix(.28,.85,smoothstep(-.014,0.,depth));
     base*=mix(vec3(1.),asphalt?vec3(.52,.53,.56):vec3(.68,.68,.70),soaked);
     base*=1.-.45*water;

@@ -1440,8 +1440,11 @@ fn furniture(b: &mut Builder, fit: Fit, low: V, high: V) {
             // Sticks and buttons.
             for (i, x) in [0.2, 0.5].into_iter().enumerate() {
                 let p = V(low.0 + x * size.0 / 0.7, 0.9, low.2 + 0.12);
-                rod(b, p, p + Y * 0.09, 0.007, PLATE, 0x8a8a84);
-                rod(b, p + Y * 0.08, p + Y * 0.115, 0.02, PLASTER, [0xb02a20, 0x2060b0][i]);
+                // One of them is moved by whoever plays (rooms/tube.rs).
+                if (p - cabinet::STICK).len() > 0.05 {
+                    rod(b, p, p + Y * 0.09, 0.007, PLATE, 0x8a8a84);
+                    rod(b, p + Y * 0.08, p + Y * 0.115, 0.02, PLASTER, [0xb02a20, 0x2060b0][i]);
+                }
                 for k in 0..3 {
                     let q = p + V(0.09 + 0.045 * k as f32, 0., -0.03 + 0.02 * k as f32);
                     rod(b, q, q + Y * 0.012, 0.014, GLOW, [0xc08030, 0x30a060, 0xb03030][k]);

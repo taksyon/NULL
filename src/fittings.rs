@@ -80,7 +80,8 @@ pub(super) struct Cell {
 
 #[derive(Default)]
 pub(super) struct Builder {
-    pub cells: HashMap<Key, Cell>,
+    /// In order, so that light and shadow come out the same at every start (kept.rs).
+    pub cells: std::collections::BTreeMap<Key, Cell>,
     /// Structural solids by map square, to leave out faces nobody can see.
     solids: HashMap<(i32, i32), Vec<Block>>,
     /// Every box that was built, to cast shadows when the light is baked.

@@ -93,10 +93,6 @@ fn sources() -> &'static [Source] {
             let power = !matches!(hum, Hum::Water | Hum::Steam);
             out.push(Source { p, hum, gain, circuit: power.then_some(Circuit::Street) });
         }
-        // Somebody's boombox runs on batteries.
-        for t in l.things.iter().filter(|t| t.item == clutter::Piece::Boombox) {
-            out.push(Source { p: t.p + Y * 0.2, hum: Hum::Tape, gain: 0.5, circuit: None });
-        }
         for (a, b) in &l.pools {
             out.push(Source { p: (*a + *b) * 0.5, hum: Hum::Water, gain: 0.5, circuit: None });
         }
@@ -129,6 +125,19 @@ impl Game {
             let loud = self.hiss(i);
             if loud > 0. && (*p - ear).len() < EARSHOT {
                 hums.push((*p, Hum::Steam, loud, self.muffle(ear, *p)));
+            }
+        }
+        // Radios run on batteries.
+        for (i, r) in self.radios.iter().enumerate() {
+            let p = radio::heart(i);
+            if (p - ear).len() < EARSHOT * 1.6 {
+                let ((music, crackle), wall) = (r.volume(), self.muffle(ear, p));
+                if let Some(k) = r.station.filter(|_| music > 0.) {
+                    hums.push((p, Hum::Radio(k), music, wall));
+                }
+                if crackle > 0. {
+                    hums.push((p, Hum::Crackle, crackle, wall));
+                }
             }
         }
         for (i, p) in hearth::HEARTHS.iter().enumerate() {
@@ -185,6 +194,7 @@ impl Game {
             piano: ((ear - piano::HEART).len() < 16. && ear.1 > piano::FOOT.1).then_some(self.piano.seated && !paused),
             rush: if paused { 0. } else { self.rush() },
             winch: if paused { None } else { self.winch_runs() },
+            mist: if paused || self.energy < self.glitch_cost() { 0. } else { self.cipher.heard() },
         }
     }
 
@@ -289,7 +299,7 @@ mod tests {
             let near = |g: &Game, kind: Option<Hum>| {
                 let ear = g.eye();
                 let all = g.ambience(false).hums;
-                all.iter().filter(|h| (h.0 - ear).len() < 6.5 && h.3 < 0.3 && kind.map_or(!matches!(h.1, Hum::Water | Hum::Steam | Hum::Fire | Hum::Tape), |k| h.1 == k)).count()
+                all.iter().filter(|h| (h.0 - ear).len() < 6.5 && h.3 < 0.3 && kind.map_or(!matches!(h.1, Hum::Water | Hum::Steam | Hum::Fire | Hum::Radio(_) | Hum::Crackle), |k| h.1 == k)).count()
             };
             assert!(near(&g, Some(hum)) > 0, "{p:?}: {:?}", g.ambience(false).hums);
             let mut dark = g.clone();

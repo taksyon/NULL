@@ -44,8 +44,11 @@ pub enum Use {
     Vent(usize),
     /// Put a shoulder to a crate that stands in the way (latch.rs).
     Shove(usize),
-    /// Sit down at the grand piano (piano.rs).
+    /// Sit down at the grand piano (piano.rs), or step up to the arcade machine (cabinet.rs).
     Play,
+    Arcade,
+    /// Turn the dial of a radio (radio.rs).
+    Tune(usize),
 }
 
 impl Game {
@@ -437,7 +440,7 @@ impl Game {
     /// breaks ties. Items within reach work even without aiming at them.
     pub fn target_use(&self) -> Option<Use> {
         // Both hands are full (finisher.rs).
-        if self.at_piano() || self.staged() || self.slays() || self.pounce.is_some() {
+        if self.at_play() || self.staged() || self.slays() || self.pounce.is_some() {
             return None;
         }
         if self.fate != Fate::Active && (self.b.p - EXIT).len() < 2.6 {
@@ -505,6 +508,14 @@ impl Game {
         }
         if self.playable() {
             offer(Use::Play, piano::FOOT + V(-0.1, piano::HEIGHT, 0.), 1.9, 0.72);
+        }
+        if self.can_play_moth() {
+            offer(Use::Arcade, cabinet::GLASS, 1.7, 0.80);
+        }
+        for i in 0..self.radios.len() {
+            if (radio::heart(i) - eye).len() < 2.6 && self.tunable(i) {
+                offer(Use::Tune(i), radio::heart(i), 1.9, 0.90);
+            }
         }
         for (i, p) in self.offers() {
             offer(Use::Grasp(i), p, 1.7, 0.95);
@@ -611,6 +622,8 @@ impl Game {
             Use::Vent(_) => "PRY OPEN".into(),
             Use::Shove(_) => "SHOVE".into(),
             Use::Play => "PLAY THE PIANO".into(),
+            Use::Arcade => "PLAY MOTH".into(),
+            Use::Tune(i) => self.dial_hint(i).into(),
         }
     }
     /// Is the player standing in the main lift?
@@ -672,6 +685,8 @@ impl Game {
             Use::Vent(i) => self.shatter(i, shards::Blow::new(self.w[i].p, O, 0.)),
             Use::Shove(i) => self.shove(i),
             Use::Play => self.sit_down(),
+            Use::Arcade => self.step_up(),
+            Use::Tune(i) => self.turn_dial(i),
         }
     }
     /// Carry a body along, and finish a sleeper hold.

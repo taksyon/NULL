@@ -26,6 +26,12 @@ const LOOK: f32 = 1.6;
 const GIVE_UP: f32 = 45.;
 /// How much faster than on patrol they walk from place to place.
 const HURRY: f32 = 1.8;
+/// So many ways are worked out in one step of the simulation, for everybody together. An alarm
+/// sends thirty people off at once, and all their ways in the same step were a hitch that one
+/// could feel. Now the last of them starts a quarter of a second after the first.
+const WAYS: i32 = 1;
+/// How long somebody unarmed may stand there before they have to know where to run, in seconds.
+const DAZE: f32 = 0.9;
 
 /// Fixed properties of a role.
 pub struct Stats {
@@ -89,12 +95,13 @@ impl Game {
         for (_, radius) in noise.iter_mut().filter(|n| n.0.1 > -3.) {
             *radius *= 1. - 0.65 * din;
         }
-        // Next to a hissing valve nobody hears a footstep.
+        // Next to a hissing valve or a loud radio nobody hears a footstep.
         for (at, radius) in noise.iter_mut().filter(|n| n.1 < 10.) {
-            if self.hissing(*at) {
+            if self.hissing(*at) || self.drowned(*at) {
                 *radius *= 0.35;
             }
         }
+        self.ways = WAYS;
         for i in 0..self.guards.len() {
             let g = &mut self.guards[i];
             g.since += dt;
@@ -196,7 +203,8 @@ impl Game {
         let steep = diff.1 / dist.max(0.1);
         if real && !g.machine() {
             let limit = match g.mind {
-                _ if g.blinked => 0.95,
+                // Along the beam of the flashlight, while it goes over the rafters.
+                _ if g.blinked || self.combing(i, diff) => 0.95,
                 Mind::Combat | Mind::Search => 0.62,
                 Mind::Suspicious | Mind::Investigate => 0.5,
                 _ => 0.34,
@@ -216,6 +224,9 @@ impl Game {
             // Someone in a fight knows whom to look for. A search is different:
             // in the dark, outside the flashlight's beam, the player still has
             // a moment to slip away.
+            if real && self.combing(i, diff) {
+                return vigil::DAZZLED;
+            }
             let hidden = real && g.mind == Mind::Search && (dist > 5. && self.light < 0.3 || self.mingled);
             return if hidden { 1.1 } else { 4. };
         }
@@ -326,6 +337,7 @@ impl Game {
         if !(self.beat + i as u32 * 7).is_multiple_of(30) || self.guards[i].role == Role::Subject {
             return;
         }
+        self.wonder(i, scene);
         let (face, head) = (self.guards[i].face, self.guards[i].head());
         let body = (0..self.guards.len()).find(|&j| {
             let b = &self.guards[j];
@@ -365,9 +377,14 @@ impl Game {
         g.mind = mind;
         g.since = 0.;
         g.checked = 0;
+        (g.aloft, g.cover) = (None, 0.);
         g.path.clear();
         g.repath = 0.;
         g.aim = 0.;
+        if matches!(mind, Mind::Search | Mind::Investigate) {
+            // What was left of the time at his post is no time spent looking.
+            g.wait = 0.;
+        }
         if mind != Mind::Errand {
             g.task = None;
         }
@@ -400,8 +417,10 @@ impl Game {
             Mind::Suspicious => {
                 let g = &self.guards[i];
                 if g.since > 1.3 && g.hostile() && !g.machine() {
-                    // Go and look, unless it is unreachable or far away.
-                    let at = g.focus;
+                    // Go and look, unless it is unreachable or far away. Something on a beam or
+                    // under the ceiling is looked at from below.
+                    let at = self.underneath(g.focus);
+                    let g = &self.guards[i];
                     let near = (at - g.b.p).len() < 28.;
                     if near && level().nav.connected(g.b.p, at) {
                         self.think(i, Mind::Investigate);
@@ -434,7 +453,7 @@ impl Game {
                 }
             }
             Mind::Flee => {
-                if self.guards[i].path.is_empty() && self.guards[i].since > 0.5 {
+                if self.guards[i].path.is_empty() && self.guards[i].since > DAZE {
                     self.think(i, Mind::Cower);
                 }
             }
@@ -482,6 +501,7 @@ impl Game {
         self.revoke();
         if self.alarm <= 0. {
             self.heat = (self.heat + 1).min(3);
+            self.tally.alarms += 1;
             self.sounds.push(Cue::Alarm(from));
         }
         self.alarm = 22.;
@@ -608,6 +628,7 @@ impl Game {
                 if self.go(i, goal, stats.walk * 1.5, dt) {
                     // Arrived: look left and right for a moment.
                     self.glance(i, dt);
+                    self.understand(i);
                     let g = &mut self.guards[i];
                     g.wait += dt;
                     if g.wait > 3.2 {
@@ -629,12 +650,13 @@ impl Game {
                     self.fight(i, dt);
                 }
             }
-            Mind::Flee if !g.drill && !g.boss && g.path.is_empty() && g.since < self.startled(i) + dt => {
-                let (late, to) = (g.since >= self.startled(i), (g.focus - g.b.p).flat());
+            Mind::Flee if !g.drill && !g.boss && !g.freed && g.path.is_empty() && g.since < DAZE => {
+                let (late, to) = (g.since >= self.startled(i) && self.ways > 0, (g.focus - g.b.p).flat());
                 self.halt(i, dt);
                 self.turn(i, to.unit(), dt, 7.);
                 self.guards[i].motion.set(Act::Alert);
                 if late {
+                    self.ways -= 1;
                     self.run_away(i);
                 }
             }
@@ -677,7 +699,6 @@ impl Game {
     fn glance(&mut self, i: usize, dt: f32) {
         let g = &self.guards[i];
         let a = g.home.0 + (g.since * 0.9).sin() * 1.3 + g.known.2;
-        // After a Glitch, glances go up towards ledges and balconies too.
         self.turn(i, V(a.sin(), 0., a.cos()), dt, 2.2);
         self.halt(i, dt);
         self.guards[i].motion.set(Act::Alert);
@@ -698,7 +719,14 @@ impl Game {
         }
         // Plan a route when there is none, or when the goal moved.
         let moved = (g.goal - goal).len() > 1.2;
-        if (g.path.is_empty() || moved) && g.repath <= 0. {
+        let due = (g.path.is_empty() || moved) && g.repath <= 0.;
+        if due && self.ways <= 0 && g.path.is_empty() {
+            // Others think faster. It is his turn in one of the next steps.
+            self.halt(i, dt);
+            return false;
+        }
+        if due && self.ways > 0 {
+            self.ways -= 1;
             g.repath = 0.7;
             g.goal = goal;
             // Around a fire if there is a way, or else up to it. The same for crates that
@@ -721,11 +749,16 @@ impl Game {
         }
         while let Some(p) = g.path.last() {
             let d = *p - g.b.p;
-            if d.flat().len() < 0.3 && d.1.abs() < 1.2 {
-                g.path.pop();
-            } else {
+            if d.flat().len() >= 0.3 || d.1.abs() >= 1.2 {
                 break;
             }
+            // Whoever turns a hand's breadth too early walks against the frame of the door, so
+            // the last bit counts where the next stretch is not free yet from here.
+            let ahead = g.path.len().checked_sub(2).map(|k| g.path[k]);
+            if d.flat().len() > 0.1 && speed < 3. && g.stuck < 0.25 && ahead.is_some_and(|q| !level().nav.walkable(g.b.p, q)) {
+                break;
+            }
+            g.path.pop();
         }
         let Some(&next) = g.path.last() else {
             self.halt(i, dt);
@@ -840,7 +873,9 @@ impl Game {
             self.speak(i, Bark::Lost);
         }
         let g = &self.guards[i];
-        if checked >= SPOTS + self.heat as usize || g.since > GIVE_UP {
+        // Two of them see more, and need fewer places.
+        let spots = SPOTS + self.heat as usize - self.partnered(i).is_some() as usize;
+        if checked >= spots || g.since > GIVE_UP {
             let g = &mut self.guards[i];
             g.blinked = false;
             g.alert = 0.;
@@ -848,13 +883,20 @@ impl Game {
             self.think(i, Mind::Routine);
             return;
         }
+        if checked > 0 && self.cover(i, dt) {
+            return;
+        }
+        let undecided = checked > 0 && self.guards[i].wait <= 0. && self.guards[i].path.is_empty() && self.guards[i].repath <= 0.;
+        if undecided && self.ways <= 0 {
+            return self.halt(i, dt);
+        }
         // First the place itself, then others nearby. The choice is random but
         // repeatable. After a Glitch, higher places are searched first.
         let goal = if checked == 0 {
             known
         } else if self.guards[i].role == Role::Drone {
             known + V((checked as f32 * 2.4).sin() * 7., 3., (checked as f32 * 2.4).cos() * 7.)
-        } else if self.guards[i].wait <= 0. && self.guards[i].path.is_empty() {
+        } else if undecided {
             let far = 6. + checked as f32 * 2.5;
             // Up in the air or behind a railing there is no floor to start from. Then they look
             // around where they are standing.
@@ -862,6 +904,11 @@ impl Game {
             let mut ring = level().nav.ring(from, 3., far, far * if blinked { 3. } else { 1.6 });
             // Nobody hides where a crate stands.
             ring.retain(|q| self.boxes.iter().all(|c| (c.p - *q).flat().len() > 1. || (c.p.1 - q.1).abs() > 1.5));
+            // And where a colleague is looking already, nobody needs a second one.
+            let taken = self.partnered(i).map(|j| self.guards[j].goal);
+            if ring.iter().any(|q| taken.is_none_or(|t| (t - *q).len() > vigil::APART)) {
+                ring.retain(|q| taken.is_none_or(|t| (t - *q).len() > vigil::APART));
+            }
             let pick = |q: &V| {
                 let luck = chance((q.0 * 31. + q.2 * 17.) as i32 as u32 ^ (i * 97 + checked) as u32);
                 luck + if blinked { (q.1 - known.1).clamp(0., 6.) * 0.3 } else { 0. }
@@ -875,11 +922,18 @@ impl Game {
         };
         let speed = self.guards[i].role.stats().walk * HURRY;
         if self.go(i, goal, speed, dt) {
-            self.glance(i, dt);
+            if self.guards[i].wait <= 0. {
+                self.guards[i].aloft = self.rafters(i);
+            }
+            let up = self.comb(i, dt);
+            if !up {
+                self.glance(i, dt);
+            }
             let g = &mut self.guards[i];
             g.wait += dt;
-            if g.wait > LOOK {
+            if g.wait > if up { vigil::COMB } else { LOOK } {
                 g.wait = 0.;
+                (g.aloft, g.cover) = (None, 0.);
                 g.checked += 1;
                 g.path.clear();
                 g.repath = 0.;
@@ -1158,7 +1212,7 @@ impl Game {
     // --- bodies and voices --------------------------------------------------
 
     /// Physics for one character, conscious or not.
-    fn move_body(&mut self, i: usize, dt: f32, scene: &[Block]) {
+    pub fn move_body(&mut self, i: usize, dt: f32, scene: &[Block]) {
         if self.sit(i, dt) {
             return;
         }

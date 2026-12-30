@@ -192,7 +192,7 @@ mod tests {
         })
     }
 
-    /// The player looks for the red point before anything else, so it may not hide.
+    /// Close by the light tells who that is, from wherever one comes.
     #[test]
     #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn every_rank_shows_a_light_to_every_side() {
@@ -203,11 +203,11 @@ mod tests {
             assert!(!fixed.is_empty(), "{look:?} has no lights");
             for k in 0..12 {
                 let (x, z) = (k as f32 * std::f32::consts::TAU / 12.).sin_cos();
-                let eye = V(x * 20., 1.62, z * 20.);
+                let eye = V(x * 5., 1.62, z * 5.);
                 let best = fixed
                     .iter()
                     .filter(|l| free(&a, l.at, (eye - l.at).unit()))
-                    .map(|l| beacon::strength(&beacon::Light { at: l.at, out: l.out, color: l.color, on: 1. }, (eye - l.at).unit(), 20.))
+                    .map(|l| beacon::strength(&beacon::Light { at: l.at, out: l.out, color: l.color, on: 1., reach: beacon::Reach::Worn(0.) }, (eye - l.at).unit(), 5.))
                     .fold(0., f32::max);
                 assert!(best > 0.08, "{look:?} is dark from {} degrees: {best}", k * 30);
             }

@@ -4,12 +4,26 @@ uniform sampler2D frame;    // this picture. Alpha: 1 for the fixed world, 2 and
 uniform sampler2D past;     // the average so far. Alpha: how many pictures are in it, less
                             // than zero where it shows a person
 uniform sampler2D depthMap;
-uniform vec3 size;          // of the picture. z: 0 when there is no average yet
-uniform vec3 nudge;         // how far this picture is off, in pixels. z: 1 if the camera stands still
+uniform vec3 size;          // of the average. z: 0 when there is none yet
+#ifdef GROW
+// This picture has fewer pixels than the average. Each of them has looked at a single point
+// of the world, and in the next picture at another one. A pixel of the average collects
+// those points that fall close to its own middle, and so sees more than any one picture.
+uniform vec3 grid;          // size of this picture, and that as a share of the average
+uniform sampler2D older,oldest;     // the two pictures before this one, as they were drawn
+uniform vec3 kept;          // whether there are any
+#define SHARP 5.            // how quickly a point counts less away from the middle of a pixel
+#define SOFT 2.3            // the same while things move and there is less time to collect them
+#define WIDE 1.6            // the same while hardly any points are there yet, in larger pixels
+#endif
+uniform vec3 nudge;         // how far this picture is off, in its own pixels. z: 1 if the camera stands still
 uniform vec3 ahead,right,up;                    // the line of sight through a pixel
 uniform vec3 since,oldAhead,oldRight,oldUp;     // back into the picture before
 #define MOVERS 48
 uniform vec3 moved[MOVERS]; // how far each person has come since then
+// The player's arms (wrists.rs): four stiff parts. How each moved, backwards, in three rows,
+// the line through its middle, and the lens now and then.
+uniform vec4 swing[12],bones[8],eyes;
 #define LONGEST 14.         // no more pictures than this in the average
 
 // Brightness and two colour differences. A box around the neighbours fits much tighter
@@ -39,29 +53,69 @@ vec3 crisp(vec2 at){
 }
 void main(){
     vec2 at=gl_FragCoord.xy,px=1./size.xy;
+#ifdef GROW
+    vec2 small=1./grid.xy,spot=at*px*grid.xy,cell=floor(spot-nudge.xy)+.5;
+    vec4 close=vec4(0.),near_=vec4(0.),around=vec4(0.);
+    float fits=1.;
+#endif
     // The neighbours: their average, their spread, and which one is closest.
     vec3 mid=vec3(0.),sum=vec3(0.),squares=vec3(0.),low=vec3(1.e9),high=vec3(-1.e9);
     float near=2.,who=1.;
     vec2 from=vec2(0.);
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-        vec2 o=vec2(float(x),float(y)),uv=(at+o)*px;
+        vec2 o=vec2(float(x),float(y));
+#ifdef GROW
+        vec2 uv=(cell+o)*small;
+#else
+        vec2 uv=(at+o)*px;
+#endif
         vec4 s=texture2D(frame,uv);
         // One broken pixel would spread over the whole picture.
         if(!(s.r+s.g+s.b<100000.))s.rgb=vec3(0.);
         vec3 c=split(press(max(s.rgb,vec3(0.))));
+#ifdef GROW
+        vec2 off=cell+o+nudge.xy-spot;
+        float far=dot(off,off);
+        close+=vec4(c,1.)*exp(-SHARP*far/(grid.z*grid.z));
+        near_+=vec4(c,1.)*exp(-SOFT*far/(grid.z*grid.z));
+        around+=vec4(c,1.)*exp(-WIDE*far);
+#else
         if(x==0&&y==0)mid=c;
+#endif
         sum+=c;squares+=c*c;
         low=min(low,c);high=max(high,c);
         float d=texture2D(depthMap,uv).r;
         // Edges move with the thing in front.
         if(d<near){near=d;from=o;who=s.a;}
     }
+#ifndef GROW
     sum/=9.;
     vec3 spread=sqrt(max(squares/9.-sum*sum,vec3(0.)));
+#endif
     // Where was this point in the picture before?
+#ifdef GROW
+    vec2 seen=(cell+from+nudge.xy)*small*size.xy;
+    // For the rain and all else that is drawn into the finished picture.
+    gl_FragDepth=texture2D(depthMap,cell*small).r;
+#else
     vec2 seen=at+from+nudge.xy;     // what this pixel really looks at
-    vec2 to=at;                     // the player's hands hang in front of the camera
+#endif
+    vec2 to=at;
     bool person=who>1.5,hands=near<.12;
+    if(hands){
+        float z=.03/(1.-near*10.*(1.-.03/8.));
+        vec4 q=vec4((seen*px*2.-1.)*eyes.xy*z,-z,1.);
+        // It belongs to the part whose middle is closest.
+        float best=1.e9;
+        vec3 then=q.xyz;
+        for(int i=0;i<4;i++){
+            vec3 a=bones[i*2].xyz,b=bones[i*2+1].xyz-a,c=q.xyz-a;
+            float far=length(c-b*clamp(dot(c,b)/max(dot(b,b),1.e-6),0.,1.));
+            if(far<best){best=far;then=vec3(dot(swing[i*3],q),dot(swing[i*3+1],q),dot(swing[i*3+2],q));}
+        }
+        vec2 old=then.xy/(eyes.zw*max(-then.z,.001));
+        to=at-(seen-(old*.5+.5)*size.xy);
+    }
     if(!hands){
         float t=(near-.12)/.88;
         float z=.05/(1.-t*(1.-.05/250.));
@@ -83,8 +137,36 @@ void main(){
         float a=texture2D(past,(floor(to)+.5)*px).a;
         // A person has walked on and uncovered this wall, or has just stepped in front of it.
         bool same=(a<0.)==(person||hands);
+#ifdef GROW
+        // At the rim it changes with every picture whose pixel is the nearest. One step to the
+        // side is close enough: started afresh again and again, the rim would be a saw. The wall
+        // next to it starts afresh, or it would keep a trace of what was in front of it.
+        for(int i=0;i<4&&!same&&(person||hands);i++){
+            vec2 o=i<1?vec2(1.5,0.):i<2?vec2(-1.5,0.):i<3?vec2(0.,1.5):vec2(0.,-1.5);
+            float b=texture2D(past,(floor(to+o)+.5)*px).a;
+            if(b<0.){same=true;a=b;}
+        }
+#endif
         count=same?abs(a):0.;
         old=split(press(crisp(to)));
+#ifdef GROW
+        // A strip of light or a cable thinner than these pixels slips between their points now
+        // and then. It would be taken for something that is gone. The two pictures before had
+        // their points elsewhere, so whatever is in one of the three belongs here.
+        // Not for people and arms: light slides over them, and there it has to be of this moment.
+        vec2 known=person||hands?vec2(0.):kept.xy;
+        float all=9.;
+        for(int i=0;i<5;i++){
+            vec2 o=i<1?vec2(0.):i<2?vec2(1.,0.):i<3?vec2(-1.,0.):i<4?vec2(0.,1.):vec2(0.,-1.);
+            vec2 back=(cell+o)*small,step_=(to-at)*px;
+            vec3 a=split(press(max(texture2D(older,back+step_).rgb,vec3(0.))))*known.x;
+            vec3 b=split(press(max(texture2D(oldest,back+2.*step_).rgb,vec3(0.))))*known.y;
+            sum+=a+b;squares+=a*a+b*b;
+        }
+        all+=5.*(known.x+known.y);
+        sum/=all;
+        vec3 spread=sqrt(max(squares/all-sum*sum,vec3(0.)));
+#endif
         // How far the past may differ from what is around here now. Tight while things move,
         // loose while everything stands still: thin things are missed by some pictures.
         float drift=clamp(length(to-at)*2.,0.,1.);
@@ -99,11 +181,24 @@ void main(){
             old=sum+off/worst;
             // What had to be bent does not deserve much trust.
             count=min(count,LONGEST/worst);
+#ifdef GROW
+            fits=1./worst;
+#endif
         }
     }
+#ifdef GROW
+    // The count is made of points here, and a point far from the middle is only part of one.
+    close=mix(close,near_,moving);
+    float gain=max(close.a,.02);
+    mid=mix(around.rgb/around.a,close.rgb/max(close.a,1.e-4),clamp(count*.5,0.,1.)*fits*step(.001,close.a));
+    if(count<=0.){count=.3;gain=.3;old=mid;}
+    else count=min(count+gain,mix(LONGEST,7.,moving));
+    vec3 done=unpress(join(mix(old,mid,min(gain/count,1.))));
+#else
     // Moving a picture blurs it a little every time, so a moving one forgets sooner.
     count=min(count+1.,mix(LONGEST,7.,moving));
     vec3 done=unpress(join(mix(old,mid,1./count)));
+#endif
     gl_FragData[0]=vec4(done,person||hands?-count:count);
     // smooth.frag looks for stairs only where the average is still young.
     gl_FragData[1]=vec4(done,clamp((count-1.)/3.,0.,1.));

@@ -11,9 +11,9 @@ Director Elias Voss sold the district's memories. Get into his tower, stop him, 
 | ![People living in the closed Meridian station](screenshots/hero-station.jpg) People living in the closed Meridian station | ![The gates in the lobby of the tower](screenshots/hero-lobby.jpg) The lobby of the tower |
 | ![A laboratory with a memory chair](screenshots/hero-laboratory.jpg) Where memories are taken out | ![Director Voss in his study](screenshots/hero-study.jpg) Director Voss in his study |
 
-All seven are straight from the engine, without the display. And this is some of what the sixth playtest build adds:
+All seven are straight from the engine, without the display. And this is some of what the seventh playtest build adds:
 
-![The new mask with its turret of lenses, the marker of a Glitch in ice and pink, a pull on the grapple, a guard through the lens of the mask, the grand piano, and the signs of the night market](screenshots/playtest-6.jpg)
+![The mist of pixels where a Glitch will end, the arrows on a ledge, the sign for a shot of the grapple that will fall, the arcade machine MOTH, a radio in the security office, and the page after the mission](screenshots/playtest-7.jpg)
 
 ## Play
 
@@ -25,11 +25,13 @@ On a laptop with two graphics cards `play.sh` asks for the NVIDIA card. If the p
 
 `./play.sh --rich` starts with enough credits, crystals and blueprints to install every upgrade. Good for trying things out.
 
-Use `./play.sh --low` on slower machines, or lower RESOLUTION and switch HIGH QUALITY off in the options. If the mouse is not captured under Wayland, try `SDL_VIDEODRIVER=x11 ./play.sh`.
+RESOLUTION in the options starts at AUTO: it draws fewer pixels only while the card is too slow for your display, and fills in the rest from the pictures before. SHARP always draws all of them, BALANCED, FAST and FASTEST ever fewer. Use `./play.sh --low` on slower machines, or switch HIGH QUALITY off. If the mouse is not captured under Wayland, try `SDL_VIDEODRIVER=x11 ./play.sh`.
 
 On other distributions: Rust 1.85 or newer, a C linker, SDL2 and libGL, then `cargo run --release --offline`.
 
 Quicksaves of older builds no longer load. Options carry over.
+
+The first start of a build works out the light of the city and keeps it in `~/.cache/null` (at most about 150 MB, safe to delete). Every later start is a second and a half shorter.
 
 ### A fresh copy from GitHub
 
@@ -77,7 +79,7 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | F3 | Refill health, Flux, rounds and car batteries. Also brings you back after death |
 | F4 | Guards, cameras and machines ignore you |
 
-TESTING in the pause menu has these and more: endless Flux and rounds, the speed of time, all upgrades, credits, killing or waking the guards around you, and 34 places to jump to. A small label in the upper right corner names what is on. A quicksave keeps the switches, and a load never turns one off. A new game ends them, unless KEEP FOR A NEW GAME is on. The code is in `src/cheats.rs`. F1 to F4 cannot be moved to other keys.
+TESTING in the pause menu has these and more: endless Flux and rounds, the speed of time, all upgrades, credits, killing or waking the guards around you, and 35 places to jump to. A small label in the upper right corner names what is on. A quicksave keeps the switches, and a load never turns one off. A new game ends them, unless KEEP FOR A NEW GAME is on. The code is in `src/cheats.rs`. F1 to F4 cannot be moved to other keys.
 
 **Powers**
 
@@ -93,11 +95,21 @@ Buttons 4 and 5 are the two by the thumb. Holding means a quarter of a second, a
 
 **The grapple**, a round of the launcher
 
-A sign at the crosshair says what the claw would do. On the line: W pulls you up, S lets you down, A and D swing, Space leaps off with all the speed, C lets go. It also fetches crates, crystals and people. A miss costs nothing.
+A sign at the crosshair says what the claw would do. On the line: W pulls you up, S lets you down, A and D swing, Space leaps off with all the speed, C lets go. It also fetches crates, crystals and people.
+
+A shot past everything is not lost. The claw falls, and takes hold of the first thing it lands on: a roof, a railing, the street, somebody's shoulders. The line lies over the edges in between, and the pull follows it. The sign says so before you shoot, and a ring marks the place. Fire again or C calls the claw back while it falls. If nothing holds, it comes home and costs nothing.
 
 **The grand piano** in Voss's living room
 
 F sits down, F or Esc stands up. The lowest row of letters and the one with Q are the white keys, the rows above them the black ones, by position on any keyboard. Space is the pedal, the wheel changes the octave, up and down how hard you strike. People hear it.
+
+**Radios**, fourteen of them, from the noodle kitchen to the terrace of the penthouse
+
+F turns the dial: four stations, then off. A radio you have touched is loud. Within six metres of it nobody hears your steps, and guards come to switch it off. An EMP round silences it.
+
+**MOTH**, an arcade machine in the covered arcade on Market Row
+
+F steps up, F or Esc steps back. Space starts. WASD flies, Space folds the wings. Drink the light of the one lamp that burns before the cold wins, and keep away from the bats. The first record is worth a neural shard.
 
 ## The mission
 
@@ -146,8 +158,9 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Steam valves, car alarms, bottles, cans and vending machines. The third kick is free.
 - The ARC, last tool of the launcher. It has a battery instead of rounds. People faint after a moment and die if you go on. Cameras, drones, breakers and the locks of staff doors burn out. Glass stops it.
 - SHOCK rounds or the ARC and water, also under a sprinkler. A bottle held into a flame.
-- Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises.
-- The sheet of music on the piano.
+- Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises. The red lamps on helmets are plain close by and nearly gone from fifteen metres on: from afar a guard is a shape in the dark.
+- Guards who search. They comb the rafters with their flashlights, take turns when there are two of them, and wonder about broken panes, grilles and lamps.
+- The sheet of music on the piano, and THE LAST PIANO on 93.4.
 - Glitch itself. Jump many times in a row and it begins to notice you. Rest calms it.
 - Blood. Killing leaves marks on walls and floors, putting people to sleep does not. Rain washes it off. BLOOD in the options hides it.
 
@@ -160,7 +173,9 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 Blueprints and crystals pay for 29 upgrades. Wren on the radio can be switched off in the options.
 
-Saves and options are in `~/.config/null`.
+After the mission a page tells how you did it: six marks for craft, six for what you found, and your best results. A mission with a test function in it does not count.
+
+Saves, options and those `records` are in `~/.config/null`.
 
 ## How it is built
 
@@ -174,7 +189,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/westside.rs`, `src/eastside.rs`, `src/midway.rs` | The quarter around the start: pump works, Market Row, underpass and footbridge |
 | `src/westfront.rs`, `src/eastfront.rs`, `src/midfront.rs` | The same places in detail |
 | `src/backrooms.rs`, `src/clutter.rs` | Furniture, and what lies around |
-| `src/ai.rs`, `src/nav.rs`, `src/crowd.rs` | What characters notice, decide and how they walk |
+| `src/ai.rs`, `src/vigil.rs`, `src/nav.rs`, `src/crowd.rs` | What characters notice, decide and how they walk |
 | `src/hunter.rs`, `src/protector.rs` | The two special opponents |
 | `src/abilities.rs`, `src/glitch.rs`, `src/combat.rs` | Powers and fights |
 | `src/pounce.rs`, `src/plunge.rs`, `src/finisher.rs` | Drop assassinations: from an edge, out of a fall, and the scene that follows |
@@ -185,16 +200,19 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/veil.rs`, `src/hologram.rs`, `src/hologram.frag` | Blackout: the player as a hologram |
 | `src/stains.rs`, `src/splatter.rs` | Blood: where it lands, how it looks |
 | `src/rift.rs`, `src/nightmare.rs`, `src/visitors.glsl` | What Glitch looks like on the way, and who looks back at you |
-| `src/marker.rs`, `src/callout.rs`, `src/cryptogram.rs`, `src/cipher.rs`, `src/fault.rs` | The place you aim for, and the signal of yourself that stands there |
+| `src/marker.rs`, `src/callout.rs`, `src/mist.rs`, `src/cipher.rs`, `src/fault.rs` | The place you aim for, and the mist of pixels that rises there |
 | `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
 | `src/holds.rs`, `src/grasp.rs` | Which rung or edge each hand is on, and how the arm gets there |
 | `src/cuts.rs`, `src/streak.rs`, `src/reel.rs` | The five cuts of the blade, the smear behind it, and how a blow throws somebody |
 | `src/world.rs`, `src/latch.rs` | Power grid, doors and devices, and why nobody can be locked in |
-| `src/grapple.rs`, `src/claw.rs`, `src/tether.rs`, `src/towed.rs` | The grapple: its rules, its claw, its line, and what comes along on it |
+| `src/grapple.rs`, `src/stray.rs`, `src/claw.rs`, `src/tether.rs`, `src/towed.rs` | The grapple: its rules, what becomes of a miss, its claw, its line, and what comes along on it |
 | `src/optic.rs`, `src/oculus.rs`, `src/closer.rs` | The lens in the mask, and what it asks of everything far away |
 | `src/piano.rs`, `src/rooms/grand.rs`, `src/audio/piano.rs` | The grand piano: who plays, how it looks, how it sounds |
+| `src/radio.rs`, `src/audio/stations.rs` | The radios, and what their stations play |
+| `src/moth.rs`, `src/cabinet.rs` | The arcade machine: the game, and who stands in front of it |
+| `src/debrief.rs` | The page after the mission |
 | `src/blaze.rs`, `src/sprinkle.rs`, `src/steam.rs` | Fire, water and steam |
 | `src/loads.rs`, `src/toss.rs`, `src/vending.rs`, `src/motor.rs` | Hanging loads, bottles, vending machines, cars |
 | `src/chatter.rs`, `assets/script.txt` | Conversations, Wren and memories |
@@ -212,7 +230,8 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
 | `src/hall.rs`, `src/post.rs` | Drawing the tower, glow and smooth edges |
 | `src/hidden.rs`, `src/meter.rs` | Leaves out walls nobody sees, and a stopwatch for the parts of a picture |
-| `src/steady.rs`, `src/steady.frag` | Averages each picture with the ones before it, so that cables, fences and railings stay calm while you move |
+| `src/steady.rs`, `src/steady.frag` | Averages each picture with the ones before it, so that cables, fences and railings stay calm while you move, and fills in what was not drawn |
+| `src/pace.rs`, `src/kept.rs` | Chooses how many pixels are drawn, and keeps the light of the city for the next start |
 | `src/actor.rs`, `src/motion.rs` | Animated people |
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
 | `src/arms.rs`, `src/arm_left.rs`, `src/arm_right.rs`, `src/arm_climb.rs` | The arms in front of the camera, five fingers each. One file per job |
@@ -231,7 +250,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 748 tests, among them whole missions with real key presses. 24 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
+| `dev/test` | 809 tests, among them whole missions with real key presses. 27 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
 | `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |
@@ -249,9 +268,10 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 ## Known limits
 
 - One mission. Collision uses upright boxes, so crates do not tumble.
-- The fifth build is prettier and slower than the fourth: 85 pictures a second at 2560x1600 and FULL on an RTX 5070 Laptop instead of 107, and the start takes about three seconds longer.
+- The street is held up by the processor, at about five milliseconds a picture on a fast one. Fewer pixels help little there.
 - During a cut the left hand leaves the picture for a moment.
-- When an alarm sends many guards off at once, a single picture can take a few thousandths of a second longer.
+- The sign for a falling claw is wrong now and then: once in a hundred misses in a test.
+- On a roof nobody can reach, a loud radio plays on. After six tries the guards have got used to it.
 - The coat passes through walls and furniture. In third person the gloves are the old ones.
 - The ARC does not show in mirrors. A veiled player does.
 - Looking straight down with a wide field of view shows two pale strips of the hood.

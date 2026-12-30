@@ -405,6 +405,7 @@ impl Rehearsal<'_> {
             (g.slow > 0., "overclocked"),
             (g.remote.is_some(), "watching a camera"),
             (g.piano.seated, "at the piano"),
+            (g.cabinet.held, "at the arcade machine"),
             (g.cheats.fly, "flying"),
             (g.third, "third person"),
             (g.menu, "MENU"),

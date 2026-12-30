@@ -47,9 +47,9 @@ pub fn notes() -> &'static [Note] {
     NOTES.get().map_or(&[], |n| n)
 }
 
-/// The notes for a test, which has the time to wait.
-#[cfg(test)]
-pub fn wait() -> &'static [Note] {
+/// The notes for whoever has the time to wait: a thread that writes the program of a radio
+/// (stations.rs), or a test.
+pub fn ready() -> &'static [Note] {
     NOTES.get_or_init(unpack)
 }
 
@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn the_piano_is_in_tune_and_no_key_sticks_out() {
-        let notes = wait();
+        let notes = ready();
         assert_eq!(notes.len(), 66);
         for n in notes {
             assert!(n.data.iter().flatten().all(|x| x.abs() < 32700), "{} is cut off", n.key);

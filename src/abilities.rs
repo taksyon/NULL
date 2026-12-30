@@ -208,6 +208,7 @@ impl Game {
         self.sounds.push(cue);
         self.poise.casts(i, self.waves.last().is_some_and(|w| w.kind == shock::Blow::Pull));
         self.energy -= cost;
+        self.tally.casts[i.min(4)] += 1;
     }
 
     /// Hack the device or enemy closest to the crosshair.

@@ -92,18 +92,19 @@ fn person(batch: &mut Batch, p: V, face: V, gait: &Gait, prone: bool) {
     let side = V(-face.2, 0., face.0);
     let place = |q: V| p + side * q.0 + Y * q.1 + face * q.2;
     let low = Y * -gait.drop();
+    // Not `tube`: it makes up to forty sides out of these, for a shadow with a soft rim.
     for s in [-1., 1.] {
         let leg = gait.leg(s);
-        tube(batch, place(leg.hip), place(leg.knee), 0.1, 0.07, c, 7);
-        tube(batch, place(leg.knee), place(leg.ankle), 0.07, 0.05, c, 7);
+        prism(batch, place(leg.hip), place(leg.knee), 0.1, 0.07, c, 10);
+        prism(batch, place(leg.knee), place(leg.ankle), 0.07, 0.05, c, 10);
         // Arms swing against the legs.
         let swing = leg.ankle.2 * -0.6;
         let shoulder = place(V(s * 0.22, 1.42, 0.)) + low;
         let elbow = place(V(s * 0.29, 1.12, swing * 0.5)) + low;
-        tube(batch, shoulder, elbow, 0.06, 0.05, c, 7);
-        tube(batch, elbow, place(V(s * 0.24, 0.98, 0.2 + swing)) + low, 0.05, 0.04, c, 7);
+        prism(batch, shoulder, elbow, 0.06, 0.05, c, 10);
+        prism(batch, elbow, place(V(s * 0.24, 0.98, 0.2 + swing)) + low, 0.05, 0.04, c, 10);
     }
-    tube(batch, place(V(0., 0.88, 0.)), place(V(0., 1.46, 0.)) + low, 0.15, 0.2, c, 9);
+    prism(batch, place(V(0., 0.88, 0.)), place(V(0., 1.46, 0.)) + low, 0.15, 0.2, c, 12);
     oval(batch, place(V(0., 1.66, 0.02)) + low, V(0.11, 0.14, 0.11), c);
 }
 

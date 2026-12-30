@@ -157,12 +157,28 @@ mod tests {
     /// `NULL_DEMO=pull.wav dev/test -v heard_from_launch` writes it into a file, with a table.
     #[test]
     fn a_pull_is_heard_from_launch_to_latch() {
+        heard(crate::grapple::tests::before_a_house(), "NULL_DEMO");
+    }
+    /// The same for a shot into the sky: the drum brakes, the line sings as the claw falls,
+    /// it clatters down, scrapes, bites, and pulls. `NULL_STRAY=miss.wav` writes it.
+    #[test]
+    fn a_miss_is_heard_all_the_way_down() {
+        let mut g = crate::grapple::tests::yard(&[]);
+        crate::grapple::tests::look(&mut g, crate::V(0., 212., -20.));
+        let table = heard(g, "NULL_STRAY");
+        let mut from = 0;
+        for word in ["Cast", "Brake", "Clatter", "Scrape", "Bite", "Taut", "Latch"] {
+            from += table[from..].find(word).unwrap_or_else(|| panic!("no {word} in its place:\n{table}"));
+        }
+    }
+    /// Play it with everything around it, and tell what was heard when.
+    fn heard(mut g: crate::Game, file: &str) -> String {
         use crate::audio::{Listener, Mixer};
-        let (mut g, mut mixer) = (crate::grapple::tests::before_a_house(), Mixer::default());
+        let mut mixer = Mixer::default();
         let mut all: Vec<f32> = Vec::new();
         let mut table = String::new();
         let mut silent = 0;
-        for step in 0..(3.2 * 120.) as i32 {
+        for step in 0..(5.2 * 120.) as i32 {
             if step == 60 {
                 g.attack(false);
             }
@@ -178,7 +194,7 @@ mod tests {
             let mut out = vec![0.; 735];
             out.resize(if step % 2 == 0 { 736 } else { 734 }, 0.);
             mixer.mix(&mut out, 1., 0., &scene);
-            if g.grapple.phase == crate::grapple::Phase::Pull && loud(&out) < 0.004 {
+            if matches!(g.grapple.phase, crate::grapple::Phase::Pull | crate::grapple::Phase::Fall) && loud(&out) < 0.004 {
                 silent += 1;
             }
             all.extend(out);
@@ -188,10 +204,11 @@ mod tests {
             }
         }
         println!("{table}");
-        if let Ok(path) = std::env::var("NULL_DEMO") {
+        if let Ok(path) = std::env::var(file) {
             super::super::tests::write_wav(&path, &all);
         }
         assert!(all.iter().all(|x| x.abs() < 1.));
-        assert!(silent < 4, "the line pulls and nothing is heard");
+        assert!(silent < 4, "the line runs and nothing is heard:\n{table}");
+        table
     }
 }
