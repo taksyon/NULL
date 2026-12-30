@@ -405,6 +405,20 @@ impl Joints {
         (0..5).filter(|i| on(*i)).count() >= 2 || on(KNEE) as u8 + on(KNEE + 1) as u8 + on(HEAD) as u8 + (0..5).any(on) as u8 >= 2
     }
 
+    /// Bring all joints to where a body on a floor at height `floor` can have them, without
+    /// any time passing. For poses that somebody has drawn: otherwise the first step does the
+    /// same with a jerk.
+    pub fn settle(&mut self, floor: f32) {
+        for _ in 0..ROUNDS * 3 {
+            for tie in BONES.iter().chain(&LIMITS) {
+                self.pull(*tie);
+            }
+            self.bend();
+            for (p, r) in self.p.iter_mut().zip(THICK) {
+                p.1 = p.1.max(floor + r);
+            }
+        }
+    }
     /// Bring two joints back to a possible distance.
     fn pull(&mut self, (a, b, short, long): Tie) {
         let d = self.p[b] - self.p[a];

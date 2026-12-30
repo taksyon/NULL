@@ -33,10 +33,10 @@ extern "C" {
 }
 const FBO: u32 = 0x8d40;
 /// Fixed texture names and units: the sheet, the picture behind it, and the depth.
-const SHEET: u32 = 1010;
-const BEHIND: u32 = 1011;
-const DEEP: u32 = 1012;
-const UNIT: u32 = 44;
+const SHEET: u32 = slots::HOLOGRAM.name;
+const BEHIND: u32 = SHEET + 1;
+const DEEP: u32 = SHEET + 2;
+const UNIT: u32 = slots::HOLOGRAM.unit;
 const SCISSOR: u32 = 0x0c11;
 const MASK: u32 = 0x0c23;
 

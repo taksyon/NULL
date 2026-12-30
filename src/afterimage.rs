@@ -1,6 +1,7 @@
-//! The player's own afterimage, standing where a Glitch would end before the player
-//! gets there. This file poses and draws the body. marker.rs adds everything around
-//! it and decides about colours and pace, afterimage.vert and .frag take it apart.
+//! The player's own body where the player is not. As it arrives: how somebody stands who
+//! comes out of a Glitch on a floor, under a low ceiling, in midair or on a pipe
+//! (cryptogram.rs takes its picture). And as it stays behind where a Glitch began: three
+//! copies in cyan, acid green and hot pink that come apart, by afterimage.vert and .frag.
 use super::*;
 
 /// How the body arrives.
@@ -96,6 +97,13 @@ impl Hero {
 }
 
 impl Cast {
+    /// Draw the player as they arrive at `p`, looking along `way`: the same skin, cloth and
+    /// light as everybody else. The caller has chosen the target and the lamps.
+    pub(in super::super::super) unsafe fn arrival(&self, g: &Game, how: Arrival, p: V, way: V, eye: V) {
+        let Some(hero) = &self.hero else { return };
+        let palette = hero.arrive(g, how, p, way.0.atan2(way.2));
+        self.submit(&hero.body, &palette, DYE, eye, false, [0.; 3], [0.; 4]);
+    }
     /// Draw the afterimage, once per colour. The caller has set `beat`, `light` and the
     /// blending. The body looks along `way`. `size` is how coarse the pieces are, `apart` how far the colours
     /// are from each other.

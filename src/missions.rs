@@ -92,6 +92,15 @@ impl Agent {
             let v = &self.0.g.guards[0];
             let (p, f) = (v.b.p, v.face.flat().unit());
             self.walk(p - f * 0.9);
+            // The map knows a point every metre or so. The last step goes by eye.
+            for _ in 0..40 {
+                let to = self.0.g.guards[0].b.p - self.0.g.b.p;
+                if to.len() > 2.6 || to.len() < 1.4 {
+                    break;
+                }
+                self.look(self.0.g.guards[0].b.p + Y * 1.3);
+                self.hold(&[W], 1. / 60.);
+            }
             let v = &self.0.g.guards[0];
             let near = v.b.p - self.0.g.b.p;
             if near.len() < 1.6 {

@@ -25,6 +25,11 @@ pub const TERRACE: Rect = [-5.5, 5.5, -21., -11.];
 pub const UNDER: Rect = [-2.6, 1.2, -21., -11.];
 /// Height of its ceiling.
 pub const HEAD: f32 = 3.3;
+/// The room of the gatekeeper beside it, and how high it is. A window looks out on the street.
+pub const BOOTH: Rect = [2.1, 4.5, -12.9, -11.25];
+pub const BOOTH_TOP: f32 = 2.95;
+/// Middle, width, sill and height of that window.
+pub const LOOKOUT: (f32, f32, f32, f32) = (3.225, 1.75, 1.08, 1.18);
 /// The switch house, 3 m high.
 pub const SWITCH: Rect = [-5., -2.2, -7., -5.];
 pub const SWITCH_TOP: f32 = 3.;
@@ -36,14 +41,15 @@ pub const DROP: (f32, f32) = (2.6, 4.2);
 pub const FRAMES: [f32; 2] = [-2.35, 1.75];
 
 /// What can be heard here, and how loud (listen.rs): the tubes in the underpass, water that
-/// drips from its ceiling, and the switches in their house.
-pub fn hums() -> [(V, audio::Hum, f32); 4] {
+/// drips from its ceiling, the switches in their house, and the last screen of the gatekeeper.
+pub fn hums() -> [(V, audio::Hum, f32); 5] {
     use audio::Hum::*;
     [
         (V(-0.7, 2.95, -12.4), Neon, 0.4),
         (V(-0.7, 2.95, -19.3), Neon, 0.3),
         (V(0.8, 0.1, -16.4), Water, 0.2),
         (V(-3.6, 1.4, -6.), Transformer, 0.5),
+        (V(3.0, 1.5, -12.6), Neon, 0.22),
     ]
 }
 /// Is this point below, in or right in front of the terrace, or on the footbridge?
@@ -59,7 +65,30 @@ pub fn build(l: &mut Level) {
     l.zones.insert(0, Zone { name: "UNDERPASS", min: V(a, -0.3, n), max: V(z, HEAD, s), echo: 0.8, open: 0.25 });
     // Left and right of the underpass. What rests on them is still a `Stack` (level.rs).
     l.solid(Brick, V(w, 0., n), V(a, HEAD, s));
-    l.solid(Brick, V(z, 0., n), V(e, HEAD, s));
+    // The gatekeeper has left, and the light is still on. One can get in through his window, and
+    // out again the same way.
+    let [bw, be, bn, _] = BOOTH;
+    l.solid(Brick, V(z, 0., n), V(e, HEAD, bn));
+    l.solid(Brick, V(z, 0., bn), V(bw, HEAD, s));
+    l.solid(Brick, V(be, 0., bn), V(e, HEAD, s));
+    l.solid(Brick, V(bw, BOOTH_TOP, bn), V(be, HEAD, s));
+    let (at, w, sill, h) = LOOKOUT;
+    l.wall(Brick, X, s - 0.125, (bw, be), (0., BOOTH_TOP), 0.25, Circuit::Street, &[window(at, w, sill, h)]);
+    l.slab(Tile, BOOTH, 0.012, 0.012, &[]);
+    // His desk stands below the window.
+    l.solid(Fitting, V(bw, 0., s - 0.80), V(be, 0.86, s - 0.25));
+    l.zones.insert(0, Zone { name: "GATE OFFICE", min: V(bw, -0.3, bn), max: V(be, BOOTH_TOP, s - 0.25), echo: 0.15, open: 0.05 });
+    l.lamps.push(Lamp {
+        p: V(2.75, 1.72, -11.9),
+        color: 0xffc27a,
+        reach: 5.,
+        power: 1.3,
+        circuit: Circuit::Street,
+        min: V(bw, -0.1, bn),
+        max: V(be, BOOTH_TOP, s + 2.5),
+        form: Form::Glow,
+        flicker: 0.,
+    });
     l.solid(Steel, V(SWITCH[0], 0., SWITCH[2]), V(SWITCH[1], SWITCH_TOP, SWITCH[3]));
 
     // --- The footbridge ---
@@ -105,6 +134,26 @@ pub fn build(l: &mut Level) {
     ]);
 }
 
+/// What people have left in and beside the underpass. It is dry and lit all night, so somebody
+/// sleeps here. See clutter.rs for how the lists work.
+pub fn furnish(l: &mut Level) {
+    use crate::clutter::{put, Piece::*};
+    const S: f32 = 0.;
+    const E: f32 = 90.;
+    const W: f32 = -90.;
+    // The room of the gatekeeper.
+    put(l, 0., &[
+        (Chair, 3.12, -12.34, 24.), (Lamp, 2.55, -11.58, 150.), (Thermos, 2.86, -11.46, 40.), (Papers, 3.3, -11.56, 8.),
+        (Clipboard, 3.72, -11.52, -20.), (Clock, 3.62, -12.9, S), (Boots, 4.25, -12.68, 10.),
+    ]);
+    // The underpass: notices in layers, and below them a bed of blankets.
+    put(l, 0., &[
+        (Notices, -2.55, -12.75, E), (Oldnotices, -2.55, -14.05, E), (Missing, -2.55, -15.1, E), (Curfew, -2.55, -17.1, E),
+        (Blanket, -2.02, -15.75, 3.), (Suitcase, -2.4, -14.55, 86.), (Bag, -2.2, -17.0, 40.), (Boots, -1.86, -14.62, 70.),
+        (Oldnotices, 1.15, -13.0, W), (Recall, 1.15, -14.1, W), (LostCat, 1.15, -14.85, W), (Cardboard, 1.1, -15.95, W),
+    ]);
+}
+
 /// Who is here.
 pub fn people(l: &mut Level) {
     use Act::*;
@@ -119,7 +168,7 @@ pub fn people(l: &mut Level) {
         l.cast.push(Spawn { role: Role::Civilian, look: Look::Civilian(look), route: vec![post(p.0, p.1, p.2, face.0, face.2, 90., act)] });
     };
     // Somebody under the awning of the canteen, between two shifts.
-    one(134, V(-5.6, 0., 9.3), V(1., 0., 0.35), Idle);
+    one(134, V(-5.74, 0., 13.3), V(1., 0., -0.25), Idle);
     // Somebody on the bridge who watches the street.
     one(131, V(-0.9, 4., -7.35), V(0.15, 0., 1.), Idle);
 }
@@ -307,6 +356,29 @@ mod tests {
         }
     }
 
+    /// Through the broken window into the room of the gatekeeper, and out again the same way.
+    #[test]
+    fn whoever_climbs_into_the_gate_office_gets_out_again() {
+        let mut g = quiet();
+        g.shatter_near(V(LOOKOUT.0, 1.6, TERRACE[3] - 0.1), 1.2, 1.);
+        g.b = body(V(LOOKOUT.0, 0.02, -10.2));
+        let mut keys = [0; 512];
+        let mut go = |g: &mut Game, yaw: f32, goal: f32| {
+            g.yaw = yaw;
+            for t in 0..120 * 8 {
+                // Forward and crouched, with a jump every second.
+                (keys[26], keys[224], keys[44]) = (1, 1, (t % 120 > 60 && t % 120 < 90) as u8);
+                g.tick(1. / 120., &keys);
+                if (g.b.p.2 - goal).abs() < 0.3 && g.b.ground {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(go(&mut g, 0., -12.3), "stays outside at {:?}", g.b.p);
+        assert!(go(&mut g, std::f32::consts::PI, -9.6), "locked in at {:?}", g.b.p);
+        assert_eq!(g.hp, 100.);
+    }
     /// No room is dead silent: something hums, drips or simmers in each of them.
     #[test]
     fn every_room_of_the_quarter_has_a_sound() {

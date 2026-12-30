@@ -1221,13 +1221,14 @@ impl Game {
         if loud && (at - self.b.p).len() < 24. {
             let floor = self.floor_at(at);
             self.sounds.push(Cue::GuardStep(at, floor));
+            self.crunch_at(at);
         }
         // Falls kill, and heavy landings are heard.
         if ground && fall < -13. {
             self.sounds.push(Cue::Body(at));
             self.noise.push((at, 9.));
             // Glass gives way under a falling body.
-            self.shatter_near(at, 0.4);
+            self.shatter_near(at, 0.4, 6.);
             self.strike(i, 9, O, false);
         }
         if at.1 < -14. && self.guards[i].hp > 0 {

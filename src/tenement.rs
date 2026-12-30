@@ -56,8 +56,18 @@ impl Face {
     }
     /// Text with its middle at `u` and its upper edge at `y`.
     fn text(&self, b: &mut Builder, u: f32, y: f32, d: f32, s: &str, size: f32, color: u32) {
+        if neon::find(s).is_none() {
+            return signwriter::display(&mut self.bench(b, u, y), Z * d, s, size, color);
+        }
         let wide = (s.len() as f32 * 6. - 1.) * size;
         b.letters(self.at(u - wide * 0.5, y, d), self.right, s, size, color);
+    }
+    /// The same with a brush.
+    fn paint(&self, b: &mut Builder, u: f32, y: f32, s: &str, size: f32, tint: u32) {
+        signwriter::write(&mut self.bench(b, u, y), Z * 0.012, s, size, tint, 0.5);
+    }
+    fn bench<'a>(&self, b: &'a mut Builder, u: f32, y: f32) -> carpenter::Bench<'a> {
+        carpenter::Bench::new(b, self.at(u, y, 0.), self.out.0.atan2(self.out.2).to_degrees())
     }
 }
 
@@ -82,7 +92,7 @@ fn front(b: &mut Builder, f: Flat) {
         w.slab(b, (-0.8, 1.2, 0.025), (0.8, 1.29, 0.032), Paint(PLASTER, 0x8c2226, 1.));
         w.slab(b, (-0.11, 1.12, 0.032), (0.11, 1.38, 0.04), Paint(PLASTER, 0x9a8f80, 1.));
         w.slab(b, (0.62, 1.42, 0.02), (0.68, 1.48, 0.05), Paint(GLOW, 0xc02a22, 1.));
-        w.text(b, 0., 2.9, 0.012, &name, 0.022, 0x4a4f50);
+        w.paint(b, 0., 2.9, &name, 0.026, 0x8a8a7c);
     }
     if let Some(p) = f.window() {
         let w = Face::new(p + f.out() * 0.1, f.out());
@@ -200,7 +210,7 @@ fn stairs(b: &mut Builder) {
         // The storey, painted next to where the stairs arrive.
         if i > 0 {
             let w = if east { Face::new(V(48.8, y, -31.9), X) } else { Face::new(V(59.2, y, -31.2), X * -1.) };
-            w.text(b, 0., 2.6, 0.01, &format!("L{i}"), 0.1, 0x8a7a52);
+            w.paint(b, 0., 2.6, &format!("L{i}"), 0.1, 0x9a8a5e);
         }
     }
 }

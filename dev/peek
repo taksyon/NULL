@@ -33,18 +33,22 @@ LONG = 170
 # added here. The words are what one would look for, not the exact file names.
 AREAS = [
     ("Start here", "main game store math settings keys tests"),
-    ("What the player can do", "abilities glitch combat cuts rounds arc plunge pounce finisher heave ragdoll droop cramp reel toss guest cheats veil shock"),
-    ("Moving", "physics pipes lines holds airways boom headwork moves"),
+    ("What the player can do", "abilities glitch combat cuts rounds arc plunge pounce finisher assassin score arteries heave ragdoll droop cramp reel toss guest cheats veil shock"),
+    ("Moving", "physics pipes lines holds footing airways boom headwork moves"),
     ("Characters", "ai nav crowd seats hunter protector vermin chatter scan torch"),
+    ("The city around it, the sky, the rain", "skyline rooftops roofing halos ledwall traffic downpour stencil"),
+    ("Laboratories and archive", "rooms/gear rooms/parts rooms/labware rooms/serverware rooms/custody rooms/passages rooms/stores rooms/tree rooms/airy rooms/overhead prints prints_map"),
     ("The place", "level district homes westside westfront eastside eastfront midway midfront backrooms clutter outskirts mission"),
+    ("The rooms of the tower", "rooms/plans rooms/looks rooms/plan_lobby rooms/look_lobby rooms/plan_offices rooms/look_offices rooms/office_kit rooms/doorways rooms/plan_labs rooms/look_labs rooms/plan_archive rooms/look_archive rooms/plan_garden rooms/look_garden rooms/plan_penthouse rooms/look_penthouse rooms/look_roof rooms/look_vault rooms/joinery rooms/stemware rooms/plan_under rooms/look_under rooms/look_hall rooms/look_sump rooms/look_station rooms/look_carriage rooms/look_camp rooms/plan_works rooms/look_works rooms/look_service rooms/look_plant rooms/ironwork"),
     ("Things that react", "world blaze sprinkle steam hearth loads vending motor storm incidents stains glimmer"),
-    ("Turning boxes into architecture", "geometry mesh surface fittings outfit stacks tenement rigging wiring scraps rungs sheetmetal props pickups litter neon assets"),
-    ("Drawing a picture", "render light hall city post steady lamps bake shades contact beams echo looking_glass hidden meter hud letters testing"),
-    ("Effects", "arclight blasts flames plumes breeze splatter streak gravity rift nightmare marker afterimage sights feed glow hologram"),
-    ("People on screen", "actor motion gait skin armor hero poise ownbody"),
-    ("The player's arms", "arms arm_left arm_right arm_climb lefthand righthand shove heft grasp clinch raised headlock launcher sleeve arsenal"),
+    ("Turning boxes into architecture", "geometry distant mesh surface paving fittings carpenter outfit stacks tenement rigging wiring fixings scraps rungs sheetmetal props pickups litter garage backstreet ironwork signwriter freight slender neon assets"),
+    ("Drawing a picture", "render light hall city post steady lamps beacon cityglow fixtures murk bake gleam traces skins shades contact beams echo puddle hidden storeys screens meter hud callout letters testing"),
+    ("Windows and mirrors", "glazing frames panes mirrored outlook enamel looking_glass"),
+    ("Effects", "arclight blasts flames plumes breeze splatter gore shards splinters cracks wade ledges streak gravity rift nightmare marker cipher cryptogram afterimage sights feed glow hologram"),
+    ("People on screen", "actor thin roots squad habit soles telephone worklight motion gait skin armor throes hero poise ownbody machines"),
+    ("The player's arms", "arms arm_left arm_right arm_climb lefthand righthand shove heft grasp clinch raised headlock knifework launcher sleeve arsenal"),
     ("Sound", "audio listen audio/bank audio/cues audio/voice audio/mixer audio/dsp audio/reverb audio/beds audio/far audio/arcing audio/rush audio/score audio/speaker audio/tests"),
-    ("Pictures and scripts for checks", "tour portrait arcshots duet together rehearsal missions stress stage title briefing"),
+    ("Pictures and scripts for checks", "tour footage portrait folk arcshots breakage ambush duet together rehearsal missions stress stage title briefing"),
 ]
 
 
@@ -240,7 +244,7 @@ def purpose(path):
     lines = []
     text = path.read_text(errors="replace")
     if path.suffix == ".py":
-        m = re.match(r'(?:#!.*\n)?"""(.*?)(\n\s*\n|""")', text, re.S)
+        m = re.match(r'(?:#![^\n]*\n)?"""(.*?)(\n\s*\n|""")', text, re.S)
         return sentence(m[1]) if m else ""
     for line in text.split("\n")[:60]:
         s = line.strip()

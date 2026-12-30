@@ -4,9 +4,13 @@
 //! the current directory. tools/tour.py turns them into a contact sheet. A name
 //! after the flag (`--tour lobby`) limits the run to matching viewpoints. Any other place
 //! can be photographed without compiling: `at=0,1.6,19,0,2,-30` has the eyes at the first
-//! three numbers and looks at the last three.
+//! three numbers and looks at the last three. `open=` instead of `at=` takes all panes out of
+//! their frames first: whoever cannot tell the two pictures apart cannot see the glass. With
+//! `,calm` behind the numbers the option LIGHTNING / SOFT is on.
 use super::*;
 use crate::motion::{Act, Look};
+#[path = "footage.rs"]
+mod footage;
 
 /// A place to stand and a point to look at. The mission runs for a few seconds
 /// first, so that people are on their way and doors have settled.
@@ -277,9 +281,9 @@ fn stops() -> Vec<Stop> {
         stop("pipe-roof", V(-22.6, 23.5, -30.), V(-18., 24.6, -33.5)),
         stop("pipe-arm", V(17.5, 27.6, -35.0), V(21.5, 25.6, -36.1)),
         stop("pipe-scaffold-top", V(24.5, 24.6, -42.), V(20.6, 22.6, -40.)),
-        stop("pipe-stack", V(-3.90, 1.62, 3.60), V(-6.50, 2.60, 2.70)),
+        stop("pipe-stack", V(-3.90, 1.6, 3.60), V(-6.50, 2.60, 2.70)),
         stop("pipe-express", V(14.10, 1.62, -1.40), V(15.00, 2.60, -4.00)),
-        stop("pipe-west", V(-23.20, 1.62, 7.70), V(-20.60, 2.60, 8.60)),
+        stop("pipe-west", V(-23.20, 1.6, 7.70), V(-20.60, 2.60, 8.60)),
         stop("pipe-tall", V(-16.10, 9.62, -14.90), V(-13.50, 10.60, -14.00)),
         stop("pipe-cargo", V(16.10, 1.62, 12.25), V(13.50, 2.20, 11.35)),
         stop("pipe-glass", V(-20.60, 1.62, -34.40), V(-18.00, 2.60, -33.50)),
@@ -461,7 +465,7 @@ fn stops() -> Vec<Stop> {
         // Nobody may glow where there is no light: hiding depends on it.
         Stop { setup: |g| { lined_up(g, &[Look::Civilian(1), Look::Executive(0), Look::Warden], V(-7.5, 5., -45.), Z, 0.7); g.power[Circuit::Offices as usize] = false; }, ..stop("people-dark-office", V(-7.3, 6.62, -42.6), V(-7.5, 6.3, -45.)) },
         // Eyes closed: in the middle of a blink, and on the floor for good.
-        Stop { setup: |g| { lined_up(g, &[Look::Civilian(1)], V(5.2, 0.3, -38.4), X * -1., 0.); let b = g.guards.iter_mut().find(|b| b.look == Look::Civilian(1) && b.b.p.0 > 5.1).unwrap(); b.motion.time = actor::a_blink(6); }, ..stop("people-near-blink", V(4.6, 1.84, -38.26), V(5.2, 1.79, -38.4)) },
+        Stop { setup: |g| { lined_up(g, &[Look::Civilian(1)], V(5.2, 0.3, -38.4), X * -1., 0.); let (i, b) = g.guards.iter_mut().enumerate().find(|(_, b)| b.look == Look::Civilian(1) && b.b.p.0 > 5.1).unwrap(); b.motion.time = actor::a_blink(6 + (i + 1) * 7); }, ..stop("people-near-blink", V(4.6, 1.84, -38.26), V(5.2, 1.79, -38.4)) },
         Stop { setup: |g| { lined_up(g, &[Look::Scientist(0)], V(-0.9, 0.3, -60.), X, 0.); let b = g.guards.iter_mut().find(|b| b.look == Look::Scientist(0) && b.b.p.2 == -60.).unwrap(); b.motion.act = Act::Fall; b.motion.time = 4.; b.motion.blend = 1.; }, ..stop("people-near-fallen", V(-1.9, 1.35, -59.3), V(-2.5, 0.4, -60.)) },
         // So close that eyes, pores and single strands count.
         Stop { setup: |g| lined_up(g, &[Look::Voss], V(5.2, 0.3, -38.4), X * -1., 0.), ..stop("people-near-voss", V(4.6, 1.95, -38.26), V(5.2, 1.9, -38.4)) },
@@ -870,66 +874,67 @@ fn stops() -> Vec<Stop> {
             look_at: V(-6., 6.2, 4.),
             setup: |g| g.aim = true,
         },
-        // The marker itself, twice each: it looks different at every moment.
+        // The marker itself, twice each: as it is most of the time (-a), and while the figure
+        // breaks through (-b).
         Stop {
             name: "marker-street-a",
             eye: V(0., 1.6, 19.),
             look_at: V(1.5, 0., 12.5),
-            setup: |g| { g.aim = true; },
+            setup: |g| { calm(g, 0); },
         },
         Stop {
             name: "marker-street-b",
             eye: V(0., 1.6, 19.),
             look_at: V(1.5, 0., 12.5),
-            setup: |g| { g.aim = true; g.clock += 0.37; },
+            setup: |g| { broken(g, 3); },
         },
         Stop {
             name: "marker-close-a",
             eye: V(0., 1.6, 19.),
             look_at: V(0.4, 0., 16.6),
-            setup: |g| { g.aim = true; },
+            setup: |g| { calm(g, 4); },
         },
         Stop {
             name: "marker-close-b",
             eye: V(0., 1.6, 19.),
             look_at: V(0.4, 0., 16.6),
-            setup: |g| { g.aim = true; g.clock += 0.37; },
+            setup: |g| { broken(g, 3); },
         },
         Stop {
             name: "marker-far-a",
             eye: V(0., 1.6, 19.),
             look_at: V(0., 0.2, 2.),
-            setup: |g| { g.aim = true; g.owned[Upgrade::Range as usize] = true; },
+            setup: |g| { calm(g, 2); g.owned[Upgrade::Range as usize] = true; },
         },
         Stop {
             name: "marker-far-b",
             eye: V(0., 1.6, 19.),
             look_at: V(0., 0.2, 2.),
-            setup: |g| { g.aim = true; g.owned[Upgrade::Range as usize] = true; g.clock += 0.37; },
+            setup: |g| { broken(g, 5); g.owned[Upgrade::Range as usize] = true; },
         },
         Stop {
             name: "marker-ledge-a",
             eye: V(0., 1.6, 19.),
             look_at: V(0., 3.7, 12.),
-            setup: |g| { g.aim = true; },
+            setup: |g| { calm(g, 4); },
         },
         Stop {
             name: "marker-ledge-b",
             eye: V(0., 1.6, 19.),
             look_at: V(0., 3.7, 12.),
-            setup: |g| { g.aim = true; g.clock += 0.37; },
+            setup: |g| { broken(g, 7); },
         },
         Stop {
             name: "marker-air-a",
             eye: V(0., 5.6, 11.),
             look_at: V(-6., 6.2, 4.),
-            setup: |g| { g.aim = true; },
+            setup: |g| { calm(g, 2); },
         },
         Stop {
             name: "marker-air-b",
             eye: V(0., 5.6, 11.),
             look_at: V(-6., 6.2, 4.),
-            setup: |g| { g.aim = true; g.clock += 0.37; },
+            setup: |g| { broken(g, 2); },
         },
         Stop {
             name: "marker-poor-a",
@@ -938,34 +943,28 @@ fn stops() -> Vec<Stop> {
             setup: |g| { g.aim = true; g.energy = 0.; },
         },
         Stop {
-            name: "marker-poor-b",
-            eye: V(0., 1.6, 19.),
-            look_at: V(1.5, 0., 12.5),
-            setup: |g| { g.aim = true; g.energy = 0.; g.clock += 0.37; },
-        },
-        Stop {
             name: "marker-lobby-a",
             eye: V(3., 1.92, -37.),
             look_at: V(-0.6, 0.4, -43.),
-            setup: |g| { g.aim = true; },
+            setup: |g| { calm(g, 4); },
         },
         Stop {
             name: "marker-lobby-b",
             eye: V(3., 1.92, -37.),
             look_at: V(-0.6, 0.4, -43.),
-            setup: |g| { g.aim = true; g.clock += 0.37; },
+            setup: |g| { broken(g, 1); },
         },
         Stop {
             name: "marker-crouch-a",
             eye: V(0., 1.6, 19.),
             look_at: V(0., 3.7, 12.),
-            setup: |g| { g.aim = true; lid(g); },
+            setup: |g| { calm(g, 1); lid(g); },
         },
         Stop {
             name: "marker-crouch-b",
             eye: V(0., 1.6, 19.),
             look_at: V(0., 3.7, 12.),
-            setup: |g| { g.aim = true; lid(g); g.clock += 0.37; },
+            setup: |g| { broken(g, 6); lid(g); },
         },
         Stop {
             name: "marker-third",
@@ -1007,11 +1006,39 @@ fn stops() -> Vec<Stop> {
             name: "marker-bright",
             eye: V(-16., 11.6, -35.),
             look_at: V(-10.5, 10.2, -37.),
-            setup: |g| g.aim = true,
+            setup: |g| calm(g, 0),
         },
+        // The same for eyes that no flash may hurt, and for slow graphics cards.
+        Stop { setup: |g| g.aim = true, ..stop("marker-street-calm", V(0., 1.6, 19.), V(1.2, 0., 13.)) },
+        Stop { setup: |g| g.aim = true, ..stop("marker-street-low", V(0., 1.6, 19.), V(1.2, 0., 13.)) },
+        Stop { setup: |g| broken(g, 1), ..stop("marker-burst-low", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        // Single interrupts of the figure (cipher.rs), and the moment when the key fits.
+        Stop { setup: |g| broken(g, 1), ..stop("marker-burst-1", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 2), ..stop("marker-burst-2", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 3), ..stop("marker-burst-3", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 4), ..stop("marker-burst-4", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 5), ..stop("marker-burst-5", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 6), ..stop("marker-burst-6", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 7), ..stop("marker-burst-7", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| broken(g, 8), ..stop("marker-burst-8", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| solved(g), ..stop("marker-whole", V(0., 1.6, 19.), V(1., 0., 14.6)) },
+        Stop { setup: |g| { solved(g); lid(g); }, ..stop("marker-whole-crouch", V(0., 1.6, 19.), V(0., 3.7, 12.)) },
+        Stop { setup: |g| solved(g), ..stop("marker-whole-air", V(0., 5.6, 11.), V(-6., 6.2, 4.)) },
+        Stop { setup: |g| solved(g), ..stop("marker-whole-pipe", V(-23., 1.6, -30.4), V(-18.87, 2.60, -33.03)) },
+        // Straight ahead and as far as possible, the most common aim of all: the crosshair is
+        // in the middle of a small figure.
+        Stop { setup: |g| calm(g, 1), ..stop("marker-level-a", V(-0.7, 1.6, -11.6), V(-0.7, 1.08, -21.6)) },
+        Stop { setup: |g| broken(g, 2), ..stop("marker-level-b", V(-0.7, 1.6, -11.6), V(-0.7, 1.08, -21.6)) },
+        // Behind a desk, on a railing, and on a pipe seen from the side.
+        Stop { setup: |g| calm(g, 2), ..stop("marker-desk", V(-5.5, 11.6, -63.), V(-8.84, 10.97, -67.95)) },
+        Stop { setup: |g| { g.guards.clear(); calm(g, 2); }, ..stop("marker-desk-b", V(0., 1.9, -36.), V(0., 1.9, -44.)) },
+        Stop { setup: |g| { g.guards.clear(); calm(g, 1); }, ..stop("marker-plant", V(-3., 6.6, -36.5), V(-4.21, 5.37, -46.4)) },
+        Stop { setup: |g| calm(g, 0), ..stop("marker-rail", V(0., 5.6, -7.6), V(0., 3.88, -5.14)) },
+        Stop { setup: |g| calm(g, 1), ..stop("marker-pipe-far", V(-23., 1.6, -30.4), V(-18.87, 2.60, -33.03)) },
         // A pipe to hold on to: no falling, no line down.
-        Stop { setup: |g| g.aim = true, ..stop("marker-pipe-a", V(-23.20, 1.62, 7.70), V(-20.60, 2.60, 8.60)) },
-        Stop { setup: |g| g.aim = true, ..stop("marker-pipe-b", V(-3.90, 1.62, 3.60), V(-6.50, 2.60, 2.70)) },
+        Stop { setup: |g| calm(g, 0), ..stop("marker-pipe-a", V(-23.20, 1.6, 7.70), V(-20.60, 2.60, 8.60)) },
+        Stop { setup: |g| broken(g, 4), ..stop("marker-pipe-b", V(-3.90, 1.6, 3.60), V(-6.50, 2.60, 2.70)) },
+        Stop { setup: |g| broken(g, 5), ..stop("marker-bright-b", V(-16., 11.6, -35.), V(-10.5, 10.2, -37.)) },
         // With something in the hands it has to come together as well.
         Stop { setup: |g| { g.aim = true; g.carry = Some(0); }, ..stop("marker-carry", V(0., 1.6, 19.), V(0.4, 0., 16.6)) },
         // Somebody standing behind it must stay visible.
@@ -1194,6 +1221,44 @@ fn pushed(g: &mut Game, ago: f32) {
 const MOMENTS: [f32; 8] = [0.04, 0.075, 0.12, 0.17, 0.23, 0.32, 0.45, 0.65];
 /// Photographs Impulse as the player sees it: in the street among guards, in a room,
 /// and the pull. The tour lets half a second pass, so the cast is still to come.
+/// Everybody in uniform from four sides, whole and close up: people-turn-guard-0 to -3 and
+/// people-head-guard-0 to -3, the same for enforcer, marksman, warden, hunter and protector.
+fn turning() -> Vec<Stop> {
+    const LOOKS: [Look; 6] = [Look::Guard, Look::Enforcer, Look::Marksman, Look::Warden, Look::Hunter, Look::Protector];
+    fn set<const WHO: usize, const WAY: usize>(g: &mut Game) {
+        // From the front, from their left, from behind, from their right.
+        lined_up(g, &[LOOKS[WHO]], V(5.2, 0.3, -38.4), [V(-1., 0., 0.), V(0., 0., -1.), V(1., 0., 0.), V(0., 0., 1.)][WAY], 0.);
+    }
+    macro_rules! around {
+        ($($who:literal $name:literal),*) => {
+            vec![$(around!(@ $who $name 0 "-0"), around!(@ $who $name 1 "-1"), around!(@ $who $name 2 "-2"), around!(@ $who $name 3 "-3")),*].into_iter().flatten().collect()
+        };
+        (@ $who:literal $name:literal $way:literal $end:literal) => {
+            [
+                Stop { name: concat!("people-turn-", $name, $end), eye: V(3.45, 1.62, -37.8), look_at: V(5.2, 1.15, -38.4), setup: set::<$who, $way> },
+                Stop { name: concat!("people-head-", $name, $end), eye: V(4.42, 1.94, -38.12), look_at: V(5.2, 1.84, -38.4), setup: set::<$who, $way> },
+            ]
+        };
+    }
+    // The flashlight on the shoulder, switched on.
+    fn lit<const WAY: usize>(g: &mut Game) {
+        lined_up(g, &[Look::Guard, Look::Enforcer, Look::Warden], V(5.2, 0.3, -38.4), [V(-1., 0., 0.4).unit(), V(0., 0., -1.), V(1., 0., 0.)][WAY], 0.95);
+        for b in g.guards.iter_mut().filter(|b| b.motion.blend == 1. && (b.b.p - V(5.2, 0.3, -38.4)).len() < 1.) {
+            (b.role, b.torch, b.gloom) = (Role::Guard, 1., true);
+        }
+    }
+    // The one on a technician's chest, and a worker without any.
+    fn at_work(g: &mut Game) {
+        lined_up(g, &[Look::Technician, Look::Technician, Look::Worker(1)], V(5.2, 0.3, -38.4), V(-1., 0., 0.5).unit(), 0.8);
+        for b in g.guards.iter_mut().filter(|b| b.look == Look::Technician && (b.b.p - V(5.2, 0.3, -38.4)).len() < 1.) {
+            (b.role, b.torch, b.gloom) = (Role::Technician, 1., true);
+        }
+    }
+    let lamp = |name, setup| Stop { name, eye: V(2.65, 1.62, -37.4), look_at: V(5.2, 1.2, -38.4), setup };
+    let mut all: Vec<Stop> = around!(0 "guard", 1 "enforcer", 2 "marksman", 3 "warden", 4 "hunter", 5 "protector");
+    all.extend([lamp("people-torch-0", lit::<0>), lamp("people-torch-1", lit::<1>), lamp("people-torch-2", lit::<2>), Stop { eye: V(3.95, 1.62, -37.9), look_at: V(5.2, 1.35, -38.5), ..lamp("people-torch-3", at_work) }]);
+    all
+}
 fn impulses() -> Vec<Stop> {
     // Which moment a stop shows is part of its name, and `setup` cannot remember
     // anything. So there is one small function for each.
@@ -1252,6 +1317,25 @@ fn pulsed(g: &mut Game, ago: f32) {
     g.waves.push(shock::Wave { p: V(-24.6, 1.1, -36.5), d: O, kind: shock::Blow::Pulse, age: ago - 0.5 });
 }
 
+/// Aiming a Glitch, in the middle of the `n`th interrupt when the picture is taken.
+fn broken(g: &mut Game, n: usize) {
+    g.aim = true;
+    // Half a second passes before the picture.
+    g.cipher.seek(n + 2, 0.5, |b| !b.whole);
+}
+
+/// The same between two interrupts.
+fn calm(g: &mut Game, n: usize) {
+    g.aim = true;
+    g.cipher.lull(n, 0.5);
+}
+
+/// The same for the moment in which the key fits and the whole body is there.
+fn solved(g: &mut Game) {
+    g.aim = true;
+    g.cipher.seek(0, 0.5, |b| b.whole);
+}
+
 /// An invisible lid over the ledge that marker-crouch-* aims at.
 fn lid(g: &mut Game) {
     stand(g, V(0., 1.6, 19.), V(0., 3.7, 12.));
@@ -1301,15 +1385,22 @@ fn roam(seed: u32) -> Vec<Stop> {
     list
 }
 
+/// All windows without their glass.
+fn empty_frames(g: &mut Game) {
+    g.w.iter_mut().filter(|b| b.kind == Kind::Glass).for_each(|b| *b = Block::GONE);
+}
+
 /// A viewpoint from the command line, see the top of this file.
 fn given(wanted: &str) -> Option<Stop> {
-    let n: Vec<f32> = wanted.strip_prefix("at=")?.split(',').filter_map(|x| x.parse().ok()).collect();
+    let open = wanted.strip_prefix("open=");
+    let n: Vec<f32> = open.or(wanted.strip_prefix("at="))?.split(',').filter_map(|x| x.parse().ok()).collect();
     let &[x, y, z, a, b, c] = &n[..] else {
         println!("{wanted}: six numbers, please: the place of the eyes, then what to look at");
         return None;
     };
-    let name = format!("at-{x}-{y}-{z}").leak();
-    Some(Stop { name, eye: V(x, y, z), look_at: V(a, b, c), setup: |_| {} })
+    let name = format!("{}-{x}-{y}-{z}{}", if open.is_some() { "open" } else { "at" }, if wanted.ends_with(",calm") { "-calm" } else { "" }).leak();
+    let setup = if open.is_some() { empty_frames } else { |_: &mut Game| {} };
+    Some(Stop { name, eye: V(x, y, z), look_at: V(a, b, c), setup })
 }
 
 /// Point the player's head at something.
@@ -1323,6 +1414,110 @@ pub(super) fn stand(g: &mut Game, eye: V, look_at: V) {
     g.low = g.crouch as u8 as f32;
     g.b.p = eye - Y * (1.62 - 0.62 * g.low);
     g.b.v = O;
+}
+
+/// The power is cut, and a guard shines his flashlight at a window of the lobby.
+fn torch_on_glass(g: &mut Game) {
+    g.generator = false;
+    let Some(b) = g.guards.iter_mut().find(|b| b.role == Role::Guard) else { return };
+    b.b.p = V(-6.6, 0.3, -38.4);
+    b.face = V(0.24, 0., 0.97).unit();
+    b.gloom = true;
+    b.wait = 9.;
+}
+/// Glass of every kind, from close enough to see what makes it visible (panes.rs).
+fn glass() -> Vec<Stop> {
+    let stop = |name, eye, look_at| Stop { name, eye, look_at, setup: |_| {} };
+    vec![
+        // Without power, by the light of one flashlight.
+        Stop { setup: torch_on_glass, ..stop("glass-torch", V(-3.4, 1.92, -37.4), V(-6.2, 1.7, -34.)) },
+        Stop { setup: torch_on_glass, ..stop("glass-torch-outside", V(-4.2, 1.62, -29.6), V(-5.9, 1.8, -34.)) },
+        Stop { setup: |g| g.generator = false, ..stop("glass-dark", V(6.4, 11.62, -52.5), V(9., 11.7, -54.5)) },
+        // The tower from the ground to the roof. Every storey has its own print.
+        stop("glass-lobby", V(-3.2, 1.62, -30.2), V(-5.4, 1.9, -34.)),
+        stop("glass-lobby-inside", V(-3., 1.92, -36.6), V(-5.4, 1.7, -34.)),
+        stop("glass-security", V(-5.6, 1.92, -49.4), V(-9., 2.1, -51.4)),
+        stop("glass-meeting", V(6.2, 6.62, -52.), V(9., 6.6, -55.)),
+        stop("glass-lab", V(6.4, 11.62, -52.5), V(9., 11.7, -54.5)),
+        stop("glass-archive", V(7.2, 16.62, -48.6), V(9., 16.6, -47.8)),
+        stop("glass-garden", V(14.6, 21.62, -40.6), V(18., 21.7, -42.)),
+        stop("glass-boardroom", V(-6.6, 21.62, -52.6), V(-9., 21.4, -52.4)),
+        stop("glass-penthouse", V(-14.2, 26.62, -48.2), V(-11., 27., -48.9)),
+        stop("glass-floor-above", V(-3.4, 26.62, -46.5), V(-2.2, 24.94, -50.)),
+        stop("glass-floor-below", V(-4., 21.62, -46.), V(-1., 24.94, -51.)),
+        stop("glass-skylight", V(2.9, 31.7, -47.4), V(0., 29.9, -44.5)),
+        // The old quarter.
+        stop("glass-clinic", V(4.6, 1.62, -5.4), V(7.12, 1.65, -6.)),
+        stop("glass-pawnbroker", V(10.4, 1.62, 5.2), V(10.2, 1.6, 2.88)),
+        stop("glass-pawnbroker-inside", V(9.7, 1.62, 1.7), V(7.72, 1.6, 0.8)),
+        stop("glass-canteen", V(-10.4, 1.62, 18.8), V(-11.1, 1.7, 16.85)),
+        stop("glass-canteen-inside", V(-10.6, 1.62, 15.), V(-11.1, 1.7, 16.85)),
+        stop("glass-control", V(-13.2, 5.62, 4.6), V(-11.2, 5.65, 2.9)),
+        stop("glass-works", V(-18.6, 1.62, 1.), V(-20.45, 2.1, 1.4)),
+        stop("glass-station", V(-19.2, -4.48, -13.4), V(-20.65, -4.65, -13.)),
+        stop("glass-station-hall", V(-21.9, -4.48, -13.4), V(-23.75, -4.6, -13.2)),
+        stop("glass-flat", V(47., 6.62, -23.1), V(48.7, 6.65, -23.45)),
+        stop("glass-flat-cracked", V(61., 11.62, -17.9), V(59.3, 11.65, -17.45)),
+        stop("glass-flat-street", V(45.6, 6.62, -24.6), V(44., 6.7, -25.)),
+    ]
+}
+/// The people on the big screens of the city sit for their portraits (tools/screens.py).
+/// WHO counts through a list. TIME is in tenths of a second and decides where they look, 0 has
+/// their eyes shut and 1 is the moment before.
+fn sitter<const WHO: usize, const TIME: u32>(g: &mut Game) {
+    use Look::*;
+    // The number of their body decides when they blink.
+    let (look, body) = [(Voss, 0), (Civilian(1), 6), (Civilian(2), 7), (Executive(1), 2), (Civilian(0), 5), (Executive(0), 1), (Scientist(0), 3), (Scientist(1), 4), (Worker(0), 8), (Subject(0), 9)][WHO];
+    let seat = V(5.2, 0.3, -38.4);
+    lined_up(g, &[look], seat, X * -1., 0.);
+    let i = g.guards.iter().position(|b| b.look == look && (b.b.p - seat).len() < 0.1).unwrap();
+    g.guards[i].motion.time = match TIME {
+        0 => actor::a_blink(body),
+        1 => actor::a_blink(body) - 0.2,
+        t => t as f32 * 0.1,
+    };
+}
+fn portraits() -> Vec<Stop> {
+    let stop = |name, high: f32, setup| Stop { name, eye: V(4.42, high - 0.04, -38.22), look_at: V(5.2, high, -38.4), setup };
+    vec![
+        stop("people-led-voss", 1.90, sitter::<0, 1>),
+        stop("people-led-voss-shut", 1.90, sitter::<0, 0>),
+        stop("people-led-voss-near", 1.92, sitter::<0, 100>),
+        stop("people-led-woman", 1.78, sitter::<1, 1>),
+        stop("people-led-woman-shut", 1.78, sitter::<1, 0>),
+        stop("people-led-hood", 1.90, sitter::<2, 5>),
+        stop("people-led-clerk", 1.86, sitter::<3, 40>),
+        // The wall of faces.
+        stop("people-led-face-a", 1.86, sitter::<4, 5>),
+        stop("people-led-face-b", 1.86, sitter::<5, 40>),
+        stop("people-led-face-c", 1.86, sitter::<6, 60>),
+        stop("people-led-face-d", 1.80, sitter::<7, 5>),
+        stop("people-led-face-e", 1.86, sitter::<8, 40>),
+        stop("people-led-face-f", 1.80, sitter::<9, 60>),
+    ]
+}
+
+/// The city around the platform, from places everybody passes (city.rs, traffic.rs).
+fn outside() -> Vec<Stop> {
+    let stop = |name, eye, look_at| Stop { name, eye, look_at, setup: |_| {} };
+    vec![
+        // Down the avenue, in the moment when the train crosses it.
+        Stop { setup: |g| g.clock = 27.2, ..stop("city-avenue-east", V(29.3, 1.62, 12.5), V(60., 5., 13.6)) },
+        stop("city-avenue-west", V(-29.4, 1.62, 14.), V(-100., 2., 14.)),
+        stop("city-market", V(26., 1.62, 6.), V(46., 6., 14.)),
+        stop("city-west", V(-26., 1.62, 8.), V(-46., 6., 4.)),
+        stop("city-south", V(0., 1.62, 8.), V(3., 9., 40.)),
+        stop("city-gate-north", V(24., 1.62, -60.), V(40., 8., -88.)),
+        stop("city-gate-west", V(-24., 1.62, -40.), V(-46., 8., -50.)),
+        // Over the railing.
+        stop("city-below-west", V(-31.5, 2.6, 14.), V(-56., -16., 10.)),
+        stop("city-below-east", V(32.5, 2.6, 16.), V(58., -16., 10.)),
+        stop("city-roofs-west", V(-14., 17.4, 8.), V(-4., 14., -8.)),
+        stop("city-roofs-east", V(14., 17.4, 8.), V(2., 14., -8.)),
+        // For eyes that do not take flicker well.
+        stop("city-market-calm", V(26., 1.62, 6.), V(46., 6., 14.)),
+        Stop { setup: |g| strike(g, V(0.1, 0., -1.)), ..stop("city-storm-calm", V(4., 1.7, 14.), V(2., 24., -20.)) },
+    ]
 }
 
 /// Market Row, the east half of the starting area (eastside.rs).
@@ -1391,6 +1586,26 @@ fn east() -> Vec<Stop> {
         Stop { name: "east-wind-1", eye: V(17.6, 5.62, -11.6), look_at: V(14.2, 5.2, -14.), setup: |_| {} },
         Stop { name: "east-wind-2", eye: V(17.6, 5.62, -11.6), look_at: V(14.2, 5.2, -14.), setup: |g| g.clock += 0.7 },
         Stop { name: "east-wind-3", eye: V(17.6, 5.62, -11.6), look_at: V(14.2, 5.2, -14.), setup: |g| g.clock += 1.4 },
+        // Every kind of lamp from close by (fixtures.rs), and the air around some of them (murk.rs).
+        stop("light-louvre", V(-5.1, 7.5, -42.2), V(-4.5, 8.05, -43.)),
+        stop("light-trough", V(5.3, 12.6, -37.9), V(4.5, 13., -37.)),
+        stop("light-shade", V(3.6, 22.4, -42.1), V(4.5, 23.05, -43.)),
+        stop("light-cage", V(-12.3, -2.4, -50.3), V(-13., -1.95, -51.)),
+        stop("light-bulkhead", V(-5.3, 2.7, 11.7), V(-6.5, 3., 12.3)),
+        stop("light-flood", V(-4.3, 5., -27.6), V(-5., 5.7, -28.4)),
+        stop("light-post", V(-1.6, 21.6, -26.2), V(-2., 21.1, -27.)),
+        stop("light-lantern", V(36.6, 1.8, -23.4), V(34.6, 2.7, -25.)),
+        stop("light-crown", V(1.2, 23.6, -50.4), V(0., 24.2, -52.)),
+        stop("light-cable", V(-24.6, 3.9, 15.2), V(-25.5, 4.3, 16.)),
+        stop("light-rain", V(-24.6, 1.62, 2.), V(-24., 3.6, -14.)),
+        stop("light-hall", V(0., 1.62, -22.), V(0., 2.4, -34.)),
+        // An emergency light, and what is left of the lobby when nothing else has power.
+        stop("light-spare", V(-6.55, 2.42, -61.25), V(-6.83, 2.70, -61.84)),
+        Stop { setup: |g| g.power[Circuit::Lobby as usize] = false, ..stop("light-spare-dark", V(-8., 1.92, -57.5), V(-7.2, 2.1, -62.)) },
+        // A broken tube with the option SOFT, 1.3 s apart.
+        Stop { name: "light-broken-1-calm", eye: V(-32.6, -4.2, -12.8), look_at: V(-34.7, -3., -14.7), setup: |_| {} },
+        Stop { name: "light-broken-2-calm", eye: V(-32.6, -4.2, -12.8), look_at: V(-34.7, -3., -14.7), setup: |g| g.clock += 1.3 },
+        Stop { name: "light-broken-3-calm", eye: V(-32.6, -4.2, -12.8), look_at: V(-34.7, -3., -14.7), setup: |g| g.clock += 2.6 },
     ]
 }
 
@@ -1405,15 +1620,19 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         calm.cloak = 9.;
         calm.tick(1. / 120., &[0; 512]);
     }
-    let mut list: Vec<Stop> = stops().into_iter().chain(impulses()).chain(east()).filter(|s| wanted.is_empty() || wanted.iter().any(|w| fits(s.name, w))).collect();
+    // Whole turns of single people are for checks. They only come when somebody asks for them.
+    let round = || if wanted.is_empty() { Vec::new() } else { turning() };
+    let all = || stops().into_iter().chain(impulses()).chain(east()).chain(glass()).chain(outside()).chain(portraits()).chain(round());
+    let mut list: Vec<Stop> = all().filter(|s| wanted.is_empty() || wanted.iter().any(|w| fits(s.name, w))).collect();
     if let Some(seed) = wanted.iter().find_map(|w| w.strip_prefix("roam=")?.parse().ok()) {
         list = roam(seed);
     }
     list.extend(wanted.iter().filter_map(|w| given(w)));
-    for stop in list {
+    let mut curve = footage::Curve::default();
+    for (stop, later, number) in footage::takes(list, all().collect(), &wanted) {
         let mut g = calm.clone();
         (stop.setup)(&mut g);
-        for _ in 0..60 {
+        for _ in 0..60 + later {
             stand(&mut g, stop.eye, stop.look_at);
             g.cloak = 9.;
             g.hp = 100.;
@@ -1467,8 +1686,17 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         view.settings.flashes = !stop.name.ends_with("-calm");
         let post = if stop.name.ends_with("-low") { 0 } else { post };
         targets.sharp_eyes = true;
+        // `--alive` draws the third of a second before as well. Then haze, reflections and
+        // edges are as calm as in play, where a single picture still shows their pattern.
+        targets.lively = post != 0 && std::env::args().any(|a| a == "--alive");
         let (mut w, mut h) = (0, 0);
         SDL_GL_GetDrawableSize(win, &mut w, &mut h);
+        for _ in 0..if targets.lively { 20 } else { 0 } {
+            (0..2).for_each(|_| g.tick(1. / 120., &[0; 512]));
+            stand(&mut g, stop.eye, stop.look_at);
+            g.sounds.clear();
+            draw(&mut targets, &g, &view, w, h, id, post, model, scene);
+        }
         draw(&mut targets, &g, &view, w, h, id, post, model, scene);
         glFinish();
         // Again for the clock: the first frame may include uploads. `--stare=60`
@@ -1501,9 +1729,19 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
         if holes * 400 > pixels.len() / 4 {
             println!("{:14} {holes} BLACK PIXELS", stop.name);
         }
-        std::fs::write(format!("tour-{}.rgba", stop.name), pixels).unwrap();
+        if g.aim && footage::Curve::wanted() {
+            let aimless = Game { aim: false, ..g };
+            draw(&mut targets, &aimless, &view, w, h, id, post, model, scene);
+            let mut without = pixels.clone();
+            glReadPixels(0, 0, w, h, 6408, 5121, without.as_mut_ptr() as Ptr);
+            curve.add(&format!("{}{number}", stop.name), footage::glow(&pixels, &without));
+        }
+        if number.is_empty() || !footage::Curve::alone() {
+            std::fs::write(format!("tour-{}{number}.rgba", stop.name), pixels).unwrap();
+        }
         SDL_GL_SwapWindow(win);
     }
+    curve.tell();
     portrait::capture(win, id, model, post, scene, &wanted);
     title::capture(win, id, model, post, scene, &wanted);
 }

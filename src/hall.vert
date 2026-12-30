@@ -5,7 +5,7 @@ varying vec3 p,n;     // world position and normal
 varying vec3 local;   // position before placing, for patterns that stick
 varying vec4 col;     // tint, and how dull the surface is
 varying vec2 tag;     // surface type (see fittings.rs) and shelter
-varying vec2 spot;    // place on the lightmap, 0 for things that move
+varying vec2 spot;    // place on the lightmap. For things that move: 0, and a number of their own
 varying vec4 rim;     // metres to the edges of the face, 50 if there is none (geometry.rs)
 // hidden.rs draws the scenery twice, and both times it has to land on the same spot.
 invariant gl_Position;
@@ -38,6 +38,6 @@ void main(){
     // Two ways to write it: 50 minus the metres, or the metres below zero (Packed).
     vec4 far=gl_MultiTexCoord1;
     rim=mix(50.-far,-far,vec4(lessThan(far,vec4(0.))));
-    spot=gl_MultiTexCoord0.w<1.?gl_MultiTexCoord0.zw:vec2(0.);
+    spot=gl_MultiTexCoord0.w<1.?gl_MultiTexCoord0.zw:vec2(0.,gl_MultiTexCoord0.z);
     gl_Position=gl_ModelViewProjectionMatrix*vec4(p,1.);
 }

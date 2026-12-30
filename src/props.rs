@@ -1,5 +1,11 @@
 //! Barrels and generators: photographed models that stand in the street until they explode.
+//! The photographs show clean ones, so prop.frag adds the years outdoors, and each barrel gets
+//! a colour of its own.
 use super::*;
+
+extern "C" {
+    fn glUniform1f(loc: i32, x: f32);
+}
 
 pub(super) struct Props {
     pub(super) program: u32,
@@ -25,12 +31,16 @@ pub(super) unsafe fn draw(props: Option<&Props>, g: &Game, camera: &hall::Camera
     let Some(props) = props else { return };
     let program = props.program;
     glUseProgram(program);
+    surface::sampler(program, "soils", skins::SOILS as i32);
+    let round = glGetUniformLocation(program, b"barrel\0".as_ptr());
     let origin = glGetUniformLocation(program, b"origin\0".as_ptr());
     let view = glGetUniformLocation(program, b"localEye\0".as_ptr());
+    let soaked = glGetUniformLocation(program, b"soaked\0".as_ptr());
     for (i, kind) in Prop::ALL.into_iter().enumerate() {
         let slot = (FIRST_SLOT + i as u32 * 2) as i32;
         surface::sampler(program, "paint", slot);
         surface::sampler(program, "finish", slot + 1);
+        glUniform1f(round, (kind == Prop::Barrel) as u8 as f32);
         for (n, &(object, p)) in PROPS.iter().enumerate() {
             // None of them is taller than 2 m.
             if object != kind || !g.props[n] || !camera.sees(p + Y * 0.9, 1.6) {
@@ -40,6 +50,7 @@ pub(super) unsafe fn draw(props: Option<&Props>, g: &Game, camera: &hall::Camera
             let e = camera.eye - p;
             glUniform3f(origin, p.0, p.1, p.2);
             glUniform3f(view, e.0, e.1, e.2);
+            glUniform2f(soaked, 1. - fittings::shelter(p + Y * 0.5), 0.);
             glPushMatrix();
             glTranslatef(p.0, p.1, p.2);
             props.meshes[i].draw();

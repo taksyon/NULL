@@ -313,7 +313,7 @@ impl Game {
         // Against the scenery: panes break, everything else throws it back.
         if let Some(i) = (0..self.w.len()).find(|&i| i != block && self.w[i].overlaps(new)) {
             if self.w[i].kind == Kind::Glass && speed > 2.5 {
-                self.shatter(i);
+                self.shatter(i, shards::Blow::on(&self.w[i], new.p, v, old.h.1));
                 self.slings[n].v = v * 0.7;
                 return;
             }
@@ -417,7 +417,7 @@ impl Game {
         }
         if let Some(i) = (0..self.w.len()).find(|&i| i != block && self.w[i].overlaps(new)) {
             if self.w[i].kind == Kind::Glass {
-                self.shatter(i);
+                self.shatter(i, shards::Blow::on(&self.w[i], new.p, v * 0.8, new.h.0));
                 self.slings[n].v = v * 0.8;
                 return;
             }
@@ -604,6 +604,20 @@ mod tests {
         look(&mut g, a + (b - a) * 0.5);
         g.attack(false);
         assert_eq!(g.slings[n].hold, Hold::Hangs);
+    }
+
+    /// The reach of a cut from above begins 0.9 m farther down, and for somebody closer
+    /// than that it used to come out below zero.
+    #[test]
+    fn a_cut_while_falling_right_onto_somebody_does_not_stop_the_game() {
+        let mut g = empty();
+        g.guards[1].hp = 4;
+        g.guards[1].b = body(V(0., 0.6, 12.));
+        g.b = body(V(0., 0.3, 12.4));
+        g.b.v = Y * -5.;
+        look(&mut g, V(0., 1.5, 12.));
+        g.attack(true);
+        assert!(g.guards[1].hp <= 0);
     }
 
     #[test]

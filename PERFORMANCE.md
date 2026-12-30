@@ -1,3 +1,25 @@
+# Fifth playtest build, on a quiet machine, 2026-12-29
+
+2560×1600, no visible window, 240 pictures per mode, nothing else running but the desktop (load 2 to 5). RTX: the better of two runs that agree to half a picture. 890M: one run.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Laptop | third | 92.3 | 152.7 | 100.1 |
+| RTX 5070 Laptop | fourth | 107.5 | 175.1 | 126.6 |
+| RTX 5070 Laptop | this one | 85.2 (-21 %) | 134.2 (-23 %) | 95.7 (-24 %) |
+| Radeon 890M | fourth | 51.7 | 112.1 | 60.6 |
+| Radeon 890M | this one | 42.1 (-19 %) | 86.0 (-23 %) | 47.2 (-22 %) |
+
+**This build is slower than the one before.** My goal of 90 at FULL was not reached. These are the numbers to compare with from now on.
+
+Where the time went, in milliseconds of the graphics card at FULL: walls 3.27 → 4.59, haze around lamps 0 → 0.44, doors and other moving walls 0.25 → 0.47, small things 0.34 → 0.51, streets 0.67 → 0.83, light of lamps in the image of the puddles 0 → 0.12. At LOW it is walls (+1.2) and glass (+0.3). People, hands, shadows and corners cost what they did.
+
+What a part of the walls costs, found by leaving it out (`dev/parts`, start / lobby): light 1.27 / 2.59, reflections 0.52 / 1.00, dirt and stains 0.44 / 0.57, depth in joints 0.28 / 0.30, worn edges 0.09 / 0.18.
+
+What helped: ten long steps instead of fifteen short ones to find a mirror image, and three places along its streak instead of five (0.25 at the start, 0.44 in the lobby). What did not: asking only strong mirrors (0.09), leaving out faint haze earlier (nothing), letting the card choose the size of stains by itself (0.14, and wrong at the edge of an `if` on Mesa).
+
+The start takes 7.6 instead of 4.5 seconds from the command to the end of twelve measured pictures. 2.7 of them are light and shadow of 302,000 surfaces, the fourth build had 165,000. `NULL_START=1` prints every part.
+
 # Fourth playtest build, on a quiet machine, 2026-12-29
 
 2560×1600, no visible window, 240 pictures per mode, nothing else running but the desktop (load 2 to 3). Third build and this one in turns, median of three pairs.

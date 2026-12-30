@@ -8,9 +8,11 @@ void main(){
     vec3 rgb=min(texture2D(frame,uv).rgb,vec3(6.));
     float depth=texture2D(depthMap,uv).r;
     // The same planes as in lens.frag. The player's own hands lie in front of .12.
-    // They hang in front of the camera, not in the room, so no reflection finds them.
+    // They hang in front of the camera, not in the room, so no reflection finds them. The
+    // number is so large that even a pixel with only a trace of them in it is left out:
+    // otherwise their outline would be a dark line in every pane.
     float t=(depth-.12)/.88;
-    float z=depth<.12?900.:.05/(1.-t*(1.-.05/250.));
+    float z=depth<.12?60000.:.05/(1.-t*(1.-.05/250.));
     if(depth<.12)rgb=vec3(0.);
     // Broken numbers would spread from frame to frame.
     if(!(rgb.r+rgb.g+rgb.b<100.))rgb=vec3(0.);

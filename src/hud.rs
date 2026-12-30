@@ -14,6 +14,8 @@ pub(super) mod feed;
 // The card with the keys, shown when a mission begins.
 #[path = "briefing.rs"]
 mod briefing;
+#[path = "callout.rs"]
+mod callout;
 // The page with the test functions, and the label while one is on.
 #[path = "testing.rs"]
 mod testing;
@@ -298,7 +300,7 @@ unsafe fn title(width: f32, sub: &str) {
     rect(0., 0., 640., 720., INK, 0.91);
     heading(sub);
 }
-unsafe fn heading(sub: &str) {
+pub(super) unsafe fn heading(sub: &str) {
     rect(54., 55., 48., 5., ICE, 1.);
     text(55., 80., "NULL", 17., WHITE);
     text(57., 222., sub, 2., ICE);
@@ -555,8 +557,9 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     // Between two places there is nothing to point at: the arrow and the distance are
     // gone until a Glitch has landed.
     let landed = g.rift.age >= rift::LANDING;
-    if let Some((goal, name)) = g.waypoint().filter(|_| set.marker) {
-        let (mut mx, my, ahead) = lens.at(goal + Y * 2.4);
+    let mut goal = None;
+    if let Some((place, name)) = g.waypoint().filter(|_| set.marker) {
+        let (mut mx, my, ahead) = lens.at(place + Y * 2.4);
         if !ahead {
             // Behind the camera the projection flips. Push it to one side.
             mx = if mx > x { 0. } else { width };
@@ -564,7 +567,8 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         let mx = mx.clamp(60., width - 60.);
         let my = my.clamp(98., 520.);
         if landed {
-            let label = format!("{} M", (goal - g.b.p).len() as i32);
+            goal = Some((mx, my));
+            let label = format!("{} M", (place - g.b.p).len() as i32);
             centered(mx, my, &label, 2., GOLD);
             diamond(mx, my + 26., 6., INK, 0.8);
             diamond(mx, my + 26., 4., GOLD, 1.);
@@ -596,6 +600,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     }
 
     crosshair(g, x, reach);
+    callout::draw(g, lens, &reach, goal);
     if g.windup.is_some_and(|t| t > heave::LEAST) {
         // How much force is behind the throw. Gold when there is no more to gain.
         let full = g.force();
@@ -608,6 +613,10 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     } else if g.remote.is_none() {
         if g.prey().is_some() {
             plate(x, 405., &set.keys.spell("[BLADE]  /  DROP KILL      [SUBDUE]  /  KNOCK OUT"), 2., RED);
+        } else if g.unsuspecting().is_some() {
+            // An arm around the neck reaches less far than a lunge.
+            let choke = if g.holdable().is_some() { "      [SUBDUE]  /  CHOKE" } else { "" };
+            plate(x, 405., &set.keys.spell(&format!("[BLADE]  /  ASSASSINATE{choke}")), 2., RED);
         } else if g.dangling().is_some() {
             plate(x, 405., &set.keys.spell("[BLADE]  /  PULL DOWN AND KILL      [SUBDUE]  /  PULL DOWN"), 2., RED);
         } else if let Some(close) = g.tempting() {
@@ -635,7 +644,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
             plate(x, 435., &set.keys.spell(&format!("{throw}[USE]  /  {}", g.use_label(what))), 2., GOLD);
         }
     }
-    if g.timer > 0. {
+    if g.timer > 0. && !g.engrossed() {
         plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
     }
     hints(g, lens);
@@ -989,55 +998,20 @@ unsafe fn awareness(g: &Game, lens: &Lens) {
 }
 
 unsafe fn crosshair(g: &Game, x: f32, reach: Option<Reach>) {
-    let poor = g.energy < g.glitch_cost();
-    let tint = aim_tint(g, &reach);
-    let c = if g.aim { tint } else { WHITE };
+    if g.engrossed() {
+        return;
+    }
+    let c = if g.aim { aim_tint(g, &reach) } else { WHITE };
     for s in [-1., 1.] {
         rect(x + 8. * s - 2., 359., 5., 2., c, 1.);
         rect(x - 1., 359. + 8. * s, 2., 5., c, 1.)
     }
-    if !g.aim {
-        return;
-    }
-    let label = match reach {
-        _ if poor => "LOW POWER".to_owned(),
-        Some(r) => {
-            let what = match r.ledge {
-                Some(_) => "CLIMB",
-                None if r.ground => "LAND",
-                None => "AIR",
-            };
-            format!("{what} / {:.1}M", (r.p - g.b.p).len())
-        }
-        None => "TOO CLOSE".to_owned(),
-    };
-    centered(x, 390., &label, 2., tint);
-    // The same rising chevrons as on the ledge itself, either side of the text.
-    if reach.is_some_and(|r| r.ledge.is_some()) {
-        let glide = (g.clock * 1.7).fract();
-        for i in 0..2 {
-            let t = (i as f32 + glide) / 2.;
-            let fade = (t * 3.).min((1. - t) * 3.).clamp(0., 1.);
-            for side in [-1., 1.] {
-                chevron(x + 92. * side, 408. - 22. * t, 8., tint, fade);
-            }
-        }
-    }
 }
-/// An arrowhead pointing up, with its tip at (x, y).
-unsafe fn chevron(x: f32, y: f32, r: f32, c: u32, a: f32) {
-    color(c, a);
-    for s in [-1., 1.] {
-        for (dx, dy) in [(0., 0.), (r * s, r * 0.7), (r * s, r * 0.7 + 4.), (0., 4.)] {
-            vertex(V(x + dx, y + dy, 0.));
-        }
-    }
-}
-/// Colour of the Glitch preview: cyan lands, gold arrives in midair, red fails.
+/// Colour of the Glitch preview: cyan lands or holds on, gold arrives in midair, red fails.
 pub(super) fn aim_tint(g: &Game, reach: &Option<Reach>) -> u32 {
     match reach {
         _ if g.energy < g.glitch_cost() => RED,
-        Some(r) if r.ground => ICE,
+        Some(r) if r.ground || marker::held(r).is_some() => ICE,
         Some(_) => GOLD,
         None => RED,
     }

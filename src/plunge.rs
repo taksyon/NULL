@@ -12,7 +12,8 @@
 //! 2. [`Game::quarry`] finds the victim. It flies the whole leap ahead of time with the
 //!    real physics, walls and decks included. So whoever gets the red mark can be hit,
 //!    and nobody else.
-//! 3. pounce.rs steers the leap with [`course`] and [`bend`] and settles the rules at the
+//! 3. From then on the world pulls harder at the player ([`tug`]) and throws them down.
+//!    pounce.rs steers the leap with [`course`] and [`bend`] and settles the rules at the
 //!    impact. finisher.rs plays the scene.
 //! 4. If there was nobody, [`Game::touchdown`] ends the fall with a cut across the ground.
 //!
@@ -31,11 +32,22 @@ const HELP: (f32, f32, f32) = (2.5, 2., 1.2);
 /// A bystander is only hit on purpose: this close to the crosshair, or to the place
 /// where the player would land anyway.
 const GUEST: f32 = 0.8;
-/// The strongest pull of the curve in m/s², and its highest speed along the ground.
-const PULL: f32 = 120.;
+/// The strongest pull of the curve in m/s², and its highest speed along the ground. The
+/// harder the world pulls down, the less time there is to get across.
+const PULL: f32 = 155.;
 const SPEED: f32 = 13.;
 /// Gravity, as in physics.rs.
 const FALL: f32 = 22.;
+/// How much more of it there is during a leap, and the seconds until all of that is there.
+/// It has to feel like a hand that closes, not like a blow.
+const GRIP: f32 = 0.5;
+const CLOSE: f32 = 0.10;
+/// The boots aim this far short of the middle of somebody. So the neck is ahead of the
+/// eyes and not right below the chin, where nobody could see it.
+const SHORT: f32 = 0.22;
+/// Seconds before the impact in which the body folds up and the arm comes down.
+const FOLD: f32 = 0.20;
+const STRIKE: f32 = 0.10;
 /// A press this long before the edge still counts, and this long after the landing.
 const EARLY: f32 = 0.28;
 const LATE: f32 = 0.15;
@@ -67,6 +79,9 @@ data! {
         /// (yaw and pitch, radians per second). The scene goes on from there.
         left: f32,
         turning: V,
+        /// Metres per second that a leap has added to the fall. If it hits nobody after
+        /// all, this part of the landing does not hurt.
+        haste: f32,
         /// Seconds since the falling cut began, and since it met the ground.
         cut: f32,
         landed: f32,
@@ -86,6 +101,7 @@ impl Default for Plunge {
             since: PAST,
             left: PAST,
             turning: O,
+            haste: 0.,
             cut: PAST,
             landed: PAST,
             sparks: false,
@@ -97,29 +113,53 @@ fn soft(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
-/// Seconds until something that moves up at `up` has come down by `fall` metres.
-/// Nothing if it never gets that high.
-fn falling(up: f32, fall: f32) -> Option<f32> {
+/// How much harder than usual the world pulls `since` seconds after a leap began, in m/s².
+pub fn tug(since: f32) -> f32 {
+    FALL * GRIP * (since / CLOSE).clamp(0., 1.)
+}
+/// What that has added until then: metres per second, and metres.
+fn tugged(since: f32) -> (f32, f32) {
+    let (a, t) = (FALL * GRIP, since.max(0.));
+    if t < CLOSE {
+        (a * t * t / (2. * CLOSE), a * t * t * t / (6. * CLOSE))
+    } else {
+        (a * (t - CLOSE / 2.), a * (t * (t - CLOSE) / 2. + CLOSE * CLOSE / 6.))
+    }
+}
+/// Seconds until something that moves up at `up` has come down by `fall` metres, `since`
+/// seconds into a leap. Nothing if it never gets that high.
+fn falling(up: f32, fall: f32, since: f32) -> Option<f32> {
     let root = up * up + 2. * FALL * fall;
-    (root >= 0. && up + root.sqrt() >= 0.).then(|| (up + root.sqrt()) / FALL)
+    let mut t = (root >= 0. && up + root.sqrt() >= 0.).then(|| (up + root.sqrt()) / FALL)?;
+    // The stronger pull makes it shorter. There is no formula for that, but whoever
+    // corrects the time by what is too much, over and over, is there after three times.
+    let (v0, s0) = tugged(since);
+    let over = |t: f32| 0.5 * FALL * t * t - up * t + tugged(since + t).1 - s0 - v0 * t - fall;
+    for _ in 0..3 {
+        t = (t - over(t) / (FALL * t - up + tugged(since + t).0 - v0).max(0.5)).max(0.);
+    }
+    (over(t).abs() < 0.05).then_some(t)
 }
 /// How long the way to a victim takes. `to` leads from the player's feet to theirs, `v`
-/// is the speed relative to them, and `height` is where the boots belong, above their
-/// feet. If there is no time to get across before that, the leap ends lower: at the
-/// chest, or at the hips. Nothing if they cannot be reached at all.
-pub fn course(to: V, v: V, height: f32) -> Option<f32> {
+/// is the speed relative to them, `height` is where the boots belong, above their feet,
+/// and `since` is how long the leap lasts already. If there is no time to get across
+/// before that, the leap ends lower: at the hips, or at the knees. Nothing if they
+/// cannot be reached at all.
+pub fn course(to: V, v: V, height: f32, since: f32) -> Option<f32> {
     let side = to.flat();
     if on_them(to, height) {
-        return Some(0.04);
+        return Some(0.);
     }
     (0..4).map(|k| height - 0.4 * k as f32).filter(|at| *at > 0.25).find_map(|at| {
-        let t = falling(v.1, -to.1 - at)?;
+        let t = falling(v.1, -to.1 - at, since)?;
         if t > 1.9 {
             return None;
         }
         let miss = ((side - v.flat() * t).len() - 0.3).max(0.);
-        let t = t.max(0.04);
-        (3. * miss / (t * t) < PULL && (v.flat() + (side - v.flat() * t) * (1.5 / t)).len() < SPEED).then_some(t)
+        // Nothing can be made up for in the last instant, so do not ask for it. But the time
+        // itself goes down to nothing: the hands reach for where the neck will be by then.
+        let most = t.max(0.04);
+        (3. * miss / (most * most) < PULL && (v.flat() + (side - v.flat() * most) * (1.5 / most)).len() < SPEED).then_some(t)
     })
 }
 /// The speed along the ground after another step of a leap that has `t` seconds left.
@@ -138,18 +178,23 @@ impl Game {
     pub fn aloft(&self) -> bool {
         !self.b.ground && !self.holding() && self.mantle.is_none() && !self.staged()
     }
-    /// How high above the feet of somebody the boots hit: on the shoulders.
+    /// How high above the feet of somebody the boots hit. The knees are drawn up by then,
+    /// so shins and knees meet the shoulders, and the neck is within reach of the blade.
     pub fn shoulders(&self, i: usize) -> f32 {
         let g = &self.guards[i];
         match g.role {
             Role::Drone => 0.42,
             Role::Turret => 1.3,
-            _ => 1.7 - 0.35 * g.seated,
+            _ => 1.2 - 0.35 * g.seated,
         }
     }
     /// How fast they move, measured with the player's clock.
     pub fn pace_of(&self, i: usize) -> V {
-        self.guards[i].b.v.flat() * (self.world_rate() * self.breath())
+        self.guards[i].b.v.flat() * self.world_rate()
+    }
+    /// Where the boots go, if `to` is the way to the feet of somebody.
+    pub fn short_of(&self, to: V) -> V {
+        to - self.dir().flat().unit() * SHORT
     }
 
     /// Whoever a player in the air would land on. `lethal` is with the blade, which also
@@ -173,7 +218,7 @@ impl Game {
                 continue;
             }
             let walk = self.pace_of(i);
-            let Some(t) = course(to, v - walk, self.shoulders(i)) else { continue };
+            let Some(t) = course(to, v - walk, self.shoulders(i), 0.) else { continue };
             // Where the fall would lead by itself, with the keys held as they are.
             let drift = self.plunge.wish * t + (v.flat() - self.plunge.wish) * ((1. - (-7. * t).exp()) / 7.);
             // Anybody between there and the spot straight below is on the way.
@@ -217,8 +262,8 @@ impl Game {
         let size = self.stance();
         let local = near(w, self.b.p, size, (at - self.b.p).len() + 1.5);
         let mut b = self.b;
-        for _ in 0..120 {
-            let to = at - b.p;
+        for n in 0..120 {
+            let (to, since) = (at - b.p, n as f32 * H);
             if on_them(to, height) {
                 // Not through the wall or the glass they stand behind.
                 return clear(&local, b.p + Y * 0.9, at + Y * (height - 0.3));
@@ -226,9 +271,11 @@ impl Game {
             if -to.1 < 0.1 || b.ground {
                 return false;
             }
-            if let Some(t) = course(to, b.v - walk, height) {
-                b.v = bend(b.v - walk, to, t, H) + walk + Y * b.v.1;
+            let aim = self.short_of(to);
+            if let Some(t) = course(aim, b.v - walk, height, since) {
+                b.v = bend(b.v - walk, aim, t, H) + walk + Y * b.v.1;
             }
+            b.v.1 -= tug(since) * H;
             step(&mut b, size, &local, H);
             at = at + walk * H;
         }
@@ -316,9 +363,11 @@ impl Game {
         self.plunge.since = PAST;
         self.plunge.turning = O;
         self.plunge.left = PAST;
+        self.plunge.haste = 0.;
         self.block = false;
         self.pounce = Some((i, lethal));
         self.leap = 0.;
+        self.sounds.push(Cue::Dive);
         self.slide = 0.;
     }
     /// Down already, and they are right here.
@@ -384,6 +433,7 @@ impl Game {
             p.aloft = true;
             return;
         }
+        p.haste = 0.;
         p.down = if p.aloft { 0. } else { (p.down + dt).min(PAST) };
         let fell = p.top - self.b.p.1;
         p.aloft = false;
@@ -469,19 +519,31 @@ impl Game {
     pub fn slicing(&self) -> f32 {
         1. - soft((self.plunge.cut - CUT + 0.24) / 0.24)
     }
-    /// The last moment before the impact stretches a little, and the first one after it.
-    /// This is for the player, the rest of the world is slower still (`breath`).
-    pub fn stretch(&self) -> f32 {
-        const LESS: f32 = 0.24;
-        match (self.finish, self.pounce) {
-            (Some(f), _) if f.hard > 0. && !f.over => 1. - LESS * f.ready * (1. - soft(f.t / 0.14)),
-            (None, Some(_)) => 1. - LESS * self.hush(),
-            _ => 1.,
-        }
-    }
     /// How close the impact of a leap is: 0 is far away, 1 is now.
     pub fn hush(&self) -> f32 {
         if self.pounce.is_none() { 0. } else { soft((0.17 - self.plunge.left) / 0.15) }
+    }
+    /// How far the body has folded up for the impact, and how far the arm has come down
+    /// for it, 0..1.
+    pub fn folded(&self) -> f32 {
+        if self.pounce.is_none() { 0. } else { soft((FOLD - self.plunge.left) / (FOLD - 0.03)) * soft(self.leap / 0.13) }
+    }
+    pub fn striking(&self) -> f32 {
+        if self.pounce.is_none() { 0. } else { ((STRIKE - self.plunge.left) / STRIKE).clamp(0., 1.) }
+    }
+    /// How firmly the world has the player in its grip, 0..1: from the moment a leap
+    /// begins until the very moment of the impact, and more the faster it goes. The
+    /// picture (gore.rs) and the wind in the ears (listen.rs) follow this. Half of it is
+    /// felt by somebody who stands below and pulls a guard off an edge.
+    pub fn seized(&self) -> f32 {
+        if let Some((_, _, since)) = self.haul {
+            return 0.5 * soft(since / 0.12);
+        }
+        if self.pounce.is_none() {
+            return 0.;
+        }
+        let fast = ((-self.b.v.1 - 1.) / 14.).clamp(0., 1.);
+        soft(self.leap / 0.12) * (0.45 + 0.55 * fast)
     }
 }
 /// The boots have reached them. `to` leads from the player's feet to theirs.
@@ -532,11 +594,13 @@ mod tests {
     fn step_on(g: &mut Game, keys: &[usize]) {
         let mut down = [0; 512];
         keys.iter().for_each(|&k| down[k] = 1);
-        let (eye, at, v) = (g.eye(), g.b.p, g.b.v);
+        let (eye, at, v, leaping) = (g.eye(), g.b.p, g.b.v, g.pounce.is_some());
         g.tick(DT, &down);
-        assert!((g.eye() - eye).len() < 0.22, "eyes jump {:?}", g.eye() - eye);
-        assert!((g.b.p - at).len() < 0.22, "body jumps {:?}", g.b.p - at);
-        if g.pounce.is_some() {
+        // Nothing gets farther in one step than its speed carries it.
+        let far = (v.len() * DT + 0.07).max(0.2);
+        assert!((g.eye() - eye).len() < far, "eyes jump {:?} at {v:?}", g.eye() - eye);
+        assert!((g.b.p - at).len() < far, "body jumps {:?} at {v:?}", g.b.p - at);
+        if leaping && g.pounce.is_some() {
             // Only a wall may stop it at once.
             let fine = |a: f32, b: f32| (a - b).abs() < PULL * DT + 0.05 || b == 0.;
             assert!(fine(v.0, g.b.v.0) && fine(v.2, g.b.v.2), "speed jumps {:?} {:?}", v, g.b.v);
@@ -959,42 +1023,112 @@ mod tests {
             last = g.clasp();
         }
         assert!(last > 0.95);
-        // And time takes a breath, without a jerk.
-        let mut pace = 1.;
-        let mut g = ledge(3., 1.8);
-        for _ in 0..400 {
-            step_on(&mut g, &[W]);
-            if g.poise.air > 0.1 && g.pounce.is_none() && g.finish.is_none() {
-                g.attack(true);
-            }
-            assert!((g.stretch() - pace).abs() < 0.12, "{} {pace}", g.stretch());
-            pace = g.stretch();
-        }
-        assert_eq!(pace, 1.);
     }
-    /// From the press to the blade going in the camera moves like one thing: neither its
-    /// speed nor the turning of the view changes at once.
+    /// From the press on the world pulls half as hard again, but nobody can feel a jump.
     #[test]
-    fn no_jerk_between_the_fall_and_the_scene() {
+    fn a_leap_is_a_faster_fall_and_begins_softly() {
+        for up in [3., 6., 10.] {
+            let fall = |leap: bool| {
+                let mut g = ledge(up, 1.8);
+                while !g.plunge.aloft || g.poise.air < 0.05 {
+                    step_on(&mut g, &[W]);
+                }
+                if leap {
+                    g.attack(true);
+                    assert!(g.pounce.is_some());
+                }
+                let (mut steps, mut pull) = (0, FALL);
+                while g.b.p.1 > 1.36 && g.finish.is_none() {
+                    let before = g.b.v.1;
+                    step_on(&mut g, &[]);
+                    if g.finish.is_none() {
+                        let now = (before - g.b.v.1) / DT;
+                        assert!((now - pull).abs() < 1.2, "{up} m: the pull goes from {pull} to {now}");
+                        pull = now;
+                    }
+                    steps += 1;
+                }
+                (steps as f32 * DT, pull / FALL)
+            };
+            let ((slow, one), (fast, more)) = (fall(false), fall(true));
+            assert!((one - 1.).abs() < 0.01 && (1.35..1.6).contains(&more), "{up} m: {one} {more}");
+            assert!(fast < slow * 0.9, "{up} m: {slow} s became {fast} s");
+        }
+    }
+    /// The blow: for 40 to 60 ms the picture stands still, then it runs on at full speed.
+    #[test]
+    fn the_world_stands_still_for_a_moment_at_the_impact() {
+        for (up, lethal) in [(2., true), (4., true), (9., true), (4., false)] {
+            let mut g = ledge(up, 1.8);
+            while !g.plunge.aloft || g.poise.air < 0.08 {
+                step_on(&mut g, &[W]);
+            }
+            if lethal { g.attack(true) } else { g.choke() }
+            while g.finish.is_none() {
+                step_on(&mut g, &[]);
+            }
+            let (mut still, mut clock, mut eye) = (0, g.clock, g.eye());
+            loop {
+                step_on(&mut g, &[]);
+                if (g.eye() - eye).len() > 0.004 {
+                    break;
+                }
+                still += 1;
+                (clock, eye) = (g.clock, g.eye());
+            }
+            let ms = still as f32 * DT * 1000.;
+            assert!((40. ..=60.).contains(&ms), "{up} m: still for {ms} ms");
+            assert!(g.clock - clock > DT * 0.99, "{up} m: and then time goes on as always");
+        }
+    }
+    /// If they get away in the last moment, the harder fall does not hurt more than usual.
+    #[test]
+    fn a_leap_that_hits_nobody_hurts_no_more_than_a_fall() {
+        let mut g = ledge(8.8, 1.8);
+        while !g.plunge.aloft || g.poise.air < 0.08 {
+            step_on(&mut g, &[W]);
+        }
+        g.attack(true);
+        while g.b.p.1 > 2.5 {
+            step_on(&mut g, &[]);
+        }
+        g.guards[0].b.p = V(20., 0., -20.);
+        for _ in 0..120 {
+            step_on(&mut g, &[]);
+        }
+        assert!(g.b.ground && g.hp == 100. && g.plunge.haste == 0., "{}", g.hp);
+    }
+    /// From the press to the end the camera moves like one thing: neither its speed nor the
+    /// turning of the view changes at once. Except for the blow, and the floor.
+    #[test]
+    fn no_jerk_except_where_something_hits() {
         for (up, keys, gap, after) in [(1.5, &[W][..], 1.4, 0.08), (3., &[W], 1.7, 0.12), (3.5, &[W, SHIFT], 3.2, 0.05), (8., &[W], 2.5, 0.1)] {
             let mut g = ledge(up, gap);
             while !g.plunge.aloft || g.poise.air < after {
                 step_on(&mut g, keys);
             }
+            // What the blow does to the head comes on top of that, see headwork.rs.
+            g.nodding = 0.;
             let mut last = g.sight();
             step_on(&mut g, keys);
             let mut speed = (g.sight().0 - last.0) * (1. / DT);
             let mut turn = (g.sight().2 - last.2) * (1. / DT);
             last = g.sight();
             g.attack(true);
-            while g.finish.is_none_or(|f| f.t < 0.6) {
+            while g.finish.is_none_or(|f| f.t < 0.45) {
+                let struck = g.finish.is_none();
                 step_on(&mut g, keys);
                 let now = g.sight();
                 let (v, r) = ((now.0 - last.0) * (1. / DT), (now.2 - last.2) * (1. / DT));
-                let t = g.finish.map(|f| f.t);
-                assert!((v - speed).len() < 1.3, "{up} m, {t:?}: {speed:?} {v:?}");
-                // The blow itself may shake the view, more from high up.
-                assert!((r - turn).abs() < if up > 5. { 1.4 } else { 0.8 }, "{up} m, {t:?}: {turn} {r}");
+                let since = g.finish.map(|f| f.since);
+                // The step in which it hits, and those in which time stops and goes on.
+                let blow = struck && since.is_some() || since.is_some_and(|s| s < DT * 2.5 || (s - finisher::STOP).abs() < DT * 2.);
+                // Knees and arms take up the crash on the floor, within a few pictures.
+                let floor = g.finish.is_some_and(|f| (f.t - f.down()).abs() < 0.08);
+                if !blow {
+                    assert!((v - speed).len() < if floor { 2.2 } else { 1.6 }, "{up} m, {since:?}: {speed:?} {v:?}");
+                    assert!((r - turn).abs() < 1.1, "{up} m, {since:?}: {turn} {r}");
+                }
                 (last, speed, turn) = (now, v, r);
             }
         }

@@ -72,7 +72,7 @@ pub(super) fn build(b: &mut Builder, l: &Level, s: &Block) {
     } else if s.h.1 < 0.35 && s.h.0 > 0.8 {
         deck(b, l, low, high);
     } else if size.1 == 2.5 && size.0 == 2. {
-        blower(b, low, high);
+        ironwork::blower(b, low, high);
     } else if size.0 == 2. && size.1 == 1. {
         // Cooling unit on a roof.
         b.slab(low, high, Paint(RIBBED, 0x4a5058, 0.9));
@@ -207,20 +207,111 @@ fn front(b: &mut Builder, l: &Level, w: &Side, top: f32, storeys: i32, seed: i32
             }
         }
     }
-    // Neon along the roof edge. It has seen better days: some pieces are dark,
-    // others flicker.
+    // Somebody once led tubes along the whole roof edge. Most have been stolen or have burnt
+    // out, and what is left of them are the trays they sat in.
     let n = (w.wide / 1.4).round();
     for i in 0..n as i32 {
         let a = w.wide * i as f32 / n;
+        let z = a + w.wide / n;
         let state = chance(seed * 3 + i * 7);
-        let paint = if state < 0.16 {
-            Paint(PLASTER, 0x3a3d42, 0.6)
-        } else if state < 0.26 {
-            Paint(GLOW, neon, 2. + state)
-        } else {
-            Paint(GLOW, neon, 1.)
+        if state < 0.22 {
+            continue;
+        }
+        w.slab(b, (a + 0.03, top - 0.17, 0.15), (z - 0.03, top - 0.10, 0.17), DARK_STEEL);
+        if state > 0.80 {
+            tube_in_rail(b, w, (a + 0.05, z - 0.05), (top - 0.135, 0.17), Some(neon), if state > 0.95 { 2. + state } else { 1. });
+        }
+    }
+}
+
+/// The two colours of neon: the glass itself, almost white hot, and what is right behind it.
+fn neon_colors(c: u32) -> (u32, u32) {
+    let light = lamps::linear(c);
+    let paint = |v: V| {
+        let part = |x: f32| (x.clamp(0., 1.).powf(1. / 2.2) * 255.) as u32;
+        part(v.0) << 16 | part(v.1) << 8 | part(v.2)
+    };
+    (paint(light * 2.4 + V(0.04, 0.04, 0.04)), paint(light * 0.17))
+}
+/// A glass tube that shines. `beat` is 1, or 2 and more for one with a loose contact.
+fn glass_tube(b: &mut Builder, a: V, z: V, r: f32, tint: u32, beat: f32) {
+    let way = z - a;
+    let u = mesh::cross(way, if way.1.abs() > way.len() * 0.9 { X } else { Y }).unit();
+    let v = mesh::cross(way, u).unit();
+    b.round((a + z) * 0.5, way.abs() + V(r, r, r) * 2., GLOW, |batch| {
+        batch.color(tint, beat);
+        for i in 0..10 {
+            let [m, n] = [i, i + 1].map(|k| {
+                let (s, c) = (k as f32 * std::f32::consts::TAU / 10.).sin_cos();
+                u * c + v * s
+            });
+            for (p, n) in [(a + m * r, m), (a + n * r, n), (z + n * r, n), (z + m * r, m)] {
+                mesh::emit(batch, p, n);
+            }
+        }
+    });
+}
+/// One length of neon on a wall, from `a` to `z` along it, at a height and a distance from the
+/// wall: the rail, the tube, its dark ends and two clips. Without a colour it has burnt out.
+pub(super) fn tube_in_rail(b: &mut Builder, w: &Side, (a, z): (f32, f32), (y, d): (f32, f32), color: Option<u32>, beat: f32) {
+    let rail = match color {
+        Some(c) => Paint(GLOW, neon_colors(c).1, beat),
+        None => DARK_STEEL,
+    };
+    w.slab(b, (a, y - 0.03, d), (z, y + 0.03, d + 0.008), rail);
+    w.slab(b, (a, y + 0.03, d), (z, y + 0.036, d + 0.04), DARK_STEEL);
+    let (low, high) = (w.at(a + 0.05, y, d + 0.026), w.at(z - 0.05, y, d + 0.026));
+    match color {
+        Some(c) => glass_tube(b, low, high, 0.0095, neon_colors(c).0, beat),
+        None => b.rod(low, high, 0.0095, PLASTER, 0x3a3637),
+    }
+    for (p, s) in [(low, 1.), (high, -1.)] {
+        b.rod(p - w.right * (0.035 * s), p + w.right * (0.02 * s), 0.0135, PLATE, 0x14161a);
+    }
+    for u in [a + (z - a) * 0.27, z - (z - a) * 0.27] {
+        w.slab(b, (u - 0.008, y - 0.014, d), (u + 0.008, y + 0.014, d + 0.037), BLACK);
+    }
+}
+
+/// Neon in the gap at both front corners of the tower, from the street to the roof. Seen from
+/// afar it is one line, but tubes only come as long as a van is. So there are dark ends where
+/// two of them meet, clips that hold them, a rail behind them that shines back a little, and
+/// some that did not survive the rain.
+pub(super) fn corner_tubes(b: &mut Builder) {
+    const NEON: u32 = 0xa52456;
+    const LONG: f32 = 2.05;
+    let (hot, dim) = neon_colors(NEON);
+    for (s, seed) in [(-1., 5), (1., 23)] {
+        // The gap is as wide as the walls are thick: 15 centimetres.
+        let at = |out: f32, y: f32, south: f32| V(s * (18. + out), y, -34. + south);
+        let slab = |b: &mut Builder, (o0, y0, z0): (f32, f32, f32), (o1, y1, z1): (f32, f32, f32), paint: Paint| {
+            let (p, q) = (at(o0, y0, z0), at(o1, y1, z1));
+            b.slab(V(p.0.min(q.0), p.1, p.2), V(p.0.max(q.0), q.1, q.2), paint);
         };
-        w.slab(b, (a + 0.05, top - 0.15, 0.15), (a + w.wide / n - 0.05, top - 0.11, 0.19), paint);
+        // What feeds them.
+        slab(b, (0.002, 0.32, 0.002), (0.16, 0.62, 0.16), Paint(PLATE, 0x2b2f34, 1.));
+        for i in 0..12 {
+            let (low, high) = (0.64 + i as f32 * LONG, 0.60 + (i + 1) as f32 * LONG);
+            let works = chance(seed * 7 + i) > 0.17;
+            let rail = if works { Paint(GLOW, dim, 1.) } else { DARK_STEEL };
+            slab(b, (0.002, low, 0.002), (0.012, high, 0.125), rail);
+            slab(b, (0.012, low, 0.002), (0.125, high, 0.012), rail);
+            let (foot, top) = (at(0.072, low + 0.06, 0.072), at(0.072, high - 0.06, 0.072));
+            if works {
+                glass_tube(b, foot, top, 0.017, hot, 1.);
+                // The walls next to it get as much light as from a tube with its rail.
+                let (p, q) = (at(0.02, low + 0.06, 0.02), at(0.12, high - 0.06, 0.12));
+                b.solids_for_light.push(bake::Solid::new(V(p.0.min(q.0), p.1, p.2), V(p.0.max(q.0), q.1, q.2), Paint(GLOW, NEON, 1.)));
+            } else {
+                b.rod(foot, top, 0.017, PLASTER, 0x3d3437);
+            }
+            for y in [low + 0.035, high - 0.035] {
+                b.rod(at(0.072, y - 0.035, 0.072), at(0.072, y + 0.035, 0.072), 0.022, PLATE, 0x14161a);
+            }
+            for y in [low + 0.45, high - 0.45] {
+                slab(b, (0.012, y - 0.011, 0.012), (0.094, y + 0.011, 0.094), BLACK);
+            }
+        }
     }
 }
 
@@ -445,32 +536,6 @@ pub(super) fn rotor(b: &mut Batch) {
     tube(b, Z * 0.10, Z * 0.19, 0.19, 0.05, 0x4b5057, 20);
 }
 
-/// Free-standing blowers at the foot of the route up.
-fn blower(b: &mut Builder, low: V, high: V) {
-    let size = high - low;
-    let mid = (low + high) * 0.5;
-    // Casing around a hollow front.
-    const DEEP: f32 = 0.42;
-    b.slab(low, V(high.0, high.1 - 0.1, high.2 - DEEP), Paint(RIBBED, 0x454d54, 1.));
-    let p = V(mid.0, 1.22, high.2 - DEEP);
-    housing(b, p, X, Z, 0.82, DEEP - 0.01, true);
-    b.slab(V(low.0, 0., high.2 - DEEP), V(high.0, 0.24, high.2), STEEL_FRAME);
-    b.slab(V(low.0, 2.2, high.2 - DEEP), V(high.0, high.1 - 0.1, high.2), STEEL_FRAME);
-    for s in [-1., 1.] {
-        b.brick(V(mid.0 + s * 0.99, 1.22, high.2 - DEEP * 0.5), V(0.02, 1.96, DEEP), STEEL_FRAME);
-    }
-    // Lid with grips: this is the first step up.
-    b.slab(V(low.0 - 0.03, high.1 - 0.1, low.2 - 0.03), V(high.0 + 0.03, high.1, high.2 + 0.03), Paint(TREAD, 0x4c535b, 1.));
-    hazard(b, V(low.0 + 0.04, high.1 - 0.24, high.2 + 0.002), size.0 - 0.08, 0.13);
-    for s in [-0.5, 0.5] {
-        let q = V(mid.0 + s, high.1 - 0.05, high.2 + 0.09);
-        b.rod(q - X * 0.2, q + X * 0.2, 0.022, PLATE, 0x9a7a3a);
-        for e in [-0.2, 0.2] {
-            b.rod(q + X * e - Z * 0.07, q + X * e, 0.018, PLATE, 0x9a7a3a);
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Hanging decks
 // ---------------------------------------------------------------------------
@@ -592,35 +657,9 @@ fn gate(b: &mut Builder, s: &Span, index: usize) {
         }
         return;
     }
-    // Portal.
-    for (a, z) in [(-0.35, 0.3), (s.wide - 0.3, s.wide + 0.35)] {
-        w.slab(b, (a, y, -0.3), (z, y + s.tall + 0.5, 0.22), Paint(CONCRETE, 0x474c54, 1.));
-        w.slab(b, (a + 0.08, y + 0.2, 0.22), (z - 0.08, y + 1.3, 0.24), Paint(PLATE, 0x7a5a1e, 1.));
-    }
-    w.slab(b, (0.3, y + 2.9, -0.3), (s.wide - 0.3, y + s.tall + 0.5, 0.26), Paint(PLATE, 0x2b3037, 1.));
-    // Shutter in three folds, the lowest one striped.
-    for k in 0..3 {
-        let h = y + k as f32 * 0.98;
-        w.slab(b, (0.3, h, -0.1), (s.wide - 0.3, h + 0.95, 0.04 - k as f32 * 0.02), Paint(RIBBED, 0x444a50, 1.));
-        w.slab(b, (0.3, h + 0.88, -0.1), (s.wide - 0.3, h + 0.98, 0.09), DARK_STEEL);
-    }
-    let n = 14;
-    for i in 0..n {
-        let u = 0.3 + (s.wide - 0.6) * i as f32 / n as f32;
-        let paint = if i % 2 == 0 { Paint(PLATE, 0x8a6620, 1.) } else { Paint(PLATE, 0x15161a, 1.) };
-        w.slab(b, (u, y + 0.1, 0.04), (u + (s.wide - 0.6) / n as f32, y + 0.42, 0.055), paint);
-    }
-    // Sign and warning lights.
     let text = ["TRANSIT CLOSED", "SECTOR SEALED", "NO CROSSING", "TRANSIT CLOSED"][index % 4];
-    let dot = 3.2 / (text.len() as f32 * 6.);
-    let left = s.wide * 0.5 - 1.6;
-    b.letters(w.at(left, y + 3.62, 0.275), right, text, dot, 0xc23a2a);
-    for u in [0.45, s.wide - 0.45] {
-        w.slab(b, (u - 0.09, y + 3.1, 0.26), (u + 0.09, y + 3.24, 0.34), Paint(GLOW, 0xd0401c, 2.4));
-    }
-    // Card reader.
-    w.slab(b, (s.wide - 0.22, y + 1.35, 0.22), (s.wide + 0.02, y + 1.72, 0.28), DARK_STEEL);
-    w.slab(b, (s.wide - 0.17, y + 1.58, 0.28), (s.wide - 0.03, y + 1.67, 0.286), Paint(GLOW, 0xc23a2a, 1.));
+    let turn = out.0.atan2(out.2).to_degrees();
+    ironwork::seal(&mut carpenter::Bench::new(b, w.at(half, y, 0.), turn), (s.wide, s.tall), text, 17 + index as i32 * 40);
 }
 
 // ---------------------------------------------------------------------------

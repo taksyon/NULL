@@ -24,8 +24,8 @@ extern "C" {
 }
 const FBO: u32 = 0x8d40;
 /// Fixed name of the picture, and the texture unit where hall.frag finds it.
-const IMAGE: u32 = 998;
-const UNIT: u32 = 29;
+const IMAGE: u32 = slots::ECHO.name;
+const UNIT: u32 = slots::ECHO.unit;
 
 #[derive(Default)]
 pub(super) struct Echo {
@@ -34,6 +34,9 @@ pub(super) struct Echo {
     size: (i32, i32),
     /// The camera the kept picture was taken with, if there is one.
     taken: Option<hall::Camera>,
+    /// Where the looks into it begin (`Steady::grain`): somewhere else in every picture that
+    /// gets averaged with others, nothing for a single one.
+    pub grain: Option<f32>,
 }
 
 impl Echo {
@@ -94,10 +97,10 @@ impl Echo {
         };
         let (f, r, up) = (c.forward, c.right, c.up());
         glUniform4f(slot(b"echoEye\0"), c.eye.0, c.eye.1, c.eye.2, self.size.1 as f32);
-        glUniform4f(slot(b"echoAhead\0"), f.0, f.1, f.2, 0.);
+        glUniform4f(slot(b"echoAhead\0"), f.0, f.1, f.2, self.grain.unwrap_or(0.));
         // Divided by the field of view, these lead straight to places in the picture.
         let (r, u) = (r * (0.5 / c.wide), up * (0.5 / c.tall));
-        glUniform4f(slot(b"echoRight\0"), r.0, r.1, r.2, 0.);
+        glUniform4f(slot(b"echoRight\0"), r.0, r.1, r.2, if self.grain.is_some() { 1. } else { 4. });
         glUniform4f(slot(b"echoUp\0"), u.0, u.1, u.2, 0.);
     }
     pub unsafe fn sampler(program: u32) {

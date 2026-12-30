@@ -4,6 +4,7 @@
 #define CLEAN    // neither do weapons
 // SHARED_LIGHT
 // SHARED_VEIL
+// SHARED_CRIMSON
 uniform vec3 cameraAngles,cameraPos;
 varying vec3 vn,vp,p,n;
 varying vec4 col;
@@ -11,6 +12,7 @@ varying vec2 meshUV;
 uniform sampler2D wear,hideColor,hideSurface;
 uniform bool imported;
 uniform float blood;     // on the steel of the player's blade, 0..1
+float red=0.;            // and how much of this pixel it covers
 // Project in model space. Blend at curved seams, flipping the image V
 // direction when converting OpenGL normal maps from top-down rows.
 void leather(inout vec3 base, inout vec3 N, inout float rough){
@@ -82,8 +84,10 @@ void steel(inout vec3 base,inout vec3 N,inout float rough,inout float metal,floa
         // Fresh blood: a wet film along the edge, drawn out across the steel in streaks.
         float high=clamp((z+.015)/.031,0.,1.);
         float runs=texture2D(wear,at*vec2(7.,.9)+.61).b*.55+wide.g*.65+.25*(fine.r-.5);
-        float red=smoothstep(.0,.10,blood*(.42+.50*high)+runs-1.12)*smoothstep(.12,.42,t+.25*(wide.b-.5));
-        base=mix(base,vec3(.150,.006,.008),red*.93);
+        red=smoothstep(.0,.10,blood*(.42+.50*high)+runs-1.12)*smoothstep(.12,.42,t+.25*(wide.b-.5));
+        // Bright where it is thin, dark where it gathers.
+        float thick=smoothstep(.36,.62,texture2D(wear,at*vec2(4.,1.7)+.17).r*.6+fine.b*.4);
+        base=mix(base,mix(vec3(.42,.003,.058),vec3(.13,.001,.019),thick),red*.95);
         rough=mix(rough,.17,red);
         metal=mix(metal,.05,red);
     }
@@ -181,9 +185,10 @@ void main(){
         float streak=pow(max(dot(R,normalize(vec3(-.62,.42,-.66))),0.),mix(6.,2.5,rough));
         float here=mix(.55,.16,room.a)+.45*clamp(6.*dot(rgb,vec3(.3,.5,.2)),0.,1.);
         // Steel takes on less of the neon than paint would.
-        rgb=mix(rgb,vec3(dot(rgb,vec3(.33,.5,.17))),.38);
-        vec3 lit=vec3(2.6,2.95,3.2)*base*streak*here*(1.15-rough);
+        rgb=mix(rgb,vec3(dot(rgb,vec3(.33,.5,.17))),.38*(1.-red));
+        vec3 lit=vec3(2.6,2.95,3.2)*mix(base,vec3(.030),red*.65)*streak*here*(1.15-rough);
         rgb+=lit/(1.+2.4*lit);             // bright, but never a lamp
+        if(red>0.)rgb=mix(rgb,crimson(rgb,vec3(.44,.003,.060),1.3,.5),red);
     }
     float phase=R.y*6.+R.x*.65;
     float aa=clamp(fwidth(phase),.015,.3);

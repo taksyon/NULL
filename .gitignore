@@ -2,7 +2,7 @@
 /target/
 # Downloaded originals and the files packed from them, about 1.2 GB. They are too big
 # for git and can be made again: see assets/README.md.
-/assets/source/
+/assets/source
 /assets/packed/
 /assets/null-assets-*
 /assets/unpacked.*

@@ -1,7 +1,7 @@
 #version 120
-// The player's body at the target of a Glitch, before the player is there. Bones work
-// as in actor.vert. After that the body is cut into slices that jump sideways, each at
-// its own pace. It is drawn three times, once per colour, a little apart.
+// The ghost of the player's body where a Glitch began, when the player is gone already.
+// Bones work as in actor.vert. After that the body is cut into slices that jump sideways,
+// each at its own pace. It is drawn three times, once per colour, a little apart.
 attribute vec3 position,normal;
 attribute vec4 joints,weights;
 uniform vec4 bones[177];
@@ -33,7 +33,7 @@ void main(){
     float away=push*(.035+.40*wild)*(1.-.65*beat.y);
     // The colours come apart, and again by a different amount in every slice.
     float apart=(copy.x-1.)*copy.z*(.6+1.5*jump(slice,3.)+2.*wild);
-    // On aiming it comes together from pieces that are still far apart.
+    // In the end everything flies apart.
     shift=(away+apart)*(1.+2.5*light.z);
     p+=side*shift;
     gl_Position=gl_ModelViewProjectionMatrix*vec4(p,1.);

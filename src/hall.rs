@@ -21,15 +21,16 @@ extern "C" {
     fn glGenerateMipmap(k: u32);
     fn glUniform4fv(loc: i32, count: i32, data: *const [f32; 4]);
     fn glUniform1fv(loc: i32, count: i32, data: *const f32);
+    fn glUniform2fv(loc: i32, count: i32, data: *const [f32; 2]);
     fn glUniform4f(loc: i32, x: f32, y: f32, z: f32, w: f32);
+    fn glBlendFuncSeparate(a: u32, b: u32, c: u32, d: u32);
 }
 const ARRAY: u32 = 0x8c1a;
-/// Texture units above the sixteen used elsewhere.
-pub(super) const PAINTS: u32 = 16;
-const FINISHES: u32 = 17;
+pub(super) const PAINTS: u32 = slots::PAINTS.unit;
+const FINISHES: u32 = PAINTS + 1;
 /// Also used by the wet road, see render.rs.
-pub(super) const LIGHTMAP: u32 = 18;
-const HEIGHTS: u32 = 23;
+pub(super) const LIGHTMAP: u32 = slots::LIGHTMAP.unit;
+const HEIGHTS: u32 = slots::HEIGHTS.unit;
 
 /// Photographed materials: file, metres per repeat, how much of the original
 /// colour survives the tint, and relief strength.
@@ -50,6 +51,9 @@ const MATERIALS: [(&str, f32, f32, f32); 12] = [
 /// How far their deepest joints lie below the surface, in metres. hall.frag moves
 /// the picture accordingly, so that bricks and ribs stand out.
 const DEEP: [f32; 12] = [0.012, 0., 0., 0., 0., 0.008, 0.009, 0.026, 0.022, 0.006, 0., 0.032];
+
+/// Bricks and tiles come right after everything else that surfaces are made of.
+const MASONRY: &str = concat!("// SHARED_SURFACES\n", include_str!("masonry.glsl"));
 
 /// Position and field of view of the camera, for leaving out what it cannot see.
 #[derive(Clone, Copy)]
@@ -97,6 +101,10 @@ impl Camera {
     pub fn up(&self) -> V {
         armor::cross(self.right, self.forward)
     }
+    /// Is the camera below the street, and nothing of the world above in the picture?
+    pub fn buried(&self) -> bool {
+        level::plans::under::buried(self.eye, |p, radius| self.sees(p, radius))
+    }
     /// Could any part of this sphere be in the picture?
     pub fn sees(&self, p: V, radius: f32) -> bool {
         let to = p - self.eye;
@@ -112,9 +120,6 @@ impl Camera {
     }
 }
 
-/// How far away small things are still drawn, in metres.
-const FINE_REACH: f32 = 24.;
-
 struct Chunk {
     bounds: (V, V),
     mid: V,
@@ -126,10 +131,16 @@ struct Chunk {
     storey: i32,
     /// Only small things (wiring.rs, scraps.rs), not worth drawing from afar.
     fine: bool,
+    /// How far away it is still drawn, in metres.
+    reach: f32,
+    /// See-through things that are blended over the rest (prints.rs).
+    over: bool,
 }
 /// Paved ground outside the original street, drawn by the wet road shader.
 struct Pavement {
     mesh: Mesh,
+    /// Lids and litter on it, with soft edges.
+    lids: Option<Mesh>,
     mid: V,
     radius: f32,
     lamps: Vec<usize>,
@@ -178,15 +189,22 @@ pub(super) struct Hall {
     pub signs: Vec<neon::Hung>,
     blades: Mesh,
     roll: i32,
+    /// The light bar of the door that is drawn next, see lampglass.glsl.
+    bar: [i32; 2],
     lean: i32,
     /// The loads on cables, in the order of `loads::RIGS`.
     gear: Vec<rigging::Gear>,
+    /// The crates of freight.rs, out in the rain and below a roof: six parts, and the simple one.
+    crates: [Vec<Mesh>; 2],
     /// Washing, lanterns and door cloths that move in the wind.
     hanging: Vec<(breeze::Hanging, Mesh)>,
     drone: Mesh,
     rotor: Mesh,
     turret: Mesh,
     gun: Mesh,
+    /// The door of the vault (rooms/look_vault.rs).
+    gate: Vec<(looks::Side, Mesh)>,
+    glasses: looks::Glasses,
 }
 
 /// The circuit that feeds a place, for screens and lamps that go dark with it.
@@ -209,25 +227,21 @@ pub(super) fn circuit(p: V, shelter: f32) -> Circuit {
     }
 }
 
+/// The shaders of the scenery.
+pub(super) fn text() -> (String, String) {
+    let fragment = lit(&include_str!("hall.frag").replace("// SHARED_SURFACES", MASONRY))
+        .replace("// SHARED_ECHO", include_str!("echo.glsl"))
+        .replace("// SHARED_SURFACES", include_str!("surfaces.glsl"))
+        .replace("// SHARED_LAID", include_str!("laid.glsl"))
+        .replace("// SHARED_PRINTS", include_str!("prints.glsl"));
+    (include_str!("hall.vert").into(), fragment)
+}
+
 impl Hall {
     pub unsafe fn load(legacy: bool, imported: bool) -> Self {
-        let program = compile(include_str!("hall.vert"), &lit(include_str!("hall.frag")).replace("// SHARED_ECHO", include_str!("echo.glsl")));
-        glUseProgram(program);
-        surface::sampler(program, "wear", 1);
-        surface::sampler(program, "paints", PAINTS as i32);
-        surface::sampler(program, "finishes", FINISHES as i32);
-        surface::sampler(program, "lightmap", LIGHTMAP as i32);
-        surface::sampler(program, "heights", HEIGHTS as i32);
-        echo::Echo::sampler(program);
-        let looks = materials(imported);
-        let find = |name: &[u8]| glGetUniformLocation(program, name.as_ptr());
-        glUniform4fv(find(b"looks\0"), 12, looks.as_ptr());
-        let deep = if heights(imported) { DEEP } else { [0.; 12] };
-        glUniform1fv(find(b"deep\0"), 12, deep.as_ptr());
-
         let l = level();
-        let mut scenery = fittings::scenery(l);
-        let mut light = bake::run(&mut scenery);
+        let mut scenery = loading::part("building", || fittings::scenery(l));
+        let mut light = loading::part("light", || bake::run(&mut scenery));
         lightmap(&light);
         let (mut chunks, mut around, mut pavement) = (Vec::new(), Vec::new(), Vec::new());
         let mut depot = geometry::Depot::new(legacy, true);
@@ -247,24 +261,52 @@ impl Hall {
             let lamps = light.lamps.remove(&key).unwrap_or_default();
             let (bounds, baked) = (cell.batch.bounds(), !cell.batch.unbaked());
             if key.1 == fittings::STREET {
-                let mesh = Mesh::build(legacy, |b| *b = cell.batch);
-                pavement.push(Pavement { mesh, mid, radius, lamps });
+                let mut ground = cell.batch;
+                let lids = ground.cut_off(paving::lids(&ground));
+                let lids = (lids.count() > 0).then(|| Mesh::build(legacy, |b| *b = lids));
+                pavement.push(Pavement { mesh: Mesh::build(legacy, |b| *b = ground), lids, mid, radius, lamps });
                 continue;
             }
-            let fine = key.1 >= fittings::FINE - 1;
-            if fine {
-                key.1 -= fittings::FINE;
-            }
+            let over = key.1 >= prints::OVER - 1;
+            let (storey, reach) = fittings::reach(key.1);
+            key.1 = storey;
             let shelter = 1. - l.zones.iter().find(|z| z.holds(mid)).map_or(1., |z| z.open);
             let floor = if key.1 < 0 { UNDER } else { FLOOR[key.1 as usize] };
             let circuit = circuit(V(mid.0, floor + 1., mid.2), shelter);
             around.push(bounds);
-            depot.add(cell.batch);
-            chunks.push(Chunk { bounds, mid, radius, lamps, baked, circuit, storey: key.1, fine });
+            // Small things are not drawn from afar anyway.
+            if reach < 1e9 || over {
+                depot.add(cell.batch);
+            } else {
+                depot.add_large(cell.batch, cell.patches);
+            }
+            chunks.push(Chunk { bounds, mid, radius, lamps, baked, circuit, storey: key.1, fine: reach < 1e9, reach, over });
         }
-        depot.finish();
+        loading::part("shapes", || depot.finish());
+        // The driver has had all this time for the shaders.
+        let (vertex, fragment) = text();
+        let program = compile(&vertex, &fragment);
+        glUseProgram(program);
+        surface::sampler(program, "wear", 1);
+        surface::sampler(program, "paints", PAINTS as i32);
+        surface::sampler(program, "finishes", FINISHES as i32);
+        surface::sampler(program, "lightmap", LIGHTMAP as i32);
+        surface::sampler(program, "heights", HEIGHTS as i32);
+        for (name, unit) in [("skins", skins::SKINS), ("bumps", skins::BUMPS), ("soils", skins::SOILS)] {
+            surface::sampler(program, name, unit as i32);
+        }
+        echo::Echo::sampler(program);
+        prints::load(program, imported);
+        let looks = materials(imported);
+        let find = |name: &[u8]| glGetUniformLocation(program, name.as_ptr());
+        let coats = loading::part("materials", || skins::load(imported));
+        glUniform2fv(find(b"coats\0"), coats.len() as i32, coats.as_ptr());
+        glUniform4fv(find(b"looks\0"), 12, looks.as_ptr());
+        let deep = if heights(imported) { DEEP } else { [0.; 12] };
+        glUniform1fv(find(b"deep\0"), 12, deep.as_ptr());
         let slots = Slots::find(program);
         Self {
+            glasses: looks::Glasses::load(legacy, scenery.clear),
             depot,
             signs,
             legacy,
@@ -282,8 +324,13 @@ impl Hall {
             fans,
             blades: Mesh::build(legacy, stacks::rotor),
             roll: find(b"roll\0"),
+            bar: [find(b"doorBar\0"), find(b"doorLight\0")],
             lean: find(b"lean\0"),
             gear: rigging::gear(legacy),
+            crates: [0., 1.].map(|shade| {
+                let near = |k: usize| Mesh::build(legacy, |b| freight::part(b, shade, true, k));
+                (0..6).map(near).chain([Mesh::build(legacy, |b| freight::far(b, shade))]).collect()
+            }),
             hanging: eastfront::hanging(l)
                 .into_iter()
                 .map(|mut h| {
@@ -295,6 +342,7 @@ impl Hall {
             rotor: Mesh::build(legacy, rotor),
             turret: Mesh::build(legacy, turret),
             gun: Mesh::build(legacy, gun),
+            gate: looks::gate().into_iter().map(|(side, batch)| (side, Mesh::build(legacy, |b| *b = batch))).collect(),
         }
     }
 
@@ -307,6 +355,7 @@ impl Hall {
         // Nothing below the street can shade it.
         let near = |c: &Chunk| c.storey >= 0 && !c.fine && (c.mid - focus).flat().len() < 52. + c.radius;
         let list: Vec<usize> = (0..self.chunks.len()).filter(|i| near(&self.chunks[*i])).collect();
+        self.depot.look(focus, 0.);
         self.depot.open(geometry::Form::Bare);
         self.depot.draw_all(&list);
         self.depot.close();
@@ -316,6 +365,7 @@ impl Hall {
     /// `camera` is the one below the road.
     pub unsafe fn mirrored(&self, camera: &Camera, program: u32) {
         let list = self.sorted(camera, |c| (0..3).contains(&c.storey) && !c.fine);
+        self.depot.look(camera.eye, 0.);
         self.hidden.sift(&mut self.watches[Eye::Road.number()].borrow_mut(), camera, 0., &list, program, geometry::Form::Plain, &self.depot);
     }
     /// Numbers of all chunks in the picture that fit, nearest first.
@@ -336,12 +386,23 @@ impl Hall {
     pub unsafe fn streets(&self, g: &Game, camera: &Camera, road: &Slots) {
         // Where a floor of the hall lies in the same plane, the street wins.
         glDepthFunc(515);
-        for c in &self.pavement {
-            if camera.sees(c.mid, c.radius) {
-                road.set(g, &Light { lamps: c.lamps.clone(), mid: c.mid, wide: c.radius, ..Light::default() });
-                c.mesh.draw();
+        let light = |c: &Pavement| road.set(g, &Light { lamps: c.lamps.clone(), mid: c.mid, wide: c.radius, ..Light::default() });
+        for c in self.pavement.iter().filter(|c| camera.sees(c.mid, c.radius)) {
+            light(c);
+            c.mesh.draw();
+        }
+        // Lids and litter only cover the ground, so the picture stays as solid as it was.
+        glEnable(3042);
+        glBlendFuncSeparate(770, 771, 0, 1);
+        glDepthMask(0);
+        for c in self.pavement.iter().filter(|c| camera.sees(c.mid, c.radius)) {
+            if let Some(lids) = &c.lids {
+                light(c);
+                lids.draw();
             }
         }
+        glDepthMask(1);
+        glDisable(3042);
         glDepthFunc(513);
         road.set(g, &Light::default());
     }
@@ -357,6 +418,50 @@ impl Hall {
         self.begin(g, &light, c);
     }
 
+    /// One chunk, with its light.
+    unsafe fn chunk(&self, g: &Game, i: usize) {
+        let c = &self.chunks[i];
+        let mut light = Light { glow: lamps::glow(g, c.mid, &c.lamps), mid: c.mid, wide: c.radius, block: Some(c.bounds), ..Light::default() };
+        if c.baked {
+            self.slots.set_baked(g, &light, &c.lamps);
+        } else {
+            light.lamps = c.lamps.clone();
+            self.slots.set(g, &light);
+        }
+        glUniform3f(self.power, g.live(c.circuit) as u8 as f32, 0., 0.);
+        self.depot.draw(i);
+    }
+    /// Is this chunk out of sight for `who`, as far as is known? The answer is a picture or two
+    /// old, so it is only good enough for things that nobody misses for so long.
+    pub fn hides(&self, who: Eye, chunk: usize) -> bool {
+        self.watches[who.number()].borrow().hides(chunk)
+    }
+    /// The boxes around all chunks, in their order. None for those with small things in them.
+    pub fn boxes(&self) -> Vec<Option<(V, V)>> {
+        self.chunks.iter().map(|c| (!c.fine).then_some(c.bounds)).collect()
+    }
+    /// The rooms as a window mirrors them (mirrored.rs): only the chunks in `seen`, which
+    /// were found with rays, and what moves there up to `far` metres away.
+    pub unsafe fn pale(&self, g: &Game, camera: &Camera, seen: &[usize], far: f32, stream: &mut geometry::Stream) {
+        let away = |i: &usize| (self.chunks[*i].mid - camera.eye).len() - self.chunks[*i].radius;
+        let mut list: Vec<usize> = seen.iter().copied().filter(|i| camera.sees(self.chunks[*i].mid, self.chunks[*i].radius)).collect();
+        list.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        glUseProgram(self.program);
+        glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
+        glUniform3f(self.weather, g.clock, 0., 0.);
+        glUniform4f(self.place, 0., 0., 0., 0.);
+        self.depot.look(camera.eye, 0.);
+        self.depot.open(geometry::Form::Full);
+        for i in list {
+            self.chunk(g, i);
+        }
+        self.depot.close();
+        self.moving(g, camera, far, stream);
+        self.machines(g, camera);
+        glTexCoord3f(0., 0., 0.);
+        glUseProgram(0);
+    }
+
     /// Everything solid. `who` is looking: what was hidden is remembered for each.
     pub unsafe fn draw(&self, g: &Game, camera: &Camera, who: Eye, stream: &mut geometry::Stream) {
         // Nearest first, so that as much as possible is hidden behind what is there.
@@ -364,35 +469,28 @@ impl Hall {
         let list = self.sorted(camera, |c| {
             let far = (c.mid - camera.eye).len();
             // The ground hides one world from the other, except near stairs.
-            (!c.fine || far < FINE_REACH + c.radius) && ((c.storey < 0) == below || far < 22.)
+            let (low, high) = c.bounds;
+            !c.over && far < c.reach + c.radius && ((c.storey < 0) == below || far < 22.)
+                && !storeys::hides(camera.eye, (low + high) * 0.5, (high - low) * 0.5)
         });
         meter::mark("walls, distance");
+        self.depot.look(camera.eye, camera.wide);
         let cut = if let Eye::Glass(away) = who { away } else { 0. };
         let sorted = self.hidden.lay(&mut self.watches[who.number()].borrow_mut(), camera, cut, &list, &self.depot);
         meter::mark("walls");
         glUseProgram(self.program);
         glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
-        glUniform3f(self.weather, g.clock, 0., 0.);
+        glUniform3f(self.weather, g.clock, lamps::calm() as u8 as f32, 0.);
         glUniform4f(self.place, 0., 0., 0., 0.);
-        let paint = |i: usize| {
-            let c = &self.chunks[i];
-            let mut light = Light { glow: lamps::glow(g, c.mid, &c.lamps), mid: c.mid, wide: c.radius, block: Some(c.bounds), ..Light::default() };
-            if c.baked {
-                self.slots.set_baked(g, &light, &c.lamps);
-            } else {
-                light.lamps = c.lamps.clone();
-                self.slots.set(g, &light);
-            }
-            glUniform3f(self.power, g.live(c.circuit) as u8 as f32, 0., 0.);
-            self.depot.draw(i);
-        };
+        prints::pace(self.program);
         self.depot.open(geometry::Form::Full);
-        sorted.paint(paint);
+        sorted.paint(|i| self.chunk(g, i));
         self.depot.close();
         self.hidden.done();
         meter::mark("walls, moving");
-        self.moving(g, camera, stream);
+        self.moving(g, camera, 60., stream);
         self.loads(g, camera);
+        self.crates(g, camera);
         self.hanging(g, camera);
         self.fans(g, camera);
         self.machines(g, camera);
@@ -400,20 +498,39 @@ impl Hall {
         glUseProgram(0);
     }
 
-    /// Doors, lifts, grilles, devices and flames.
-    unsafe fn moving(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
-        let near = |p: V, r: f32| (p - camera.eye).len() < 60. && camera.sees(p, r);
+    /// Doors, lifts, grilles, devices and flames, up to `far` metres away.
+    unsafe fn moving(&self, g: &Game, camera: &Camera, far: f32, stream: &mut geometry::Stream) {
+        let near = |p: V, r: f32| (p - camera.eye).len() < far && camera.sees(p, r);
         for d in &g.doors {
             let b = g.w[d.block];
-            if near(b.p, b.h.len()) {
-                door(&mut stream.batch, g, d, b);
+            if b.kind == Kind::Vault && near(b.p, b.h.len()) {
+                let sunk = b.p - d.shut.p;
+                self.begin_at(g, V(0., 22.3, if camera.eye.2 > b.p.2 { -19.3 } else { -22.2 }));
+                glUniform4f(self.place, sunk.0, sunk.1, sunk.2, 0.);
+                for (side, mesh) in &self.gate {
+                    if side.shows(camera.eye - b.p) {
+                        mesh.draw();
+                    }
+                }
+                glUniform4f(self.place, 0., 0., 0., 0.);
+            } else if near(b.p, b.h.len()) {
+                // Some doors are models (rooms/doorways.rs), then only their lamps are left to draw.
+                if !looks::doorways::lamps(&mut stream.batch, g, d, camera.eye) {
+                    door(&mut stream.batch, g, d, b);
+                }
                 // Measure the light in front of the door, on the visible side.
                 let n = if d.shut.h.0 > d.shut.h.2 { Z } else { X };
                 let side = (camera.eye - d.shut.p).dot(n).signum();
                 self.begin_at(g, d.shut.p + n * (side * 0.45) + V(0., 0.3, 0.));
+                // A little in front of the leaf, whichever side of it is seen.
+                let (at, half, c) = bar(g, d, b);
+                let at = at + n * ((camera.eye - b.p).dot(n).signum() * 0.046);
+                glUniform4f(self.bar[0], at.0, at.1, at.2, if n == Z { half } else { -half });
+                glUniform3f(self.bar[1], c.0, c.1, c.2);
                 stream.flush(self.legacy);
             }
         }
+        glUniform4f(self.bar[0], 0., 0., 0., 0.);
         for l in &g.lifts {
             let b = g.w[l.block];
             if near(b.p, 4.) {
@@ -423,6 +540,10 @@ impl Hall {
                 self.begin_at(g, b.p + Y * 1.4);
                 stream.flush(self.legacy);
             }
+        }
+        // The rest is too small for the mirror picture in a window, which does not look far.
+        if far < 30. {
+            return;
         }
         for b in g.w.iter().filter(|b| b.kind == Kind::Vent) {
             if near(b.p, 1.) {
@@ -491,6 +612,27 @@ impl Hall {
         glUniform3f(self.lean, 0., 0., 0.);
     }
 
+    /// What Impulse pushes about (freight.rs).
+    unsafe fn crates(&self, g: &Game, camera: &Camera) {
+        glUniform3f(self.lean, 0., -1., 0.);
+        for b in &g.boxes {
+            let p = b.p + Y * BOX.1;
+            let dist = (p - camera.eye).len();
+            if dist < 60. && camera.sees(p, BOX.len()) {
+                self.begin_at(g, b.p + Y * 0.6);
+                glUniform4f(self.place, p.0, p.1, p.2, 0.);
+                let parts = &self.crates[(fittings::shelter(p) > 0.5) as usize];
+                if dist > freight::NEAR {
+                    parts[6].draw();
+                } else {
+                    freight::order(camera.eye - p).into_iter().for_each(|k| parts[k].draw());
+                }
+            }
+        }
+        glUniform4f(self.place, 0., 0., 0., 0.);
+        glUniform3f(self.lean, 0., 0., 0.);
+    }
+
     /// What the wind moves (breeze.rs).
     unsafe fn hanging(&self, g: &Game, camera: &Camera) {
         for (h, mesh) in &self.hanging {
@@ -528,6 +670,9 @@ impl Hall {
 
     /// Drones and turrets: whole machines placed by a uniform.
     unsafe fn machines(&self, g: &Game, camera: &Camera) {
+        if actor::machines::ready() {
+            return;
+        }
         for v in &g.guards {
             if !matches!(v.role, Role::Drone | Role::Turret) || !camera.sees(v.b.p, 1.6) {
                 continue;
@@ -557,59 +702,78 @@ impl Hall {
         glUniform4f(self.place, 0., 0., 0., 0.);
     }
 
-    /// Panes, water, flames and tracers, blended over the picture from far to
-    /// near. They do not write depth, so ambient occlusion ignores them.
-    pub unsafe fn blended(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
+    /// Standing water, blended over the picture. It does not write depth, so ambient
+    /// occlusion ignores it.
+    pub unsafe fn pools(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
         glUseProgram(self.program);
         glEnable(3042);
         glBlendFunc(1, 771); // colour is already multiplied by its opacity
         glDepthMask(0);
-        let light = lamps::at(g, camera.eye);
-        self.begin(g, &light, Circuit::Street);
-        let shelter = light.shelter;
+        // Perforated doors and stains first: they lie on something solid.
+        let over = self.sorted(camera, |c| c.over && (c.mid - camera.eye).len() < c.reach + c.radius);
+        if !over.is_empty() {
+            self.depot.open(geometry::Form::Full);
+            over.iter().rev().for_each(|i| self.chunk(g, *i));
+            self.depot.close();
+        }
+        self.begin(g, &lamps::at(g, camera.eye), Circuit::Street);
         for (i, (low, high)) in level().pools.iter().enumerate() {
             let mid = (*low + *high) * 0.5;
             if !camera.sees(mid, (*high - *low).len() * 0.5) {
                 continue;
             }
-            self.begin_at(g, V(mid.0, high.1 + 0.5, mid.2));
-            let b = &mut stream.batch;
-            b.tex(skin::WATER, 1., 0.);
-            // Red: live. Green: without flicker. Blue: how much of the charge is left.
-            let live = (g.charged[i] * 1.6).min(1.);
-            b.color(if live > 0. { 0xff0000 | (lamps::calm() as u32 * 0xff00) | (live * 255.) as u32 } else { 0 }, 1.);
-            b.normal(0., 1., 0.);
-            b.quad(V(low.0, high.1, low.2), X * (high.0 - low.0), Z * (high.2 - low.2));
-            stream.flush(self.legacy);
+            // A long one, like the track in the station, in pieces: each has its own lamps to mirror.
+            let size = *high - *low;
+            let along = if size.2 > size.0 { Z } else { X };
+            let n = (size.dot(along) / 7.).ceil();
+            let part = size - along * (size.dot(along) * (1. - 1. / n));
+            for k in 0..n as i32 {
+                let from = *low + along * (part.dot(along) * k as f32);
+                let mid = from + part * 0.5;
+                if !camera.sees(mid, part.len() * 0.5) {
+                    continue;
+                }
+                self.begin_at(g, V(mid.0, high.1 + 0.5, mid.2));
+                let b = &mut stream.batch;
+                b.tex(skin::WATER, 1., 0.);
+                // Red: live. Green: without flicker. Blue: how much of the charge is left. And how deep it is.
+                let live = (g.charged[i] * 1.6).min(1.);
+                b.color(if live > 0. { 0xff0000 | (lamps::calm() as u32 * 0xff00) | (live * 255.) as u32 } else { 0 }, size.1.min(1.));
+                b.normal(0., 1., 0.);
+                b.quad(V(from.0, high.1, from.2), X * part.0, Z * part.2);
+                stream.flush(self.legacy);
+            }
         }
-        self.begin(g, &light, Circuit::Street);
-        let mut panes: Vec<(f32, Block)> = g
-            .w
-            .iter()
-            .filter(|b| b.kind == Kind::Glass)
-            .map(|b| ((b.p - camera.eye).len(), *b))
-            .filter(|(d, b)| *d < 85. && camera.sees(b.p, b.h.len()))
-            .collect();
-        panes.sort_by(|a, b| b.0.total_cmp(&a.0));
+        glDepthMask(1);
+        glUseProgram(0);
+    }
+    /// Steam. It comes after the panes of windows (panes.rs).
+    pub unsafe fn steam(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
+        glUseProgram(self.program);
+        glEnable(3042);
+        glBlendFunc(1, 771);
+        glDepthMask(0);
+        self.begin(g, &lamps::at(g, camera.eye), Circuit::Street);
         let b = &mut stream.batch;
-        for (_, s) in panes {
-            // One sheet through the middle of the pane, plus a visible rim.
-            b.tex(skin::GLASS, shelter, 0.);
-            b.color(0xffffff, 1.);
-            let (n, u, v) = if s.h.1 < 0.1 {
-                (Y, X, Z)
-            } else if s.h.0 < 0.1 {
-                (X, Y, Z)
-            } else {
-                (Z, X, Y)
-            };
-            let n = n * if (camera.eye - s.p).dot(n) < 0. { -1. } else { 1. };
-            b.normal(n.0, n.1, n.2);
-            b.quad(s.p - u * s.h.dot(u) - v * s.h.dot(v), u * (s.h.dot(u) * 2.), v * (s.h.dot(v) * 2.));
-        }
         plumes::draw(g, camera, b);
-        beams(g, camera, b);
         stream.flush(self.legacy);
+        for (mid, mesh) in self.glasses.near(camera) {
+            self.begin_at(g, mid);
+            mesh.draw();
+        }
+        glDepthMask(1);
+        glUseProgram(0);
+    }
+    /// The haze around lamps, for low quality alone (see `halos`).
+    pub unsafe fn hazy(&self, g: &Game, camera: &Camera, stream: &mut geometry::Stream) {
+        glUseProgram(self.program);
+        glEnable(3042);
+        glBlendFunc(1, 1);
+        glDepthMask(0);
+        self.begin(g, &lamps::at(g, camera.eye), Circuit::Street);
+        halos(g, camera, &mut stream.batch);
+        stream.flush(self.legacy);
+        glBlendFunc(1, 771);
         glDepthMask(1);
         glUseProgram(0);
     }
@@ -646,27 +810,28 @@ impl Hall {
         flames::tongues(g, camera, b);
         flames::water(g, camera, b);
         plumes::flames(g, camera, b);
+        looks::fires(g, camera, b);
         plumes::signals(g, camera, b);
         blasts::draw(g, camera, b);
-        splatter::streaks(g, camera, b);
-        // The glass of a flashlight: blinding from the front, a glint from the side.
-        for beam in g.beams() {
+        // The glass of a flashlight, white-hot from the front and a glint from the side, and
+        // around it the glare that arises in whoever looks into it. That one covers a part of
+        // the picture and not of the world, about ten degrees to each side, near or far.
+        // Where people have been modelled, beacon.rs knows better where the lamp is.
+        for beam in g.beams().filter(|_| !actor::modelled()) {
             let to = camera.eye - beam.p;
-            if to.len() > 90. || !camera.sees(beam.p, 0.4) {
+            let front = to.unit().dot(beam.dir);
+            if to.len() > 90. || front < 0.03 || !camera.sees(beam.p, 0.4) {
                 continue;
             }
-            let front = to.unit().dot(beam.dir).max(0.);
-            let up = V(0., 1., 0.);
-            // Glare arises in the eye, so close by it covers a part of the picture and not the
-            // whole man behind the lamp: about ten degrees to each side.
-            let glare = (0.2 + 0.9 * front.powi(6)) * (to.len() / 6.).clamp(0.15, 1.);
-            for (size, shine) in [(0.09 + 0.05 * front, 1.), (glare, 0.28 * front.powi(3))] {
-                b.tex(skin::FLARE, 3., 0.);
-                b.color(0xe2f4ff, beam.power * shine);
-                for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
-                    b.normal(x, y, 0.);
-                    b.vertex(beam.p + beam.dir * 0.05 + camera.right * (x * size) + up * (y * size));
-                }
+            let size = (to.len() * 0.18).clamp(0.15, 5.);
+            // In front of the weapon it is fixed to, or that would cut into the glare.
+            let at = beam.p + beam.dir * 0.05 + to.unit() * (0.35 * ((front - 0.3) / 0.4).clamp(0., 1.));
+            b.tex(skin::FLARE, 3.25, 0.);
+            let hot = beam.power * (0.6 + 26. * front.powi(4));
+            b.tint([0.80 * hot, 0.93 * hot, hot, 0.9 * beam.power * front.powi(8) / hot]);
+            for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+                b.normal(x, y, size);
+                b.vertex(at + camera.right * (x * size) + camera.up() * (y * size));
             }
         }
         // Sparks and debris: a thin streak along the way each one flies. They
@@ -716,49 +881,35 @@ impl Hall {
     }
 }
 
-/// Visible light below the hanging lamps: a widening shell around each, which
-/// the shader fills with dust.
-fn beams(g: &Game, camera: &Camera, b: &mut Batch) {
-    const TALL: f32 = 2.7;
-    for (i, lamp) in level().lamps.iter().enumerate() {
+/// Haze around lamps in low quality, which has no second look at the picture as murk.rs
+/// needs it: a soft patch of light per lamp that always faces the camera. The shader finds
+/// out from the place on it (the normal, in metres) how close the line of sight passes.
+fn halos(g: &Game, camera: &Camera, b: &mut Batch) {
+    const WIDE: f32 = 2.6;
+    let up = camera.up();
+    for (i, lamp) in lamps::drawn().iter().enumerate() {
         let far = (lamp.p - camera.eye).len();
-        if matches!(lamp.form, Form::Bulb | Form::Glow) || far > 34. || !g.lit(i) || !camera.sees(lamp.p - Y * 1.2, 2.6) {
+        if far > 40. || !g.lit(i) || !camera.sees(lamp.p, WIDE) {
             continue;
         }
-        // Tubes give a long wedge, round lamps a cone.
+        // Seen from close by it would lie over the whole picture like milk.
+        let near = ((far - 0.4) / 2.6).clamp(0., 1.);
         let half = lamps::tube(lamp).unwrap_or(O);
-        let along = if half == O { X } else { half.unit() };
-        let across = V(along.2.abs(), 0., along.0.abs());
-        // Walk once around the outline: half a turn at either end.
-        let outline: Vec<(V, V)> = (0..2)
-            .flat_map(|end| {
-                (0..=8).map(move |k| {
-                    let a = (k as f32 / 8. + end as f32 - 0.5) * std::f32::consts::PI;
-                    let n = along * a.cos() + across * a.sin();
-                    (half * if end == 0 { 1. } else { -1. }, n)
-                })
-            })
-            .collect();
-        // Seen from inside, the shell would lie over the whole picture like milk, so
-        // it thins out as the camera comes near.
-        let q = camera.eye - lamp.p;
-        let q = q - along * q.dot(along).clamp(-half.len(), half.len());
-        let depth = (-q.1 / TALL).clamp(0., 1.);
-        let outside = (q.flat().len() - (0.12 + 1.75 * depth)).max(-q.1 - TALL).max(q.1);
-        let clear = ((outside + 0.3) / 1.5).clamp(0.12, 1.);
-        let strength =
-            clear * lamp.power * lamp.stutter(g.clock) * 0.075 * (1. - far / 34.).min(0.5) * 2.;
-        for k in 0..outline.len() {
-            let (p, q) = (outline[k], outline[(k + 1) % outline.len()]);
-            for ring in 0..3 {
-                let h = [ring as f32 / 3., (ring + 1) as f32 / 3.];
-                for ((at, n), h) in [(p, h[0]), (q, h[0]), (q, h[1]), (p, h[1])] {
-                    b.tex(skin::BEAM, h, 0.);
-                    b.color(lamp.color, strength);
-                    b.normal(n.0, n.1, n.2);
-                    b.vertex(lamp.p + at + n * (0.12 + 1.75 * h) - Y * (0.04 + TALL * h));
-                }
-            }
+        let light = lamps::shine(g, i) * (0.0021 * near * (1. - far / 40.));
+        let most = light.0.max(light.1).max(light.2);
+        if most < 1e-5 {
+            continue;
+        }
+        // How the tube lies in the picture, and whether there is a shade above the lamp.
+        let along = V(half.dot(camera.right), half.dot(up), 0.);
+        b.tex(skin::BEAM, if matches!(lamp.form, Form::Bulb | Form::Glow) { 0. } else { 1. }, 0.);
+        b.tint([light.0, light.1, light.2, 1.]);
+        for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+            let at = V(x * (WIDE + along.0.abs()), y * WIDE, 0.);
+            b.normal(at.0, at.1, along.0);
+            // A little in front of the lamp, so that its own housing does not cut into it.
+            let to = (camera.eye - lamp.p).unit() * 0.25;
+            b.vertex(lamp.p + to + camera.right * at.0 + up * at.1);
         }
     }
 }
@@ -766,7 +917,7 @@ fn beams(g: &Game, camera: &Camera, b: &mut Batch) {
 /// Hand the baked light to the graphics card.
 unsafe fn lightmap(light: &bake::Light) {
     glActiveTexture(33984 + LIGHTMAP);
-    glBindTexture(ARRAY, 902);
+    glBindTexture(ARRAY, slots::LIGHTMAP.name);
     let (w, h) = (bake::WIDTH as i32, light.height as i32);
     glTexImage3D(ARRAY, 0, 0x8058, w, h, light.layers.len() as i32, 0, 6408, 5121, std::ptr::null());
     for (i, layer) in light.layers.iter().enumerate() {
@@ -790,7 +941,7 @@ unsafe fn lightmap(light: &bake::Light) {
 unsafe fn materials(imported: bool) -> [[f32; 4]; 12] {
     const SIZE: i32 = 1024;
     // The older materials use fixed texture names from 1 up. Stay well clear.
-    let ids = [900, 901];
+    let ids = [slots::PAINTS.name, slots::PAINTS.name + 1];
     for (i, unit) in [PAINTS, FINISHES].into_iter().enumerate() {
         glActiveTexture(33984 + unit);
         glBindTexture(ARRAY, ids[i]);
@@ -840,7 +991,7 @@ unsafe fn materials(imported: bool) -> [[f32; 4]; 12] {
 unsafe fn heights(imported: bool) -> bool {
     let file = if imported { assets::find("relief.ndh") } else { None };
     glActiveTexture(33984 + HEIGHTS);
-    glBindTexture(ARRAY, 903);
+    glBindTexture(ARRAY, slots::HEIGHTS.name);
     if let Some(bytes) = &file {
         let (size, layers) = assets::relief(bytes).unwrap_or_else(|e| panic!("relief.ndh: {e}"));
         assert_eq!(layers.len(), MATERIALS.len(), "relief.ndh does not match the materials");
@@ -865,34 +1016,99 @@ fn part(b: &mut Batch, p: V, size: V, Paint(kind, tint, gloss): Paint) {
     box_faces(b, p, size);
 }
 
-/// Sliding door: two framed panels and a bar whose colour names the lock.
-fn door(b: &mut Batch, g: &Game, d: &Door, s: Block) {
-    let vault = s.kind == Kind::Vault;
-    if vault {
-        part(b, s.p, s.h * 2., Paint(skin::PLATE, 0x3d4650, 0.8));
-        for i in -2..=2 {
-            part(b, s.p + X * (i as f32 * 2.1), V(0.12, s.h.1 * 2. - 0.3, 0.5), Paint(skin::PLATE, 0x6b5a3c, 0.7));
+/// The same for things that move. Every face knows how far its edges are, so that wear and dirt
+/// stay on it instead of on the place. `number` (0 to 1) makes it differ from others like it.
+fn piece(b: &mut Batch, p: V, size: V, number: f32, Paint(kind, tint, gloss): Paint) {
+    b.tex(kind, 1., number);
+    b.color(tint, gloss);
+    let half = size * 0.5;
+    for (n, u, v) in [(X, Y, Z), (Y, Z, X), (Z, X, Y)] {
+        let (long, wide) = (size.dot(u), size.dot(v));
+        for s in [-1., 1.] {
+            b.normal(n.0 * s, n.1 * s, n.2 * s);
+            b.quad(p - half + n * ((s + 1.) * half.dot(n)), u * long, v * wide);
+            b.rims([[0., long, 0., wide], [long, 0., 0., wide], [long, 0., wide, 0.], [0., long, wide, 0.]]);
         }
-        return;
     }
+}
+
+/// How high above the floor the light bar of a door sits, as a share of the height of the door.
+pub(super) const SLOT: f32 = 0.435;
+/// Half the length of that bar for every metre of the door's width, and its height.
+pub(super) const BAR: (f32, f32) = (0.36, 0.026);
+/// The colour that says who may pass. None without power.
+pub(super) fn lock_color(lock: Lock, card: bool) -> u32 {
+    match lock {
+        Lock::Free => 0x59ffa0,
+        Lock::Staff => if card { 0x59ffa0 } else { 0xffb340 },
+        Lock::Cell | Lock::Sealed => 0xff3f56,
+        Lock::Shaft => 0x67d8ff,
+    }
+}
+/// The light bar of a door: its middle, half its length, and the light it throws on the door.
+fn bar(g: &Game, d: &Door, s: Block) -> (V, f32, V) {
+    let wide = s.h.0.max(s.h.2) * 2.;
+    let light = if g.live(d.circuit) { lamps::linear(lock_color(d.lock, g.card)) * 0.10 } else { O };
+    (s.p + Y * (s.h.1 * (2. * SLOT - 1.)), wide * BAR.0, light)
+}
+/// Sliding door: a leaf of steel sheets in a rim of rubber, with a plate for the feet and a
+/// recess for the hand. The colour of the light in its slot names the lock.
+fn door(b: &mut Batch, g: &Game, d: &Door, s: Block) {
+    let number = rand(d.block as i32 * 7 + 3);
     let along = if s.h.0 > s.h.2 { X } else { Z };
     let out = V(1., 0., 1.) - along;
     let (wide, tall) = (s.h.dot(along) * 2., s.h.1 * 2.);
-    let frame = Paint(skin::PLATE, 0x4c5560, 0.7);
-    part(b, s.p, along * wide + Y * tall + out * 0.05, Paint(skin::PLATE, 0x2a3038, 0.8));
-    for (y, h) in [(-0.28, 0.4), (0.2, 0.5)] {
-        part(b, s.p + Y * (tall * y), along * (wide * 0.8) + Y * (tall * h * 0.9) + out * 0.085, frame);
+    // Brushed steel for guests, paint for everybody else.
+    let paint = if crate::homes::inside(d.shut.p) {
+        let tints = [0x4b4038, 0x3a4648, 0x54472f, 0x43393d, 0x3f4a3c];
+        Paint(skin::PLATE, tints[(number * 4.99) as usize], 1.)
+    } else {
+        match fittings::storey(d.shut.p.1 - s.h.1 + 0.1) {
+            -1 => Paint(skin::PLATE, 0x4f483e, 1.),
+            0 => Paint(skin::PLATE, 0x565d65, 0.64),
+            1 => Paint(skin::PLATE, 0x444f5b, 0.92),
+            2 => Paint(skin::PLATE, 0x47524f, 0.92),
+            3 => Paint(skin::PLATE, 0x38424b, 0.92),
+            _ => Paint(skin::PLATE, 0x4a4d50, 0.66),
+        }
+    };
+    // Heights above the floor, and places along the leaf from its middle.
+    let at = |x: f32, y: f32| s.p + along * x + Y * (y - tall * 0.5);
+    let flat = |x: f32, y: f32, deep: f32| along * x + Y * y + out * deep;
+    piece(b, s.p, flat(wide - 0.03, tall, 0.058), number, Paint(skin::PLATE, 0x1a1d21, 1.));
+    for x in [-1., 1.] {
+        piece(b, at(x * (wide * 0.5 - 0.0085), tall * 0.5), flat(0.017, tall, 0.074), number, Paint(skin::LEATHER, 0x0d0e10, 3.8));
+    }
+    let slot = tall * SLOT;
+    for (low, high) in [(0.02, slot - 0.036), (slot + 0.036, tall - 0.02)] {
+        piece(b, at(0., (low + high) * 0.5), flat(wide - 0.05, high - low, 0.078), number, paint);
+    }
+    let bare = Paint(skin::PLATE, 0x7e848a, 0.62);
+    piece(b, at(0., 0.165), flat(wide - 0.075, 0.26, 0.082), number, bare);
+    // The hand reaches for the edge that opens.
+    let edge = if d.slide.dot(along) > 0. { -1. } else { 1. };
+    let hand = at(edge * (wide * 0.5 - 0.10), slot + 0.17);
+    piece(b, hand, flat(0.060, 0.235, 0.083), number, bare);
+    piece(b, hand, flat(0.036, 0.205, 0.0838), number, Paint(skin::PLATE, 0x0b0c0e, 1.));
+    piece(b, hand - along * (edge * 0.0125), flat(0.009, 0.205, 0.0850), number, bare);
+    // A label with what is behind it, on both sides.
+    for side in [-1., 1.] {
+        let n = out * side;
+        b.tex(skin::PLASTER, 1., number);
+        let look = scraps::paper(0x86857c, 1, number);
+        b.color(look.0, look.1);
+        scraps::sheet(b, at(edge * (wide * 0.5 - 0.17), 1.62) + n * 0.0405, (cross(Y, n), Y), (0.150, 0.105), (0., 0.));
     }
     let powered = g.live(d.circuit);
-    let c = match d.lock {
-        _ if !powered => 0x331a10,
-        Lock::Free => 0x59ffa0,
-        Lock::Staff => if g.card { 0x59ffa0 } else { 0xffb340 },
-        Lock::Cell | Lock::Sealed => 0xff3f56,
-        Lock::Shaft => 0x67d8ff,
-    };
+    let c = if powered { lock_color(d.lock, g.card) } else { 0x331a10 };
     let kind = if powered { skin::FLARE } else { skin::PLATE };
-    part(b, s.p - Y * (tall * 0.065), along * (wide * 0.72) + Y * 0.03 + out * 0.1, Paint(kind, c, 1.));
+    part(b, at(0., slot), flat(wide * BAR.0 * 2., BAR.1, 0.0745), Paint(kind, c, 1.));
+    // The ends of its cover, with a screw in each.
+    for x in [-1., 1.] {
+        let end = at(x * (wide * BAR.0 + 0.012), slot);
+        piece(b, end, flat(0.026, 0.034, 0.0770), number, Paint(skin::PLATE, 0x26292d, 0.9));
+        piece(b, end, flat(0.008, 0.008, 0.0790), number, bare);
+    }
 }
 
 /// Lift cab, or an open gondola that hangs from a hook at the given height.

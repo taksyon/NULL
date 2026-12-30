@@ -75,6 +75,7 @@ fn busy(g: &Game) -> Vec<String> {
     say(g.pounce.is_some(), "pounce");
     say(g.haul.is_some(), "haul");
     say(g.finish.is_some(), "finish");
+    say(g.assassin.now.is_some(), "assassination");
     say(g.reel.is_some(), "reel");
     say(g.windup.is_some(), "windup");
     say(g.grab.is_some(), "grab");
@@ -250,6 +251,24 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             plan.extend([(0.1, vec![33]), (long * 3., vec![]), (0.1, vec![[key('V'), key('G'), LMB, key('F'), 33][luck.next(5)]]), (1., vec![])]);
             format!("shove {i}")
         }
+        22 | 23 => {
+            // In front of a pane of glass, and through it one way or another.
+            let far = |i: &usize| (g.w[*i].p - here).len();
+            let Some(i) = (0..g.w.len()).filter(|i| g.w[*i].kind == Kind::Glass && far(i) < 60.).min_by(|a, b| far(a).total_cmp(&far(b))) else { return "no glass".into() };
+            let s = glazing::sheet(&g.w[i]);
+            let side = if (here - s.p).dot(s.n) < 0. { -1. } else { 1. };
+            let to = s.p + s.n * (side * (0.7 + 2. * luck.share()));
+            let to = to - Y * (below(&w, to, 4.).min(4.) - 0.03);
+            if !free(to) || g.carry.is_some() || g.grab.is_some() {
+                return "no room".into();
+            }
+            g.drop_everything();
+            g.b = body(to);
+            look_at(g, s.p + s.u * (s.w * (luck.share() - 0.5)));
+            g.energy = 100.;
+            plan.extend([(0.1, vec![[key('V'), LMB, 33][luck.next(3)]]), (long, vec![]), (long * 2., vec![key('W')]), (0.1, vec![[key('V'), key('G'), LMB, SPACE, 33][luck.next(5)]]), (1., vec![])]);
+            format!("glass {i}")
+        }
         _ => {
             // Down onto somebody, with the blade up or with bare hands.
             let Some(i) = close(g, &|b| b.up() && b.b.ground) else { return "nobody".into() };
@@ -339,7 +358,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 held.retain(|k| !(*k == LMB || *k == RMB || *k == MMB));
             }
             let mut said = String::new();
-            match luck.next(62) {
+            match luck.next(64) {
                 k @ 40.. => {
                     held.clear();
                     said = prepare(&mut r.g, k - 40, &mut luck, &mut plan);
@@ -540,7 +559,7 @@ fn saves_in_the_middle_of_everything() {
                     }
                     let mut now = busy(g);
                     now.extend(g.limps.iter().filter(|l| !l.still || l.rise > 0.).map(|l| if l.rise > 0. { "getting up".to_string() } else { "limp".to_string() }).take(1));
-                    for (on, what) in [(g.plunge.armed.is_some(), "blade raised"), (g.climber.on.is_some(), "climbing"), (g.cloak > 0., "veil"), (g.slow > 0., "overclock"), (g.carry.is_some(), "carry"), (g.held.is_some(), "bottle"), (g.remote.is_some(), "camera"), (g.arc.on > 0., "arc on"), (g.plunge.cut > 0. && g.plunge.cut < 1., "falling cut")] {
+                    for (on, what) in [(g.breaks.iter().any(|b| g.clock - b.when < 3.), "falling glass"), (g.plunge.armed.is_some(), "blade raised"), (g.climber.on.is_some(), "climbing"), (g.cloak > 0., "veil"), (g.slow > 0., "overclock"), (g.carry.is_some(), "carry"), (g.held.is_some(), "bottle"), (g.remote.is_some(), "camera"), (g.arc.on > 0., "arc on"), (g.plunge.cut > 0. && g.plunge.cut < 1., "falling cut")] {
                         if on {
                             now.push(what.into());
                         }
@@ -611,7 +630,7 @@ fn a_mission_saved_in_the_middle_of_a_flight_of_stairs_goes_on_in_exactly_the_sa
 #[ignore = "a measurement"]
 fn longest_step() {
     type Scene = (&'static str, usize, i32, fn(&mut Game, usize));
-    let scenes: [Scene; 9] = [
+    let scenes: [Scene; 10] = [
         ("standing at the start", 0, 0, |_, _| {}),
         ("alarm and a panic on the forecourt", 7, 0, |g, i| {
             if i == 10 {
@@ -649,6 +668,13 @@ fn longest_step() {
         ("a blast in the night market", 9, 0, |g, i| {
             if i == 10 || i == 40 {
                 g.blast(g.b.p + V(2., 1., -3.), false);
+            }
+        }),
+        ("a blast between the glass walls of the offices", 14, 0, |g, i| {
+            g.hp = 100.;
+            if i == 10 {
+                g.b.p = V(-3.6, 10.1, -50.4);
+                g.blast(V(0., 11.6, -44.4), false);
             }
         }),
         ("Impulse again and again in the lobby", 14, 0, |g, i| {

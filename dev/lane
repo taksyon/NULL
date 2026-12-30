@@ -18,4 +18,6 @@ mkdir -p "$lanes/$1/assets/packed"
 for f in assets/packed/*; do
   [ -f "$f" ] && ln -s "$(realpath "$f")" "$lanes/$1/$f"
 done
+# The downloaded originals, for the tools that pack sounds and textures.
+[ ! -d assets/source ] || ln -s "$(realpath assets/source)" "$lanes/$1/assets/source"
 echo "$(realpath "$lanes/$1"), branch $1, from $(git -C "$here" log --oneline -1)"

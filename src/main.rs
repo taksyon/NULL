@@ -26,6 +26,7 @@
 //! | `gait.rs`, `motion.rs` | animation state derived from movement              |
 //! | `poise.rs`     | what the player's arms, hips and weapons are up to         |
 //! | `veil.rs`      | how much of the player is a hologram during Blackout       |
+//! | `cipher.rs`    | when the figure at the target of a Glitch shows up         |
 //! | `lefthand.rs`  | what the left hand does with a shot, a power, or nothing   |
 //! | `righthand.rs` | what is to be seen in the right hand: blade, bottle or can |
 //! | `audio.rs`     | mixer. Turns `Cue` events into sound                       |
@@ -52,6 +53,10 @@ mod holds;
 // Attacks from above.
 mod plunge;
 mod pounce;
+// Assassinations from close behind: the rules, the notes of every movement, the blood.
+mod assassin;
+mod score;
+mod arteries;
 // What a drop assassination looks like.
 mod finisher;
 // Bodies without strength, and throwing them.
@@ -68,6 +73,8 @@ use boom::Boom;
 mod rift;
 use rift::Rift;
 use physics::*;
+// Feet that step when somebody turns on the spot.
+mod soles;
 mod motion;
 use motion::*;
 mod gait;
@@ -105,10 +112,17 @@ mod vermin;
 use chatter::{Chat, Hint};
 mod clutter;
 mod combat;
+// Where the cracks run when glass breaks, and where the pieces go.
+mod cracks;
 // Ordinary people, and hiding among them.
 mod crowd;
 mod game;
+// The kinds of glass, for the picture and for the splinters.
+#[allow(dead_code)]
+mod glazing;
 mod glitch;
+// Feet on narrow things.
+mod footing;
 // What glows because Ghostwire could take it.
 mod glimmer;
 mod hunter;
@@ -126,9 +140,16 @@ use arc::Arc;
 // What Blackout looks like.
 mod veil;
 use veil::Veil;
+// The figure at the target of a Glitch.
+mod cipher;
+use cipher::Cipher;
 // What hijacked cameras see for the player.
 mod scan;
 mod settings;
+mod shards;
+// What broken glass can land on, and who goes through it.
+mod ledges;
+mod wade;
 mod shock;
 // Steam from grates and valves.
 mod steam;
@@ -439,6 +460,8 @@ data! {
         low: f32,
         /// Seconds of slide left.
         slide: f32,
+        /// Feet that have just come up near an edge hold on to it (footing.rs).
+        foothold: footing::Foothold,
         /// -1 left, 1 right.
         lean: f32,
         /// Climb in progress: where it ends, and whether in a crouch.
@@ -503,6 +526,8 @@ data! {
         burns: Vec<arc::Burn>,
         /// How much of the player is a hologram (veil.rs). Only for the eye.
         veil: Veil,
+        /// When the figure at the target of a Glitch shows up (cipher.rs). For the eye, too.
+        cipher: Cipher,
         /// Shock waves on their way (shock.rs). Also only for the eye.
         waves: Vec<shock::Wave>,
         /// Hologram left behind by Glitch: position and seconds left.
@@ -531,8 +556,12 @@ data! {
         plunge: plunge::Plunge,
         /// Pulling somebody off an edge above: victim, whether to kill, seconds so far.
         haul: Option<(usize, bool, f32)>,
+        /// Blood in the player's eyes and on the blade (stains.rs).
+        smear: stains::Smear,
         /// The scene after landing on somebody (finisher.rs).
         finish: Option<finisher::Finish>,
+        /// Assassinations from behind (assassin.rs).
+        assassin: assassin::Assassin,
         /// Body over the shoulder.
         carry: Option<usize>,
         /// Seconds FIRE has been held to throw that body, and everybody whose body goes
@@ -583,6 +612,9 @@ data! {
         /// Blood on floors and walls, and in the air (stains.rs).
         stains: Vec<stains::Stain>,
         spurts: Vec<stains::Spurt>,
+        /// Every pane that broke so far, and what follows from that (shards.rs).
+        breaks: Vec<shards::Break>,
+        heap: shards::Heap,
         /// Sounds for the mixer since the last frame.
         sounds: Vec<Cue>,
         /// Noises characters can hear on the next tick: place and radius.

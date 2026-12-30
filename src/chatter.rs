@@ -141,7 +141,7 @@ pub fn scene(name: &str) -> usize {
     script().iter().position(|s| s.name == name).unwrap_or_else(|| panic!("no scene {name}"))
 }
 /// The same choice of bodies as in `actor.rs`.
-fn woman(look: Look) -> bool {
+pub fn woman(look: Look) -> bool {
     match look {
         Look::Executive(n) | Look::Scientist(n) => n % 2 == 1,
         Look::Civilian(n) => n % 3 == 1,

@@ -22,6 +22,8 @@ const REACH: f32 = 3.;
 /// How far an arm reaches for somebody above: sideways, and up from the player's
 /// feet to theirs, at least and at most. A jump helps.
 const ARM: (f32, f32, f32) = (1.7, 1.2, 2.9);
+/// How fast somebody is pulled over an edge by the ankles, m/s.
+const YANK: f32 = 4.8;
 
 impl Game {
     /// Whoever would be hit by an attack from above right now.
@@ -77,8 +79,10 @@ impl Game {
         let Some(i) = self.prey().filter(|&i| lethal || !self.guards[i].machine()) else { return false };
         self.pounce = Some((i, lethal));
         self.leap = 0.;
+        self.sounds.push(Cue::Dive);
         self.plunge.left = plunge::PAST;
         self.plunge.turning = O;
+        self.plunge.haste = 0.;
         self.slide = 0.;
         self.block = false;
         if self.b.ground {
@@ -86,7 +90,7 @@ impl Game {
             self.b.v = Y * 2.4;
             self.b.ground = false;
             let to = self.guards[i].b.p - self.b.p;
-            let t = plunge::course(to, self.b.v, HEAD).unwrap_or(0.35);
+            let t = plunge::course(to, self.b.v, HEAD, 0.).unwrap_or(0.35).max(0.04);
             self.b.v = self.b.v + to.flat().unit() * (to.flat().len() / t).clamp(to.flat().len().min(1.) * 4.2, 9.);
         }
         self.sounds.push(Cue::Mantle);
@@ -123,11 +127,15 @@ impl Game {
             return;
         }
         // Arrive above them at the moment the feet reach their shoulders.
-        let v = self.b.v;
-        if let Some(t) = plunge::course(to, v - walk, height) {
+        let (v, to) = (self.b.v, self.short_of(to));
+        if let Some(t) = plunge::course(to, v - walk, height, self.leap - dt) {
             self.plunge.left = t;
             self.b.v = plunge::bend(v - walk, to, t, dt) + walk + Y * v.1;
         }
+        // The world has them by the collar and throws them down.
+        let more = plunge::tug(self.leap - dt) * dt;
+        self.b.v.1 -= more;
+        self.plunge.haste += more;
     }
     /// Boots and blade go through a drone or a turret, and the fall goes on from there.
     fn scrap(&mut self, i: usize) {
@@ -189,7 +197,7 @@ impl Game {
         let g = &mut self.guards[i];
         // Off the edge and a little past the player, too surprised to do anything.
         let way = (from - g.b.p).flat().unit();
-        g.b.v = way * 3.4 + Y * 0.6;
+        g.b.v = way * YANK + Y * 0.3;
         g.b.ground = false;
         g.stun = g.stun.max(2.5);
         g.path.clear();
@@ -213,28 +221,35 @@ impl Game {
             // In the air they slow down, to land in front of the player and not behind.
             let way = (from - g.b.p).flat();
             let held = g.b.ground || !clear(&self.w, g.b.p + Y * 0.2, g.b.p - Y * 0.5);
-            let pace = if held { 3.4 } else { ((way.len() - 0.75) * 7.).clamp(0., 3.4) };
-            g.b.v = way.unit() * pace + Y * g.b.v.1.min(0.6);
+            let pace = if held { YANK } else { ((way.len() - 0.75) * 9.).clamp(0., YANK) };
+            // The world pulls at them as it does at somebody who leaps.
+            let more = if held { 0. } else { plunge::tug(since) * dt };
+            g.b.v = way.unit() * pace + Y * (g.b.v.1.min(0.3) - more);
             self.haul = Some((i, lethal, since + dt));
-        } else if g.b.ground && since > 0.15 || since > 1.6 {
-            self.haul = None;
-            // The hands are on them already.
+        } else if (g.b.ground || g.b.p.1 - from.1 < 0.4 && g.b.v.1 < -2.) && since > 0.15 || since > 1.6 {
+            // They never get to stand: caught in the fall and thrown to the floor. The hands
+            // are on them already.
             self.leap = 1.;
             self.stage(i, if lethal { Blow::Blade } else { Blow::Choke }, None);
+            self.haul = None;
             // Whoever comes down like this is pushed to the ground from above.
             if let Some(f) = &mut self.finish {
                 f.perch = finisher::PERCH;
             }
-            self.sounds.push(if lethal { Cue::Contact } else { Cue::Seize });
+            if lethal {
+                self.sounds.push(Cue::Slice);
+            } else {
+                self.sounds.extend([Cue::Tackle, Cue::Seize]);
+            }
             if lethal {
                 self.menace = 8.;
-                self.sounds.push(Cue::Razor);
                 self.strike(i, 99, O, true);
                 self.report_hit(i, true);
                 self.harvest(i);
             } else {
                 self.subdue(i);
             }
+            self.crumple(i);
             self.sounds.retain(|c| !matches!(c, Cue::Body(_)));
         } else {
             self.haul = Some((i, lethal, since + dt));
@@ -259,16 +274,15 @@ impl Game {
             self.guards[j].stun = 1.5;
         }
         self.stage(i, blow, second);
-        self.sounds.push(match blow {
-            Blow::Glance => Cue::Clang,
-            Blow::Choke => Cue::Seize,
-            _ => Cue::Contact,
-        });
+        // The slice has everything in it, the two bodies too. Nothing else at that moment.
+        match blow {
+            Blow::Glance => self.sounds.extend([Cue::Tackle, Cue::Clang]),
+            Blow::Choke => self.sounds.extend([Cue::Tackle, Cue::Seize]),
+            _ => self.sounds.push(Cue::Slice),
+        }
         if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {
             self.cloak = self.cloak.min(1.5);
         }
-        // No swing here: the blade only goes in a moment later (finisher.rs).
-        self.sounds.push(Cue::Tackle);
         if lethal {
             self.slash = 0.34;
             self.cool = 0.4;
@@ -282,6 +296,7 @@ impl Game {
             g.known = from;
             g.motion.set(Act::Stagger);
             self.strike(i, if lethal { 2 } else { 0 }, O, true);
+            self.glance_off();
             self.say("ARMORED   /   DAZED FOR A MOMENT");
         } else if lethal {
             self.strike(i, 99, O, true);
@@ -294,6 +309,9 @@ impl Game {
             }
         } else {
             self.subdue(i);
+        }
+        if !plated {
+            self.crumple(i);
         }
         // They are still on their feet. finisher.rs plays the thud when they land.
         self.sounds.retain(|c| !matches!(c, Cue::Body(_)));

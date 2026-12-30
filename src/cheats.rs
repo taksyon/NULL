@@ -348,6 +348,7 @@ impl Game {
             (self.yaw, self.pitch) = (yaw, pitch);
         }
         (self.pounce, self.haul, self.reel, self.mantle, self.finish, self.grab) = (None, None, None, None, None, None);
+        self.break_off();
         self.climber = pipes::Climber::default();
         self.ledge = holds::Ledge::default();
         (self.slide, self.sneak, self.crouch, self.aim, self.remote) = (0., false, false, false, None);

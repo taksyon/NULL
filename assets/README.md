@@ -50,9 +50,10 @@ To exercise the mixer and SDL without a display, run the development executable 
 | File | Contents | Made by |
 | --- | --- | --- |
 | `clutter.ncl` | Models and pictures of everything in `src/clutter.rs`, posters and paintings included | `tools/pack_clutter.py`, `tools/draw_posters.py` |
-| `facade_*.nfc` | Walls of the distant buildings | `tools/pack_facades.py` |
 | `font.nfn` | Letters of the screen displays as distances to their outline | `tools/pack_font.py` |
 | `relief.ndh` | How deep the joints of the materials are | `tools/pack_assets.py` |
+| `skins.nsk` | Eight photographed floors and walls, sharp to a millimetre: colour compared with the average, gloss, slope. And seventy single bricks to build walls from. Without it `src/skins.rs` makes do with the older pictures | `tools/pack_surfaces.py` |
+| `soil.nsl` | Twelve masks of dirt, chips, scratches and running water, sorted so that a threshold is a share of the surface. Without it they are invented at the start | `tools/pack_surfaces.py --soil` |
 | `signs.nsg` | Neon signs as distances to their tubes | `tools/draw_signs.py` |
 
 The header of each tool describes its format.
@@ -63,7 +64,7 @@ The header of each tool describes its format.
 
 ## People
 
-`packed/*.nac` holds eleven avatars and `clips.nac`, the animation library they share. Rebuilding needs Blender 4.2 or newer, ImageMagick 7 and about 0.95 GB of sources, which are not part of the project.
+`packed/*.nac` holds fourteen avatars, `clips.nac`, the animation library they share, and `habits.nac`, what they do while they wait. Rebuilding needs Blender 4.2 or newer, ImageMagick 7 and about 1.8 GB of sources, which are not part of the project.
 
     python3 -B tools/fetch_actors.py
     blender -b --factory-startup --disable-autoexec -P tools/pack_actors.py --
@@ -73,7 +74,20 @@ Both tools take another source directory as an argument. After changing a pose, 
 - `tools/actor_rig.py` reads skeletons and motion capture, and provides the IK used for posing.
 - `tools/actor_poses.py` lists every clip and defines the hand-made ones.
 - `src/motion.rs` decides what a character is doing and how far into a step they are.
-- `src/actor.rs` turns that into bone matrices and draws the body. `src/armor.rs` adds security gear.
+- `tools/actor_shape.py` rounds off heads and collars, combs hair so that it lies on the skull, and makes a coarser mesh for whoever is far away.
+- `tools/actor_habits.py` lists the recordings of coughs, telephones, chats and walks. The word `habits` in place of a name packs only them.
+- `src/actor.rs` turns that into bone matrices and draws the body. `src/habit.rs` chooses who does what and when, `src/soles.rs` lets feet step instead of slide, `src/telephone.rs` holds what the hand reads.
+
+The guards are in `security.nac`: two photographed officers whose marks are painted over, and hundreds of modelled parts with paint, scratches and dust of their own. All six ranks share two pictures of 8192 by 4096. `machines.nac` holds cameras, sentry guns and drones in the same format:
+
+    blender -b --factory-startup --disable-autoexec -P tools/pack_guards.py -- [SOURCE] [--quick]
+    blender -b --factory-startup --disable-autoexec -P tools/pack_machines.py -- [--quick]
+
+- `tools/guard_shapes.py` and `tools/machine_shapes.py` say what is worn and what things are built of, `tools/guard_forms.py` has the plain bodies they are made from.
+- `tools/guard_paint.py` has the paints: coated plates, steel, rubber, webbing, cloth.
+- `src/squad.rs` and `src/machines.rs` read them, `src/beacon.rs` draws the halo of their lamps. Without these files the game falls back to `src/armor.rs` and `src/hall.rs`.
+
+The full version takes 20 minutes for the guards and 5 for the machines, `--quick` a third of that with coarser shadows in the paint.
 
 The player is built from parts of two of the same avatars plus our own armor, mask and coat. This writes `null.nac` (the body), `null_arms.nac` (finer arms for the first person, five fingers with three joints each), `null_clips.nac` (the body's clips) and `null_right.nac`, `null_left.nac` and `null_climb.nac` (the clips of the arms):
 

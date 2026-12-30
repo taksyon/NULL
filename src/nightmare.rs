@@ -23,10 +23,10 @@ extern "C" {
     );
 }
 /// Fixed texture names, like the other textures of the renderer, and their units.
-const OLD: u32 = 930;
-const LETTERS: u32 = 931;
-const OLD_UNIT: u32 = 30;
-const LETTERS_UNIT: u32 = 31;
+const OLD: u32 = slots::NIGHTMARE.name;
+const LETTERS: u32 = OLD + 1;
+const OLD_UNIT: u32 = slots::NIGHTMARE.unit;
+const LETTERS_UNIT: u32 = OLD_UNIT + 1;
 /// The letters in the first row of the sheet, in this order, 6 x 8 pixels each.
 const SHEET: &[u8; 40] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ?!-/";
 /// Rows of the sheet and letters in each. After the alphabet come the message, its two
@@ -58,11 +58,14 @@ static SIGNS: OnceLock<Vec<neon::Hung>> = OnceLock::new();
 
 /// Build all versions of lens.frag. Returns the usual one, without Glitch.
 pub(super) unsafe fn load() -> u32 {
-    let lens = include_str!("lens.frag");
-    let only = |what: &str| shader(&lens.replacen("#version 120", &format!("#version 120\n#define {what}"), 1));
-    AWAKE.store(shader(lens), Relaxed);
-    AFTER.store(only("NM_AFTER"), Relaxed);
-    only("NM_ASLEEP")
+    let [awake, after, asleep] = texts().map(|t| shader(&t));
+    AWAKE.store(awake, Relaxed);
+    AFTER.store(after, Relaxed);
+    asleep
+}
+/// The three versions of lens.frag: with Glitch in it, with what stays behind, and without.
+pub(super) fn texts() -> [String; 3] {
+    ["", "#define NM_AFTER\n", "#define NM_ASLEEP\n"].map(|what| include_str!("lens.frag").replacen("#version 120\n", &format!("#version 120\n{what}"), 1))
 }
 /// Remember where the signs hang.
 pub(super) fn signs(all: &[neon::Hung]) {
@@ -98,7 +101,7 @@ fn wanted(g: &Game, flashes: bool) -> u32 {
 }
 
 /// Keep what is in the current target as the old picture.
-unsafe fn keep(w: i32, h: i32) {
+pub(super) unsafe fn keep(w: i32, h: i32) {
     glBindTexture(3553, OLD);
     glCopyTexImage2D(3553, 0, 0x8051, 0, 0, w, h, 0);
     for (key, value) in [(10240, 9729), (10241, 9729), (10242, 33071), (10243, 33071)] {

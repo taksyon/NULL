@@ -47,7 +47,7 @@ const NORTH: V = V(0., 0., -1.);
 const HIGH: f32 = UNDER + DECK;
 
 /// Every place, by where it leads.
-pub const ROUTES: [Route; 21] = [
+pub const ROUTES: [Route; 22] = [
     // The approach: straight up the cooling stacks, for those who skip the decks. The
     // first one passes the gallery of the pump works.
     way(Make::Pipe, V(-6.5, 0., 2.7), X, 12., 1., &[5.1]),
@@ -72,7 +72,7 @@ pub const ROUTES: [Route; 21] = [
     // Out of the undercity: a chain over the parapet at the deep end of the stairs.
     way(Make::Chain, V(-25.5, UNDER + 0.75, 0.5), Z, 1., 0.95, &[]),
     // The station: the roof of the carriage, and the girder above the platform.
-    way(Make::Ladder, V(-22.2, -7.2, -7.), Z, -3.5, 0.95, &[]),
+    way(Make::Ladder, V(-22.2, -7.1, -7.), Z, -3.5, 0.95, &[]),
     way(Make::Bundle, V(-26.8, UNDER, -15.), WEST, HIGH, 0.7, &[]),
     // The generator hall: over the rail of the catwalk, and the duct by the switch.
     way(Make::Ladder, V(-15.7, UNDER, -50.4), X, -2.1, 1.3, &[]),
@@ -83,6 +83,8 @@ pub const ROUTES: [Route; 21] = [
     // from the pipe bridge over the lane onto the settling tanks.
     way(Make::Ladder, V(-17., 0., -17.), NORTH, 8., 1., &[]),
     way(Make::Ladder, V(-12.2, 12., -4.), Z, 16., 1., &[]),
+    // The back of the penthouse, for whoever wants to come in through the skylight.
+    way(Make::Ladder, V(9.6, 25., -64.15), NORTH, 30., 1., &[]),
 ];
 
 /// Between the wall and the middle of the pipe.

@@ -90,11 +90,6 @@ impl Bench<'_> {
             }
         });
     }
-    /// Swivel castor below a corner.
-    fn castor(&mut self, u: f32, v: f32, r: f32) {
-        self.drum(V(u - 0.018, r, v), V(u + 0.018, r, v), (r, r), PLATE, 0x15171a, 12);
-        self.brick(V(u, r * 1.9, v), V(0.03, r * 1.2, 0.03), STEEL);
-    }
     /// Dice that always fall the same way for this piece and this number: 0 to 1.
     fn dice(&self) -> impl Fn(i32) -> f32 {
         let seed = self.unit.seed();
@@ -109,21 +104,22 @@ pub(super) fn build(b: &mut Builder) {
             What::Racking { tall } => racking(&mut k, tall),
             What::Lockers => lockers(&mut k),
             What::Pump => pump(&mut k),
-            What::Copier => copier(&mut k),
+            What::Copier => looks::copier(k.b, unit.at, unit.turn as f32 * 90.),
             What::Roller => roller(&mut k),
-            What::Vault => vault(&mut k),
-            What::Drape => drape(&mut k),
-            What::Gurney => gurney(&mut k),
             What::Grow => grow(&mut k),
             What::Potting => potting(&mut k),
             What::Worktop => worktop(&mut k),
+            // With the packed files it is a model (plan_lobby.rs), which only needs its shadow here.
+            What::Vending if looks::vendors() => {
+                let s = size(What::Vending) * 0.5;
+                let (low, high) = unit.span(V(-s.0, 0., -s.2), V(s.0, s.1 * 2., s.2));
+                k.b.solids_for_light.push(bake::Solid::new(low, high, DARK));
+            }
             What::Vending => vending(&mut k),
             What::Kitchen => kitchen(&mut k),
             What::Console => console(&mut k),
             What::Guncase => guncase(&mut k),
             What::Bunk => bunk(&mut k),
-            What::Cylinders => cylinders(&mut k),
-            What::Dewar => dewar(&mut k),
         }
         b.fine = false;
     }
@@ -289,47 +285,13 @@ fn pump(k: &mut Bench) {
     k.b.fine = false;
 }
 
-/// Office copier, off-white once.
-fn copier(k: &mut Bench) {
-    let shell = plastic(0x77766c, 0.8);
-    let gray = plastic(0x3c4146, 0.8);
-    k.slab(V(-0.42, 0.04, -0.33), V(0.32, 0.62, 0.3), shell);
-    k.slab(V(-0.42, 0., -0.3), V(0.32, 0.04, 0.27), BLACK);
-    // Three drawers.
-    for i in 0..3 {
-        let h = 0.07 + 0.18 * i as f32;
-        k.slab(V(-0.40, h, 0.3), V(0.30, h + 0.165, 0.318), shell);
-        k.slab(V(-0.14, h + 0.115, 0.312), V(0.04, h + 0.145, 0.321), BLACK);
-    }
-    // The gap where the copies come out, still holding a few.
-    k.slab(V(-0.42, 0.62, -0.33), V(-0.38, 0.86, 0.3), shell);
-    k.slab(V(-0.42, 0.62, -0.33), V(0.32, 0.86, -0.28), gray);
-    k.slab(V(0.24, 0.62, -0.33), V(0.32, 0.86, 0.3), shell);
-    k.slab(V(-0.38, 0.62, -0.28), V(0.24, 0.635, 0.26), gray);
-    k.slab(V(-0.3, 0.635, -0.2), V(0.08, 0.67, 0.12), PAPER);
-    // Scanner with its lid.
-    k.slab(V(-0.42, 0.86, -0.33), V(0.32, 0.98, 0.3), shell);
-    k.slab(V(-0.41, 0.985, -0.32), V(0.31, 1.06, 0.27), gray);
-    k.slab(V(-0.3, 1.06, -0.24), V(0.16, 1.1, 0.14), shell);
-    // Finisher on the right with two trays.
-    k.slab(V(0.32, 0.04, -0.28), V(0.6, 0.94, 0.24), gray);
-    for h in [0.42, 0.7] {
-        k.board(V(0.6, h, -0.22), [V(0.26, 0.07, 0.), V(0., 0., 0.4), V(0., 0.014, 0.)], gray);
-        k.board(V(0.61, h + 0.018, -0.18), [V(0.2, 0.054, 0.), V(0., 0., 0.3), V(0., 0.02, 0.)], PAPER);
-    }
-    // Control panel, tilted towards whoever is waiting. It has been waiting longer.
-    k.board(V(-0.3, 0.94, 0.3), [X * 0.46, V(0., 0.05, 0.16), V(0., 0.025, -0.01)], gray);
-    k.board(V(-0.26, 0.973, 0.33), [X * 0.2, V(0., 0.035, 0.11), V(0., 0.004, -0.001)], Paint(SCREEN, 0xffb45a, 1.));
-    k.brick(V(0.28, 0.92, 0.303), V(0.03, 0.03, 0.01), Paint(GLOW, 0xff8a2a, 1.));
-}
-
 /// One carriage of the paper archive: five boards of files on both sides, a wheel
 /// at the end to push it along its rails.
 fn roller(k: &mut Bench) {
     let luck = k.dice();
     let s = size(What::Roller);
     let (u, v) = (s.0 * 0.5, s.2 * 0.5);
-    let paint = Paint(PLATE, 0x76857a, 1.);
+    let paint = plastic(0x5d675d, 0.75);
     // Rails in the floor, longer than the carriage, so that neighbours share them.
     for x in [-1.05, 1.05] {
         k.brick(V(x, 0.006, 0.), V(0.07, 0.012, 1.7), Paint(PLATE, 0x5b6168, 0.5));
@@ -366,160 +328,9 @@ fn roller(k: &mut Bench) {
             }
         }
     }
-    // Hand wheel and label at the end that faces the door.
-    let x = u + 0.05;
-    k.rod(V(u, 1.02, 0.), V(x, 1.02, 0.), 0.022, 0x7b848c);
-    k.ring(V(x, 1.02, 0.), (Z, Y), 0.17, 0.014, 0x22262a);
-    for a in [0.5_f32, 2.6, 4.7] {
-        k.rod(V(x, 1.02, 0.), V(x, 1.02 + a.sin() * 0.17, a.cos() * 0.17), 0.009, 0x7b848c);
-        k.drum(V(x, 1.02 + a.sin() * 0.17, a.cos() * 0.17), V(x + 0.07, 1.02 + a.sin() * 0.17, a.cos() * 0.17), (0.016, 0.016), PLATE, 0x15171a, 10);
-    }
-    k.b.fine = true;
-    k.brick(V(u + 0.002, 1.5, 0.), V(0.004, 0.16, 0.24), PAPER);
-    for h in [1.53, 1.5, 1.47] {
-        k.brick(V(u + 0.005, h, -0.02), V(0.002, 0.008, 0.14), BLACK);
-    }
-    k.b.fine = false;
-}
-
-/// Glass cylinders, each with an evening, a name or a face in it. Some have gone out.
-fn vault(k: &mut Bench) {
-    let luck = k.dice();
-    let s = size(What::Vault);
-    let (u, v) = (s.0 * 0.5, s.2 * 0.5);
-    let frame = Paint(PLATE, 0x2a3139, 0.7);
-    k.slab(V(-u, 0., -v), V(u, 0.12, v), frame);
-    k.slab(V(-u, s.1 - 0.05, -v), V(u, s.1, v), frame);
-    k.slab(V(-u + 0.02, 0.12, -0.02), V(u - 0.02, s.1 - 0.05, 0.02), DARK);
-    for i in 0..=3 {
-        let x = -u + 0.02 + (s.0 - 0.04) * i as f32 / 3.;
-        k.slab(V(x - 0.02, 0.1, -v), V(x + 0.02, s.1 - 0.04, v), frame);
-    }
-    for row in 0..5 {
-        let h = 0.12 + row as f32 * 0.335;
-        if row > 0 {
-            k.slab(V(-u, h - 0.025, -v + 0.01), V(u, h, v - 0.01), frame);
-        }
-        for side in [-1., 1.] {
-            for i in 0..21 {
-                let r = |n: i32| luck(i * 3 + n + row * 97 + if side > 0. { 5000 } else { 0 });
-                let x = -u + 0.12 + (s.0 - 0.24) * i as f32 / 20.;
-                if (i % 7 == 0 && i % 21 != 0) || r(0) > 0.94 {
-                    continue; // a post, or somebody did come back
-                }
-                let z = side * (v - 0.1);
-                let foot = V(x, h, z);
-                // Two of three still hold something. Most are the blue of all that is
-                // forgotten, a few are warm.
-                let (skin, tint) = match r(1) {
-                    a if a < 0.36 => (PLATE, 0x11181d),
-                    a if a < 0.86 => (PLASMA, [0x2680a4, 0x3698b2, 0x1f5c7e][(r(2) * 2.99) as usize]),
-                    a if a < 0.95 => (PLASMA, 0x9a4f14),
-                    _ => (PLASMA, 0x8a2850),
-                };
-                // Nothing keeps for ever: every glass is filled to a different height.
-                let level = if skin == PLASMA { 0.075 + 0.14 * r(2) } else { 0.03 };
-                if skin == PLASMA {
-                    k.drum(foot + Y * 0.03, foot + Y * level, (0.034, 0.034), skin, tint, 10);
-                }
-                k.drum(foot + Y * level, foot + Y * 0.23, (0.036, 0.036), PLATE, 0x1a252c, 10);
-                k.drum(foot, foot + Y * 0.035, (0.045, 0.045), PLATE, 0x4c555e, 10);
-                k.drum(foot + Y * 0.225, foot + Y * 0.262, (0.045, 0.03), PLATE, 0x4c555e, 10);
-                k.b.fine = true;
-                k.brick(V(x, h - 0.012, side * (v - 0.008)), V(0.07, 0.018, 0.004), PAPER);
-                k.b.fine = false;
-            }
-        }
-    }
-    // The word over it, on both sides. Nobody has asked for these.
+    // Hand wheel at the end that faces the door.
     let (right, _) = k.unit.axes();
-    let wide = 9. * 6. * 0.012;
-    let p = k.at(-wide * 0.5, s.1 + 0.115, v - 0.022);
-    k.slab(V(-0.42, s.1, v - 0.06), V(0.42, s.1 + 0.15, v - 0.03), DARK);
-    k.b.letters(p, right, "UNCLAIMED", 0.012, 0xffa03c);
-}
-
-/// A curtain on wheels. The cloth hangs in folds and does not reach the floor.
-fn drape(k: &mut Bench) {
-    let luck = k.dice();
-    let s = size(What::Drape);
-    let u = s.0 * 0.5;
-    let tint = 0x7d8f8a;
-    for x in [-u, u] {
-        k.rod(V(x, 0.1, 0.), V(x, s.1, 0.), 0.016, tint);
-        k.rod(V(x, 0.1, -0.24), V(x, 0.1, 0.24), 0.014, tint);
-        for z in [-0.24, 0.24] {
-            k.castor(x, z, 0.035);
-        }
-    }
-    k.rod(V(-u, s.1, 0.), V(u, s.1, 0.), 0.016, tint);
-    let (n, wide) = (52, s.0 - 0.06);
-    let (a, z) = (k.at(-u, 0.3, -0.05), k.at(u, s.1, 0.05));
-    let phase = luck(1) * 6.;
-    let at = |i: usize, low: f32| {
-        let t = i as f32 / n as f32;
-        // Deeper folds further down, and never quite even.
-        let deep = (0.022 + 0.026 * low) * (1. + 0.4 * (t * 9. + phase).sin());
-        let x = -u + 0.03 + wide * t;
-        let fold = (t * 61. + phase + 0.8 * (t * 13.).sin()).sin() * deep;
-        k.unit.at(x, s.1 - 0.05 - (s.1 - 0.35) * low + 0.012 * (t * 23.).sin() * low, fold)
-    };
-    let quads: Vec<[V; 4]> = (0..n).map(|i| [at(i, 0.), at(i + 1, 0.), at(i + 1, 1.), at(i, 1.)]).collect();
-    k.b.round((a + z) * 0.5, (z - a).abs(), PLASTER, |batch| {
-        for [p, q, r, s] in quads {
-            let normal = cross(q - p, s - p).unit();
-            // Two sheets, so that each side is lit by what is in front of it.
-            for n in [normal, normal * -1.] {
-                batch.color(0x748c84, 4.);
-                batch.normal(n.0, n.1, n.2);
-                for c in [p, q, r, s] {
-                    batch.vertex(c + n * 0.003);
-                }
-            }
-        }
-    });
-}
-
-/// Hospital bed on wheels, with straps.
-fn gurney(k: &mut Bench) {
-    let s = size(What::Gurney);
-    let (u, v) = (s.0 * 0.5, s.2 * 0.5);
-    for x in [-1., 1.] {
-        for z in [-1., 1.] {
-            k.castor(x * (u - 0.16), z * (v - 0.08), 0.07);
-            k.rod(V(x * (u - 0.16), 0.16, z * (v - 0.08)), V(-x * (u - 0.45), 0.56, z * (v - 0.1)), 0.016, 0x8a9299);
-        }
-    }
-    for z in [-1., 1.] {
-        k.rod(V(-u, 0.58, z * (v - 0.03)), V(u, 0.58, z * (v - 0.03)), 0.02, 0x8a9299);
-        // The rail on this side is folded down, the other is up.
-        let h = if z > 0. { 0.42 } else { 0.92 };
-        for y in [h, h - 0.14] {
-            k.rod(V(-0.5, y, z * v), V(0.6, y, z * v), 0.011, 0x8a9299);
-        }
-        for x in [-0.5, 0.05, 0.6] {
-            k.rod(V(x, 0.56_f32.min(h), z * v), V(x, 0.56_f32.max(h), z * v), 0.01, 0x8a9299);
-        }
-    }
-    k.slab(V(-u, 0.56, -v + 0.03), V(u, 0.6, v - 0.03), FRAME);
-    // Mattress in two parts, the head end slightly raised.
-    let hide = Paint(LEATHER, 0x3f5058, 0.9);
-    k.slab(V(-u + 0.02, 0.6, -v + 0.05), V(0.35, 0.7, v - 0.05), hide);
-    k.board(V(0.36, 0.6, -v + 0.05), [V(0.6, 0.16, 0.), Z * (s.2 - 0.1), V(-0.02, 0.1, 0.)], hide);
-    k.board(V(0.62, 0.765, -0.2), [V(0.26, 0.07, 0.), Z * 0.4, V(-0.015, 0.06, 0.)], Paint(CARPET, 0x8d9088, 1.));
-    // A sheet somebody pushed back, and the straps under it.
-    k.board(V(-0.92, 0.702, -v + 0.01), [X * 0.62, Z * (s.2 - 0.02), Y * 0.02], Paint(CARPET, 0x7f8580, 1.));
-    k.board(V(-0.32, 0.702, -v + 0.03), [V(0.14, 0.05, 0.03), Z * (s.2 - 0.08), Y * 0.03], Paint(CARPET, 0x868c86, 1.));
-    for x in [-0.12, 0.22] {
-        k.slab(V(x, 0.69, -v + 0.03), V(x + 0.06, 0.708, v - 0.03), Paint(LEATHER, 0x3a2a1e, 1.));
-        k.brick(V(x + 0.03, 0.712, 0.1), V(0.075, 0.012, 0.06), STEEL);
-    }
-    // Drip stand at the head.
-    let x = u - 0.02;
-    k.rod(V(x, 0.58, v - 0.04), V(x, 1.75, v - 0.04), 0.011, 0x9aa2a8);
-    k.rod(V(x - 0.1, 1.75, v - 0.04), V(x + 0.1, 1.75, v - 0.04), 0.008, 0x9aa2a8);
-    k.brick(V(x - 0.09, 1.61, v - 0.04), V(0.1, 0.2, 0.035), Paint(LEATHER, 0x9aa08a, 0.5));
-    k.rod(V(x - 0.09, 1.5, v - 0.04), V(x - 0.2, 0.8, 0.1), 0.004, 0x9aa08a);
+    looks::shelf_end(k.b, k.unit.at + right * u, right.0.atan2(right.2).to_degrees(), s.2);
 }
 
 /// Four boards of seedlings, each under its own violet tubes.
@@ -611,30 +422,92 @@ fn potting(k: &mut Bench) {
     }
 }
 
+/// A bench of angle iron with a sheet of steel on top, which everybody has cut on. Two drawers, a
+/// vice, a strip of sockets, and below it open bins with screws and what is left of a motor.
 fn worktop(k: &mut Bench) {
+    use carpenter::{metal, plain};
     let s = size(What::Worktop);
     let (u, v) = (s.0 * 0.5, s.2 * 0.5);
-    k.slab(V(-u, 0.86, -v), V(u, 0.9, v), Paint(PLATE, 0x6a7178, 0.5));
-    k.slab(V(-u + 0.05, 0.24, -v + 0.05), V(u - 0.05, 0.27, v - 0.05), FRAME);
+    let dice = k.dice();
+    let front = k.way(0., 0., 1.);
+    let t = &mut carpenter::Bench::new(k.b, k.unit.at(0., 0., 0.), front.0.atan2(front.2).to_degrees());
+    let iron = metal(0x39424a, 1.);
+    t.board(V(0., 0.868, 0.), V(s.0 - 0.02, 0.040, s.2 - 0.02), 0.004, Paint(WOOD, 0x5a4634, 1.));
+    t.board(V(0., 0.8935, 0.), V(s.0, 0.013, s.2), 0.003, metal(0x686f74, 0.6));
+    t.board(V(0., 0.870, v - 0.004), V(s.0, 0.046, 0.008), 0.003, metal(0x575e63, 0.75));
     for x in [-1., 1.] {
         for z in [-1., 1.] {
-            k.brick(V(x * (u - 0.05), 0.43, z * (v - 0.05)), V(0.06, 0.86, 0.06), FRAME);
+            let (at, out) = (V(x * (u - 0.045), 0., z * (v - 0.045)), V(-x * 0.020, 0., -z * 0.020));
+            // Angle iron: two flat bars at right angles, on a foot that is screwed to the floor.
+            t.board(at + V(0., 0.43, out.2 * -1.), V(0.046, 0.84, 0.006), 0.001, iron);
+            t.board(at + V(-out.0, 0.43, 0.), V(0.006, 0.84, 0.046), 0.001, iron);
+            t.board(at + V(out.0, 0.004, out.2), V(0.095, 0.008, 0.095), 0.002, metal(0x4a4038, 1.1));
         }
+        t.rod(V(x * (u - 0.05), 0.30, -v + 0.05), V(x * (u - 0.05), 0.84, v - 0.05), 0.007, iron);
+        t.board(V(x * (u - 0.045), 0.235, 0.), V(0.030, 0.034, s.2 - 0.10), 0.003, iron);
     }
-    // A drawer, and a vice at the end.
-    k.slab(V(-u + 0.12, 0.7, v - 0.1), V(-u + 0.62, 0.85, v - 0.01), Paint(PLATE, 0x5a3024, 1.));
-    k.brick(V(-u + 0.37, 0.785, v - 0.002), V(0.14, 0.02, 0.02), STEEL);
-    let x = u - 0.24;
-    k.brick(V(x, 0.93, 0.18), V(0.16, 0.06, 0.2), Paint(PLATE, 0x2a4a5c, 0.9));
-    for z in [0.13, 0.27] {
-        k.brick(V(x, 1., z), V(0.17, 0.12, 0.035), Paint(PLATE, 0x2a4a5c, 0.9));
-    }
-    k.rod(V(x, 0.97, 0.27), V(x, 0.97, 0.4), 0.014, 0x8a9299);
-    k.rod(V(x - 0.09, 0.97, 0.4), V(x + 0.09, 0.97, 0.4), 0.008, 0x8a9299);
-    // Bins of screws under the table.
+    t.board(V(0., 0.825, -v + 0.03), V(s.0 - 0.12, 0.040, 0.030), 0.003, iron);
+    // The shelf: four planks that have been standing in oil.
     for i in 0..4 {
-        let c = [0x6d2f22, 0x2b4a63, 0x6d6325, 0x3b3f43][i];
-        k.slab(V(-0.6 + 0.32 * i as f32, 0.27, -0.16), V(-0.34 + 0.32 * i as f32, 0.42, 0.18), plastic(c, 0.9));
+        let z = -0.235 + 0.157 * i as f32;
+        t.board(V(0.01 * (dice(i) - 0.5), 0.261, z), V(s.0 - 0.10, 0.018, 0.150), 0.003, Paint(WOOD, [0x4a3a2c, 0x564433, 0x3f3226, 0x503e2e][i as usize], 1.1));
+    }
+    // Drawers, one of which never closes.
+    t.board(V(-u + 0.40, 0.745, v - 0.24), V(0.56, 0.190, 0.42), 0.004, metal(0x3b2620, 1.));
+    for (i, y) in [0.790, 0.700].into_iter().enumerate() {
+        let out = if i == 1 { 0.045 } else { 0.004 };
+        t.board(V(-u + 0.40, y, v - 0.030 + out), V(0.535, 0.082, 0.018), 0.004, metal([0x5e3226, 0x553024][i], 0.95));
+        t.board(V(-u + 0.40, y + 0.018, v - 0.012 + out), V(0.130, 0.010, 0.020), 0.003, metal(0x7c8288, 0.6));
+        t.board(V(-u + 0.23, y - 0.006, v - 0.020 + out), V(0.070, 0.030, 0.002), 0.001, plain(0x8d8a7c, 0.8));
+    }
+    t.b.fine = true;
+    // The vice: a foot, a fixed and a loose jaw with bare lips, a spindle, a bent lever.
+    let blue = metal(0x27404f, 0.9);
+    let x = u - 0.24;
+    t.drum(V(x, 0.900, 0.17), V(x, 0.922, 0.17), (0.085, 0.080), blue, 18);
+    t.board(V(x, 0.945, 0.20), V(0.066, 0.050, 0.250), 0.010, blue);
+    for (z, deep) in [(0.120, 0.060), (0.285, 0.046)] {
+        t.board(V(x, 1.000, z), V(0.150, 0.110, deep), 0.012, blue);
+        let lip = if z < 0.2 { deep * 0.5 + 0.003 } else { -deep * 0.5 - 0.003 };
+        t.board(V(x, 1.036, z + lip), V(0.146, 0.036, 0.008), 0.002, metal(0x868c90, 0.45));
+    }
+    t.board(V(x, 0.985, 0.055), V(0.085, 0.060, 0.080), 0.010, blue);
+    t.rod(V(x, 0.968, 0.300), V(x, 0.968, 0.395), 0.013, metal(0x8a9299, 0.4));
+    t.rod(V(x - 0.105, 0.940, 0.385), V(x + 0.085, 0.992, 0.385), 0.0068, metal(0x8a9299, 0.4));
+    for (dx, y) in [(-0.108, 0.939), (0.088, 0.993)] {
+        t.drum(V(x + dx - 0.008, y - 0.002, 0.385), V(x + dx + 0.008, y + 0.002, 0.385), (0.011, 0.011), metal(0x8a9299, 0.4), 10);
+    }
+    // Sockets along the back, and the cable that feeds them.
+    t.board(V(-0.12, 0.918, -v + 0.045), V(0.46, 0.036, 0.050), 0.006, plain(0x84827a, 0.7));
+    for i in 0..5 {
+        let x = -0.29 + 0.085 * i as f32;
+        t.drum(V(x, 0.9362, -v + 0.045), V(x, 0.9368, -v + 0.045), (0.019, 0.019), plain(0x191a1b, 0.6), 14);
+    }
+    t.cable(V(-0.35, 0.915, -v + 0.045), V(-u + 0.02, 0.86, -v + 0.03), 0.05, 0.005, plain(0x141517, 0.8));
+    t.cable(V(-u + 0.02, 0.86, -v + 0.03), V(-u + 0.03, 0.01, -v + 0.05), 0.02, 0.005, plain(0x141517, 0.8));
+    // Open bins on the shelf. Whoever took the last screw did not say so.
+    for i in 0..5 {
+        let (wide, deep, tall) = (0.205, 0.300, 0.135);
+        let c = [0x64291f, 0x274156, 0x5c5620, 0x274156, 0x35393c][i as usize];
+        let paint = plain(c, 0.85);
+        let mid = V(-0.46 + 0.235 * i as f32, 0.271, 0.02 + 0.05 * dice(i + 20));
+        let mut w = t.part(mid, (dice(i + 30) - 0.5) * 14., 0.);
+        w.board(V(0., 0.004, 0.), V(wide, 0.006, deep), 0.002, paint);
+        w.board(V(0., tall * 0.5, -deep * 0.5), V(wide, tall, 0.005), 0.002, paint);
+        for s in [-1., 1.] {
+            w.board(V(s * wide * 0.5, tall * 0.5, -deep * 0.10), V(0.005, tall, deep * 0.80), 0.002, paint);
+            w.board(V(s * wide * 0.5, tall * 0.25, deep * 0.40), V(0.005, tall * 0.5, deep * 0.20), 0.002, paint);
+        }
+        w.board(V(0., tall * 0.25, deep * 0.5), V(wide, tall * 0.5, 0.005), 0.002, paint);
+        w.board(V(0., tall * 0.25, deep * 0.5 + 0.0032), V(0.090, 0.034, 0.001), 0.0004, plain(0x8f8c7e, 0.8));
+        for j in 0..[26, 18, 0, 22, 9][i as usize] {
+            let r = |n: i32| dice(i * 50 + j * 5 + n);
+            let at = V((r(0) - 0.5) * wide * 0.80, 0.014 + 0.050 * r(1) * (1. - 1.6 * (r(0) - 0.5).abs()), (r(2) - 0.5) * deep * 0.80);
+            let way = V(r(3) - 0.5, (r(4) - 0.5) * 0.5, r(5) - 0.5).unit() * (0.010 + 0.014 * r(6));
+            let steel = metal([0x74787a, 0x5d574b, 0x8a7a4a][(i % 3) as usize], 0.6);
+            w.rod(at - way, at + way, 0.0035, steel);
+            w.drum(at + way, at + way * 1.25, (0.0085, 0.0085), steel, 6);
+        }
     }
 }
 
@@ -835,53 +708,3 @@ fn bunk(k: &mut Bench) {
     }
 }
 
-fn cylinders(k: &mut Bench) {
-    let luck = k.dice();
-    let s = size(What::Cylinders);
-    let v = s.2 * 0.5;
-    k.slab(V(-0.55, 0., -v), V(0.55, 0.06, v), DARK);
-    k.slab(V(-0.55, 0.95, -v), V(0.55, 1.03, -v + 0.03), FRAME);
-    for x in [-0.53, 0.53] {
-        k.brick(V(x, 0.6, -v + 0.03), V(0.05, 1.2, 0.05), FRAME);
-    }
-    for (i, (tint, band)) in [(0x3f5a46, 0x8a8a80), (0x6a2c22, 0x23282d), (0x4b525a, 0x8a7a20), (0x4b525a, 0x4a86a0)].into_iter().enumerate() {
-        let x = -0.39 + 0.26 * i as f32;
-        let tall = 1.26 + 0.05 * luck(i as i32);
-        k.drum(V(x, 0.06, 0.02), V(x, tall - 0.12, 0.02), (0.115, 0.115), PLATE, tint, 22);
-        k.drum(V(x, tall - 0.14, 0.02), V(x, tall, 0.02), (0.113, 0.045), PLATE, band, 22);
-        k.drum(V(x, tall, 0.02), V(x, tall + 0.07, 0.02), (0.025, 0.02), PLATE, 0x8a7440, 10);
-        k.rod(V(x - 0.045, tall + 0.075, 0.02), V(x + 0.045, tall + 0.075, 0.02), 0.012, 0x8a9299);
-        k.brick(V(x, 0.8, 0.02 + 0.112), V(0.09, 0.12, 0.012), PAPER);
-    }
-    // The chain, slack in front of them.
-    let mut last = V(-0.53, 1.0, 0.);
-    for i in 1..=8 {
-        let t = i as f32 / 8.;
-        let next = V(-0.53 + 1.06 * t, 1.0 - 0.09 * (t * 3.1416).sin(), 0.155 * (t * 3.1416).sin().max(0.).sqrt());
-        k.rod(last, next, 0.008, 0x8a9299);
-        last = next;
-    }
-}
-
-/// A white tank with frost where the cold comes out.
-fn dewar(k: &mut Bench) {
-    let shell = 0x8b9294;
-    for i in 0..4 {
-        let a = 0.785 + i as f32 * 1.571;
-        k.rod(V(a.cos() * 0.38, 0., a.sin() * 0.38), V(a.cos() * 0.38, 0.24, a.sin() * 0.38), 0.03, 0x4b535b);
-    }
-    k.drum(V(0., 0.18, 0.), V(0., 0.3, 0.), (0.3, 0.5), PLASTER, shell, 32);
-    k.drum(V(0., 0.28, 0.), V(0., 1.42, 0.), (0.5, 0.5), PLASTER, shell, 32);
-    k.drum(V(0., 1.4, 0.), V(0., 1.58, 0.), (0.5, 0.24), PLASTER, shell, 32);
-    k.drum(V(0., 1.56, 0.), V(0., 1.66, 0.), (0.16, 0.14), PLATE, 0x4b535b, 20);
-    // A band that says what is inside, and pipes with ice on them.
-    k.drum(V(0., 1.0, 0.), V(0., 1.12, 0.), (0.505, 0.505), PLASTER, 0x25566e, 32);
-    k.rod(V(0., 1.64, 0.), V(0., 1.78, 0.), 0.03, 0xb6c4ca);
-    k.rod(V(0., 1.76, 0.), V(0.34, 1.76, 0.), 0.03, 0xb6c4ca);
-    k.rod(V(0.34, 1.78, 0.), V(0.34, 1.5, 0.), 0.026, 0xb6c4ca);
-    k.ring(V(0.14, 1.76, 0.1), (X, Y), 0.06, 0.008, 0x2f6a86);
-    k.rod(V(0.14, 1.76, 0.), V(0.14, 1.76, 0.1), 0.008, 0x8a9299);
-    k.brick(V(0., 0.72, 0.5), V(0.26, 0.34, 0.03), Paint(PLATE, 0x3a4149, 0.9));
-    k.brick(V(0., 0.8, 0.517), V(0.16, 0.08, 0.004), Paint(SCREEN, 0x9adfff, 1.));
-    k.brick(V(0.08, 0.66, 0.517), V(0.03, 0.03, 0.004), Paint(FLARE, 0x7de0ff, 1.));
-}

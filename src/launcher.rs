@@ -282,7 +282,7 @@ impl Shop {
     fn bar(&mut self, a: V, b: V, r: (f32, f32), c: u32, made: f32, sides: usize) {
         let sides = if self.fine { sides } else { 6 };
         let mut batch = Batch::default();
-        tube(&mut batch, a, b, r.0, r.1, c, sides);
+        prism(&mut batch, a, b, r.0, r.1, c, sides);
         let corners: Vec<_> = batch.corners().map(|(p, n, _)| (V(p[0], p[1], p[2]), V(n[0], n[1], n[2]))).collect();
         for q in corners.chunks_exact(4) {
             let (p, n) = ([q[0].0, q[1].0, q[2].0, q[3].0], [q[0].1, q[1].1, q[2].1, q[3].1]);

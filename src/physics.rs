@@ -230,6 +230,19 @@ pub fn mantle_goal(p: V, forward: V, scene: &[Block]) -> Option<(V, bool)> {
         let lift = p + Y * rise;
         let depth = 2. * block.h.dot(forward.abs());
         let reach = if depth < 0.6 { depth + 0.7 } else { 0.74 };
+        // A girder with nothing behind it is not vaulted: feet on top (footing.rs).
+        if let Some(goal) = footing::astride(p, forward, block, scene) {
+            let room = |size: V| {
+                let up = bounds(p, size + Y * (rise * 0.5));
+                let way = (goal - lift).abs() * 0.5;
+                let across = bounds((goal + lift) * 0.5, size + way);
+                !scene.iter().any(|b| b.overlaps(up) || b.overlaps(across))
+            };
+            if let Some(size) = [HUMAN, LOW].into_iter().find(|s| room(*s)) {
+                return Some((goal, size == LOW));
+            }
+            continue;
+        }
         let goal = lift + forward * reach;
         let inset = goal - block.p;
         if depth >= 0.6

@@ -25,10 +25,10 @@ extern "C" {
 const FBO: u32 = 0x8d40;
 /// Size of the picture in the glass, and the fixed names of its two textures.
 const SIZE: (i32, i32) = (1024, 1024);
-const IMAGE: u32 = 990;
-const DEPTH: u32 = 991;
+const IMAGE: u32 = slots::MIRROR.name;
+const DEPTH: u32 = IMAGE + 1;
 /// Texture unit where the glass finds it.
-const UNIT: u32 = 26;
+const UNIT: u32 = slots::MIRROR.unit;
 /// From further away it stays dark.
 const FAR: f32 = 16.;
 
@@ -53,6 +53,9 @@ const PLAIN: [Mirror; 2] = [
     Mirror { mid: V(61.3, 1.55, -22.135), out: V(0., 0., -1.), half: (0.42, 0.58), arch: 0.58, crack: Some((0.24, 0.30)) },
 ];
 
+/// The mirror of the consent room is a window from behind, so it has no plate (rooms/custody.rs).
+const ONE_WAY: Mirror = Mirror { mid: V(12.6, 11.525, -49.388), out: V(0., 0., 1.), half: (1.57, 0.545), arch: 0.545, crack: None };
+
 /// Every mirror of the level: the plain ones and the framed ones of clutter.rs.
 fn mirrors() -> impl Iterator<Item = Mirror> {
     let framed = level().things.iter().filter(|t| t.item == Piece::Mirror).map(|t| {
@@ -60,7 +63,7 @@ fn mirrors() -> impl Iterator<Item = Mirror> {
         // The glass inside the frame is a little smaller than the model.
         Mirror { mid: t.p + out * 0.030, out, half: (0.345, 0.555), arch: 0.27, crack: None }
     });
-    PLAIN.into_iter().chain(framed)
+    PLAIN.into_iter().chain([ONE_WAY]).chain(framed)
 }
 
 /// Everything around the plain mirrors: a back plate, a thin frame, and in the

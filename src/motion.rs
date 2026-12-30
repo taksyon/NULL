@@ -14,6 +14,7 @@
 //!   not by seconds. A planted foot then stays where it is on the floor at any
 //!   speed, stops when the body stops, and steps backwards when backing up.
 use super::*;
+use soles::Soles;
 
 /// One thing a character can be doing. Each maps to an animation clip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -110,6 +111,12 @@ impl Act {
         }
     }
 
+    /// Whether this is done standing or walking, as opposed to sitting, lying or flying.
+    pub fn on_feet(self) -> bool {
+        use Act::*;
+        !matches!(self, Sit | Desk | Cower | Fall | Air | Slide | Climb | Held | Slung)
+    }
+
     /// Seconds to fade into this act. Impacts must read at once, while sitting
     /// down should be gentle.
     fn fade(self) -> f32 {
@@ -154,6 +161,19 @@ impl Look {
     }
 }
 
+/// What the picture needs to know so that one person is not like the next (habit.rs). It
+/// changes no rule and is not saved.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Life {
+    /// A number for everybody, from 1 on. 0 is nobody in particular, without any habits.
+    pub who: u8,
+    /// Something that is different at every stop, for this act and for the one before. Without
+    /// it a guard would do the same thing whenever he arrives anywhere.
+    pub mood: [u16; 2],
+    /// The eyes of the player, for whoever may notice him.
+    pub guest: Option<V>,
+}
+
 /// Animation state for one character.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Motion {
@@ -195,10 +215,15 @@ pub struct Motion {
     pub supine: i8,
     /// The joints of somebody limp, see heave.rs. Only for the picture, and not saved.
     pub limp: Option<heave::Droop>,
+    /// The last moments of somebody taken from behind, see assassin.rs. The same.
+    pub dying: Option<assassin::Last>,
     /// The latest blow: which way it pushes in the world, and the seconds since it landed.
     /// Below zero it is still on its way. See reel.rs. Not saved.
     pub blow: V,
     pub blown: f32,
+    pub life: Life,
+    /// Where the feet stand while the body turns above them. Not saved either.
+    pub soles: Soles,
 }
 
 impl Motion {
@@ -210,10 +235,13 @@ impl Motion {
         }
         // Interrupting a fade: only two poses can be mixed, so keep whichever is
         // more visible right now. That limits any jump to half a fade.
+        let mood = &mut self.life.mood;
         if self.blend >= 0.5 {
             self.last = self.act;
             self.last_time = self.time;
+            mood[1] = mood[0];
         }
+        mood[0] = mood[0].wrapping_mul(25173).wrapping_add(13849);
         self.act = act;
         self.time = 0.;
         self.blend = 0.;
@@ -225,7 +253,9 @@ impl Motion {
         self.time += dt;
         self.last_time += dt;
         self.blown += dt;
-        self.blend = (self.blend + dt / self.act.fade()).min(1.);
+        // Somebody who sat or crouched falls over, they do not collapse at once.
+        let low = self.act == Act::Fall && matches!(self.last, Act::Sit | Act::Desk | Act::Cower);
+        self.blend = (self.blend + dt / if low { 0.18 } else { self.act.fade() }).min(1.);
 
         let step = displacement.flat();
         let distance = step.len();
@@ -259,6 +289,7 @@ impl Motion {
             0.
         };
         self.heading += (heading - self.heading) * ease;
+        self.soles.advance(facing.0.atan2(facing.2), self.speed < 0.2 && self.act.on_feet(), dt);
     }
 }
 

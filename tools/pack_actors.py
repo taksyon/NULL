@@ -11,7 +11,9 @@ valid name. See actor_rig.py for how the character tools fit together.
 Output, all little endian:
 
 assets/packed/<model>.nac
-    "NAC1", then u32: vertices, indices, bones, texture width, height, mips
+    "NAC3", then u32: vertices, indices, bones, texture width, height, mips
+    u32        so many more indices follow the usual ones: fewer triangles between the same
+               corners, for whoever stands far away. Files that begin with "NAC1" have neither
     f32 hip    this avatar's pelvis height / the animation rig's
     f32 lift   metres to raise the body so the soles touch y = 0
     per bone   bind rotation (9 f32, row major), bind position (3 f32), and
@@ -42,9 +44,11 @@ import numpy as np
 
 # Blender does not add the script's folder to the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actor_habits import habits  # noqa: E402
 from actor_poses import library  # noqa: E402
 from actor_rig import (  # noqa: E402
     BONES, G, HIP, PARENTS, Pose, Skeleton, bones_world, load, orthonormal, runtime_bone)
+from actor_shape import comb, round_off  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets/packed"
@@ -53,8 +57,8 @@ SOURCE = Path(args[0] if args else ROOT / "assets/source/rocketbox").resolve()
 ONLY = set(args[1:])
 CATALOG = json.loads((ROOT / "assets/actors.json").read_text())
 
-CELL = 1024  # Pixels per side for the body and head maps.
-MIPS = 8
+CELL = 2048  # Pixels per side for the body and head maps, as many as the scans have.
+MIPS = 9
 # With many threads ImageMagick's compression spends minutes waiting for itself.
 CALM = {**os.environ, "OMP_NUM_THREADS": "1", "MAGICK_THREAD_LIMIT": "1"}
 
@@ -110,7 +114,7 @@ class Avatar:
                     vertices.append((*co[vi], *normals[li], x0 + u * (x1 - x0),
                                      y0 + (1 - v) * (y1 - y0), order[vi], byte[vi]))
                 indices.append(lookup[key])
-        self.vertices, self.indices = vertices, indices
+        self.vertices, self.indices, self.coarse = vertices, indices, []
         self.points = np.array([v[:3] for v in vertices])
         self.joints = np.array([v[8] for v in vertices])
         self.weights = np.array([v[9] for v in vertices]) / 255
@@ -147,17 +151,28 @@ class Avatar:
             out += self.weights[:, k, None] * (np.einsum("nij,nj->ni", rot[j], local) + pos[j])
         return out
 
+    def soften(self):
+        """Rounder outlines (actor_shape.py). The old triangles are kept for the distance."""
+        corners = [(*v[:8], *v[8], *v[9]) for v in self.vertices]
+        self.coarse = self.indices
+        faces = np.array(self.indices).reshape(-1, 3).tolist()
+        faces = comb(corners, round_off(corners, faces), CELL / self.atlas.size[0])
+        self.indices = [i for f in faces for i in f]
+        self.vertices = [(*c[:8], np.array(c[8:12]), np.array(c[12:16])) for c in corners]
+
     def write(self, name, lift):
-        """Save in the NAC1 layout described at the top of this file."""
+        """Save in the layout described at the top of this file."""
         s = self.skeleton
-        data = bytearray(b"NAC1")
-        data += struct.pack("<6I2f", len(self.vertices), len(self.indices), len(BONES),
-                            *self.atlas.size, MIPS, s.pos[0][1] / HIP, lift)
+        data = bytearray(b"NAC3" if self.coarse else b"NAC1")
+        data += struct.pack("<6I", len(self.vertices), len(self.indices), len(BONES), *self.atlas.size, MIPS)
+        if self.coarse:
+            data += struct.pack("<I", len(self.coarse))
+        data += struct.pack("<2f", s.pos[0][1] / HIP, lift)
         for r, p, o in zip(s.rot, s.pos, s.offset):
             data += struct.pack("<9f3f3f", *r.ravel(), *p, *o)
         for v in self.vertices:
             data += struct.pack("<8f4B4B", *v[:8], *v[8], *v[9])
-        data += np.array(self.indices, "<u4").tobytes()
+        data += np.array(self.indices, "<u4").tobytes() + np.array(self.coarse, "<u4").tobytes()
         data += self.atlas.color + self.atlas.surface
         (OUT / f"{name}.nac").unlink(missing_ok=True)  # It may be a link to a shared file.
         (OUT / f"{name}.nac").write_bytes(data)
@@ -168,7 +183,7 @@ class Avatar:
 class Atlas:
     """All of an avatar's maps in two images, so it draws with one texture pair.
 
-    Body and head sit side by side at 1024 pixels. Hair cards and small gear
+    Body and head sit side by side at 2048 pixels. Hair cards and small gear
     share a half-width column on the right. `slots` maps a material index to its
     rectangle in 0..1 texture coordinates.
 
@@ -233,8 +248,15 @@ def grade(rgb, how):
         mask = np.clip((warm - 0.09) * 14, 0, 1)
         lum = lum * (1 - mask) + mask * (0.09 + 0.16 * lum)
         rgb = rgb * (1 - mask) + lum * mask
-    rgb = lum + (rgb - lum) * how.get("saturation", 1)
-    return np.clip(rgb * np.array(how.get("tint", [1, 1, 1])), 0, 1)
+    dyed = np.clip((lum + (rgb - lum) * how.get("saturation", 1)) * np.array(how.get("tint", [1, 1, 1])), 0, 1)
+    if how.get("hands"):
+        # Skin is known by how much less green and blue it has than red, and keeps its colour.
+        red = np.maximum(rgb[..., :1], 1e-3)
+        green, blue = rgb[..., 1:2] / red, rgb[..., 2:3] / red
+        near = lambda x, low, high: np.clip((x - low) / 0.08, 0, 1) * np.clip((high - x) / 0.08, 0, 1)
+        skin = near(green, 0.50, 0.90) * near(blue, 0.26, 0.80) * np.clip((red - 0.34) / 0.12, 0, 1)
+        dyed = dyed * (1 - skin) + rgb * skin
+    return dyed
 
 
 def pixels(path, size):
@@ -301,6 +323,8 @@ def settle(clip, avatar, lift):
 def main():
     """Convert the avatars, ground the clips on them, and write both."""
     clips, grip = library(SOURCE)
+    if not ONLY or "habits" in ONLY:
+        write_clips(habits(SOURCE, clips), grip, "habits.nac")
     names = [n for n in CATALOG["models"] if not ONLY or n in ONLY]
     idle = clips["idle_m"]
 
@@ -311,7 +335,9 @@ def main():
 
     for name in names:
         avatar = Avatar(CATALOG["models"][name])
-        avatar.write(name, sole(avatar))
+        lift = sole(avatar)
+        avatar.soften()
+        avatar.write(name, lift)
     if not ONLY or "clips" in ONLY:
         # The trooper is the bulkiest body, so ground the authored clips with it.
         body = Avatar(CATALOG["models"]["trooper"])

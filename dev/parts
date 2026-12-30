@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# parts VIEW SECTION FILE [ROUNDS]: what single parts of the shaders cost, without building anew.
+#   dev/parts lobby. walls /tmp/parts.txt 3
+#
+# SECTION is a line of the table that `--meter` prints. Each line of FILE leaves something out:
+#   no reflections | if(echoEye.w>0.&&rough<.62 => if(false&&rough<.62
+#   no plaster | plasterWall(w,tired,big,s,o); => ;
+# A name can have several lines. They are measured in turns, and the lowest value counts, so
+# that it also works on a busy machine. Milliseconds at 2560x1440, averaged as in play.
+cd "$(dirname "$0")/.." || exit 1
+project=$PWD view=$1 section=$2 file=$(realpath "$3") rounds=${4:-3}
+out=$(mktemp -d)
+trap 'rm -r "$out"' EXIT
+export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
+mapfile -t names < <(cut -d'|' -f1 "$file" | sed 's/ *$//' | awk 'NF && !seen[$0]++')
+declare -A best
+for _ in $(seq "$rounds"); do
+  for n in "as it is" "${names[@]}"; do
+    text=$(awk -F' [|] ' -v n="$n" '$1==n {sub(/^[^|]*[|] /,""); print}' "$file")
+    t=$(NULL_SHADER="$text" dev/slot gpu 3 dev/inside "cd $out && timeout 240 $project/target/release/null --alive --tour $view --meter --large --stare=30 --best" 2>&1 |
+      grep "^  $section  " | awk '{print $(NF-3)}')
+    [ -z "$t" ] && { echo "$n: did not run, or there is no section '$section'"; continue; }
+    if [ -z "${best[$n]:-}" ] || awk "BEGIN{exit !($t<${best[$n]})}"; then best[$n]=$t; fi
+  done
+done
+for n in "as it is" "${names[@]}"; do
+  [ -n "${best[$n]:-}" ] && printf '%-30s %6.2f   %+6.2f\n' "$n" "${best[$n]}" "$(awk "BEGIN{print ${best[$n]}-${best["as it is"]}}")"
+done

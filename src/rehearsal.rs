@@ -283,14 +283,20 @@ impl Rehearsal<'_> {
                 let rise = pitch.to_radians().clamp(-1.52, 1.52) - up;
                 self.hands(held);
                 let count = (seconds / FRAME).round() as usize;
+                // A hand on the mouse starts and stops softly. It only adds to where the
+                // view is, because a scene or a blow may be moving the head as well.
+                let mut done = 0.;
                 for i in 1..=count {
-                    // A hand on the mouse starts and stops softly.
                     let t = i as f32 / count as f32;
                     let t = t * t * (3. - 2. * t);
-                    (self.g.yaw, self.g.pitch) = (from + by * t, up + rise * t);
+                    self.g.yaw += by * (t - done);
+                    self.g.pitch = (self.g.pitch + rise * (t - done)).clamp(-1.52, 1.52);
+                    done = t;
                     self.frame();
                 }
-                (self.g.yaw, self.g.pitch) = (from + by, up + rise);
+                if count == 0 {
+                    (self.g.yaw, self.g.pitch) = (from + by, up + rise);
+                }
             }
             Step::At(p) => {
                 self.g.drop_everything();
@@ -457,7 +463,7 @@ pub(super) fn blueprint() -> bool {
         l.devices.iter().for_each(|d| println!("device {} {:?}", at(d.p), d.kind));
         l.loot.iter().for_each(|i| println!("loot {} {:?}", at(i.p), i.item));
         l.cams.iter().for_each(|c| println!("camera {}", at(c.p)));
-        l.lamps.iter().for_each(|x| println!("lamp {} {:06x}", at(x.p), x.color));
+        l.lamps.iter().for_each(|x| println!("lamp {} {:06x} {:?} {} {}", at(x.p), x.color, x.form, x.power, x.flicker));
         for (i, s) in l.cast.iter().enumerate() {
             s.route.iter().for_each(|p| println!("post {} {:?}{i}", at(p.p), s.role));
         }
@@ -553,7 +559,7 @@ fn a_script_plays_like_a_person() {
     assert!((r.g.b.p - before).len() > 5.);
     // The blade from behind.
     let lines = r.run("at 0 0 10, wait .1, guard 1.6, look 0 0, V, wait .5").unwrap();
-    assert!(lines[2].contains("dead") && lines[2].contains("Razor"), "{lines:#?}");
+    assert!(lines[2].contains("dead") && lines[2].contains("Whoosh"), "{lines:#?}");
     // Mistakes are explained.
     assert!(parse("W+SHFT 1").unwrap_err().contains("SHFT"));
     assert!(parse("at 1 2").unwrap_err().contains("one more number"));

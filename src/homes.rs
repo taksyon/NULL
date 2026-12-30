@@ -629,7 +629,7 @@ pub fn furnish(l: &mut Level) {
     let [_, one, two, three, ..] = FLOOR;
     // The bridge and the gateway.
     put(l, 0., &[
-        (Bag, 42.8, -26.6, 20.), (Bag, 42.0, -26.7, 80.), (Tub, 34.4, -26.7, 0.), (Crate, 38.4, -26.6, 88.),
+        (Bag, 42.8, -26.6, 20.), (Bag, 42.0, -26.7, 80.), (Empties, 34.0, -26.5, 176.), (Crate, 38.4, -26.6, 88.),
         (Crate, 38.4, -26.6, 80.), (Propane, 35.1, -26.8, 0.), (Tyre, 32.4, -23.3, 70.),
         (SellMemory, 46.2, -27.6, S), (Recall, 47.2, -27.6, S), (Curfew, 45.2, -27.6, S), (TagKept, 46.4, -22.4, N),
         (Can, 44.8, -22.7, N), (Bag, 45.6, -22.7, 60.),
@@ -654,19 +654,19 @@ pub fn furnish(l: &mut Level) {
     // Noodles.
     put(l, 0., &[
         (Kettle, 44.6, -20.9, E), (Register, 48.1, -19.4, W), (Cooker, 44.6, -19.8, E), (Thermos, 48.1, -17.9, 0.), (Shelves, 46.4, -16.7, N), (Crate, 45., -17., 10.),
-        (Crate, 45., -17., 20.), (Tub, 45.9, -21.4, 0.), (Propane, 44.6, -21.6, 0.), (Stool, 49.3, -18.6, 0.),
+        (Crate, 45., -17., 20.), (Carton, 45.9, -21.4, 0.), (Propane, 44.6, -21.6, 0.), (Stool, 49.3, -18.6, 0.),
         (Barstool, 49.45, -17.9, W), (Barstool, 49.5, -19.5, 30.), (Clock, 44.4, -17.1, E),
     ]);
     // Laundry.
     put(l, 0., &[
-        (Tub, 61.8, -27.4, 0.), (Tub, 60.9, -22.5, 90.), (Spray, 63.3, -25.3, 30.), (Monobloc, 60., -24.9, 80.),
+        (Crate, 61.8, -27.4, 0.), (Crate, 61.8, -27.4, 9.), (Carton, 60.9, -22.5, 90.), (Spray, 63.3, -25.3, 30.), (Monobloc, 60., -24.9, 80.),
         (Wetfloor, 61.6, -24.6, 40.), (Missing, 61.4, -27.6, S),
     ]);
     // 1-02, the cleaner.
     put(l, one, &[
         (Bookshelf, 44.7, -27.2, E), (Sofa, 46.6, -27.4, S), (RugGrey, 46.6, -25.2, 90.), (Table, 46.4, -25.4, 90.), (Food, 46.8, -25.4, 40.), (Cooker, 44.6, -26.0, E), (Cassette, 44.45, -22.75, E),
         (Thermos, 46.4, -25.4, 0.), (Crt, 44.5, -23., E), (Sidetable, 44.5, -23., E), (Boots, 48.2, -25.1, W),
-        (Wetfloor, 45.7, -22.5, 200.), (Tub, 46.4, -22.5, 90.), (Employee, 44.4, -22.7, E),
+        (Wetfloor, 45.7, -22.5, 200.), (Crate, 46.4, -22.5, 90.), (Crate, 46.4, -22.5, 99.), (Employee, 44.4, -22.7, E),
     ]);
     // 1-04, notes everywhere.
     put(l, one, &[
@@ -686,7 +686,7 @@ pub fn furnish(l: &mut Level) {
     // 2-01, the painter. Every picture shows the same face, from memory.
     put(l, two, &[
         (Rembrandt, 45.6, -33.4, S), (Portrait, 47., -33.4, S), (Vanitas, 44.4, -33.0, E), (Portrait, 48.4, -30.6, W),
-        (Stool, 46.4, -31.4, 0.), (Spray, 46.4, -31.4, 20.), (Tub, 48.1, -29.6, 0.),
+        (Stool, 46.4, -31.4, 0.), (Spray, 46.4, -31.4, 20.), (Crate, 48.1, -29.6, 0.),
         (Bust, 44.7, -29., E), (Folding, 44.9, -32.4, 60.), (Drawers, 45.7, -28.4, N), (RugGrey, 46.3, -30.6, 88.),
     ]);
     // 2-06, the den.
@@ -732,7 +732,7 @@ pub fn furnish(l: &mut Level) {
             (Monobloc, 52.6, -33.2, 10.), (Daybed, 55.4, -33.2, S), (Tyre, 58.9, -25.2, 80.), (Curfew, 48.9, -20.6, E), (Extinguisher, 59., -21.4, W),
         ][..]),
         (two, &[
-            (Crate, 49.1, -22.6, 80.), (Crate, 49.1, -22.6, 95.), (Tub, 56.4, -33.4, 0.), (Handtruck, 53.4, -33.1, 170.),
+            (Crate, 49.1, -22.6, 80.), (Crate, 49.1, -22.6, 95.), (Jerrycan, 56.4, -33.4, 0.), (Handtruck, 53.4, -33.1, 170.),
             (Wheelchair, 55.6, -16.9, 100.), (Remembers, 59.1, -26.6, W), (Bag, 58.9, -24.4, 0.), (Ladder, 49.2, -29.4, 85.), (Potplant, 58.75, -29.2, 30.),
         ][..]),
         (three, &[
@@ -746,7 +746,7 @@ pub fn furnish(l: &mut Level) {
     put(l, ROOF, &[
         (Monobloc, 45.2, -23.4, 260.), (Crate, 44.6, -24.4, 0.), (Thermos, 44.6, -24.4, 0.), (Monobloc, 57.6, -11.8, 40.),
         (Monobloc, 58.2, -13.4, 150.), (Propane, 58.9, -8.4, 0.), (Cement, 51., -38.6, 90.), (Cement, 51., -38.1, 86.),
-        (Cement, 51., -38.4, 95.), (Barrier, 57.8, -34.4, 80.), (Tub, 49.6, -8., 0.), (Bag, 44.2, -7.4, 0.),
+        (Cement, 51., -38.4, 95.), (Barrier, 57.8, -34.4, 80.), (Crate, 49.6, -8., 0.), (Crate, 49.6, -8., 9.), (Bag, 44.2, -7.4, 0.),
         (Toolcart, 49.4, -38.2, 80.), (Tyre, 63., -34., 0.), (Tyre, 63., -34., 30.), (Television, 59.2, -23.6, W),
         (Sofa, 61.2, -23.6, W), (Boombox, 60.0, -24.95, -50.), (Picnic, 54.6, -11.8, 20.), (Crate, 60., -25., 10.), (Jerrycan, 49., -34.6, 0.), (Broadleaf, 63.2, -15., 0.),
     ]);

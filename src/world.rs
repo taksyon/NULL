@@ -353,39 +353,6 @@ impl Game {
 
     // --- glass, fuel, fire and water ----------------------------------------
 
-    /// Remove a pane or grille with a shower of fragments.
-    pub fn shatter(&mut self, block: usize) {
-        let b = self.w[block];
-        if !matches!(b.kind, Kind::Glass | Kind::Vent) {
-            return;
-        }
-        self.w[block] = Block::GONE;
-        for i in 0..26u32 {
-            let r = |k: u32| chance(i * 7 + k + block as u32 * 131) * 2. - 1.;
-            let p = b.p + V(b.h.0 * r(0), b.h.1 * r(1), b.h.2 * r(2));
-            let c = if b.kind == Kind::Glass { 0xbfeaff } else { 0x68758a };
-            self.fx
-                .push((p, V(r(3) * 2.4, r(4) * 1.5 - 1., r(5) * 2.4), 0.7, c));
-        }
-        if b.kind == Kind::Glass {
-            self.sounds.push(Cue::Glass(b.p));
-            self.noise.push((b.p, 15.));
-        } else {
-            self.sounds.push(Cue::Crash(b.p, 0.4));
-            self.noise.push((b.p, 6.));
-        }
-    }
-    /// Break every pane within `r` metres.
-    pub fn shatter_near(&mut self, p: V, r: f32) {
-        for i in 0..self.w.len() {
-            let b = self.w[i];
-            let d = (p - b.p).abs() - b.h;
-            let gap = V(d.0.max(0.), d.1.max(0.), d.2.max(0.)).len();
-            if b.kind.clear() && b.kind == Kind::Glass && gap < r {
-                self.shatter(i);
-            }
-        }
-    }
     /// Blow up one of the static fuel barrels.
     pub fn ignite(&mut self, prop: usize) {
         if !self.props[prop] || PROPS[prop].0 != Prop::Barrel {
@@ -460,7 +427,7 @@ impl Game {
     /// breaks ties. Items within reach work even without aiming at them.
     pub fn target_use(&self) -> Option<Use> {
         // Both hands are full (finisher.rs).
-        if self.staged() || self.pounce.is_some() {
+        if self.staged() || self.slays() || self.pounce.is_some() {
             return None;
         }
         if self.fate != Fate::Active && (self.b.p - EXIT).len() < 2.6 {
@@ -677,7 +644,7 @@ impl Game {
                 self.won = true;
                 self.sounds.push(Cue::Objective);
             }
-            Use::Vent(i) => self.shatter(i),
+            Use::Vent(i) => self.shatter(i, shards::Blow::new(self.w[i].p, O, 0.)),
         }
     }
     /// Carry a body along, and finish a sleeper hold.

@@ -31,6 +31,12 @@ pub(super) fn rim(g: &Game, i: usize) -> V {
     V(0.055, 0.42, 0.48) * strength
 }
 
+/// The same on guard `i`, if that is a machine.
+pub(super) fn edge(g: &Game, i: usize) -> V {
+    let c = g.glimmer.others.iter().find(|o| matches!(o.0, Catch::Guard(k) if k == i)).map_or(Gleam::default(), |o| o.1);
+    V(0.055, 0.42, 0.48) * (c.on * (0.35 + 0.65 * c.aim) * g.glimmer.charge)
+}
+
 /// A step towards the eye, so that the thing itself does not cut through its halo. In
 /// the picture it stays exactly where it was.
 fn nearer(camera: &hall::Camera, p: V, step: f32) -> V {
@@ -65,7 +71,8 @@ pub(super) unsafe fn draw(g: &Game, camera: &hall::Camera, plain: bool) {
             c.on * (0.13 + 0.08 * breath(g, i) + 0.17 * c.aim) * gl.charge
         };
         // From afar it would shrink to a dot, so it grows a little against that.
-        let r = 0.30 * (far / 9.).max(1.).powf(0.55) * (1. + 0.12 * c.aim);
+        // The modelled ones have a smaller ring around a smaller lens.
+        let r = if actor::machines::ready() { 0.17 } else { 0.30 } * (far / 9.).max(1.).powf(0.55) * (1. + 0.12 * c.aim);
         // A hand's width towards the eye, or the housing would cut through it.
         halo(nearer(camera, lens, 0.12), camera.right * r, up * r, strength, plain, &AROUND_A_LENS);
     }
@@ -90,6 +97,11 @@ unsafe fn other(g: &Game, camera: &hall::Camera, what: Catch, c: Gleam, plain: b
             if (camera.eye - s.p).dot(out) < 0. {
                 out = out * -1.;
             }
+            if let Some((lamp, _)) = looks::doorways::lamp(d, camera.eye) {
+                // Those with a model have a small lamp above them instead.
+                halo(lamp + out * 0.02, along * 0.42, Y * 0.30, strength * 1.8, plain, &ON_A_BAR);
+                return;
+            }
             let bar = s.p - Y * (s.h.1 * 0.13) + out * 0.07;
             halo(bar, along * (s.h.dot(along) * 1.05), Y * 0.46, strength * 1.8, plain, &ON_A_BAR);
         }
@@ -102,6 +114,8 @@ unsafe fn other(g: &Game, camera: &hall::Camera, what: Catch, c: Gleam, plain: b
             let Some(b) = g.guards.get(i).filter(|b| b.machine() && b.turned <= 0.) else { return };
             let mid = b.b.p + Y * b.size().1;
             let (wide, tall) = if b.role == Role::Drone { (0.62, 0.42) } else { (0.60, 0.95) };
+            // The modelled ones shine along their edges (`edge`), where fog would hide them.
+            let strength = if actor::machines::ready() { strength * 0.22 } else { strength };
             halo(nearer(camera, mid, 0.3), camera.right * wide, camera.up() * tall, strength, plain, &AROUND_A_BOX);
         }
         Catch::Cam(_) => {}

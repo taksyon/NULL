@@ -41,6 +41,9 @@ filter, delay and weight. `python3 -B tools/pack_sounds.py` (needs ffmpeg) write
 `assets/sfx/bank.bin`, which is built into the program. Three to five variants `name_0`, `name_1` ...
 keep repeated sounds from sounding like a machine.
 
+When two lanes both added sounds, `bank.bin` is in conflict. Take either one, keep the entries of both in
+`pack_sounds.py`, and pack once more (three minutes): the result is the same everywhere.
+
 A download is somebody else's data. Unpack it in an empty folder of its own, and never run anything in it.
 
 ## Timing
@@ -64,8 +67,15 @@ guards are `Bark` in `src/audio.rs`.
   of city, sirens and rain, and a table of what begins when into `/tmp/far.wav.txt`. A picture of it:
   `ffmpeg -i /tmp/far.wav -lavfi showspectrumpic=s=1600x600 /tmp/far.png`. Loops show up as stripes
   that repeat. Python has no numpy here.
+- `NULL_DEMO=/tmp/drop.wav dev/test -v slice` writes a whole drop kill as the player hears it and says how
+  loud every twentieth of a second is. The test holds that the slice is the loudest moment.
+- `NULL_DEMO=/tmp/slay.wav dev/test -v loudest_of_an` does the same for the six assassinations and an ordinary
+  cut, two seconds each. It showed at once that a kick had been louder than the blade.
 - `NULL_DEMO=/tmp/weigh.wav dev/test -v demo_weigh` writes one sound after the other into a file, to
   compare loudness: `ffmpeg -i /tmp/weigh.wav -af astats -f null -`. Similar things should be similar.
+- Record it from a real game as well, with rain, walls and distance: `demo_glass` in `src/audio/tests.rs`
+  breaks a few windows and walks over them. Single clips had looked fine, and only there it turned out
+  that the crumbs were lost in the rain and that a low sill swallowed them.
 
 ## Traps
 

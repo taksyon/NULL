@@ -211,7 +211,7 @@ impl Game {
     fn steady(&self) -> bool {
         let casting = self.poise.cast < 0.25 && matches!(self.poise.power, 0 | 3);
         let hanging = self.mantle.is_some() || self.holding() || self.reel.is_some();
-        self.for_the_arc() && !hanging && !casting && !self.staged() && !self.aim && !self.block
+        self.for_the_arc() && !hanging && !casting && !self.staged() && !self.slays() && !self.aim && !self.block
     }
 
     /// Everything about the arc that happens in one step. `keys` as in `tick`.

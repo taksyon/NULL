@@ -35,8 +35,8 @@ const MOST: usize = 3;
 /// Width and height of one tile of the shadow map.
 const TILE: i32 = 640;
 /// Texture unit and fixed name of the shadow map.
-const UNIT: u32 = 21;
-const MAP: u32 = 960;
+const UNIT: u32 = slots::TORCH.unit;
+const MAP: u32 = slots::TORCH.name;
 /// Beams further away than this are just a point of light.
 const FAR: f32 = 55.;
 /// Tangent of the angle at the edge of a beam, like TORCH_SPREAD in torch.glsl.

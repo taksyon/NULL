@@ -2,9 +2,9 @@
 // What lies between the camera and the walls: gloom in corners, and haze in the beams of
 // flashlights. Both follow the edges of things, so they belong into the picture before
 // steady.frag averages it.
-uniform sampler2D frame,depthMap,nooks;
+uniform sampler2D frame,depthMap,nooks,murk;
 uniform vec3 lens;   // size of the picture
-uniform vec3 view;   // x: tangent of half the vertical field of view
+uniform vec3 view;   // x: tangent of half the vertical field of view, y: new in every picture, 0..1
 // Reconstruct view-space distance with the 5 cm near plane and 250 m far plane.
 vec3 positionAt(vec2 uv){
     float depth=texture2D(depthMap,uv).r;
@@ -23,8 +23,8 @@ vec3 shafts(vec2 uv){
     vec3 at=positionAt(uv);
     float far=min(length(at),60.);
     vec3 rd=normalize(at.x*eyeRight+at.y*eyeUp-at.z*eyeAhead);
-    // A different start for every pixel hides the steps.
-    float grain=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    // A different start for every pixel hides the steps, and another one in the next picture.
+    float grain=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+view.y);
     float sum=0.;
     for(int i=0;i<TORCHES;i++){
         float power=torchAt[i].w;
@@ -67,19 +67,21 @@ vec3 shafts(vec2 uv){
     }
     return TORCH_COLOR*sum*haze.x;
 }
-// Light left over in corners. nooks.frag drew it at half size; of the four nearest
-// values, those count that belong to the same surface as this pixel.
-float occlusion(vec2 uv){
+// Light left over in corners (a), and light scattered by the air on the way here (rgb).
+// nooks.frag and murk.frag drew them at half size; of the four nearest values, those count
+// that belong to the same surface as this pixel.
+vec4 halves(vec2 uv){
     float far=-positionAt(uv).z;
-    if(far<.051)return 1.;      // the player's hands
+    if(far<.051)return vec4(0.,0.,0.,1.);       // the player's hands
     vec2 size=floor(lens.xy*.5),at=uv*size-.5,mid=floor(at),f=at-mid;
-    float sum=0.,all=0.;
+    float all=0.;
+    vec4 sum=vec4(0.);
     for(int i=0;i<4;i++){
         vec2 c=vec2(mod(float(i),2.),floor(float(i)*.5));
-        vec2 s=texture2D(nooks,(mid+c+.5)/size).xy;
+        vec2 to=(mid+c+.5)/size,s=texture2D(nooks,to).xy;
         vec2 near=mix(1.-f,f,c);
         float w=(near.x*near.y+.02)/(.004+abs(s.y-far)/far);
-        sum+=s.x*w;
+        sum+=vec4(texture2D(murk,to).rgb,s.x)*w;
         all+=w;
     }
     return sum/all;
@@ -88,10 +90,11 @@ void main(){
     vec2 uv=gl_FragCoord.xy/lens.xy;
     vec4 scene=texture2D(frame,uv);
     vec3 rgb=scene.rgb;
+    vec4 half_=halves(uv);
 #ifndef NO_AO
     // Corners miss the soft light of the room, not the beam of a lamp. So what is lit
     // strongly keeps its light, and so does steam in front of a corner.
-    rgb*=mix(occlusion(uv),1.,.9*smoothstep(.05,.40,max(rgb.r,max(rgb.g,rgb.b))));
+    rgb*=mix(half_.a,1.,.9*smoothstep(.05,.40,max(rgb.r,max(rgb.g,rgb.b))));
 #endif
-    gl_FragColor=vec4(rgb+shafts(uv),scene.a);
+    gl_FragColor=vec4(rgb+half_.rgb+shafts(uv),scene.a);
 }

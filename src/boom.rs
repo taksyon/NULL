@@ -109,7 +109,7 @@ impl Game {
         let ease = |now: f32, goal: f32, pace: f32| now + (goal - now) * (1. - (-pace * dt).exp());
         // A leap at somebody and what follows is seen from closer and more from the side,
         // or the player's back would hide the victim.
-        let scene = self.pounce.is_some() || self.staged();
+        let scene = self.pounce.is_some() || self.staged() || self.slays();
         let b = &mut self.boom;
         let side = if b.left { -1. } else { 1. } * if scene { 1.45 } else { 1. };
         b.side = ease(b.side, side, if scene { 6. } else { 11. });

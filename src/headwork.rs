@@ -51,7 +51,8 @@ impl Game {
             + self.nod_climb()
             + self.nod_drop()
             + self.nod_throw()
-            + self.nod_hold();
+            + self.nod_hold()
+            + self.nod_slay();
         // HEAD MOVEMENT in the options.
         all.times(self.nodding)
     }
@@ -188,12 +189,29 @@ impl Game {
         let t = self.plunge.landed;
         let blow = soft(t / 0.07) * (1. - soft((t - 0.08) / 0.34));
         let after = soft((t - 0.02) / 0.14) * (1. - soft((t - 0.18) / 0.36));
-        Nod {
+        let fall = Nod {
             up: -0.075 * dive - 0.055 * blow,
             turn: 0.012 * dive - 0.035 * after,
             roll: 0.018 * dive - 0.030 * after,
             shift: Y * (-0.05 * blow),
-        }
+        };
+        // Landing on somebody (finisher.rs) punches the head down. The neck is a spring: it
+        // comes back within a tenth of a second, a little too far, and rests.
+        let Some(f) = self.finish else { return fall };
+        let spring = |t: f32| if t <= 0. { 0. } else { (t / 0.016).min(1.) * (-t / 0.065).exp() * (t * 21.).cos() };
+        let hard = 0.65 + 0.35 * f.hard;
+        // First the blow, while the world stands still. Then the floor, and at the end the
+        // blade that comes free all at once.
+        let hit = spring(f.since) * hard;
+        let floor = if f.blow == finisher::Blow::Glance { 0. } else { spring(f.t - f.down()) * hard };
+        let torn = if f.blow == finisher::Blow::Blade { spring(f.t - finisher::OUT) } else { 0. };
+        let punch = Nod {
+            up: -0.120 * hit - 0.062 * floor + 0.040 * torn,
+            turn: 0.018 * hit + 0.020 * torn,
+            roll: 0.040 * hit - 0.026 * floor + 0.034 * torn,
+            shift: V(0.010, -0.060, 0.030) * hit + V(-0.006, -0.040, 0.) * floor + V(0.012, 0.014, -0.030) * torn,
+        };
+        fall + punch.times(soft(f.weight))
     }
     /// Holding somebody by the throat. Their head would hide both arms, so the eyes rise a
     /// little and look down at what the hands are doing. Never backwards: behind the player

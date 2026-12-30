@@ -80,14 +80,17 @@ fn nature(item: Piece) -> Option<Nature> {
         // Paper and thin cloth: gone in a moment.
         Papers | Binder | Notebook | Clipboard | Books | Curtain | Carton | Photo => Nature::Burns(7.),
         Portrait | Landscape | Picture | Island | Socrates | Fortune | Wheat | Moon | Quill | Strandgade | Rembrandt
-        | Toledo | Vanitas | Pareja => Nature::Burns(8.),
-        Bag | Suitcase | SuitcaseB | Blanket | Pillows | RugRed | RugLong | RugGrey | Gasmask | Boots => Nature::Burns(10.),
+        | Toledo | Vanitas | Pareja | Umbrella | Elephant | Whitehorse | Rails | Pier => Nature::Burns(8.),
+        Bag | Suitcase | SuitcaseB | Blanket | Pillows | RugRed | RugLong | RugGrey | RugNight | RugGold | RugBlood | RugAsh
+        | Gasmask | Boots => Nature::Burns(10.),
         FernA | FernB | Broadleaf | Anthurium | Potplant => Nature::Burns(6.),
         TreeA | TreeB => Nature::Burns(10.),
         Crate | Monobloc | Tub | Chair | Dining | Stool | Barstool | Chess | Horse | Shark | Duck => Nature::Burns(12.),
         // Furniture that takes its time.
         Sofa | Armchair | Ottoman | Lounge | Daybed | Grandbed | Bedframe => Nature::Burns(20.),
+        Clubsofa | Greenclub | Wingchair | Boardchair | Tuftchair | Barseat | Tuftbed => Nature::Burns(20.),
         Table | Sidetable | Chest | Bureau | Commode | Bookshelf | Drawers | Tallclock | Folding | Picnic => Nature::Burns(18.),
+        Lowtable | Nesttables | Nightstand | Sideboard | Drinkscabinet | Chinacabinet => Nature::Burns(18.),
         Tyre => Nature::Burns(24.),
         _ => return None,
     })
@@ -509,9 +512,11 @@ impl Game {
 fn candles() -> &'static [V] {
     static ALL: std::sync::OnceLock<Vec<V>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        let things = level().things.iter().filter(|t| t.item == Piece::Candles);
+        let things = level().things.iter().filter(|t| matches!(t.item, Piece::Candles | Piece::ShrineLit));
         // Those of the vigil in the street are part of the scenery (fittings.rs).
-        things.map(|t| t.p + Y * 0.35).chain([crowd::VIGIL + Y * 0.15]).collect()
+        // At the core of the tower they stand on the floor, south of its foot.
+        let flame = |t: &clutter::Thing| t.p + if t.item == Piece::Candles { Y * 0.35 } else { V(0.07, 0.3, 0.95) };
+        things.map(flame).chain([crowd::VIGIL + Y * 0.15]).collect()
     })
 }
 

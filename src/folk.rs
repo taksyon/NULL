@@ -1,0 +1,176 @@
+//! Films of people who are only there: waiting, talking, walking, turning. Part of portrait.rs.
+//!
+//! Nobody's mind is involved. Everybody stands on the stage (stage.rs) and gets one act, and
+//! what one sees is what habit.rs and soles.rs make of it: `dev/film folk-men 2 16`.
+use super::stage::Actor;
+use super::*;
+use crate::motion::{Act, Life, Look, Motion};
+
+/// The middle of the row, in the hall of the tower where it is neither bright nor dark.
+const MIDDLE: V = V(5.2, 0.3, -39.6);
+
+/// A row that looks at the camera, `gap` metres apart. `first` is the number of the first
+/// person, and with it what they are like.
+fn row(s: &mut Scenery, folk: &[(Look, Act)], gap: f32, first: u8, facing: V) {
+    // Without the hands and the display of the player.
+    (s.targets.staged, s.targets.photo) = (true, true);
+    s.targets.actors = folk
+        .iter()
+        .enumerate()
+        .map(|(n, &(look, act))| {
+            let life = Life { who: first + n as u8, ..Life::default() };
+            Actor {
+                look,
+                motion: Motion { act, last: act, blend: 1., life, ..Motion::default() },
+                p: MIDDLE + Z * ((n as f32 - (folk.len() as f32 - 1.) * 0.5) * gap),
+                facing,
+                hidden: false,
+                wound: [0.; 4],
+            }
+        })
+        .collect();
+    // Everybody has been at it for a while.
+    for a in &mut s.targets.actors {
+        a.motion.speed = act_speed(a.motion.act);
+    }
+    s.g.b.p = MIDDLE + V(-3.4, 0., 0.);
+    s.g.yaw = std::f32::consts::FRAC_PI_2;
+    s.g.pitch = -0.13;
+}
+fn act_speed(act: Act) -> f32 {
+    match act {
+        Act::Walk => 1.25,
+        Act::Run => 3.2,
+        _ => 0.,
+    }
+}
+/// The same from close to the ground, to watch the shoes.
+fn low(s: &mut Scenery) {
+    s.targets.lens = Some((MIDDLE + V(-2.2, 0.62, 0.), std::f32::consts::FRAC_PI_2, -0.16));
+}
+/// Guards and others from `away` metres, as large as the player sees them: to find out whether
+/// the coarser meshes for that distance show (thin.rs).
+fn afar(s: &mut Scenery, away: f32) {
+    use Look::*;
+    row(s, &[Guard, Civilian(0), Enforcer, Civilian(1), Marksman, Executive(0), Warden].map(|l| (l, Act::Idle)), 0.75, 21, X * -1.);
+    s.g.b.p = MIDDLE - X * (away + 2.);
+    s.targets.lens = Some((MIDDLE + V(-away, 1.62, 0.), std::f32::consts::FRAC_PI_2, -0.09));
+}
+/// Two people with a telephone, after `time` seconds of waiting, from up close.
+fn callers(s: &mut Scenery, looks: [Look; 2], time: f32) {
+    row(s, &looks.map(|l| (l, Act::Idle)), 0.75, 1, X * -1.);
+    let mut first = 1;
+    for a in &mut s.targets.actors {
+        a.motion.life.who = actor::a_caller(a.look, first, time);
+        a.motion.time = time;
+        first = a.motion.life.who + 1;
+    }
+    s.targets.lens = Some((MIDDLE + V(-1.25, 1.62, 0.), std::f32::consts::FRAC_PI_2, -0.24));
+}
+/// Three people who have noticed somebody to their left, to their right and straight ahead, in
+/// the moment in which only the eyes have arrived there (`habit::gaze`).
+fn noticed(s: &mut Scenery) {
+    row(s, &[(Look::Civilian(0), Act::Idle), (Look::Civilian(1), Act::Idle), (Look::Executive(0), Act::Idle)], 0.42, 1, X * -1.);
+    let lens = MIDDLE + V(-2.2, 1.62, 0.);
+    for (a, turn) in s.targets.actors.iter_mut().zip([0.45f32, 0., -0.45]) {
+        let to = (lens - a.p).flat().unit();
+        a.facing = V(to.0 * turn.cos() + to.2 * turn.sin(), 0., to.2 * turn.cos() - to.0 * turn.sin());
+        a.motion.life.guest = Some(lens);
+        (a.motion.life.who, a.motion.time) = actor::a_look(a.look, a.p, a.facing, lens);
+    }
+    s.targets.lens = Some((lens, std::f32::consts::FRAC_PI_2, -0.03));
+}
+/// One step for everybody on the stage. Whoever walks does so on the spot, and whoever is on
+/// the alert turns round every few seconds, the way the rules turn a guard who hears something.
+pub(super) fn advance(actors: &mut [Actor], clock: f32, dt: f32) {
+    for a in actors {
+        if a.motion.act == Act::Alert {
+            let yaw = [-0.2f32, -2.4, 0.9, -1.57][(clock / 2.) as usize % 4];
+            let goal = V(yaw.sin(), 0., yaw.cos());
+            a.facing = (a.facing + (goal - a.facing) * (5. * dt) + X * 1e-4).unit();
+        }
+        let step = a.facing * (act_speed(a.motion.act) * dt);
+        a.motion.advance(step, a.facing, dt);
+    }
+}
+
+/// A machine in good light, `eye` metres away from its middle, without the glow of Ghostwire.
+fn machine(s: &mut Scenery, job: Role, up: bool, high: f32, eye: V) {
+    row(s, &[], 1., 1, X);
+    s.g.energy = 0.;
+    // Everybody has gone home for the photographs, so somebody is turned into a machine.
+    let v = &mut s.g.guards[0];
+    (v.role, v.boss) = (job, false);
+    (v.b.p, v.b.v, v.face) = (MIDDLE + Y * high, V(0., 0., 0.), V(-0.80, 0., 0.60));
+    if !up {
+        v.hp = 0;
+    }
+    let mid = v.b.p + Y * if job == Role::Turret { 0.85 } else { 0.3 };
+    let to = eye * -1.;
+    s.targets.lens = Some((mid + eye, to.0.atan2(-to.2), to.unit().1.asin()));
+}
+/// The camera in the hall, from `eye` metres away.
+fn watched(s: &mut Scenery, eye: V) {
+    row(s, &[], 1., 1, X);
+    s.g.energy = 0.;
+    let lens = sights::lens_of(&s.g.cams[0]);
+    let to = eye * -1.;
+    s.targets.lens = Some((lens + eye, to.0.atan2(-to.2), to.unit().1.asin()));
+}
+pub(super) fn shots() -> Vec<Shot> {
+    use Act::*;
+    use Look::*;
+    let shot = |name, play| Shot { name, camera: None, fov: 52., play };
+    vec![
+        shot("folk-men", |s| row(s, &[Civilian(0), Civilian(2), Executive(0), Worker(1), Civilian(3)].map(|l| (l, Idle)), 0.8, 1, X * -1.)),
+        shot("folk-crowd", |s| row(s, &[Civilian(0), Civilian(1), Civilian(2), Civilian(3), Civilian(4), Civilian(5)].map(|l| (l, Idle)), 0.72, 71, X * -1.)),
+        shot("folk-women", |s| row(s, &[Civilian(1), Executive(1), Civilian(4), Subject(0), Scientist(1)].map(|l| (l, Idle)), 0.8, 11, X * -1.)),
+        shot("folk-guards", |s| row(s, &[Guard, Enforcer, Marksman, Warden].map(|l| (l, Idle)), 0.95, 21, X * -1.)),
+        Shot { name: "folk-four", camera: None, fov: 72., play: |s| afar(s, 3.8) },
+        Shot { name: "folk-eight", camera: None, fov: 72., play: |s| afar(s, 8.2) },
+        shot("folk-talk", |s| row(s, &[(Civilian(1), Talk), (Civilian(2), Talk), (Executive(0), Talk), (Executive(1), Talk)], 0.9, 31, X * -1.)),
+        shot("folk-walk", |s| row(s, &[(Civilian(0), Walk), (Civilian(2), Walk), (Civilian(1), Walk), (Executive(1), Walk), (Guard, Walk)], 0.95, 41, X * -1.)),
+        shot("folk-walk-side", |s| row(s, &[(Civilian(0), Walk), (Civilian(2), Walk), (Civilian(1), Walk), (Guard, Walk)], 1.0, 41, Z)),
+        shot("folk-turn", |s| row(s, &[(Guard, Alert), (Civilian(1), Alert), (Enforcer, Alert)], 1.1, 51, X * -1.)),
+        shot("folk-phone-men", |s| callers(s, [Civilian(0), Executive(0)], 9.)),
+        shot("folk-phone-women", |s| callers(s, [Civilian(1), Executive(1)], 9.)),
+        Shot { name: "folk-eyes", camera: None, fov: 17., play: noticed },
+        shot("folk-turn-low", |s| {
+            row(s, &[(Guard, Alert), (Civilian(1), Alert), (Civilian(0), Alert)], 0.8, 51, X * -1.);
+            low(s)
+        }),
+        shot("folk-walk-low", |s| {
+            row(s, &[(Civilian(0), Walk), (Civilian(1), Walk), (Guard, Walk)], 0.9, 41, Z);
+            low(s)
+        }),
+        shot("machine-turret", |s| machine(s, Role::Turret, true, 0., V(-1.7, 0.75, 0.25))),
+        shot("machine-turret-back", |s| machine(s, Role::Turret, true, 0., V(1.3, 0.7, -1.2))),
+        shot("machine-turret-dead", |s| machine(s, Role::Turret, false, 0., V(-1.7, 0.75, 0.25))),
+        shot("machine-drone", |s| machine(s, Role::Drone, true, 1.6, V(-1.5, -0.5, 0.2))),
+        shot("machine-drone-calm", |s| machine(s, Role::Drone, true, 1.6, V(-1.5, -0.5, 0.2))),
+        shot("machine-drone-above", |s| machine(s, Role::Drone, true, 0.7, V(-1.1, 0.8, -0.7))),
+        shot("machine-drone-dead", |s| machine(s, Role::Drone, false, 0.02, V(-1.1, 1.1, 0.5))),
+        shot("machine-camera", |s| watched(s, V(-0.75, -0.40, 0.9))),
+        shot("machine-camera-side", |s| watched(s, V(1.1, -0.25, -0.1))),
+        shot("folk-fire", |s| row(s, &[(Civilian(0), Work), (Civilian(1), Work), (Civilian(2), Work)], 0.9, 61, X * -1.)),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_starts_on_top_of_a_planter_or_a_table() {
+        // Whoever is placed too close to something solid is pushed out of it, and up is one way out.
+        let mut g = Game::new();
+        g.menu = false;
+        let placed: Vec<V> = g.guards.iter().map(|b| b.b.p).collect();
+        for _ in 0..60 {
+            g.tick(1. / 120., &[0; 512]);
+        }
+        for (b, at) in g.guards.iter().zip(placed).filter(|(b, _)| b.role != Role::Drone) {
+            assert!((b.b.p.1 - at.1).abs() < 0.05, "{:?} belongs to {at:?} and stands at {:?}", b.look, b.b.p);
+        }
+    }
+}

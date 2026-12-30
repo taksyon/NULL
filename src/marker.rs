@@ -1,119 +1,148 @@
-//! The Glitch marker: the player's own afterimage, arriving before the player does.
+//! The Glitch marker: what one has to know about the place where a jump would end.
 //!
-//! A hologram of NULL stands at the target, cut into slices that jump sideways, in
-//! cyan, acid green and hot pink copies that are out of step (afterimage.rs). Around it
-//! come the pieces built here: a broken light on the floor where the feet will be, bits
-//! of data that fall off the body, chevrons on a ledge that can be climbed, and a line
-//! down to the ground when the jump ends in midair.
+//! It has two halves that are opposites of each other. The signs drawn here are thin and
+//! calm. They are there from the first moment, follow the aim without delay and never
+//! flicker, because the player aims with them:
 //!
-//! Only the substance glitches. The place itself never moves, because the player aims
-//! with it. Time runs in steps, which is what makes it look digital.
+//! | Sign                                     | Meaning                                  |
+//! |------------------------------------------|------------------------------------------|
+//! | four corners and a cross on the floor    | the feet will be here                    |
+//! | the same, faint, and a hair-thin upright | here, and something stands in front of it |
+//! | a lid above them                         | there is only room to crouch             |
+//! | arrows up a wall, a line on its edge     | up there, over the edge                  |
+//! | two brackets around a pipe or a ladder   | holding on to it                         |
+//! | a dotted line down to a smaller mark     | in midair, and this is what lies below   |
+//! | dark red, an X instead of the cross      | not enough Flux                          |
+//!
+//! Every line has a dark seam, so it can be read on white tiles as well as on wet
+//! asphalt. The mark lies on what will carry the feet and ends where that ends: on a
+//! railing it is no more than a line along the railing. Its cross is left out where the
+//! crosshair is, one of them is enough.
+//!
+//! The other half is the figure that stands there and does not (cryptogram.rs, cipher.rs).
+//! It can come and go as it likes, because nobody needs it. Two more bodies belong to the
+//! jump itself: the one at the target in its first pictures (`solved`), and the ghost that
+//! stays where it began (`echo`, afterimage.rs).
 use super::*;
 use actor::hero::afterimage::{Arrival, Shade};
+use cryptogram::{Cryptogram, Sitter};
+#[path = "cryptogram.rs"]
+mod cryptogram;
+extern "C" {
+    fn glPushAttrib(bits: u32);
+    fn glPopAttrib();
+}
 
-/// Chevrons on a ledge at the same time.
-const CHEVRONS: usize = 4;
-/// Distance between two of them.
-const PITCH: f32 = 0.24;
-/// Bits falling off the body at the same time.
-const BITS: u32 = 44;
+/// Seconds after the button is let go in which somebody stands at the target for real, and
+/// how close the eye may have come to them.
+const SOLVED: f32 = 0.060;
+const CLOSE: f32 = 2.2;
+/// Arrows on a wall at the same time, and the distance between two of them.
+const ARROWS: usize = 3;
+const PITCH: f32 = 0.26;
+/// Half the width of the mark on the floor, up to six metres away. Farther away it grows, and
+/// right in front of the player it is smaller, or it would be the largest thing in the picture.
+const MARK: f32 = 0.20;
+/// Something that is less than twice as wide as this is no floor but a railing or a pipe.
+const NARROW: f32 = 0.16;
 
-/// The two programs, loaded once.
+/// What a quad of marker.frag shows.
+#[derive(Clone, Copy)]
+enum Sign {
+    /// Four corners with a cross in the middle, lying on the floor.
+    Spot,
+    /// A straight line from the lower to the upper end of the quad.
+    Line,
+    /// An arrowhead that points up.
+    Arrow,
+    /// The same as `Spot` for a jump that is too expensive.
+    Dead,
+}
+
+/// Loaded once.
 pub(super) struct Marker {
-    shade: Shade,
-    pieces: u32,
-    beat: i32,
-    light: i32,
-    lip: i32,
-    face: i32,
-    coarse: i32,
+    signs: u32,
+    figure: Cryptogram,
+    ghost: Shade,
 }
 
 impl Marker {
     pub(super) unsafe fn load() -> Self {
-        let common = include_str!("marker.glsl");
-        let pieces = compile(include_str!("world.vert"), &include_str!("marker.frag").replacen("// SHARED_MARKER", common, 1));
-        let find = |name: &[u8]| glGetUniformLocation(pieces, name.as_ptr());
-        Self {
-            shade: Shade::load(common),
-            pieces,
-            beat: find(b"beat\0"),
-            light: find(b"light\0"),
-            lip: find(b"lip\0"),
-            face: find(b"face\0"),
-            coarse: find(b"coarse\0"),
-        }
+        let signs = compile(include_str!("marker.vert"), include_str!("marker.frag"));
+        glUseProgram(signs);
+        surface::sampler(signs, "behind", cryptogram::BEHIND as i32);
+        glUseProgram(0);
+        Self { signs, figure: Cryptogram::load(), ghost: Shade::load(include_str!("marker.glsl")) }
     }
 
-    /// Draw it over the finished people and rooms. `low` is the mode without a last
-    /// full-screen step. Leaves blending on and no program.
-    pub(super) unsafe fn draw(&self, stream: &mut geometry::Stream, legacy: bool, cast: Option<&actor::Cast>, g: &Game, r: &Reach, eye: V, calm: bool, low: bool) {
-        let far = (r.p + Y - eye).len();
-        let look = Look { calm, far, size: coarse(far), side: g.right() };
-        let dead = g.energy < g.glitch_cost();
+    /// Draw it over the finished people and rooms. `behind` is the texture with the picture
+    /// as it is without it, or 0. Leaves blending on and no program.
+    pub(super) unsafe fn draw(&self, stream: &mut geometry::Stream, scene: &Scene, g: &Game, r: &Reach, f: &Frame, behind: u32) {
+        let eye = f.camera.eye;
         // On a pipe the body holds on and faces the wall. Elsewhere it looks ahead.
-        let wall = if r.ground || r.ledge.is_some() { None } else { Game::route_at(r.p) };
+        let hold = held(r);
         let how = match r {
-            _ if wall.is_some() => Arrival::Hanging,
+            _ if hold.is_some() => Arrival::Hanging,
             _ if r.low => Arrival::Crouched,
             _ if r.ground => Arrival::Landing,
             _ => Arrival::Falling,
         };
-        // The shaders lose precision with large numbers.
-        let clock = g.clock % 600.;
-        // Bloom does the rest of the glowing, but only from a certain brightness on.
-        let strength = 1. + 0.05 * far.min(20.);
-        // It gathers while the arm comes up. The place can be read from the start.
-        // Hands that carry something never come up, so there it is complete at once.
-        let busy = g.carry.is_some() || g.grab.is_some() || g.held.is_some();
-        let gather = if busy { 0. } else { 1. - g.poise.aim.clamp(0., 1.) };
-        let strength = strength * (1. - 0.45 * gather * gather);
+        if g.energy >= g.glitch_cost() {
+            let who = Sitter { how, feet: r.p, way: hold.map_or(g.dir().flat().unit(), |h| h.out * -1.) };
+            self.figure.draw(stream, scene, g, f, &who, behind);
+        }
         glEnable(3042);
         glBlendFunc(1, 771);
         glDepthMask(0);
-        for (program, beat, light) in [(None, self.shade.beat, self.shade.light), (Some(self.pieces), self.beat, self.light)] {
-            match program {
-                Some(p) => glUseProgram(p),
-                None => self.shade.bind(),
+        glUseProgram(self.signs);
+        let at = |name: &[u8]| glGetUniformLocation(self.signs, name.as_ptr());
+        cryptogram::bind(behind);
+        glPushAttrib(0x100);
+        let cover = Cover::new(g, eye, r.p);
+        for hidden in [false, true] {
+            // The second time only what the first time was covered by a desk, or by the leaves
+            // of a plant. Seen from outside, what the player's own back covers stays covered.
+            if hidden && f.seen && !cover.any() {
+                break;
             }
-            glUniform3f(beat, clock, calm as u8 as f32, dead as u8 as f32);
-            // The body gives way to people behind it. The light on the floor stays.
-            let strength = if program.is_none() { strength * (1. - 0.4 * covered(g, eye, r.p)) } else { strength };
-            glUniform3f(light, strength, low as u8 as f32, gather * gather);
+            glDepthFunc(if hidden { 516 } else { 513 });
+            glUniform3f(at(b"mode\0"), f.plain as u8 as f32, 1. / f.size.0 as f32, 1. / f.size.1 as f32);
+            glUniform3f(at(b"hidden\0"), hidden as u8 as f32, 0., 0.);
+            signs(&mut stream.batch, g, r, hold, eye, &cover);
+            stream.flush(scene.legacy);
+            glUseProgram(self.signs);
         }
-        // Far beyond any level: no edge to stop at.
-        let (lip, face) = r.ledge.unwrap_or((Y * -9999., Y * -1.));
-        glUniform3f(self.lip, lip.0, lip.1, lip.2);
-        glUniform3f(self.face, face.0, face.1, face.2);
-        glUniform3f(self.coarse, look.size, 0., 0.);
-        let batch = &mut stream.batch;
-        if r.ground {
-            carpet(batch, g, r.p, 1., 1.);
-        }
-        if cast.is_none_or(|c| !c.has_player()) {
-            stand_in(batch, &look, r, clock);
-        }
-        if !dead {
-            crumbs(batch, &look, r, clock);
-        }
-        aura(batch, &look, r);
-        if let Some((lip, face)) = r.ledge {
-            climb(batch, &look, lip, face, clock);
-        } else if !r.ground && wall.is_none() {
-            plumb(batch, g, &look, r.p, clock);
-        }
-        stream.flush(legacy);
-        if let Some(cast) = cast {
-            cast.afterimage(&self.shade, how, r.p, wall.map_or(g.dir(), |out| out * -1.), g, eye, look.size, 0.015 + 0.0022 * far);
-        }
+        glPopAttrib();
         glUseProgram(0);
         glDepthMask(1);
     }
 
-    /// The echo of the player's body at the place a Glitch left: it stands there for a
-    /// second, comes apart sideways and is gone. The same body as the marker's.
-    pub(super) unsafe fn echo(&self, cast: &actor::Cast, g: &Game, camera: &hall::Camera, calm: bool, low: bool) {
+    /// The button was let go and the key fits: for a few pictures somebody stands at the
+    /// target, whole and right, and the eye flies towards them. This body is part of the
+    /// scene, so it falls apart together with it (nightmare.rs).
+    pub(super) unsafe fn solved(&self, scene: &Scene, g: &Game, f: &Frame) {
         let r = &g.rift;
+        // Seen from outside, the player is there already.
+        if r.age >= SOLVED || f.calm || f.seen || g.frozen() || (r.at + Y * 0.9 - f.camera.eye).len() < CLOSE {
+            return;
+        }
+        let hold = if g.b.ground { None } else { route(r.at) };
+        let how = match () {
+            _ if hold.is_some() => Arrival::Hanging,
+            _ if g.low > 0.5 => Arrival::Crouched,
+            _ if g.b.ground => Arrival::Landing,
+            _ => Arrival::Falling,
+        };
+        let way = hold.map_or(V(r.yaw.sin(), 0., -r.yaw.cos()), |h| h.out * -1.);
+        glDisable(3042);
+        cryptogram::stand(scene, g, &Sitter { how, feet: r.at, way }, f.camera.eye);
+        glEnable(3042);
+    }
+
+    /// The echo of the player's body at the place a Glitch left: it stands there for a
+    /// second, comes apart sideways and is gone.
+    pub(super) unsafe fn echo(&self, cast: &actor::Cast, g: &Game, f: &Frame) {
+        let (r, camera) = (&g.rift, &f.camera);
         // A real hologram (AFTERIMAGE) takes its place.
         if !(rift::LANDING..rift::ECHO).contains(&r.age) || g.decoy.is_some() || !camera.sees(r.from + Y, 1.6) {
             return;
@@ -130,211 +159,334 @@ impl Marker {
         glEnable(3042);
         glBlendFunc(1, 771);
         glDepthMask(0);
-        self.shade.bind();
-        glUniform3f(self.shade.beat, g.clock % 600., calm as u8 as f32, 0.);
-        glUniform3f(self.shade.light, (1.5 + 0.04 * far.min(20.)) * (1. - t).powf(0.7) * near, low as u8 as f32, pull * 2.4);
+        self.ghost.bind();
+        glUniform3f(self.ghost.beat, g.clock % 600., f.calm as u8 as f32, 0.);
+        glUniform3f(self.ghost.light, (1.5 + 0.04 * far.min(20.)) * (1. - t).powf(0.7) * near, f.plain as u8 as f32, pull * 2.4);
         let how = if r.squat { Arrival::Crouched } else { Arrival::Landing };
         let way = V(r.yaw.sin(), 0., -r.yaw.cos());
-        cast.afterimage(&self.shade, how, r.from, way, g, camera.eye, coarse(far), 0.02 + 0.002 * far + 0.10 * pull);
+        // Its slices grow with the distance, or they would melt into a grey blur. In three
+        // steps rather than smoothly, so that nothing crawls while the player walks.
+        let coarse = match far {
+            f if f < 6. => 1.,
+            f if f < 11. => 1.4,
+            _ => 1.7,
+        };
+        cast.afterimage(&self.ghost, how, r.from, way, g, camera.eye, coarse, 0.02 + 0.002 * far + 0.10 * pull);
         glUseProgram(0);
         glDepthMask(1);
         glBlendFunc(770, 771);
     }
 }
 
-/// What all pieces need to know.
-struct Look {
-    calm: bool,
-    /// Distance from the camera.
-    far: f32,
-    /// How coarse the pieces are.
-    size: f32,
-    /// To the right as the camera sees it.
+/// The pipe or ladder that a body with its feet at `p` holds on to.
+fn route(p: V) -> Option<&'static pipes::Route> {
+    Game::route_at(p)?;
+    pipes::ROUTES.iter().find(|r| (r.hang(p.1) - p).len() < 0.01)
+}
+/// The same for the end of a jump.
+pub(super) fn held(r: &Reach) -> Option<&'static pipes::Route> {
+    if r.ground || r.ledge.is_some() { None } else { route(r.p) }
+}
+
+/// Every solid that touches a box, crates included.
+fn nearby(g: &Game, zone: Block) -> Vec<Block> {
+    g.w.iter().copied().chain(g.boxes.iter().map(|b| bounds(b.p, BOX))).filter(|b| b.overlaps(zone)).collect()
+}
+/// What stands between the eye and the place where the feet will be.
+struct Cover {
+    eye: V,
+    feet: V,
+    solids: Vec<Block>,
+}
+
+impl Cover {
+    fn new(g: &Game, eye: V, feet: V) -> Self {
+        let half = (feet + Y * 0.9 - eye) * 0.5;
+        let zone = Block { p: eye + half, h: half.abs() + V(0.3, 0.95, 0.3), kind: Kind::Body };
+        Self { eye, feet, solids: nearby(g, zone) }
+    }
+    fn hides(&self, p: V) -> bool {
+        let to = p - self.eye;
+        wall(&self.solids, self.eye, to.unit()) < to.len() - 0.06
+    }
+    /// Whether any part of the mark is hidden.
+    fn any(&self) -> bool {
+        [O, X * MARK, X * -MARK, Z * MARK, Z * -MARK].iter().any(|d| self.hides(self.feet + *d + Y * 0.04))
+    }
+    /// If the middle of the mark is hidden: how high above the feet something can be seen again.
+    /// No higher than a person.
+    fn top(&self) -> Option<f32> {
+        let hidden = |y: f32| self.hides(self.feet + Y * y);
+        if !hidden(0.04) {
+            return None;
+        }
+        let (mut low, mut high) = (0.04, 1.8);
+        if hidden(high) {
+            return Some(high);
+        }
+        for _ in 0..12 {
+            let mid = (low + high) * 0.5;
+            if hidden(mid) { low = mid } else { high = mid }
+        }
+        Some(high)
+    }
+}
+
+/// All signs for a target. They follow from the place alone and not from the time, except
+/// for the arrows, which glide up the wall.
+fn signs(batch: &mut Batch, g: &Game, r: &Reach, hold: Option<&pipes::Route>, eye: V, cover: &Cover) {
+    let far = (r.p + Y * 0.9 - eye).len();
+    let pen = Pen { eye, side: g.right(), ahead: g.dir().flat().unit(), dead: g.energy < g.glitch_cost(), aim: g.dir() };
+    if r.ground {
+        pen.spot(batch, g, r.p, 1.);
+        // Above an edge there are the arrows already, see below.
+        if let Some(top) = cover.top().filter(|_| r.ledge.is_none()) {
+            pen.upright(batch, r.p, top, far);
+        }
+    }
+    if r.low {
+        pen.lid(batch, r.p, far);
+    }
+    if let Some((lip, face)) = r.ledge {
+        pen.climb(batch, lip, face, g.poise.clock % 600.);
+    } else if let Some(route) = hold {
+        pen.brackets(batch, r.p, route, far);
+    } else if !r.ground {
+        pen.plumb(batch, g, r.p, far);
+    }
+}
+
+/// What the feet would stand on: every solid that ends at their height near them.
+struct Footing(Vec<Block>);
+
+impl Footing {
+    fn new(g: &Game, p: V) -> Self {
+        let mut all = nearby(g, Block { p, h: V(0.7, 0.05, 0.7), kind: Kind::Body });
+        all.retain(|b| (b.top() - p.1).abs() < 0.05);
+        Self(all)
+    }
+    /// Is there something under this place? If nothing at all was found, somebody else knows
+    /// better, and it counts as a floor.
+    fn carries(&self, q: V) -> bool {
+        self.0.is_empty() || self.0.iter().any(|b| (q.0 - b.p.0).abs() < b.h.0 + 0.015 && (q.2 - b.p.2).abs() < b.h.2 + 0.015)
+    }
+    /// If it is no wider than a railing: the place on it next to `p`, and the way along it as
+    /// far as half the mark reaches there.
+    fn narrow(&self, p: V, wide: f32) -> Option<(V, V)> {
+        let off = |b: &Block| (((p.0 - b.p.0).abs() - b.h.0).max(0.)).hypot(((p.2 - b.p.2).abs() - b.h.2).max(0.));
+        let b = self.0.iter().min_by(|a, b| off(a).total_cmp(&off(b)))?;
+        let (along, across, long, half) = if b.h.0 > b.h.2 { (X, Z, b.h.0, b.h.2) } else { (Z, X, b.h.2, b.h.0) };
+        let mid = b.p + along * (p - b.p).dot(along).clamp(-long, long);
+        let mid = V(mid.0, p.1, mid.2);
+        // A plank next to a plank is a floor.
+        if half > NARROW || [-1., 1.].iter().any(|s| self.carries(mid + across * (s * (half + 0.06)))) {
+            return None;
+        }
+        // Near its end the mark moves back until all of it is on it.
+        let room = wide.min(long);
+        let mid = mid + along * ((mid - b.p).dot(along).clamp(room - long, long - room) - (mid - b.p).dot(along));
+        Some((mid, along * room))
+    }
+}
+
+/// Draws signs that face the player.
+struct Pen {
+    eye: V,
+    /// To the right as the camera sees it, and ahead on the floor.
     side: V,
+    ahead: V,
+    /// The jump is too expensive.
+    dead: bool,
+    /// The way the player looks.
+    aim: V,
 }
 
-/// Pieces grow with the distance, or they would melt into a grey blur. In three steps
-/// rather than smoothly, so that nothing crawls while the player walks.
-fn coarse(far: f32) -> f32 {
-    match far {
-        f if f < 6. => 1.,
-        f if f < 11. => 1.4,
-        _ => 1.7,
-    }
-}
-
-/// How much the body at `p` stands in front of somebody, 0 to 1. Whoever might shoot
-/// must not disappear behind a decoration.
-fn covered(g: &Game, eye: V, p: V) -> f32 {
-    let middle = p + Y - eye;
-    let far = middle.len().max(0.1);
-    let ahead = middle * (1. / far);
-    g.guards
-        .iter()
-        .filter(|b| b.up())
-        .map(|b| {
-            let to = b.b.p + Y - eye;
-            let depth = to.dot(ahead);
-            if depth < far - 0.3 || depth > 25. {
-                return 0.;
-            }
-            // How far beside the body they appear, measured where the body stands.
-            let beside = (to - ahead * depth).flat().len() * far / depth;
-            let cover = ((0.95 - beside) / 0.5).clamp(0., 1.);
-            // Nobody can be hidden who is behind a wall anyway.
-            if cover > 0. && wall(&g.w, eye, to.unit()) < to.len() - 0.4 {
-                return 0.;
-            }
-            cover
-        })
-        .fold(0., f32::max)
-}
-
-/// The time as a piece with this number sees it: it runs in 12 to 20 steps a second,
-/// or smoothly when flashing is switched off. Also returns the number of the step.
-fn stepped(clock: f32, key: u32, calm: bool) -> (f32, u32) {
-    let rate = 12. + 8. * chance(key * 7 + 3);
-    let step = (clock * if calm { 2. } else { rate }).floor();
-    (if calm { clock } else { step / rate }, step as u32)
-}
-
-/// One glowing piece. `n` picks the colour, 0 to 2. The normal lies flat, which tells
-/// marker.frag that this isn't the light on the floor.
-fn piece(batch: &mut Batch, corners: [V; 4], n: u32, strength: f32) {
-    batch.color([0x000000, 0x800000, 0xff0000][n as usize % 3], strength);
-    batch.normal(0., 0., 1.);
-    for q in corners {
-        batch.vertex(q);
-    }
-}
-/// An upright piece that faces the camera: middle, half width, half height.
-fn chip(batch: &mut Batch, look: &Look, p: V, w: f32, h: f32, n: u32, strength: f32) {
-    let (x, y) = (look.side * w, Y * h);
-    piece(batch, [p - x - y, p + x - y, p + x + y, p - x + y], n, strength);
-}
-
-/// The broken light on a floor. marker.frag draws the dashes.
-fn carpet(batch: &mut Batch, g: &Game, p: V, size: f32, strength: f32) {
-    let (x, z) = (g.right(), g.dir().flat().unit());
-    batch.color(0, strength);
-    batch.normal(0., 1., 0.);
-    const HALF: f32 = 0.8;
-    // From afar the depth of the floor and of this get too similar.
-    let q = p + Y * (0.015 + 0.0018 * (p - g.eye()).len());
-    for (a, b) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
-        batch.tex(a * HALF, b * HALF, 0.);
-        batch.vertex(q + (x * a + z * b) * (HALF * size));
-    }
-    batch.tex(0., 0., 0.);
-}
-
-/// A broken glow around the body, so that it's found at once from afar. Up close the
-/// body is large enough and this is gone.
-fn aura(batch: &mut Batch, look: &Look, r: &Reach) {
-    let strength = 0.17 * ((look.far - 5.) / 10.).clamp(0., 1.);
-    if strength <= 0. {
-        return;
-    }
-    let tall = if r.low { 0.7 } else { 1.1 };
-    let middle = r.p + Y * (tall * 0.82);
-    batch.color(0, strength);
-    batch.normal(0., 0., -1.);
-    for (a, b) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
-        batch.tex(a, b, 0.);
-        batch.vertex(middle + look.side * (a * 0.95) + Y * (b * tall));
-    }
-    batch.tex(0., 0., 0.);
-}
-
-/// Bits of data coming off the body and dropping to the floor.
-fn crumbs(batch: &mut Batch, look: &Look, r: &Reach, clock: f32) {
-    let tall = if r.low { 1. } else { 1.6 };
-    for i in 0..if look.calm { BITS / 2 } else { BITS } {
-        let (t, _) = stepped(clock, i, look.calm);
-        let pace = 0.5 + 0.6 * chance(i * 5 + 1);
-        let life = t * pace + chance(i * 5 + 2);
-        // Each round starts somewhere else.
-        let k = i * 131 + (life.floor() as u32 % 997) * 17;
-        let life = life.fract();
-        let y = tall * chance(k) - life * life * 1.1;
-        if r.ground && y < 0.02 {
-            continue;
-        }
-        let across = (chance(k + 1) - 0.5) * 0.75;
-        let deep = (chance(k + 2) - 0.5) * 0.3;
-        let p = r.p + Y * y + look.side * across + V(look.side.2, 0., -look.side.0) * deep;
-        let w = (0.009 + 0.032 * chance(k + 3).powi(3)) * look.size;
-        chip(batch, look, p, w, 0.009 * look.size, k % 3, 1.2 * (1. - life));
-    }
-}
-
-/// Without the packed files there is no body to show, so a stack of bars has to do.
-fn stand_in(batch: &mut Batch, look: &Look, r: &Reach, clock: f32) {
-    let tall = if r.low { 1.1 } else { 1.75 };
-    for i in 0..20u32 {
-        let (_, k) = stepped(clock, i, look.calm);
-        let h = (i as f32 + 0.5) / 20.;
-        // Legs, shoulders, head.
-        let w = if h < 0.5 { 0.13 } else if h < 0.84 { 0.22 } else { 0.09 };
-        for n in 0..3 {
-            let off = (chance(k * 11 + i * 3 + n) - 0.5) * 0.12;
-            chip(batch, look, r.p + Y * (h * tall) + look.side * off, w, tall / 60., n, 0.3);
+impl Pen {
+    /// A quad with a sign in it. `u` and `v` are the way from its middle to the right and
+    /// to the upper edge, `size` their lengths in the units of the sign, and `shape` whatever
+    /// that sign has to know. `part` is the piece of it that is wanted, from -1 to 1.
+    #[allow(clippy::too_many_arguments)]
+    fn piece(&self, batch: &mut Batch, sign: Sign, p: V, u: V, v: V, size: [f32; 2], shape: [f32; 4], strength: f32, part: [f32; 4]) {
+        batch.normal(sign as u8 as f32, self.dead as u8 as f32, strength);
+        batch.tint(shape);
+        for (a, b) in [(part[0], part[1]), (part[2], part[1]), (part[2], part[3]), (part[0], part[3])] {
+            batch.tag([a * size[0], b * size[1], 0., 1.]);
+            batch.vertex(p + u * a + v * b);
         }
     }
-}
-
-/// Arrows gliding up the wall and over its edge, in the same three broken colours.
-fn climb(batch: &mut Batch, look: &Look, lip: V, face: V, clock: f32) {
-    let side = V(face.2.abs(), 0., face.0.abs());
-    // Far away they'd be too small to read, so they grow with distance.
-    let size = (look.far * 0.12).clamp(0.85, 2.);
-    // All arrows share the steps, so that their distances stay even.
-    let glide = (if look.calm { clock } else { (clock * 18.).floor() / 18. } * 1.7).fract();
-    let (wing, drop, thick) = (0.21 * size, 0.15 * size, 0.07 * size);
-    for i in 0..CHEVRONS {
-        // 0 at the bottom of the run, 1 at the edge.
-        let t = (i as f32 + glide) / CHEVRONS as f32;
-        // Light up from nothing and vanish over the edge.
-        let swell = (t * 3.).min((1. - t) * 5.).clamp(0., 1.);
-        let tip = lip + face * 0.05 + Y * ((t - 1.) * CHEVRONS as f32 * PITCH * size + 0.12);
-        for n in 0..3u32 {
-            for (s, arm) in [(-1., 0u32), (1., 1)] {
-                // Each arm is cut into pieces that slip out of line on their own.
-                const CUTS: u32 = 4;
-                for c in 0..CUTS {
-                    let key = i as u32 * 97 + n * 31 + arm * 13 + c;
-                    let (_, k) = stepped(clock, key, look.calm);
-                    let luck = |what: u32| chance(k * 53 + key * 7 + what);
-                    if luck(0) < 0.12 {
-                        continue;
-                    }
-                    let far_out = if luck(1) > 0.88 && !look.calm { 0.12 } else { 0.012 };
-                    let slip = (n as f32 - 1.) * (0.022 + 0.0030 * look.far) + (luck(2) - 0.5) * far_out * size;
-                    let at = |f: f32| tip + side * (s * wing * f + slip) - Y * (drop * f) + face * (0.004 * n as f32);
-                    let (a, b) = (at(c as f32 / CUTS as f32), at((c as f32 + 0.9) / CUTS as f32));
-                    let down = Y * thick;
-                    // One colour leads, as in the slices of the body.
-                    let (_, turn) = stepped(clock, key - n * 31 + 1000, look.calm);
-                    let lead = if (turn / 3 + c + i as u32) % 3 == n { 1.1 } else { 0.22 };
-                    piece(batch, [a, a - down, b - down, b], n, swell * lead);
+    fn quad(&self, batch: &mut Batch, sign: Sign, p: V, u: V, v: V, size: [f32; 2], shape: [f32; 4], strength: f32) {
+        self.piece(batch, sign, p, u, v, size, shape, strength, [-1., -1., 1., 1.]);
+    }
+    /// A thin line from `a` to `b`.
+    fn line(&self, batch: &mut Batch, a: V, b: V, thick: f32, strength: f32) {
+        let (mid, half) = (a.mix(b, 0.5), (b - a) * 0.5);
+        let long = half.len().max(1e-4);
+        let along = half * (1. / long);
+        // Turned so that it shows its broad side.
+        let across = armor::cross(along, (self.eye - mid).unit()).unit();
+        // Room for the seam, and for lines that would be thinner than a dot far away.
+        let far = (mid - self.eye).len();
+        let room = thick * 0.5 + 0.0045 * far.max(1.);
+        self.quad(batch, Sign::Line, mid, across * room, along * (long + room), [room, long + room], [thick * 0.5, long, 0., 0.], strength);
+    }
+    /// Where the feet will be. It grows with the distance, and a little deeper than wide
+    /// where one looks along the floor, or it would shrink to a dash.
+    fn spot(&self, batch: &mut Batch, g: &Game, p: V, strength: f32) {
+        let to = p - self.eye;
+        let far = to.len();
+        // Nobody can see what lies on a floor above the eyes. The arrows have to do.
+        if to.1 > -0.12 {
+            return;
+        }
+        let steep = (to.1.abs() / far.max(0.1)).max(0.05);
+        let close = 0.60 + 0.40 * ((far - 1.2) / 2.8).clamp(0., 1.);
+        let wide = MARK * close * (far / 6.).clamp(1., 2.4);
+        let deep = wide * (0.26 / steep).clamp(1., 1.25);
+        // As thick as a hair, however close it is.
+        let thick = 0.0055 * (far / 6.).max(0.2);
+        let (u, v) = (wide * 1.35 + 0.0045 * far, deep * 1.35 + 0.0045 * far / steep);
+        // From afar the depth of the floor and of this get too similar.
+        let lift = Y * (0.012 + 0.0018 * far);
+        let sign = if self.dead { Sign::Dead } else { Sign::Spot };
+        let floor = Footing::new(g, p);
+        if let Some((mid, along)) = floor.narrow(p, wide) {
+            // Two pieces with a short one between them: what the mark looks like from far away.
+            // Closer to the eye instead of higher up, or it would hang above something so thin.
+            let near = |t: f32| {
+                let q = mid + along * t + Y * 0.002;
+                self.eye + (q - self.eye) * (1. - (0.03 / far).min(0.1))
+            };
+            for (from, to) in [(-1., -0.5), (-0.14, 0.14), (0.5, 1.)] {
+                self.line(batch, near(from), near(to), thick * 2., strength);
+            }
+            return;
+        }
+        // Where the crosshair is, there is a cross already.
+        let there = to.dot(self.aim) > far * 0.9995;
+        let (shape, size) = ([wide, deep, thick, there as u8 as f32], [u, v]);
+        // Even so it would be nothing but a line on something as high as the eyes. There its far
+        // edge rises a little. From here that looks like a floor seen from higher up.
+        let rise = Y * (wide * 0.30 - deep * steep).max(0.);
+        let lift = lift + rise;
+        let (x, y) = (self.side * u, self.ahead * v + rise * (v / deep));
+        let carried = |a: f32, b: f32| floor.carries(p + x * a + y * b);
+        let edge = [wide / u, deep / v];
+        if [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)].iter().all(|(a, b)| carried(a * edge[0], b * edge[1])) {
+            self.quad(batch, sign, p + lift, x, y, size, shape, strength);
+            return;
+        }
+        // It lies at an edge, and nothing of it may hang in the air. So it is laid out in
+        // tiles, and only those that lie on something count.
+        const TILES: usize = 14;
+        let at = |i: usize| i as f32 / TILES as f32 * 2. - 1.;
+        for i in 0..TILES {
+            for j in 0..TILES {
+                let part = [at(i), at(j), at(i + 1), at(j + 1)];
+                if carried((part[0] + part[2]) * 0.5, (part[1] + part[3]) * 0.5) {
+                    self.piece(batch, sign, p + lift, x, y, size, shape, strength, part);
                 }
             }
         }
     }
-    // The edge itself lights up where the hands would go.
-    let count = 14;
-    for i in 0..count {
-        let (_, k) = stepped(clock, i + 500, look.calm);
-        let luck = |what: u32| chance(k * 53 + i * 7 + what);
-        if luck(0) < 0.2 {
-            continue;
-        }
-        let x = ((i as f32 + 0.5) / count as f32 - 0.5) * 0.95 * size;
-        let half = (0.012 + 0.03 * luck(1)) * size;
-        let p = lip + face * 0.03 + side * x;
-        let (u, v) = (side * half, Y * (0.010 * size));
-        piece(batch, [p - u - v, p + u - v, p + u + v, p - u + v], k + i, 0.9);
+    /// The mark is behind something. This stands on it and rises until it can be seen, with
+    /// a short bar at its end.
+    fn upright(&self, batch: &mut Batch, p: V, top: f32, far: f32) {
+        let size = (far / 6.).clamp(0.8, 2.);
+        let end = p + Y * (top + 0.10 * size);
+        self.line(batch, p, end, 0.005 * size, 0.75);
+        let bar = self.side * (0.05 * size);
+        self.line(batch, end - bar, end + bar, 0.006 * size, 0.9);
     }
+    /// There is something above the head: only a crouched body fits.
+    fn lid(&self, batch: &mut Batch, p: V, far: f32) {
+        let size = (far / 6.).clamp(1., 2.);
+        let (half, tick) = (0.21 * size, 0.07 * size);
+        let top = p + Y * 1.12;
+        let (l, r) = (top - self.side * half, top + self.side * half);
+        for (a, b) in [(l, r), (l, l - Y * tick), (r, r - Y * tick)] {
+            self.line(batch, a, b, 0.011 * size, 1.);
+        }
+    }
+    /// Hands around a pipe or a ladder: around the thing itself, not around the body that
+    /// will hang half a metre in front of it. From the side these are two different places.
+    fn brackets(&self, batch: &mut Batch, p: V, route: &pipes::Route, far: f32) {
+        let size = (far / 6.).clamp(1., 2.);
+        let axis = V(route.foot.0, p.1, route.foot.2) + route.out * pipes::OFF;
+        // Drawn a little closer to the eye along the line of sight. It looks the same, but
+        // no wall next to the pipe cuts anything off.
+        let near = |q: V| self.eye + (q - self.eye) * (1. - (0.4 / far).min(0.4));
+        let side = self.side;
+        let half = if route.make == pipes::Make::Ladder { 0.30 } else { 0.15 } * (0.7 + 0.3 * size);
+        let mid = axis + Y * 1.35;
+        for s in [-1., 1.] {
+            let edge = mid + side * (s * half);
+            let (up, inward) = (Y * (0.16 * size), side * (-s * 0.055 * size));
+            self.line(batch, near(edge - up), near(edge + up), 0.009 * size, 1.);
+            for end in [edge - up, edge + up] {
+                self.line(batch, near(end), near(end + inward), 0.009 * size, 1.);
+            }
+        }
+        // And a short line across it down where the feet are.
+        self.line(batch, near(axis - side * half), near(axis + side * half), 0.009 * size, 0.8);
+    }
+    /// Up the wall and over its edge.
+    fn climb(&self, batch: &mut Batch, lip: V, face: V, clock: f32) {
+        let side = V(face.2.abs(), 0., face.0.abs());
+        let far = (lip - self.eye).len();
+        // Far away they would be too small to read, so they grow with distance.
+        let size = (far * 0.12).clamp(0.85, 2.);
+        // Nothing moves when nothing is going to happen.
+        let glide = if self.dead { 0.5 } else { (clock * 0.9).fract() };
+        let (wing, drop) = (0.17 * size, 0.12 * size);
+        for i in 0..ARROWS {
+            // 0 at the bottom of the run, 1 at the edge.
+            let t = (i as f32 + glide) / ARROWS as f32;
+            let swell = (t * 2.6).min((1. - t) * 4.).clamp(0., 1.);
+            let tip = lip + face * 0.05 + Y * ((t - 1.) * ARROWS as f32 * PITCH * size + 0.10);
+            let room = 0.02 * size + 0.0045 * far;
+            let (u, v) = (wing + room, drop * 0.5 + room);
+            let mid = tip - Y * (drop * 0.5);
+            self.quad(batch, Sign::Arrow, mid, side * u, Y * v, [u, v], [wing, drop * 0.5, 0.0085 * size, 0.], swell);
+        }
+        // The edge itself, where the hands would go.
+        let half = 0.26 * size;
+        let edge = lip + face * 0.03 + Y * 0.012;
+        self.line(batch, edge - side * half, edge + side * half, 0.012 * size, 1.);
+    }
+    /// In midair: a line down to whatever lies below, and the mark there.
+    fn plumb(&self, batch: &mut Batch, g: &Game, p: V, far: f32) {
+        let floor = below(g, p);
+        let drop = p.1 - floor;
+        let size = (far / 6.).clamp(1., 2.2);
+        for s in [-1., 1.] {
+            self.line(batch, p + self.side * (s * 0.07 * size), p + self.side * (s * 0.23 * size), 0.012 * size, 1.);
+        }
+        // Dots that get further apart, so that a deep drop has no more of them than it needs.
+        let (mut y, mut gap) = (0.10 * size, 0.16 * size);
+        while y < drop - 0.05 && y < 30. {
+            let long = (0.05 * size).min(drop - y);
+            self.line(batch, p - Y * y, p - Y * (y + long), 0.010 * size, 0.85 * (1. - y / 34.));
+            y += gap;
+            gap *= 1.06;
+        }
+        // Deep drops have no landing worth showing.
+        if drop < 29. {
+            self.spot(batch, g, V(p.0, floor, p.2), 0.8);
+        }
+    }
+}
+
+/// Height of the floor straight below the feet, ignoring anything the body would miss.
+fn below(g: &Game, p: V) -> f32 {
+    let me = bounds(p, HUMAN);
+    g.w.iter()
+        .filter(|b| {
+            (b.p.0 - me.p.0).abs() < b.h.0 + me.h.0
+                && (b.p.2 - me.p.2).abs() < b.h.2 + me.h.2
+                && b.top() <= p.1 + 0.01
+        })
+        .map(|b| b.top())
+        .fold(p.1 - 30., f32::max)
 }
 
 /// Two arrows sinking onto the head of whoever can be hit from above.
@@ -358,89 +510,9 @@ pub(super) fn prey(batch: &mut Batch, g: &Game, feet: V) {
     }
 }
 
-/// Pieces running down to whatever lies below a midair target.
-fn plumb(batch: &mut Batch, g: &Game, look: &Look, p: V, clock: f32) {
-    let me = bounds(p, HUMAN);
-    // Straight below the feet, ignoring anything the body would miss.
-    let floor = g
-        .w
-        .iter()
-        .filter(|b| {
-            (b.p.0 - me.p.0).abs() < b.h.0 + me.h.0
-                && (b.p.2 - me.p.2).abs() < b.h.2 + me.h.2
-                && b.top() <= p.1 + 0.01
-        })
-        .map(|b| b.top())
-        .fold(p.1 - 30., f32::max);
-    let drop = p.1 - floor;
-    const EVERY: f32 = 0.22;
-    let pieces = (drop / EVERY).ceil().min(60.) as u32;
-    let glide = (if look.calm { clock } else { (clock * 16.).floor() / 16. } * 6.).fract();
-    for i in 0..pieces {
-        let y = (i as f32 + glide) * EVERY;
-        let (_, k) = stepped(clock, i, look.calm);
-        let luck = |what: u32| chance(k * 53 + i * 7 + what);
-        if y > drop || luck(0) < 0.1 {
-            continue;
-        }
-        // The line stays straight. Only a few pieces slip.
-        let slip = if luck(1) > 0.86 { (luck(2) - 0.5) * 0.16 } else { 0. };
-        let long = 0.05 + 0.03 * luck(3);
-        chip(batch, look, p - Y * y + look.side * slip, 0.013 * look.size, long, (i + k / 3) % 3, 0.85);
-    }
-    // A broken line right under the feet, because there is no floor to light up.
-    for i in 0..9u32 {
-        let (_, k) = stepped(clock, i + 700, look.calm);
-        let luck = |what: u32| chance(k * 53 + i * 7 + what);
-        if luck(0) < 0.2 {
-            continue;
-        }
-        let x = ((i as f32 + 0.5) / 9. - 0.5) * 0.8;
-        chip(batch, look, p + look.side * x, 0.02 + 0.03 * luck(1), 0.009 * look.size, k + i, 0.9);
-    }
-    // Deep drops have no landing worth showing.
-    if drop < 29. {
-        carpet(batch, g, V(p.0, floor, p.2), 0.8, 0.9);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn look(far: f32) -> Look {
-        Look { calm: false, far, size: coarse(far), side: X }
-    }
-
-    /// Whatever glitches, the marker stays around the spot it marks.
-    #[test]
-    fn the_marker_stays_where_it_is() {
-        let p = V(3., 1., -4.);
-        let r = Reach { p, ground: true, low: false, ledge: None };
-        for i in 0..400 {
-            let mut batch = Batch::default();
-            crumbs(&mut batch, &look(9.), &r, i as f32 * 0.037);
-            stand_in(&mut batch, &look(9.), &r, i as f32 * 0.037);
-            for (q, _, _) in batch.corners() {
-                let d = V(q[0], q[1], q[2]) - p;
-                assert!(d.flat().len() < 0.6 && (-0.02..1.85).contains(&d.1), "{d:?}");
-            }
-        }
-    }
-
-    /// Time moves in steps, and with flashing switched off without any.
-    #[test]
-    fn time_is_stepped_unless_calm() {
-        for key in 0..50 {
-            let steps = |calm| {
-                let mut all: Vec<f32> = (0..1200).map(|i| stepped(i as f32 / 1200., key, calm).0).collect();
-                all.dedup();
-                all.len()
-            };
-            assert!((12..=21).contains(&steps(false)), "{}", steps(false));
-            assert_eq!(steps(true), 1200);
-        }
-    }
 
     /// A target on a pipe is recognised as one, and a spot next to it isn't.
     #[test]
@@ -452,31 +524,155 @@ mod tests {
         }
     }
 
-    /// Only people behind the marker make it fade, not those in front or beside it.
-    #[test]
-    fn the_body_fades_in_front_of_people() {
-        let mut g = Game::new();
-        g.guards.truncate(1);
-        g.w.clear();
-        let eye = V(0., 1.6, 0.);
-        let mut at = |p: V| {
-            g.guards[0].b.p = p;
-            covered(&g, eye, V(0., 0., -6.))
-        };
-        assert_eq!(at(V(0., 0., -9.)), 1.);
-        assert_eq!(at(V(0., 0., -3.)), 0.);
-        assert_eq!(at(V(4., 0., -9.)), 0.);
+    /// The signs for a target, seen from the start of the street.
+    fn drawn(g: &Game, r: &Reach) -> Vec<([f32; 3], [f32; 3], [f32; 4])> {
+        let mut batch = Batch::default();
+        let eye = V(0., 1.6, 19.);
+        signs(&mut batch, g, r, held(r), eye, &Cover::new(g, eye, r.p));
+        batch.corners().collect()
+    }
+    fn target() -> Reach {
+        Reach { p: V(1., 0., 12.), ground: true, low: false, ledge: None }
     }
 
-    /// The arrows climb: seen a moment later they are higher up.
+    /// Where the feet will be has to be exact and calm: always there, never flickering.
     #[test]
-    fn chevrons_rise() {
-        let top = |clock: f32| {
-            let mut batch = Batch::default();
-            climb(&mut batch, &Look { calm: true, ..look(5.) }, O, Z, clock);
-            // Only the lowest arrow, which is far from the edge.
-            batch.corners().map(|c| c.0[1]).fold(9., f32::min)
+    fn the_mark_on_the_floor_is_at_the_feet_and_holds_still() {
+        let mut g = Game::new();
+        g.aim = true;
+        let r = target();
+        let first = drawn(&g, &r);
+        let middle = |k: usize| first.iter().map(|c| c.0[k]).sum::<f32>() / first.len() as f32;
+        assert!((middle(0) - r.p.0).abs() < 0.01 && (middle(2) - r.p.2).abs() < 0.01, "{} {}", middle(0), middle(2));
+        // Its far edge may rise a little, see `spot`.
+        assert!(first.iter().all(|c| (0.0..0.08).contains(&(c.0[1] - r.p.1))), "it floats");
+        for _ in 0..200 {
+            g.tick(1. / 120., &[0; 512]);
+            assert_eq!(drawn(&g, &r), first);
+        }
+    }
+
+    /// All corners of what is drawn for a target when only `solids` stand around.
+    fn among(solids: Vec<Block>, r: &Reach) -> Vec<V> {
+        let mut g = Game::new();
+        g.w = solids;
+        g.boxes.clear();
+        drawn(&g, r).iter().map(|c| V(c.0[0], c.0[1], c.0[2])).collect()
+    }
+    fn floor() -> Block {
+        Block::new(V(0., -0.1, 12.), V(8., 0.1, 8.))
+    }
+
+    /// The end of a jump behind a desk is no secret: something thin rises from the mark until
+    /// it can be seen above the desk, and no higher.
+    #[test]
+    fn behind_a_desk_something_shows_where_the_jump_ends() {
+        let r = target();
+        let (eye, high) = (V(0., 1.6, 19.), |all: &[V]| all.iter().fold(0f32, |a, p| a.max(p.1)));
+        assert!(high(&among(vec![floor()], &r)) < 0.2);
+        let desk = |top: f32| Block::new(V(0.9, top * 0.5, 13.), V(1.2, top * 0.5, 0.4));
+        let mut last = 0.;
+        for top in [0.6f32, 0.9, 1.2] {
+            let all = among(vec![floor(), desk(top)], &r);
+            // The line of sight over the edge of the desk, at the place of the feet.
+            let over = eye.1 + (top - eye.1) * (r.p - eye).len() / (V(0.9, 0., 12.6) - V(eye.0, 0., eye.2)).len();
+            assert!((over..over + 0.35).contains(&high(&all)), "{top}: {} and {over}", high(&all));
+            assert!(high(&all) > last);
+            last = high(&all);
+        }
+        // A wall hides everything. Then it is as high as somebody who stands there.
+        let wall = Block::new(V(0.9, 2., 13.), V(3., 2., 0.2));
+        assert!((1.7..2.).contains(&high(&among(vec![floor(), wall], &r))));
+    }
+
+    /// The mark lies on what carries the feet, and nothing of it hangs in the air.
+    #[test]
+    fn on_railings_and_at_edges_no_part_of_the_mark_hangs_in_the_air() {
+        let r = target();
+        // The lines are drawn on strips a little wider than themselves.
+        let room = 0.08;
+        for half in [0.02, 0.05, 0.12] {
+            let rail = Block::new(r.p - Y * 0.05, V(3., 0.05, half));
+            let all = among(vec![rail], &r);
+            assert!(!all.is_empty() && all.iter().all(|p| (p.2 - r.p.2).abs() < half + room), "railing {half}");
+            assert!(all.iter().any(|p| p.0 < r.p.0 - 0.1) && all.iter().any(|p| p.0 > r.p.0 + 0.1));
+        }
+        // Close to the edge of a roof, which is ten centimetres to the right of the feet.
+        let roof = Block::new(V(r.p.0 + 0.1 - 2., -1., 12.), V(2., 1., 6.));
+        let all = among(vec![roof], &r);
+        let right = all.iter().fold(f32::MIN, |a, p| a.max(p.0));
+        assert!(right < r.p.0 + 0.1 + room && all.iter().any(|p| p.0 < r.p.0 - 0.2), "it reaches {right}");
+        // On a floor made of planks it is whole, and one piece.
+        let planks = (0..40).map(|i| Block::new(V(0., -0.1, 9. + i as f32 * 0.15), V(4., 0.1, 0.075))).collect();
+        assert_eq!(among(planks, &r).len(), 4);
+    }
+
+    /// The body will hang half a metre in front of the pipe. From the side that is another
+    /// place, and what the hands need is the pipe.
+    #[test]
+    fn the_brackets_are_around_the_pipe() {
+        let g = Game::new();
+        for route in &pipes::ROUTES {
+            let p = route.hang(route.foot.1 + 1.);
+            let r = Reach { p, ground: false, low: false, ledge: None };
+            // From both sides, along the wall and away from it.
+            for s in [-1., 1.] {
+                let along = V(route.out.2, 0., route.out.0) * s;
+                let eye = p + along * 4. + route.out * 2.5 + Y * 0.8;
+                let mut batch = Batch::default();
+                signs(&mut batch, &g, &r, held(&r), eye, &Cover::new(&g, eye, r.p));
+                let axis = V(route.foot.0, p.1, route.foot.2) + route.out * pipes::OFF;
+                let ahead = (axis - eye).flat().unit();
+                let side = V(-ahead.2, 0., ahead.0);
+                // How far to the side of the pipe everything is, at its distance.
+                let aside: Vec<f32> = batch.corners().map(|c| {
+                    let to = V(c.0[0], c.0[1], c.0[2]) - eye;
+                    to.dot(side) / to.dot(ahead) * (axis - eye).flat().len()
+                }).collect();
+                let (low, high) = aside.iter().fold((9f32, -9f32), |(l, h), x| (l.min(*x), h.max(*x)));
+                assert!((low + high).abs() < 0.06 && high < 0.45, "{:?}: from {low} to {high}", route.foot);
+            }
+        }
+    }
+
+    /// Floor, low ceiling, edge, pipe, midair and too little Flux look different.
+    #[test]
+    fn every_target_has_signs_of_its_own() {
+        let mut g = Game::new();
+        g.w.clear();
+        let pipe = pipes::ROUTES[0].hang(pipes::ROUTES[0].foot.1 + 1.);
+        let all = [
+            target(),
+            Reach { low: true, ..target() },
+            Reach { ledge: Some((V(1., 3., 11.), Z)), ..target() },
+            Reach { p: pipe, ground: false, ..target() },
+            Reach { p: V(1., 4., 12.), ground: false, ..target() },
+        ];
+        // Which signs there are, in order, and how many of each. Never drawn in the same way.
+        let kinds = |g: &Game, r: &Reach| drawn(g, r).chunks(4).map(|q| (q[0].1[0] as u32, q[0].1[1] as u32)).collect::<Vec<_>>();
+        let seen: Vec<_> = all.iter().map(|r| kinds(&g, r)).collect();
+        for (i, a) in seen.iter().enumerate() {
+            assert!(!a.is_empty() && a.iter().all(|k| k.1 == 0));
+            assert!(seen[..i].iter().all(|b| b != a), "target {i} looks like another one");
+        }
+        g.energy = 0.;
+        for r in &all {
+            assert!(kinds(&g, r).iter().all(|k| k.1 == 1), "all of it is red without Flux");
+        }
+    }
+
+    /// Arrows that move say that something is going to happen.
+    #[test]
+    fn arrows_stop_when_the_jump_is_too_expensive() {
+        let mut g = Game::new();
+        let r = Reach { ledge: Some((V(1., 3., 11.), Z)), ..target() };
+        let glides = |g: &mut Game| {
+            let before = drawn(g, &r);
+            g.poise.clock += 0.2;
+            drawn(g, &r) != before
         };
-        assert!(top(0.3) > top(0.1) + 0.05);
+        assert!(glides(&mut g));
+        g.energy = 0.;
+        assert!(!glides(&mut g));
     }
 }

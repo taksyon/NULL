@@ -3,12 +3,14 @@
 # that one). Build first. The result is one page, shots/sheet.jpg.
 #   dev/shot spawn lobby.          from src/tour.rs (places) and src/portrait.rs (hero-*, hands-*)
 #   dev/shot at=0,1.6,19,0,2,-30   from any place: eyes, then the point to look at
+#   dev/shot open=...              the same place with every pane taken out of its frame
 #   dev/shot -l ladder             only list the names with "ladder" in them
-#   MODE=--low dev/shot spawn      also --procedural (without asset files), --large (2560x1440)
+#   MODE=--low dev/shot spawn      also --procedural (without asset files), --large (2560x1440),
+#                                  --alive (averaged as in play: for haze, reflections, thin edges)
 #   COLS=3 SIZE=640x360            pictures per row and their size on the page
 cd "$(dirname "$0")/.." || exit 1
 if [ "$1" = -l ]; then
-  grep -ohE '"[a-z0-9]+(-[a-z0-9]+)*"' src/tour.rs src/portrait.rs src/duet.rs src/arcshots.rs src/title.rs | tr -d '"' | sort -u | grep -- "${2:-}" |
+  grep -ohE '"[a-z0-9]+(-[a-z0-9]+)*"' src/tour.rs src/portrait.rs src/folk.rs src/duet.rs src/ambush.rs src/arcshots.rs src/breakage.rs src/title.rs | tr -d '"' | sort -u | grep -- "${2:-}" |
     awk 'NR <= 60 {printf "%s ", $0} END {print (NR > 60 ? "... " NR " views, choose a longer word" : "")}'
   exit
 fi

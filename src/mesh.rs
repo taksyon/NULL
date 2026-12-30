@@ -15,8 +15,16 @@ pub(super) fn emit(batch: &mut Batch, p: V, n: V) {
     batch.normal(n.0, n.1, n.2);
     batch.vertex(p)
 }
-// Tapered segments with bevel rings at each end. Caps share the ring positions.
+/// Tapered segments with bevel rings at each end, in metres.
 pub(super) fn tube(batch: &mut Batch, a: V, b: V, r: f32, end: f32, c: u32, count: usize) {
+    // Up close a drum of twelve sides is a polygon. So there are at least as many as it takes to
+    // stay within half a millimetre of a circle. Four are meant that way: a bar or a square plate.
+    let count = if count > 4 { count.max(((r.max(end).sqrt() * 90.) as usize).min(40)) } else { count };
+    prism(batch, a, b, r, end, c, count)
+}
+/// The same with exactly as many sides as asked for, and in any measure: the launcher is made
+/// in millimetres. Caps share the ring positions.
+pub(super) fn prism(batch: &mut Batch, a: V, b: V, r: f32, end: f32, c: u32, count: usize) {
     let d = (b - a).unit();
     let u = cross(d, if d.1.abs() < 0.92 { Y } else { X }).unit();
     let v = cross(d, u);

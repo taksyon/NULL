@@ -25,8 +25,8 @@ pub(super) const CROWD: usize = 8;
 const WIDE: usize = 40;
 const HIGH: usize = 40;
 /// Texture unit and fixed name.
-const UNIT: u32 = 28;
-const NAME: u32 = 996;
+const UNIT: u32 = slots::SHADES.unit;
+const NAME: u32 = slots::SHADES.name;
 /// Beyond this many metres nobody throws a shadow. It fades out before that.
 const FAR: f32 = 42.;
 

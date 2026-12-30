@@ -269,6 +269,8 @@ impl Game {
             && self.climber.on.is_none_or(|i| i < pipes::ROUTES.len())
             && self.arc.who.max(self.arc.side).is_none_or(|i| i < self.guards.len())
             && self.finish.is_none_or(|f| f.victim.max(f.second.unwrap_or(0)) < self.guards.len())
+            && self.assassin.now.is_none_or(|s| s.victim < self.guards.len())
+            && self.assassin.dead.iter().all(|r| r.who < self.guards.len())
     }
 }
 

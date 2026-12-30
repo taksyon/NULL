@@ -73,6 +73,7 @@ impl Body {
         turn[Bone::CHEST] = chest;
         let neck = mid(SHOULDER) + chest.rotate(V(0., 0.075, 0.));
         let head = arc(chest.rotate(V(0., 0.163, 0.030)), q[HEAD] - neck).then(chest);
+        let head = about((q[HEAD] - neck).unit(), d.twist).then(head);
         turn[Bone::NECK] = chest.mix(head, 0.5);
         turn[Bone::HEAD] = head;
         let arms = Bone::L_ARM..Bone::L_LEG;
@@ -125,7 +126,7 @@ mod tests {
                 for step in 0..240 {
                     if step % 20 == 0 {
                         for world in [Quat::yaw(0.), Quat::yaw(2.)] {
-                            let d = Droop { p: j.p, share: 1., knee: 0., stand: 0., grip: false, awake: false };
+                            let d = Droop { p: j.p, share: 1., knee: 0., stand: 0., grip: false, awake: false, twist: 0., age: 1. };
                             let pose = body.hang(&lib, &d, world, role.scale);
                             let bones = body.bones(&lib.parents, &pose);
                             let at = |b: usize| world.rotate(bones[b].at) * role.scale;

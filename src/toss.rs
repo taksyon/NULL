@@ -73,9 +73,9 @@ const PLACES: &[(f32, &[(Junk, f32, f32)])] = {
         (0., &[
             (Bottle, -28.4, -14.7), (Can, -28.1, -13.3), (Bottle, -28.8, -23.3), (Can, -19.7, -47.4), (Bottle, -19.6, -63.1),
             (Can, -26.3, -58.1), (Bottle, -28.5, 4.4), (Can, -5.0, 14.3), (Bottle, 5.0, 13.7), (Can, -12.3, 17.4), (Bottle, 12.5, 18.4),
-            (Bottle, 28.9, 15.6), (Bottle, 28.7, 15.35), (Can, 28.3, 14.9), (Can, 23.5, 11.1), (Bottle, 23.8, 8.9),
-            (Bottle, 28.5, 5.2), (Can, 28.7, 2.9), (Can, 23.4, -0.8), (Bottle, 23.7, -3.1), (Can, 28.6, -6.9), (Bottle, 28.62, -9.35),
-            (Bottle, 23.5, -12.9), (Bottle, 23.75, -13.1), (Can, 23.6, -15.2), (Can, 29.3, 18.1), (Bottle, 20.9, -5.7),
+            (Bottle, 28.9, 15.6), (Bottle, 28.9, 15.25), (Can, 28.3, 14.9), (Can, 23.5, 11.3), (Bottle, 23.8, 8.7),
+            (Bottle, 28.5, 5.2), (Can, 28.7, 2.7), (Can, 23.4, -0.8), (Bottle, 23.7, -3.1), (Can, 28.6, -6.9), (Bottle, 28.62, -9.35),
+            (Bottle, 23.5, -12.65), (Bottle, 23.75, -12.7), (Can, 23.6, -15.2), (Can, 29.3, 18.1), (Bottle, 20.9, -5.7),
         ]),
         // The dead station and the machines below the tower.
         (UNDER, &[
@@ -89,10 +89,10 @@ const PLACES: &[(f32, &[(Junk, f32, f32)])] = {
         ]),
         // Offices.
         (FLOOR[1], &[
-            (Can, -14.5, -43.2), (Can, 9.5, -43.2), (Can, -9.2, -37.3), (Can, 14.7, -37.3), (Bottle, -0.7, -39.7), (Bottle, 13.9, -49.9), (Bottle, 13.7, -53.6),
+            (Can, -14.03, -43.02), (Can, 9.17, -43.1), (Can, -9.2, -37.3), (Can, 14.97, -37.62), (Bottle, -0.7, -39.7), (Bottle, 13.9, -49.9), (Bottle, 13.7, -53.6),
         ]),
         // Laboratories.
-        (FLOOR[2], &[(Bottle, 13.75, -53.2), (Can, 13.2, -50.7), (Bottle, -11.8, -50.4)]),
+        (FLOOR[2], &[(Bottle, 13.75, -53.2), (Can, 13.62, -50.0), (Bottle, -11.8, -50.4)]),
         // Servers.
         (FLOOR[3], &[(Can, -16.4, -51.1), (Can, -16.65, -50.9), (Can, -12.5, -50.3), (Can, 12.8, -52.0)]),
         // The board room and the bar.
@@ -101,7 +101,7 @@ const PLACES: &[(f32, &[(Junk, f32, f32)])] = {
             (Bottle, 11.95, -55.75), (Can, 1.35, -67.75),
         ]),
         // The penthouse.
-        (FLOOR[5], &[(Bottle, -6.35, -44.8), (Bottle, 8.5, -44.5), (Bottle, 1.45, -61.8)]),
+        (FLOOR[5], &[(Bottle, -7.35, -44.7), (Bottle, 8.45, -44.5), (Bottle, 1.45, -61.8)]),
         // Lethe House: the bridge, the ground floor, the galleries and the roof.
         (0., &[
             (Bottle, 36.5, -26.3), (Can, 37.65, -26.4), (Bottle, 38.0, -26.3), (Bottle, 48.1, -17.1), (Can, 48.2, -18.3),
@@ -467,7 +467,8 @@ mod tests {
             }
             for t in &l.things {
                 let rug = t.item.size().1 < 0.06;
-                if !rug && !t.item.solid() && t.bounds().overlaps(me) {
+                // Between the things of a full desk there is room for a can.
+                if !rug && !t.item.set() && !t.item.solid() && t.bounds().overlaps(me) {
                     wrong.push(format!("{:?} at {:?} is inside a {:?}", b.kind, b.p, t.item));
                 }
             }

@@ -10,7 +10,7 @@ varying vec3 p,n,local;
 varying vec4 col;
 varying vec2 tag,spot;
 varying vec4 rim;                   // metres to the edges of this face, 50 if there is none
-uniform vec3 eye,weather;           // weather.x is the clock
+uniform vec3 eye,weather;           // weather.x is the clock, y: 1 if nothing may flicker
 uniform vec3 power;                 // x: 1 while this place has electricity
 uniform sampler2D wear;             // tiling grunge
 uniform sampler2DArray paints;      // colour, cavity
@@ -59,10 +59,10 @@ float reliefShade(vec2 st,float at,vec3 l,float depth,float scale,float kind,flo
     return 1.-smoothstep(.02,.30,dark);
 }
 
-// --- wear -----------------------------------------------------------------
-// Which photographs may be turned upside down without anybody noticing. Tiles,
-// bricks, planks and ribs would no longer line up.
-bool shapeless(int i){return i==0||i==1||i==3||i==10;}
+// SHARED_SURFACES
+// SHARED_LAID
+// SHARED_WATER
+
 // Rings where raindrops hit standing water: one drop per cell and beat.
 vec2 drops(vec2 q,float size){
     vec2 sum=vec2(0.);
@@ -79,66 +79,6 @@ vec2 drops(vec2 q,float size){
     }
     return sum;
 }
-// Nothing has a perfectly sharp edge. Corners are a little round and catch the
-// light, paint is knocked off there, and concrete and plaster crumble. `out_` is
-// the direction the edge faces. Returns how close it is, and how far it is chipped.
-void edges(vec3 N,inout vec3 bend,inout vec3 base,inout float rough,inout float metal,vec2 uv,int i,float fresh){
-    // The two directions along the face, in the order fittings.rs builds it.
-    vec3 a=abs(N),U=a.zxy,W=a.yzx;
-    vec4 step_=fwidth(rim);         // how much of the face one pixel covers
-    float d=rim.x,pixel=step_.x;vec3 out_=-U;
-    if(rim.y<d){d=rim.y;pixel=step_.y;out_=U;}
-    if(rim.z<d){d=rim.z;pixel=step_.z;out_=-W;}
-    if(rim.w<d){d=rim.w;pixel=step_.w;out_=W;}
-    if(d>.09)return;
-    // Thin strips have thin edges.
-    float thin=min(rim.x+rim.y,rim.z+rim.w);
-    float wide=clamp(thin*.12,.0015,.010);
-    // From afar the edge is narrower than a pixel. Then it gets weaker, not wider.
-    // Narrower than two pixels it would break up into dashes.
-    float round_=max(wide,pixel*2.);
-    float seen_=wide/round_;
-    float near=1.-smoothstep(0.,round_,d);
-    bend+=out_*near*.9*seen_;
-    if(thin<.05)return;
-    vec4 rag=texture2D(wear,uv*2.3+N.zx*.31);
-    vec4 tiny=texture2D(wear,uv*9.1+N.xy*.17);
-    float bite=rag.g*.62+tiny.r*.38;
-    if(i==8||i==9||i==11){
-        // Paint rubbed down to the metal, brightest on the very edge.
-        float bare=smoothstep(.40,.62,bite+.30*near-.20*smoothstep(.0,.030,d))*(1.-smoothstep(.006,.034,d))*fresh;
-        base=mix(base,vec3(.40,.41,.42)*(.7+.6*tiny.g),bare*.62*mix(.45,1.,seen_));
-        rough=mix(rough,.36,bare);
-        metal=mix(metal,.9,bare);
-    }else if(i==4){
-        float bare=smoothstep(.44,.66,bite+.22*near)*(1.-smoothstep(.004,.026,d))*fresh;
-        base=mix(base,base*1.55+vec3(.035,.025,.015),bare*.7);
-        rough=mix(rough,.75,bare);
-    }else if(i<2||i==7||i==5||i==2){
-        // A crumbled edge shows the pale, dull core.
-        float deep_=(i==0||i==1?.055:.022)*fresh;
-        float chip=smoothstep(.0,.10,bite-.46-.36*smoothstep(0.,deep_,d))*step(d,deep_*1.2);
-        float lip=chip*(1.-chip)*4.;
-        base=mix(base,mix(vec3(.30,.29,.27),vec3(.44,.42,.39),tiny.g),chip*.55);
-        base*=1.-.35*lip;
-        bend+=out_*chip*.35;
-        rough=mix(rough,.92,chip);
-    }
-}
-// Rain washes dirt off ledges and leaves it on the wall below: narrow dark
-// tongues that start at the top edge of a face and thin out further down.
-float tongues(vec2 uv,vec3 N){
-    float top=abs(N.x)>.6?rim.y:rim.w;
-    if(top>1.9)return 0.;
-    // Water does not run along a ruler: it wanders a little. The blurred copies of
-    // the pattern keep the tongues as wide as a hand; sharp ones looked like wood.
-    float way=uv.x+.05*(texture2D(wear,uv*vec2(.31,.23),2.).b-.5);
-    vec4 run4=texture2D(wear,vec2(way*.29,uv.y*.021+.13),2.6);
-    float run=run4.g*.72+run4.b*.28;
-    float far=.25+2.6*max(0.,texture2D(wear,vec2(way*.29,.37),2.6).r-.25);
-    return smoothstep(.44,.60,run)*(1.-smoothstep(0.,far,top));
-}
-
 // Rows of tiny status lights and drive bays on the front of a server.
 vec3 leds(vec2 uv,vec3 tint){
     vec2 bay=vec2(.6,.045);
@@ -226,100 +166,27 @@ vec3 roomBehind(vec3 v,vec3 N,vec3 T,vec3 light){
 // Lamps with a loose contact. The same as Lamp::stutter in level.rs.
 float stutter(float k){
     float t=weather.x;
+    if(weather.y>.5)return .60+.32*sin(t*.8+k*4.);      // nothing flickers fast (lamps.rs)
     float wave=sin(t*2.3+k*9.)+sin(t*5.9+k*4.)+sin(t*37.+k)*.8;
     return clamp((wave+1.5)*1.6,.08,1.);
 }
+// SHARED_LAMPGLASS
 // How run-down a storey is: worst below ground, best at the top. Also gives the
 // height above its floor.
-float neglect(out float up){
-    if(p.y<-.2){up=p.y+6.;return 1.15;}
-    float i=floor((p.y+.02)/5.);
-    if(p.x>43.){up=p.y-i*5.;return 1.05;} // Lethe House: nobody is paid to clean it
-    if(p.y<4.7){up=p.y-.3;return .85;}
-    up=p.y-i*5.;
-    return i<1.5?.8:i<2.5?.7:i<3.5?.95:i<4.5?.5:.4;
-}
-// Everything the cleaners never get to. Changes colour and finish of a surface.
-void age(inout vec3 base,inout float rough,inout float metal,vec2 uv,bool flatFace,vec4 grunge,float outside){
-    float up;
-    float amount=mix(neglect(up),1.1,outside);
-    vec4 broad=texture2D(wear,uv*.061+vec2(.37,.11));
-    vec4 fine=texture2D(wear,uv*.71);
-    float shine=0.;                 // spills that never dried up
-    // Dirt gathers where walls meet floors and under everything that stands.
-    float nook=1.-smoothstep(.35,.97,corner);
-    float dirt=nook*(.45+.7*grunge.g);
-    if(flatFace){
-        // Trodden-in grime with darker spills. Two turned layers hide the
-        // direction the grunge texture has.
-        vec2 q=mat2(.8,-.6,.6,.8)*uv;
-        float worn=texture2D(wear,q*.093).r+.5*(texture2D(wear,q.yx*.31).g-.5);
-        dirt+=.62*smoothstep(.40,.68,worn);
-        float spill=smoothstep(.56,.68,texture2D(wear,q*.043+vec2(.6,.2)).r+.22*(grunge.g-.5));
-        dirt+=.30*spill;
-        shine=spill*.65*step(.5,n.y);
-    }else{
-        // Splashes at the foot, and streaks where water ran down.
-        float run=texture2D(wear,vec2(uv.x*.31,uv.y*.035),1.5).r+.22*(texture2D(wear,vec2(uv.x*1.1,uv.y*.08),1.5).g-.5);
-        float streak=smoothstep(.50,.70,run)*smoothstep(-1.,3.4,up);
-        dirt+=.60*smoothstep(.8,.0,up)*(.35+grunge.r);
-        dirt+=.70*streak+.38*smoothstep(.48,.72,broad.r);
-        rough=mix(rough,.9,streak*.5);
+float neglect(out float up,out float storey){
+    storey=p.y<-.2?-1.:floor((p.y+.02)/5.);
+    up=p.y-storey*5.;
+    if(storey<0.){up=p.y+6.;return 1.15;}
+    if(p.x>43.)return 1.05;         // Lethe House: nobody is paid to clean it
+    if(p.z>-21.){                   // the houses around the start are not as high
+        storey=floor((p.y+.02)/4.);
+        up=p.y-storey*4.;
+        return 1.;
     }
-    dirt=clamp(dirt*amount,0.,.86);
-    // Grime is dull. What is left of the polish shows in between.
-    if(flatFace)rough=mix(rough,.80,smoothstep(.12,.55,dirt)*.8);
-    rough=mix(rough,.24,shine);
-    vec3 grime=base*vec3(.21,.185,.15)+vec3(.012,.010,.007);
-    base=mix(base,grime,dirt);
-    // Bare metal rusts from the seams and wherever the paint is gone.
-    float worn=broad.r*.62+fine.r*.30+nook*.30+(up<.5?.10*(1.-up*2.):0.);
-    float rust=metal*smoothstep(.56,.78,worn)*amount*.8;
-    base=mix(base,mix(vec3(.13,.060,.032),vec3(.25,.125,.06),fine.g),rust);
-    rough=mix(rough,.93,rust);
-    metal*=1.-rust*.9;
+    if(storey<.5){up=p.y-.3;return .85;}
+    return storey<1.5?.8:storey<2.5?.7:storey<3.5?.95:storey<4.5?.5:.4;
 }
-
-// Walls are painted in two tones, the way it is done where many people pass: a
-// tough gloss up to the hip, plaster above it, and a line between the two that
-// belongs to the storey. Trolleys have scraped it and the damp lifts it off.
-// The top storeys and their guests are spared.
-void dado(inout vec3 base,inout float rough,inout vec2 slope,vec2 uv,float gray,vec4 grunge){
-    float up;
-    neglect(up);
-    float i=floor((p.y+.02)/5.);
-    bool home=p.x>43.;
-    if((!home&&i>3.5)||up<0.||up>1.3)return;
-    // In Lethe House it is what was left in the pot, a little darker.
-    vec3 gloss=col.rgb*vec3(.50,.47,.45),mark=col.rgb*.32;
-    if(!home){
-        gloss=i<.5?vec3(.145,.20,.21):i<1.5?vec3(.175,.225,.28):i<2.5?vec3(.165,.235,.20):vec3(.115,.13,.15);
-        mark=i<.5?vec3(.52,.40,.14):i<1.5?vec3(.42,.46,.49):i<2.5?vec3(.40,.10,.085):vec3(.53,.31,.10);
-    }
-    const float TOP=1.12;
-    // Nobody pulled a straight line along the whole building.
-    float edge=TOP+.006*(grunge.r-.5);
-    float under=1.-smoothstep(-.002,.002,up-edge);
-    float line_=(home?.4:1.)*(smoothstep(-.002,.002,up-edge)-smoothstep(-.002,.002,up-edge-(home?.02:.06)));
-    float coat=max(under,line_);
-    // Flakes: more of them low down, at the seams and where things knock.
-    float damp=texture2D(wear,uv*vec2(.19,.23)+.31).r;
-    // Slightly blurred copies of the pattern: paint comes off in flakes, not in dots.
-    float chip=texture2D(wear,uv*1.35+.17,1.6).g*.62+texture2D(wear,uv*3.7,1.2).r*.13+damp*.45;
-    chip+=.10*smoothstep(.35,.0,up)+.05*smoothstep(.10,.0,abs(up-.86))+.05*(1.-corner);
-    float off=smoothstep(.70,.725,chip);
-    // Long black scrapes at the height of a trolley.
-    float scrape=smoothstep(.60,.72,texture2D(wear,vec2(uv.x*.21,uv.y*5.3)).g)*smoothstep(.17,.02,abs(up-.80));
-    vec3 paint=mix(gloss,mark,line_)*(.78+.44*gray);
-    paint*=1.-.45*scrape;
-    // The rim of a flake catches the light and shows the coat below it.
-    float rim=smoothstep(.675,.70,chip)-off;
-    paint=mix(paint,paint*1.5+.03,rim*.6);
-    float cover=coat*(1.-off);
-    base=mix(base*mix(1.,.72,coat),paint,cover);
-    rough=mix(rough,.34+.25*grunge.b+.2*scrape,cover);
-    slope*=mix(1.,.55,cover);
-}
+// SHARED_PRINTS
 
 void main(){
     vec3 v=eye-p;
@@ -340,143 +207,288 @@ void main(){
     vec2 soil=uv;
     if(spot.x>0.&&max(a.x,a.z)>.99)soil.x+=1.37*floor(dot(p,a)*1.7+.3711)+(N.x+N.z>0.?2.3:0.);
     vec4 grunge=texture2D(wear,soil*.23);
+    if(kind>29.5&&kind<38.5){pictured(kind,v,N,dist,shelter,soil,grunge);return;}    // prints.glsl
     vec3 rgb;
     float alpha=1.;                  // see-through kinds return premultiplied colour
 
     if(kind<11.5){
         int i=int(kind+.5);
-        vec4 look=looks[i];
-        vec2 st=vec2(dot(p,T),-dot(p,B))/look.x;
-        vec2 dx=dFdx(st),dy=dFdy(st);
-        float depth=deep[i]*smoothstep(13.,7.,dist);
-        // Every photograph repeats after two metres. In irregular patches show it
-        // upside down instead, from another place. Slabs of marble each get their own piece.
-        float other=0.,turn_=1.;
-        vec3 slab=vec3(0.);
         bool rich=quality.x>0.;     // low quality does without the finer points
-        if(rich&&dist<26.&&shapeless(i)){
-            other=texture2D(wear,uv*.17+vec2(.21,.67)).b*.6+texture2D(wear,uv.yx*.053).r*.4;
-            other=smoothstep(.45,.53,other)*smoothstep(26.,20.,dist);
-            if(i==0)depth*=1.-other;
-        }else if(i==2){
-            vec2 id=floor(uv/1.5)+floor(p.y*.2+.1)*vec2(17.,5.);
-            slab=vec3(hash(id),hash(id+41.3),hash(id*1.9+7.7));
-            turn_=slab.z>.5?1.:-1.;
-            st=st*turn_+slab.xy;
-            dx*=turn_;dy*=turn_;
+        // A quarter or more above a whole number: a floor of boards or slabs (laid.glsl), each piece
+        // cut from another part of the photograph. Below it: does without mirror images. A
+        // sixteenth above: a table top that somebody wipes (rooms/joinery.rs).
+        float laid=fract(kind+.5)-.5,wiped=laid>.04&&laid<.1?.8:0.;
+        // Glazed china, lacquer, polished silver and fine cloth have neither the grain of the
+        // photograph nor pores, and nobody puts them on a table dirty.
+        float sleek=i==9?1.-smoothstep(.27,.30,col.a):i==1&&col.a>2.5&&laid<.1?1.-smoothstep(3.27,3.30,col.a)+smoothstep(4.30,4.32,col.a)*step(col.a,5.5):0.;
+        // Plastic and cloth use the photographs of plaster and carpet as well, but nobody
+        // drilled holes into them or painted a line across. They are marked by adding 3 to
+        // the gloss (outfit.rs). Paper is marked by 6 and a number that says what is on it.
+        // Tiles are made in several sizes. The tens say which one it is (METRO in fittings.rs).
+        float make=i==5||i==6?floor(col.a*.1+.01):0.,shine=col.a-10.*make;
+        // Nobody polishes plaster. Whatever asks for that is the top of a table or a housing.
+        bool board=i==1&&shine<.85;
+        if(board)shine+=3.;
+        bool wall=shine<2.5,sheet=shine>5.5;
+        float gloss=wall?shine:sheet?.9:shine-3.;
+        bool floor_=N.y>.7,roof_=N.y<-.7,indoors=shelter>.5;
+        float up,storey;
+        float tired=mix(neglect(up,storey),1.1,step(shelter,.5));
+        // Down there a floor that shines more than any dry one is a puddle, see water.glsl.
+        float pond=0.,sheet_=-1.;
+        if(floor_&&wall&&indoors&&storey<0.&&(i==0||i==5)&&gloss<.51){sheet_=max(0.,1.-2.*gloss);gloss=1.;}
+        bool start=p.x<43.&&p.z>-21.&&storey>-.5;
+        bool home=p.x>43.||start&&storey>.5;    // where people live
+        float edge=min(min(rim.x,rim.y),min(rim.z,rim.w));
+        // On something round T and B turn with the surface. A place counted along them would race
+        // around it by as many metres as the thing is away from the middle of the world, and a pot
+        // would look like a row of planks. So look at it straight from the nearest of six sides.
+        // A pane faces one side everywhere. A pipe does so along a single line.
+        vec3 turns=fwidth(n);
+        bool round_=edge>40.&&(max(a.x,max(a.y,a.z))<.9995||turns.x+turns.y+turns.z>1e-5);
+        vec3 U=T,W=B;
+        if(round_){
+            // Where one side meets the next, the dirt changes. That line may not be straight.
+            float line_=dot(p,vec3(5.3,7.7,4.1)),near=a.z*(1.+.26*sin(line_+2.*sin(line_*2.7)));
+            U=flatFace?vec3(1.,0.,0.):a.x>near?vec3(0.,0.,-sign(N.x)):vec3(sign(N.z),0.,0.);
+            W=flatFace?vec3(0.,0.,-sign(N.y)):vec3(0.,1.,0.);
         }
-        if(quality.x>0.&&quality.z==0.&&depth>.0004){
-            vec3 l=vec3(dot(v,T),dot(v,B),max(dot(v,N),.16));
-            float lod=max(0.,log2(512.*max(length(dx),length(dy)))-.5);
-            float at=sink(st,vec2(-l.x,l.y)/(l.z*look.x),depth,kind,lod);
-            // Joints lie in the shadow of the lamp that matters most here.
-            float best=0.;
-            int lamp=0;
-            for(int k=0;k<LAMPS;k++){
-                if(lampAt[k].w<=0.)break;
-                vec3 to=lampAt[k].xyz-p;
-                float far=dot(to,to);
-                float power_=far<lampAt[k].w*lampAt[k].w?seen[k]*dot(lampColor[k].rgb,vec3(1.))*max(dot(to,N),0.)/(far*sqrt(far)+.1):0.;
-                if(power_>best){best=power_;lamp=k;}
+        vec3 px_=dFdx(p),py_=dFdy(p);
+        vec2 q=vec2(dot(p,U),dot(p,W)),w=q;
+        // On a door the place is counted from its own edges, or its scratches would stay behind
+        // when it opens (piece() in hall.rs).
+        bool moves=spot.x<=0.&&edge<40.;
+        float foot=abs(N.x)>.6?rim.x:rim.z;
+        if(moves&&!flatFace){
+            q=w=vec2(abs(N.x)>.6?(N.x>0.?rim.w:rim.z):(N.z>0.?rim.x:rim.y),foot)+vec2(19.,7.)*spot.y;
+            measure(dFdx(q),dFdy(q));
+        }else measure(vec2(dot(px_,U),dot(px_,W)),vec2(dot(py_,U),dot(py_,W)));
+        // Every wall takes its dirt from another part of the pattern.
+        float number=0.;
+        if(moves&&!flatFace){
+            // Hands reach for its edges, at the height of a hand.
+            float side=abs(N.x)>.6?min(rim.z,rim.w):min(rim.x,rim.y),high=foot-1.18;
+            trace=exp(-side*side*9.-high*high*7.);
+        }
+        if(!flatFace&&!round_&&spot.x>0.&&(wall||edge<40.)){
+            number=floor(dot(p,N)*1.7+.3711);
+            // Rounded, because a hash turns the last bit of a number into another result.
+            w.x+=9.*hash(vec2(number,floor(N.x*3.+N.z+.5)));
+        }
+        close_=rich?smoothstep(2.8,.8,dist):0.;
+        // Part of the building, not of a table.
+        float tall=abs(N.x)>.6?rim.x+rim.y:rim.z+rim.w,top=abs(N.x)>.6?rim.y:rim.w;
+        bool big=wall&&spot.x>0.&&!round_&&min(rim.x+rim.y,rim.z+rim.w)>1.2;
+        bool room_=big&&indoors&&!home;
+        bool earth=i==3&&wall&&col.a>2.;        // in a planter, see EARTH in fittings.rs
+        // What lies at the height of a table and is no wider than one.
+        bool table=floor_&&!earth&&up>.35&&up<1.3&&min(rim.x+rim.y,rim.z+rim.w)<2.2;
+        // Stains are large, and on a pot one would see them jump from one of its sides to the next.
+        // So they are thrown at round things from a single direction.
+        calm=round_&&!flatFace?vec2(dot(p.xz,vec2(.8,.6)),p.y):w;
+        Soil s;
+        s.m=stains(0.,calm,vec2(.966,.259),1.9);
+        s.wide=stains(0.,calm,vec2(-.309,.951),6.3);
+        // The other two only where somebody asks for them: a mask costs as much as a photograph.
+        s.dirt=s.flake=vec4(.5);
+        if(!floor_&&!roof_||i==2||i==4||i==9||i==11||min(min(rim.x,rim.y),min(rim.z,rim.w))<.10)
+            s.dirt=stains(1.,calm,vec2(1.,0.),i==9&&!big?.65:1.4);      // small things get small knocks
+        if(i==1||i==9||i==11||sheet||table)s.flake=stains(2.,calm,vec2(1.,0.),2.1);
+        Mat o=Mat(col.rgb,.8*gloss,0.,vec2(0.),0.,0.);
+        bool lengthwise=flatFace&&rim.x+rim.y>rim.z+rim.w;      // longer from north to south
+        vec3 eyeWay=vec3(dot(v,T),dot(v,B),dot(v,N));
+        float dark=0.,pattern=0.;
+        if(sheet)printed(vec2(rim.x,rim.w),vec2(rim.x+rim.y,rim.z+rim.w),floor((col.a-6.)*2048.+.5)/2048.,floor_,s,o);
+        else if(laid>.1)pattern=1.;
+        else if(i==0){
+            o.rough=.74*gloss;
+            if(floor_)screedFloor(q,trace,indoors?tired:.3,indoors&&!home&&storey>3.5&&big?1.:0.,indoors&&storey<0.?1.:0.,s,o);
+            else{
+                formwork(w,big,s,o);
+                if(big&&indoors&&storey<0.)cornerGuard(N,w,up,true,s,o);
             }
-            if(best>0.&&at<.96){
-                vec3 to=normalize(lampAt[lamp].xyz-p);
-                seen[lamp]*=mix(1.,reliefShade(st,at,vec3(dot(to,T),dot(to,B),dot(to,N)),depth,look.x,kind,lod),smoothstep(12.,6.,dist));
-            }
-            // Little of the light in the room finds its way down there either.
-            corner*=mix(1.,.55+.45*at,smoothstep(13.,7.,dist));
-        }
-        vec4 paint=vec4(0.),finish=vec4(0.);
-        if(other<.996){
-            paint=texture2DArrayGrad(paints,vec3(st,kind),dx,dy);
-            finish=texture2DArrayGrad(finishes,vec3(st,kind),dx,dy);
-        }
-        if(other>.004){
-            vec2 st2=vec2(.437,.291)-st;
-            vec4 paint2=texture2DArrayGrad(paints,vec3(st2,kind),dx,dy);
-            vec4 finish2=texture2DArrayGrad(finishes,vec3(st2,kind),dx,dy);
-            finish2.rg=1.-finish2.rg;
-            paint=mix(paint,paint2,other);
-            finish=mix(finish,finish2,other);
-        }
-        if(turn_<0.)finish.rg=1.-finish.rg;
-        // The photograph supplies the variation, the tint the average colour.
-        float gray=dot(paint.rgb,vec3(.30,.59,.11));
-        vec3 base=col.rgb*mix(vec3(gray),paint.rgb,look.y)*look.z;
-        base*=mix(.45,1.,paint.a);
-        // Broad stains and dirt hide the repetition of the photograph.
-        base*=.86+.30*grunge.r;
-        // Whole areas are a little warmer or colder, darker or paler than others.
-        vec4 vast=texture2D(wear,uv*.019+vec2(.71,.23));
-        base*=vec3(1.)+(vast.r-.5)*vec3(.34,.30,.24)+(vast.b-.5)*vec3(.10,.0,-.10);
-        // Plastic and cloth use the plaster as well, but nobody painted a line across
-        // them. They are marked by adding 3 to the gloss (outfit.rs).
-        bool wall=col.a<2.5;
-        float rough=clamp(finish.b*(wall?col.a:col.a-3.)*(.85+.3*grunge.a),.09,.97);
-        float metal=finish.a;
-        vec2 slope=(finish.rg*2.-1.)*look.w;
-        // Slabs are never laid quite level: the mirror image breaks at the joints.
-        if(i==2){slope+=(slab.xy-.5)*.012;base*=.90+.20*slab.y;rough=clamp(rough*(.8+.45*slab.x),.09,.97);}
-        // Right in front of the eye the photograph runs out of detail. Add pores,
-        // dust and hair-fine scratches.
-        float close=rich?smoothstep(2.6,.7,dist):0.;
-        if(close>0.){
-            vec4 pore=texture2D(wear,uv*3.7+.19),grit=texture2D(wear,uv.yx*13.3);
-            float soft=i==3||i==10?.5:1.;
-            slope+=close*soft*((grit.rg-.5)*.20+(pore.gb-.5)*.12);
-            base*=1.+close*soft*((grit.b-.5)*.34+(pore.r-.5)*.16);
-            rough=clamp(rough+close*soft*((pore.a-.5)*.22+(grit.g-.5)*.12),.09,.97);
-        }
-        if(i==1&&wall){
-            // Plaster doubles as office cladding: joints every 1.2 m, and a
-            // square grid on ceilings.
-            vec2 tile=flatFace?vec2(1.2,1.2):vec2(1.2,8.);
-            vec2 g=(abs(fract(uv/tile)-.5)-.5)*tile;
-            float joint=max(line(g.x,.004),flatFace?line(g.y,.004):0.);
-            if(!flatFace&&shelter>.5)dado(base,rough,slope,soil,gray*look.z,grunge);
-            base*=1.-.55*joint;
-        }else if(i==2){
-            // Polished slabs with hairline joints.
-            vec2 g=(abs(fract(uv/1.5)-.5)-.5)*1.5;
-            base*=1.-.5*max(line(g.x,.002),line(g.y,.002));
-            rough*=.8+.6*grunge.g;
-        }
-        vec3 clean=base;
-        age(base,rough,metal,soil,flatFace,grunge,step(shelter,.5));
-        // Cloth on a line is washed now and then. Walls are not.
-        if(!wall&&i==3)base=mix(base,clean,.7);
-        vec3 bend=vec3(0.);
-        if(wall&&spot.x>0.){
-            float up_;
-            float tired=mix(neglect(up_),1.1,step(shelter,.5));
-            edges(N,bend,base,rough,metal,soil,i,tired);
-            if(!flatFace&&rich){
-                float run=tongues(soil,N)*tired*(shelter<.5?1.:.6);
-                base*=1.-.60*clamp(run,0.,1.)*vec3(.92,1.,1.08);
-                rough=mix(rough,.85,clamp(run,0.,1.)*.4);
-            }else if(N.y<-.7){
-                // Years of warm dust above every lamp.
-                float soot=0.;
-                for(int k=0;k<4;k++){
-                    if(lampAt[k].w<=0.)break;
-                    vec3 to=p-lampAt[k].xyz;
-                    if(to.y<0.||to.y>1.8)continue;
-                    soot=max(soot,smoothstep(1.5,.1,length(to.xz)+.8*(grunge.g-.5))*(1.-to.y/1.8));
+        }else if(i==1&&!wall&&gloss<.92)moulded(w,tired,s,o);
+        else if(i==1){
+            o.rough=.92*gloss;
+            if(roof_&&big){
+                if(room_&&storey>.5&&storey<2.5)hungCeiling(q,vec3(-eyeWay.xy,eyeWay.z),tired,s,o,dark);
+                else if(room_&&(storey<.5||storey==3.)&&storey>-.5)trayCeiling(q,s,o);
+                else plasterCeiling(q,tired,s,o);
+            }else if(room_&&storey==1.&&!flatFace&&up+top<1.9)partition(w,up,number,tired,s,o);
+            else{
+                plasterWall(w,tired,big,s,o);
+                if(!flatFace&&wall&&indoors&&tall>1.){
+                    dado(w,up,number,storey,home||start&&p.x>6.,tired,s,o);
+                    if(storey==2.&&!home)cornerGuard(N,w,up,false,s,o);
                 }
-                base*=1.-.55*soot;
             }
+        }else if(i==9){
+            if(floor_&&room_&&storey==3.)raisedFloor(q,trace,s,o);
+            else if(wall&&gloss>2.)zincSheet(w,border(N),eyeWay.xy,tired,roof_,s,o);
+            else{
+                // Stainless steel (carpenter.rs) is always brushed, however dull it is. And nobody
+                // paints a round thing in the grey it has anyway: pots, taps, rails.
+                float pale=min(col.r,min(col.g,col.b));
+                bool bare=!wall||edge>40.&&pale>.34&&max(col.r,max(col.g,col.b))-pale<.06;
+                metalSheet(w,bare?min(gloss,.68):gloss,tired,!indoors,big&&!floor_,lengthwise,flatFace?0.:trace,s,o);
+                if(floor_&&!table&&up<.30)trodden(s,o);
+            }
+        }else if(earth)potSoil(q,s,o);
+        else if(i==3&&floor_&&big&&indoors)carpetTiles(q,eyeWay.xy,trace,s,o);
+        else if(i==3&&!(floor_&&(big||up<.25)))cloth(w,abs(eyeWay.z),s,o);
+        else if(i==4&&floor_&&room_)parquetFloor(q,trace,s,o);
+        else if(i==4&&floor_&&big&&indoors)boards(q,lengthwise,trace,tired,s,o);
+        else if(i==5&&floor_&&make>.5)terrazzo(q,trace,tired,s,o);
+        else if(i==5&&floor_&&big){
+            if(room_&&storey==2.)vinylTiles(q,trace,s,o);
+            else glazedTiles(q,trace,home,s,o);
         }
-        float wetness=0.;
+        else if(i==6&&!flatFace)wallTiles(make,w,up,number,tired,big,s,o);
+        else if(i==11)ribbedSheet(w,eyeWay,T,normalize(n),number,dist,gloss,tired,!indoors,big,rich&&quality.z==0.,s,o);
+        else if(i==7)brickWall(w,eyeWay,T,B,normalize(n),up,dist,tired,rich&&quality.z==0.,s,o);
+        else pattern=1.;
+        if(pattern>0.){
+            // Bricks, small tiles, ribs, treads, marble, veneer and leather: the older
+            // photographs. Most of them have joints that lie below the surface.
+            vec4 look=looks[i];
+            // Cloth on chairs and cloth walls is woven finer than a carpet.
+            if(i==3&&!wall)look.x*=.4;
+            vec2 st=vec2(q.x,-q.y)/look.x;
+            if(laid>.1){findPiece(uv,laid<.3);st+=piece.xy*vec2(7.3,3.1);}
+            vec2 dx=vec2(qx.x,-qx.y)/look.x,dy=vec2(qy.x,-qy.y)/look.x;
+            float depth=deep[i]*smoothstep(13.,7.,dist);
+            // Slabs of marble each get their own piece.
+            float turn_=1.;
+            vec3 slab=vec3(0.);
+            if(i==2&&laid<.04){
+                vec2 id=floor(uv/1.5)+floor(p.y*.2+.1)*vec2(17.,5.);
+                slab=vec3(hash(id),hash(id+41.3),hash(id*1.9+7.7));
+                turn_=slab.z>.5?1.:-1.;
+                st=st*turn_+slab.xy;
+                dx*=turn_;dy*=turn_;
+            }
+            if(rich&&quality.z==0.&&depth>.0004){
+                vec3 l=vec3(eyeWay.xy,max(eyeWay.z,.16));
+                float lod=max(0.,log2(512.*max(length(dx),length(dy)))-.5);
+                float at=sink(st,vec2(-l.x,l.y)/(l.z*look.x),depth,kind,lod);
+                // Joints lie in the shadow of the lamp that matters most here.
+                float best=0.;
+                int lamp=0;
+                for(int k=0;k<LAMPS;k++){
+                    if(lampAt[k].w<=0.)break;
+                    vec3 to=lampAt[k].xyz-p;
+                    float far=dot(to,to);
+                    float power_=far<lampAt[k].w*lampAt[k].w?seen[k]*dot(lampColor[k].rgb,vec3(1.))*max(dot(to,N),0.)/(far*sqrt(far)+.1):0.;
+                    if(power_>best){best=power_;lamp=k;}
+                }
+                if(best>0.&&at<.96){
+                    vec3 to=normalize(lampAt[lamp].xyz-p);
+                    seen[lamp]*=mix(1.,reliefShade(st,at,vec3(dot(to,T),dot(to,B),dot(to,N)),depth,look.x,kind,lod),smoothstep(12.,6.,dist));
+                }
+                // Little of the light in the room finds its way down there either.
+                corner*=mix(1.,.55+.45*at,smoothstep(13.,7.,dist));
+            }
+            vec4 paint=texture2DArrayGrad(paints,vec3(st,kind),dx,dy);
+            vec4 finish=texture2DArrayGrad(finishes,vec3(st,kind),dx,dy);
+            if(turn_<0.)finish.rg=1.-finish.rg;
+            // The photograph supplies the variation, the tint the average colour.
+            o.base*=mix(vec3(dot(paint.rgb,GRAY)),paint.rgb,look.y)*look.z*mix(.45,1.,paint.a);
+            o.base*=.93+.14*s.wide.r;
+            o.rough=finish.b*gloss*(.88+.24*s.m.a);
+            o.metal=finish.a;
+            o.slope=(finish.rg*2.-1.)*look.w;
+            if(i==2&&laid<.04){
+                // Slabs are never laid quite level: the mirror image breaks at the joints.
+                o.slope+=(slab.xy-.5)*.012;
+                o.base*=.90+.20*slab.y;
+                // Polished once. Where people walk it is dull, and full of fine scratches.
+                float dull=floor_?smoothstep(.25,.9,trace+.5*(s.m.r-.5)):.3;
+                o.rough=o.rough*(.75+.45*slab.x)+.20*dull+.14*(s.m.r-.5)+.10*smoothstep(.4,.9,s.dirt.a);
+                vec2 g=(.5-abs(fract(uv/1.5)-.5))*1.5;
+                o.gap=max(o.gap,.75*seams(g,.0016));
+                if(floor_)o.slope*=.25+.75*smoothstep(.24,.50,o.rough);
+            }
+            // These photographs run out of detail early. What is missing right in front of the
+            // eye comes from one of the sharp ones: sand in bricks, scratches in polish.
+            if(i==7)closer(SCREED,q,1.5,o);
+            else if(i==8)closer(ENAMEL,q,.8,o);
+            else if(i==4)closer(PARQUET,q,.5,o);
+            else closer(PLAIN,q,i==2||i==10?.25:.6,o);
+            // Moss grows between the slabs outside.
+            if(laid>.1)settle(o.base,o.rough,(abs(dx)+abs(dy))*look.x,i==0?mix(vec3(.040,.046,.022),vec3(.034,.030,.024),grunge.g):o.base*.18,laid<.3);
+        }
+        if(sleek>0.){
+            o.base=mix(o.base,col.rgb,.9*sleek);
+            o.rough=mix(o.rough,gloss,sleek);
+            o.slope*=1.-.9*sleek;
+        }
+        Mat clean=o;
+        // Now everything the cleaners never get to.
+        float nook=1.-smoothstep(.35,.95,corner);
+        if(table){if(wall||board)tableTop(q,edge,tired,s,o);}
+        else if(floor_){
+            floorDirt(q,trace,nook,tired*(big?1.:.6)*(wall?1.:.3),i==3?1.:0.,s,o);
+            if(sheet_>=0.)pond=flooded(sheet_,q,s,o);
+        }
+        else if(!flatFace&&wall&&spot.x>0.){
+            float above=indoors?(p.y<-.2?-.1-p.y:4.7-up):top;
+            if(big)wallDirt(w,up,above,number,tired,trace,s,o);
+            else o.base=mix(o.base,o.base*vec3(.45,.40,.33),clamp(tired*(.55*nook*(.4+s.m.r)+.10*s.m.a),0.,.8));
+        }else if(moves&&wall&&!flatFace){
+            // What is wiped off a door is wiped down. Shoes hold it open.
+            float low=exp(-foot/.20),d=.16*tired*s.m.a+.55*low*(.25+.75*s.m.r)+.34*trace*(.35+.65*s.m.a);
+            o.base=mix(o.base,o.base*vec3(.42,.37,.30)+GRIME*.16,clamp(d,0.,.8));
+            o.rough=mix(o.rough,min(o.rough,.42),.5*trace*s.m.a);
+        }else if(!wall&&!sheet&&i!=9&&spot.x>0.){
+            // Plastic turns yellow, and every hand leaves something on it. Cloth hides most of
+            // that. Any more, and a blind or a partition would look like a mouldy wall.
+            o.base=mix(o.base,o.base*vec3(.72,.63,.50),(i==3?.16:.30)*smoothstep(.35,1.,s.m.a*.6+s.m.r*.4));
+        }else if(roof_&&spot.x>0.){
+            // Years of warm dust above every lamp.
+            float soot=0.;
+            for(int k=0;k<4;k++){
+                if(lampAt[k].w<=0.)break;
+                vec3 to=p-lampAt[k].xyz;
+                if(to.y<0.||to.y>1.8)continue;
+                soot=max(soot,smoothstep(1.5,.1,length(to.xz)+.5*(s.m.r-.5)+.5*(s.wide.a-.5))*(1.-to.y/1.8));
+            }
+            o.base*=1.-.50*soot;
+            o.base=mix(o.base,o.base*vec3(.45,.40,.34),clamp(.7*nook*tired*(.3+s.m.a),0.,.8));
+        }
+        wiped=max(wiped,sleek);
+        if(wiped>0.){
+            o.base=mix(o.base,clean.base,wiped);
+            o.rough=mix(o.rough,clean.rough,wiped);
+            o.metal=mix(o.metal,clean.metal,wiped);
+        }
+        vec3 bend=leans;
+        if(wall&&(spot.x>0.||moves))worn(N,i,tired,s,bend,o);
+        // Deep in a joint it is dark, dull and dirty.
+        o.gap=clamp(o.gap,0.,1.);
+        vec3 base=o.base*.96*(1.-.86*o.gap);
+        float rough=clamp(mix(o.rough,.95,o.gap),.09,.98),metal=clamp(o.metal*(1.-o.gap),0.,1.);
+        vec2 slope=o.slope*(1.-o.gap)+(rich&&(spot.x>0.||moves)?steep(o.lift)*(1.-fuzzy):vec2(0.));
+        corner*=(1.-.6*o.gap)*(1.-dark);
+        if(dark>0.)for(int k=0;k<LAMPS;k++)seen[k]*=1.-dark;
+        float wetness=pond;
+        bend*=1.-pond;
         if(shelter<.5){
             // Rain: standing water on flat things, streaks on walls.
             // Undersides only drip.
-            // A puddle ends at a clear line. Around it the ground is merely damp.
-            float level_=grunge.r+.10*(texture2D(wear,uv*.9).g-.5);
-            float pool=N.y>.7?smoothstep(.535,.565,level_):0.;
-            float wet=N.y<-.7?.12:flatFace?max(.55*smoothstep(.36,.54,level_),pool):.35+.4*grunge.b;
+            // A puddle ends at a clear, smooth line: that is where the ground rises above the
+            // water. Around it the ground is damp, dark and half glossy.
+            float pool=0.,wet=N.y<-.7?.12:.35+.4*grunge.b;
+            if(N.y>.7){
+                // Few and large: it runs to where the roof has sagged.
+                vec4 far=smeared(0.,uv,vec2(.81,.59),19.,.45),near=smeared(0.,uv,vec2(-.42,.91),4.7,.05);
+                float level_=far.a*.72+.28*far.r+.16*(near.r-.5)+.022*(s.m.r-.5);
+                pool=smoothstep(.582,.590,level_);
+                wet=max(.56+.30*smoothstep(.40,.58,level_),pool);
+            }
             wetness=flatFace?wet:0.;
-            base*=1.-.3*wet;
-            rough=mix(rough,flatFace?.12:.3,wet*.8);
+            // Low quality has no mirror images, so there a pool is simply darker.
+            base*=1.-(.42+(rich?0.:.30)*pool)*wet;
+            rough=mix(rough,flatFace?.10:.3,wet*.8);
             slope*=1.-.7*wet;
             if(pool>0.){
                 slope*=1.-.9*pool;
@@ -486,35 +498,56 @@ void main(){
         }
         // Far away one pixel covers many bumps. Their highlights would sparkle, so
         // the bumps turn into roughness.
-        float many=smoothstep(.012,.09,max(length(dx),length(dy)));
+        float many=smoothstep(.02,.16,pixel);
         slope*=1.-.75*many;
         rough=mix(rough,max(rough,.55),many*(1.-wetness*.6));
-        // What is polished, or still wet, is also smooth.
-        if(N.y>.7&&metal<.5)slope*=.25+.75*smoothstep(.24,.50,rough);
         N=normalize(T*slope.x+B*slope.y+N*sqrt(max(.05,1.-dot(slope,slope)))+bend);
         // The same for bumps the eye can no longer tell apart: how much the
         // direction changes from one pixel to the next widens the highlight.
         vec3 nx=dFdx(N),ny=dFdy(N);
         rough=sqrt(sqrt(min(1.,rough*rough*rough*rough+min(.18,.30*(dot(nx,nx)+dot(ny,ny))))));
-        rgb=surfaceLight(p,N,v,vec4(base,1.),rough,metal,shelter);
+        // The grooves of a brush stretch a highlight across them. They are too fine to draw, so the
+        // surface leans towards the strongest lamp instead. What is spread over more places is
+        // weaker in each of them.
+        vec3 lit=N;
+        // The image of a lamp in a waxed floor is wide and dim. Only water shows it as it is.
+        float dull=floor_&&metal<.5?max(rough,mix(.32,.10,wetness)):rough;
+        if(brushed>0.){
+            vec3 way=lengthwise?T:W;
+            lit=normalize(N+way*clamp(dot(mirrored(N,v)-N,way),-.8,.8)*brushed*(1.-o.gap));
+            dull=mix(dull,sqrt(dull*.74),brushed);
+        }
+        rgb=surfaceLight(p,lit,v,vec4(base,1.),dull,metal,shelter);
+        if(doorBar.w!=0.)rgb+=(linearColor(base)+.05)*besideBar(N);
         // Polished floors mirror the lit ceiling at grazing angles.
         float graze=pow(1.-clamp(dot(N,v),0.,1.),5.);
-        rgb+=nearby*shelter*graze*(1.-rough)*.8;
-        // And whatever stands or shines in front of them.
-        if(echoEye.w>0.&&rough<.62&&dist<30.&&(N.y>.5||(N.y>-.5&&(metal>.4||i==2)))){
+        // Not so the narrow side of a board. Seen from the side it is thinner than a pixel, and
+        // every highlight would turn it into a row of bright dashes.
+        float slim=wall?smoothstep(.04,.20,min(rim.x+rim.y,rim.z+rim.w)):.25;
+        rgb+=nearby*shelter*graze*(1.-rough)*.8*(1.-dark)*slim;
+        // And whatever stands or shines in front of them. The steel of furniture is too small and
+        // too scratched for that, and upright stone shows it only at a slant. Asking anyway took
+        // a quarter of a millisecond at the gates of the lobby.
+        bool lies=N.y>.5;
+        if(echoEye.w>0.&&laid>-.1&&rough<.62&&dist<30.&&(lies||(N.y>-.5&&((wall&&metal>.4)||i==2)))){
             float nv=clamp(dot(N,v),0.,1.);
             float f0=mix(.04,dot(linearColor(base),vec3(.33)),metal);
-            float mirror=(f0+(1.-f0)*pow(1.-nv,5.))*(1.-smoothstep(.30,.62,rough))*smoothstep(30.,22.,dist);
-            if(mirror>.02){
+            float mirror=(f0+(1.-f0)*slim*pow(1.-nv,5.))*(1.-smoothstep(.30,.62,rough))*smoothstep(30.,22.,dist);
+            if(mirror>(lies||i!=2?.03:.11)){
                 vec3 r=reflect(-v,N);
                 // Bumps can point the mirrored line into the surface itself.
                 vec3 flat_=normalize(n);
                 r=normalize(r+flat_*max(0.,.03-dot(r,flat_)));
                 vec4 seen_=echoLight(p+flat_*.01,r,rough,dist);
+                // A puddle also shows what the last picture does not know.
+                if(pond>0.)seen_=vec4(mix(roomAround(p+flat_*.02,r),seen_.rgb,seen_.w),max(seen_.w,pond));
                 vec3 glint=mix(vec3(1.),linearColor(base)/max(.02,dot(linearColor(base),vec3(.33))),metal);
-                rgb=max(rgb+(seen_.rgb*glint-nearby*.5)*mirror*seen_.w,rgb*.5);
+                // Outside, the light took the empty sky for what is mirrored here.
+                vec3 had=mix(mix(vec3(.010,.012,.019),vec3(.085,.110,.165),smoothstep(-.25,.9,r.y))*corner,nearby*.5,shelter);
+                rgb=max(rgb+(seen_.rgb*glint-had)*mirror*seen_.w,rgb*.35);
             }
         }
+        rgb*=mix(smoothstep(-.05,.30,dot(normalize(n),v)),1.,slim);
     }else if(kind<19.5){            // WINDOW
         vec3 light=linearColor(col.rgb);
         rgb=roomBehind(v,N,T,light*1.1*power.x+vec3(.006,.008,.012));
@@ -523,9 +556,11 @@ void main(){
         rgb*=1.-.55*smear;
         rgb+=surfaceLight(p,N,v,vec4(vec3(.02+.03*smear),1.),.18+.5*smear,0.,shelter);
     }else if(kind<20.5){            // GLOW
-        rgb=linearColor(col.rgb)*mix(.012,1.9,power.x);
-        // A last value above 2 marks a lamp that flickers.
-        if(col.a>1.5)rgb*=stutter(col.a-2.);
+        rgb=linearColor(col.rgb);
+        // A last value above 10 belongs to a lamp, one above 2 marks a loose contact.
+        // What does not burn shows the light of the room, as far as that has any left.
+        if(col.a>9.5)rgb=rgb*burning(p,col.a-10.)+.3*(nearby*power.x+DIM);
+        else rgb=strip(rgb,N)*mix(.012,1.9,power.x)*(col.a>1.5?stutter(col.a-2.):1.);
     }else if(kind<21.5){            // SCREEN
         rgb=surfaceLight(p,N,v,vec4(.01,.012,.016,1.),.25,0.,shelter)
             +linearColor(col.rgb)*screen(uv,vec3(1.))*.9;
@@ -590,11 +625,16 @@ void main(){
         alpha=clamp(.05+fres*.9+dirt,0.,.92);
     }else if(kind<27.5){            // WATER
         float t=weather.x;
-        vec2 w1=texture2D(wear,p.xz*.13+t*vec2(.011,.007)).ga-.5;
-        vec2 w2=texture2D(wear,p.xz*.31-t*vec2(.013,.019)).ar-.5;
-        N=normalize(vec3((w1.x+w2.x)*.13,1.,(w1.y+w2.y)*.13));
+        // Where no wind gets to, the waves are wide and smooth.
+        float still=step(.5,shelter);
+        vec2 w1=texture2D(wear,p.xz*.13+t*vec2(.011,.007),3.4*still).ga-.5;
+        vec2 w2=texture2D(wear,p.xz*.31-t*vec2(.013,.019),3.*still).ar-.5;
+        vec2 ring=still>0.?ringsAt(p.xz,t):vec2(0.);
+        N=normalize(vec3((w1.x+w2.x)*.13+ring.x,1.,(w1.y+w2.y)*.13+ring.y));
         float fres=.03+.97*pow(1.-clamp(dot(N,v),0.,1.),5.);
-        rgb=surfaceLight(p,N,v,vec4(.012,.022,.024,1.),.12,0.,shelter)+room.rgb*fres*1.2;
+        // Below ground it mirrors a dark room, not a sky: water.glsl.
+        rgb=surfaceLight(p,N,v,vec4(.012,.022,.024,1.-still),.12,0.,shelter)
+            +(still>0.?mirroredBelow(p,N,v,dist):room.rgb*1.2)*fres;
         // An electrified pool crackles.
         if(col.r>.5){
             // The arcs on it are drawn by arclight.rs. The water itself only glows a
@@ -604,18 +644,27 @@ void main(){
             float near_=glareAt.w>0.?exp(-1.3*length(p.xz-glareAt.xz)):0.;
             rgb+=vec3(.20,.22,1.)*col.b*(.010*some+.16*near_);
         }
-        alpha=.80;
+        // The deeper, the less of its ground can be seen. hall.rs tells how deep it is.
+        alpha=clamp(.74+.4*col.a,.80,.95);
         rgb*=alpha;
+    }else if(kind>38.5){            // a drinking glass (rooms/stemware.rs)
+        // One sees it by its edges, where the eye looks through more of it, and by the lamps in it.
+        if(dot(N,v)<0.)N=-N;
+        float edge=1.-clamp(dot(N,v),0.,1.);
+        float fres=.04+.96*pow(edge,5.);
+        float thick=mix(.6*edge*edge*edge,1.,col.a);
+        // Without a lamp behind it an edge is rather dark than bright.
+        rgb=dot(room.rgb,vec3(.4,.5,.1))*vec3(1.,.97,.92)*(.10*thick+.9*fres)+lampLight(p,N,v,vec3(.02*thick),vec3(.06+.20*col.a),.12);
+        alpha=clamp(.02+.45*thick+.5*fres,0.,.9);
     }else if(kind>28.5){            // BEAM
-        // Dust drifting through the light of a lamp. `tag.y` runs from the lamp
-        // (0) to the floor (1). Where the cone is seen edge-on it is thin.
-        float h=tag.y;
-        float thick=abs(dot(normalize(n),v));
-        float dust=.55+.9*texture2D(wear,vec2(p.x+p.z,p.y)*.17+weather.x*vec2(.006,-.004)).r;
-        float glow=thick*thick*(1.-h)*(1.-h)*smoothstep(0.,.05,h)*dust;
-        // Fade right in front of the eye instead of cutting off.
-        glow*=smoothstep(.2,1.6,dist);
-        gl_FragColor=vec4(outputLight(linearColor(col.rgb)*glow*col.a),0.);
+        // Haze around a lamp in low quality (halos in hall.rs). The normal is the way from
+        // the lamp in metres, and how long the tube looks from here.
+        vec2 q=vec2(n.x-clamp(n.x,-abs(n.z),abs(n.z)),n.y);
+        float r=length(q),e=max(0.,1.-r/2.6);
+        float glow=e*e*e/(r+.12);
+        // A shade keeps the light below.
+        if(shelter>.5)glow*=smoothstep(-.3,.9,-q.y/(r+.06));
+        gl_FragColor=vec4(outputLight(col.rgb*glow*smoothstep(.2,1.6,dist)),0.);
         return;
     }else if(shelter>3.5){          // steam: a FLARE of the fourth kind
         // The normal holds the place on the puff, -1 to 1, and a number that makes
@@ -632,9 +681,19 @@ void main(){
         // Thin right in front of the eye.
         alpha*=smoothstep(.15,1.3,dist);
         rgb=linearColor(col.rgb)*(.85+.3*n.y)*alpha;
+    }else if(shelter>3.1){          // a lamp that shines at the camera: a FLARE of the third kind
+        // The normal holds the place on the patch, -1 to 1, and half its size in metres. The
+        // glass itself is a small white disc. Around it lies what the lens scatters: weaker
+        // with the square of the distance, and drawn out into faint rays by its blades.
+        float r=length(n.xy),glass=smoothstep(.028,.006,r*n.z);
+        float ray=pow(abs(cos(3.*atan(n.y,n.x)+.5)),36.);
+        float glare=.0060/(r*r+.0011)*(1.-r)*max(0.,1.-r)*(1.+.9*ray*smoothstep(.02,.2,r));
+        gl_FragColor=vec4(outputLight(col.rgb*(glass+col.a*glare)*smoothstep(.1,.6,dist)),0.);
+        return;
     }else{                          // FLARE
         rgb=linearColor(col.rgb)*2.4;
         alpha=col.a;
+        if(shelter<1.5)rgb=strip(rgb,N);
         if(shelter>2.5){
             // A soft round glow.
             float r=length(n.xy);

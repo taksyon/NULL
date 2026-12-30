@@ -32,7 +32,7 @@ pub(super) fn finish(kind: Kind, n: V, p: V, shade: f32) -> Paint {
         Kind::Brick if !indoors && high && p.1 < ROOF && p.2 > LANE.0 => Paint(PLASTER, 0x4b4a42, 1.05),
         Kind::Brick if indoors => Paint(PLASTER, 0x5f6050, 1.05),
         Kind::Brick => Paint(BRICK, 0x5a4238, 1.),
-        Kind::Tile if n.1.abs() < 0.5 => Paint(TILES, 0x7c8a80, 0.8),
+        Kind::Tile if n.1.abs() < 0.5 => Paint(TILES, 0x7c8a80, SQUARE + 0.8),
         Kind::Tile => Paint(MOSAIC, 0x666a60, 0.9),
         // Corrugated iron in the hallway between the rooms, which is half outdoors.
         // The waves of the sheets are drawn by `corrugated`.
@@ -92,11 +92,19 @@ impl Wall {
     pub(super) fn rod(&self, b: &mut Builder, a: At, z: At, r: f32, tint: u32) {
         b.rod(self.at(a.0, a.1, a.2), self.at(z.0, z.1, z.2), r, PLATE, tint);
     }
+    /// A carpenter's bench in front of this wall, with its foot at `s` and `y`.
+    pub(super) fn bench<'a>(&self, b: &'a mut Builder, s: f32, y: f32) -> carpenter::Bench<'a> {
+        carpenter::Bench::new(b, self.at(s, y, 0.), self.out.0.atan2(self.out.2).to_degrees())
+    }
     /// The same wall for the drawings in stacks.rs, and the place `s` on it.
     pub(super) fn side(&self, s: f32) -> (Side, f32) {
         (Side { from: self.at(0., 0., 0.), right: self.right(), out: self.out, wide: 0. }, s * self.sign())
     }
     pub(super) fn text(&self, b: &mut Builder, mid: f32, y: f32, d: f32, s: &str, size: f32, color: u32) {
+        // Drawn as a neon sign, or else a display made of dots.
+        if neon::find(s).is_none() {
+            return signwriter::display(&mut self.bench(b, mid, y), Z * d, s, size, color);
+        }
         let half = (s.len() as f32 * 6. - 1.) * size * 0.5;
         b.letters(self.at(mid, y, d) - self.right() * half, self.right(), s, size, color);
     }
@@ -339,55 +347,19 @@ pub(super) fn meters(b: &mut Builder, w: Wall, mid: f32, low: f32, n: i32) {
     b.fine = was;
 }
 /// Outdoor half of an air conditioner on two brackets, with a line of rust below.
-fn aircon(b: &mut Builder, w: Wall, s: f32, y: f32) {
-    let was = std::mem::replace(&mut b.fine, true);
-    w.slab(b, (s - 0.42, y, 0.06), (s + 0.42, y + 0.58, 0.36), Paint(PLATE, 0x67695f, 1.));
-    w.slab(b, (s - 0.36, y + 0.05, 0.36), (s + 0.2, y + 0.53, 0.368), BLACK);
-    let mid = w.at(s - 0.08, y + 0.29, 0.376);
-    let (right, size) = (w.right(), w.right().abs() * 0.5 + Y * 0.5 + w.out.abs() * 0.02);
-    b.round(mid, size, PLATE, |batch| {
-        for r in [0.08, 0.15, 0.22] {
-            district::ring(batch, mid, right, Y, r, 0.014, 0x55574f, 24);
-        }
-    });
-    for q in [-0.34, 0.34] {
-        w.slab(b, (s + q - 0.02, y - 0.05, 0.), (s + q + 0.02, y, 0.4), DARK);
-        w.rod(b, (s + q, y - 0.32, 0.01), (s + q, y - 0.04, 0.33), 0.012, 0x3a3430);
-    }
-    w.rod(b, (s + 0.36, y + 0.1, 0.05), (s + 0.36, y - 0.7, 0.03), 0.012, 0x7a7a70);
-    b.fine = was;
+pub(super) fn aircon(b: &mut Builder, w: Wall, s: f32, y: f32) {
+    ironwork::cooler(&mut w.bench(b, s, y), (s * 10.) as i32 + (y * 3.) as i32 * 7 + 900);
 }
 /// A wheel to open and close something heavy. `out` is its axle.
 fn wheel(b: &mut Builder, p: V, out: V, r: f32, tint: u32) {
     let was = std::mem::replace(&mut b.fine, true);
-    let u = if out.1.abs() > 0.5 { X } else { Y };
-    let v = cross(out, u).unit();
-    b.rod(p - out * 0.14, p + out * 0.02, 0.016, PLATE, 0x6a6a64);
-    const N: usize = 14;
-    let at = |i: usize| {
-        let (s, c) = (i as f32 / N as f32 * std::f32::consts::TAU).sin_cos();
-        p + (u * c + v * s) * r
-    };
-    b.round(p, u.abs() * (r * 2.) + v.abs() * (r * 2.) + out.abs() * 0.05, PLATE, |batch| {
-        for i in 0..N {
-            tube(batch, at(i), at(i + 1), 0.014, 0.014, tint, 6);
-        }
-        for i in 0..3 {
-            let d = at(i * N / 3) - p;
-            tube(batch, p, p + d, 0.01, 0.01, tint, 5);
-        }
-        tube(batch, p - out * 0.02, p + out * 0.03, 0.035, 0.03, tint, 8);
-    });
+    b.rod(p - out * 0.14, p, 0.016, PLATE, 0x6a6a64);
+    b.round(p, V(r, r, r) * 2., PLATE, |batch| looks::under::ironwork::handwheel(batch, p, out, r, (tint, 0.9)));
     b.fine = was;
 }
-/// A dial with a white face and a needle.
+/// A dial with a pale face, a scale and a needle, which stands somewhere else on each of them.
 pub(super) fn gauge(b: &mut Builder, p: V, out: V, r: f32) {
-    let was = std::mem::replace(&mut b.fine, true);
-    b.rod(p - out * 0.05, p, r, PLATE, 0x6a5a34);
-    b.rod(p, p + out * 0.008, r * 0.86, PLASTER, 0xa8a898);
-    let right = V(out.2, 0., -out.0);
-    b.rod(p + out * 0.014 - right * (r * 0.2), p + out * 0.014 + right * (r * 0.5) + Y * (r * 0.45), 0.004, PLATE, 0x8a1a10);
-    b.fine = was;
+    looks::under::ironwork::gauge(b, p, out, r, 0.2 + 0.5 * (p.0 * 7.3 + p.1 * 3.1).fract().abs());
 }
 /// Yellow and black, for edges that forklifts have already found.
 pub(super) fn hazard(b: &mut Builder, w: Wall, s: f32, half: f32, (low, high): Range, d: f32) {
@@ -400,20 +372,7 @@ pub(super) fn hazard(b: &mut Builder, w: Wall, s: f32, half: f32, (low, high): R
 }
 /// Letters in paint instead of light, for whatever was written on with a stencil.
 pub(super) fn painted(b: &mut Builder, w: Wall, mid: f32, y: f32, d: f32, s: &str, size: f32, tint: u32) {
-    let was = std::mem::replace(&mut b.fine, true);
-    let (right, out) = (w.right(), w.out);
-    let wide = (s.len() as f32 * 6. - 1.) * size;
-    let from = w.at(mid, y, d) - right * (wide * 0.5);
-    let middle = w.at(mid, y - size * 3.5, d);
-    b.round(middle, right.abs() * wide + Y * (size * 7.) + out.abs() * 0.02, PLATE, |batch| {
-        batch.color(tint, 1.);
-        batch.normal(out.0, out.1, out.2);
-        glyphs(O, s, size, -size, |q, u, v| {
-            // Upwards, so that the front looks away from the wall.
-            batch.quad(from + right * q.0 + Y * (q.1 + v.1), right * u.0, v * -1.)
-        });
-    });
-    b.fine = was;
+    signwriter::write(&mut w.bench(b, mid, y), Z * d, s, size, tint, if size > 0.02 { 0.55 } else { 0.2 });
 }
 /// The arm that holds a street lamp away from its wall.
 pub(super) fn arm(b: &mut Builder, w: Wall, s: f32, y: f32, d: f32) {
@@ -628,7 +587,8 @@ fn street_front(b: &mut Builder) {
     // --- Pump hall: a sliding gate, pushed open for good ---
     let rail = 3.14;
     w.slab(b, (3.6, rail, 0.), (9.8, rail + 0.09, 0.16), DARK);
-    gate(b, w, (7.02, 9.75), rail - 0.02);
+    ironwork::sliding(&mut w.bench(b, 8.385, 0.), (2.73, rail - 0.03), 1., 0x43504e, 23);
+    painted(b, w, 8.36, 2.86, 0.092, "KEEP THE WAY CLEAR", 0.0185, 0x7d7040);
     for z in [3.86, 6.94] {
         hazard(b, w, z, 0.05, (0.03, 1.5), 0.05);
     }
@@ -636,8 +596,7 @@ fn street_front(b: &mut Builder) {
     bars(b, w, (0.7, 2.3), (1.5, 2.7));
     meters(b, w, 3.0, 0., 1);
     // --- Between the lane and the way to the dock: closed for good ---
-    let (side, u) = w.side(-6.05);
-    stacks::shutter(b, &side, u, 0.1);
+    ironwork::shutter(&mut w.bench(b, -6.05, 0.), (2.24, 2.7), 0., 0x44352c, 85);
     shut(b, w, -4.75, 0.05, "31", 0x3c4438, 2);
     meters(b, w, -7.7, 0., 2);
     // Corners that forklifts know.
@@ -664,23 +623,6 @@ pub(super) fn bars(b: &mut Builder, w: Wall, (a, z): Range, (low, high): Range) 
     }
     b.fine = was;
 }
-/// A sliding gate on rollers, as wide as the opening beside it.
-fn gate(b: &mut Builder, w: Wall, (a, z): Range, top: f32) {
-    let low = 0.06;
-    w.slab(b, (a, low, 0.07), (z, top, 0.12), Paint(RIBBED, 0x43504e, 1.));
-    for (p, q) in [((a, low), (z, low + 0.14)), ((a, top - 0.14), (z, top)), ((a, low), (a + 0.12, top)), ((z - 0.12, low), (z, top)), ((a, 1.5), (z, 1.6))] {
-        w.slab(b, (p.0, p.1, 0.07), (q.0, q.1, 0.15), RUST);
-    }
-    w.rod(b, (a + 0.1, 0.2, 0.14), (z - 0.1, 1.5, 0.14), 0.025, 0x5e4030);
-    w.rod(b, (a + 0.1, top - 0.14, 0.14), (z - 0.1, 1.6, 0.14), 0.025, 0x5e4030);
-    for s in [a + 0.35, z - 0.35] {
-        w.slab(b, (s - 0.05, top, 0.08), (s + 0.05, top + 0.13, 0.19), DARK);
-        w.rod(b, (s, top + 0.1, 0.1), (s, top + 0.1, 0.2), 0.055, 0x3c3c3a);
-    }
-    // The handle, on the side of the opening.
-    w.rod(b, (a + 0.2, 0.95, 0.19), (a + 0.2, 1.35, 0.19), 0.014, 0x8a8a80);
-}
-
 /// One storey up, along the street.
 fn gallery(b: &mut Builder) {
     let [_, e, n, _] = WORKS;
@@ -808,12 +750,9 @@ fn alley_front(b: &mut Builder) {
     }
     w.text(b, -12.4, 3.52, 0.43, "DOCK 07", 0.04, 0xe0a040);
     bars(b, w, (0.6, 2.2), (1.5, 2.7));
-    let (side, u) = w.side(9.);
-    stacks::junction(b, &side, u, 5);
-    let (side, u) = w.side(-6.);
-    stacks::shutter(b, &side, u, 0.6);
-    let (side, u) = w.side(-9.);
-    stacks::louvre(b, &side, u, 1.9, 1.6, 1.4);
+    ironwork::junction(&mut w.bench(b, 9., 0.), 5);
+    ironwork::shutter(&mut w.bench(b, -6., 0.), (2.24, 2.7), 0., 0x3f423a, 85);
+    ironwork::slats(&mut w.bench(b, -9., 0.), ((-0.8, 1.2), (0.8, 2.6)), 0., 0.075, 0x454b4e, 99);
     shut(b, w, -15.7, 0., "", 0x3a3f42, 0);
     meters(b, w, 2.85, 0., 1);
     aircon(b, w, 10.7, 2.7);
@@ -869,10 +808,8 @@ fn lane(b: &mut Builder) {
     shut(b, n, -16.6 - 2.1, 0., "", 0x4a3228, 0);
     downpipe(b, n, -13.9, 0., 3.7);
     downpipe(b, s, -13.9, 0., 7.7);
-    let (side, u) = s.side(-18.4);
-    stacks::louvre(b, &side, u, 1.8, 1.5, 1.2);
-    let (side, u) = s.side(-12.6);
-    stacks::junction(b, &side, u, 2);
+    ironwork::slats(&mut s.bench(b, -18.4, 0.), ((-0.75, 1.2), (0.75, 2.4)), 0., 0.075, 0x454b4e, 202);
+    ironwork::junction(&mut s.bench(b, -12.6, 0.), 2);
     // Upstairs: dark windows of the closed rooms, machines that drip.
     for (x, lit, extra) in [(-17.3, 0.6, 0.1), (-14.9, 0.2, 0.7)] {
         let (side, u) = n.side(x);
@@ -922,10 +859,8 @@ fn ends(b: &mut Builder) {
     w.rod(b, (-10., 3.2, 0.05), (e, 3.2, 0.05), 0.02, 0x15181c);
     arm(b, w, -12.9, 3.05, 0.35);
     // Below the stairs: a closed hatch, pipes, and what does not fit into bins.
-    let (side, u) = w.side(-18.9);
-    stacks::junction(b, &side, u, 4);
-    let (side, u) = w.side(-16.6);
-    stacks::louvre(b, &side, u, 1.4, 1.5, 1.2);
+    ironwork::junction(&mut w.bench(b, -18.9, 0.), 4);
+    ironwork::slats(&mut w.bench(b, -16.6, 0.), ((-0.75, 0.8), (0.75, 2.)), 0., 0.075, 0x454b4e, 182);
     stringers(b, [-16., -12.2], s + 1.5, 1.);
     // --- North: nobody was meant to see this side ---
     let w = wall(NORTH, n);
@@ -933,8 +868,7 @@ fn ends(b: &mut Builder) {
     w.slab(b, (w0, 3.68, 0.), (LEAN_X, 3.98, 0.08), RUST);
     w.slab(b, (w0, 7.7, 0.), (-13.5, 8.02, 0.08), STONE);
     pipes(b, w, (w0 + 0.3, -14.2), 3.2, 2, Some(-18.));
-    let (side, u) = w.side(-18.9);
-    stacks::louvre(b, &side, u, 1.5, 1.6, 1.3);
+    ironwork::slats(&mut w.bench(b, -18.9, 0.), ((-0.8, 0.85), (0.8, 2.15)), 0., 0.075, 0x454b4e, 207);
     arm(b, w, -14.6, 3.1, 0.4);
     downpipe(b, w, -14.2, 0., 7.7);
     downpipe(b, w, -8.4, 4., 8.);
@@ -1110,8 +1044,10 @@ fn coping(b: &mut Builder, w: Wall, (a, z): Range, top: f32, neon: Option<u32>) 
             continue;
         }
         let (p, q) = (a + (z - a) * i as f32 / n as f32 + 0.05, a + (z - a) * (i + 1) as f32 / n as f32 - 0.05);
-        let paint = if state < 0.2 { Paint(PLASTER, 0x3a3d42, 0.6) } else { Paint(GLOW, color, if state < 0.27 { 2.6 } else { 1. }) };
-        w.slab(b, (p, top - 0.22, 0.06), (q, top - 0.18, 0.1), paint);
+        let (side, u) = w.side(p);
+        let v = w.side(q).1;
+        let color = (state >= 0.2).then_some(color);
+        stacks::tube_in_rail(b, &side, (u.min(v), u.max(v)), (top - 0.19, 0.04), color, if state < 0.27 { 2.6 } else { 1. });
     }
 }
 
@@ -1240,8 +1176,7 @@ fn pump_hall(b: &mut Builder) {
     }
     pipes(b, south, (w0 + 0.4, -15.4), 3.5, 3, Some(-17.4));
     pipes(b, wall(SOUTH, HALL.0 + 0.3), (w0 + 0.4, -13.7), 7.3, 3, None);
-    let (side, u) = south.side(-19.3);
-    stacks::junction(b, &side, u, 1);
+    ironwork::junction(&mut south.bench(b, -19.3, 0.), 1);
     // The steel beside the stairs. Their foot is in the east.
     stringers(b, [-13.8, -9.], 8.35, -1.);
     // --- Below the roof ---
@@ -1422,7 +1357,7 @@ fn canteen(b: &mut Builder) {
     }
     // --- Stove, pots and hood ---
     let (low, high) = all[1];
-    b.slab(low, high, Paint(PLATE, 0x5c5e58, 0.9));
+    b.slab(low, high, Paint(PLATE, 0x5c5e58, 0.72));
     let f = wall(NORTH, low.2);
     for (a, z) in [(low.0 + 0.06, -14.05), (-13.95, high.0 - 0.06)] {
         f.slab(b, (a, 0.2, 0.), (z, 0.66, 0.025), Paint(PLATE, 0x3a3c3a, 0.8));
@@ -1447,13 +1382,13 @@ fn canteen(b: &mut Builder) {
             }
         }
     }
-    b.slab(V(-15., 2.12, 15.95), V(-13., 2.2, 16.7), Paint(PLATE, 0x6e706a, 0.8));
-    b.slab(V(-14.8, 2.2, 16.1), V(-13.2, 2.42, 16.7), Paint(PLATE, 0x6e706a, 0.8));
-    b.slab(V(-14.25, 2.42, 16.3), V(-13.75, 3.7, 16.7), Paint(PLATE, 0x5c5e58, 0.9));
+    b.slab(V(-15., 2.12, 15.95), V(-13., 2.2, 16.7), Paint(PLATE, 0x6e706a, 0.7));
+    b.slab(V(-14.8, 2.2, 16.1), V(-13.2, 2.42, 16.7), Paint(PLATE, 0x6e706a, 0.7));
+    b.slab(V(-14.25, 2.42, 16.3), V(-13.75, 3.7, 16.7), Paint(PLATE, 0x5c5e58, ZINC));
     b.slab(V(-14.9, 2.105, 16.0), V(-13.1, 2.12, 16.06), Paint(GLOW, 0xc8a070, 1.));
     // White tiles where the fat goes, and a rail with ladles.
     let back = wall(NORTH, s - 0.3);
-    back.slab(b, (-15.3, 0.9, 0.), (-12.4, 2.1, 0.015), Paint(TILES, 0x87887a, 0.7));
+    back.slab(b, (-15.3, 0.9, 0.), (-12.4, 2.1, 0.015), Paint(TILES, 0x87887a, NARROW + 0.7));
     back.rod(b, (-14.8, 1.75, 0.06), (-13.2, 1.75, 0.06), 0.01, 0x8a8a80);
     for (i, x) in [-14.7, -14.55, -14.3, -13.7, -13.5, -13.35].into_iter().enumerate() {
         let long = 0.18 + 0.08 * (i % 3) as f32;
@@ -1661,8 +1596,7 @@ fn dock(b: &mut Builder) {
     for x in [-18.6, -16., -14.] {
         b.slab(V(x - 0.1, 3.44, n + 0.3), V(x + 0.1, 3.7, -7.4), RUST);
     }
-    let (side, u) = south.side(-14.6);
-    stacks::junction(b, &side, u, 7);
+    ironwork::junction(&mut south.bench(b, -14.6, 0.), 7);
     // --- The way through to the street ---
     let (a, z) = (-13.2, e - 0.4);
     for (w, x, number, mode) in [(wall(SOUTH, CUT.0), -12.3, "02", 0), (wall(SOUTH, CUT.0), -8.7, "04", 1), (wall(NORTH, CUT.1), -10.6, "03", 0)] {

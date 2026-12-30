@@ -6,7 +6,7 @@
 //! plays them for a while at the normal simulation rate, and writes one raw
 //! 1280x720 RGBA frame named cast<N>.rgba to the current directory.
 use super::*;
-use crate::motion::{Act, Look, Motion};
+use crate::motion::{Act, Life, Look, Motion};
 
 /// A character to draw. The simulation can fill `Targets::actors` with these.
 pub(super) struct Actor {
@@ -17,6 +17,8 @@ pub(super) struct Actor {
     pub facing: V,
     /// Casts a shadow but stays out of the picture.
     pub hidden: bool,
+    /// Where they bleed, see `Cast::wounded`.
+    pub wound: [f32; 4],
 }
 
 impl Actor {
@@ -47,6 +49,7 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                 p: b.b.p,
                 facing: b.face,
                 hidden: false,
+                wound: g.wound_on(i),
             };
             // Whoever the player holds has to touch the player. The rules only keep
             // them close, so place them exactly for the picture.
@@ -80,7 +83,16 @@ pub(super) fn people(g: &Game, seen: bool) -> Vec<Actor> {
                     actor.p = actor.p + shoulder(g) * (t * t * (3. - 2. * t));
                 }
                 actor.motion.limp = Some(d);
+                actor.motion.dying = g.last(i);
             }
+            // Everybody has habits of their own, and some notice who comes by (habit.rs).
+            let held = actor.motion.act == Act::Held && b.motion.act != Act::Held;
+            let own = b.motion.life.mood;
+            actor.motion.life = Life {
+                who: (i % 255) as u8 + 1,
+                mood: if held { [0, own[0]] } else { own },
+                guest: (b.civilian() && b.mind == Mind::Routine && g.cloak <= 0.).then_some(g.b.p + Y * 1.6),
+            };
             actor
         })
         .collect()
@@ -186,6 +198,7 @@ pub(super) fn crowd() -> Vec<Actor> {
                 p: V((i % 5) as f32 * 1.7 - 3.4, 0., (i / 5) as f32 * 1.6 + 7.),
                 facing: Z,
                 hidden: false,
+                wound: [0.; 4],
             }
         })
         .collect()
@@ -223,6 +236,7 @@ fn play(shot: &Shot) -> Vec<Actor> {
                 p,
                 facing,
                 hidden: false,
+                wound: [0.; 4],
             }
         })
         .collect()

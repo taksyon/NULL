@@ -29,7 +29,7 @@ static FONT: OnceLock<Option<Font>> = OnceLock::new();
 
 const LETTERS: usize = 95;
 /// GL name of the picture.
-const PICTURE: u32 = 980;
+const PICTURE: u32 = slots::LETTERS.name;
 /// Letter size per unit of the old 5x7 letters. Capitals are 7 units high.
 const EM: f32 = 11.;
 /// Pixels per em in the picture (SIZE in pack_font.py).

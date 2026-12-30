@@ -10,15 +10,21 @@
 use super::*;
 use crate::clutter::Piece;
 
-/// How far the seat of each kind of chair is above the floor.
+/// How far the seat of each kind of chair is above the floor. A chair that is missing here
+/// is never sat on: whoever belongs to it would sit in the air at their post.
 fn high(item: Piece) -> Option<f32> {
     Some(match item {
         Piece::Monobloc | Piece::Dining | Piece::Lounge => 0.44,
-        Piece::Chair => 0.5,
+        Piece::Chair | Piece::Taskchair | Piece::Execchair | Piece::PlainChair => 0.5,
+        Piece::ClerkChair | Piece::GuestChair | Piece::CafeChair => 0.48,
+        Piece::Boardchair | Piece::Tuftchair => 0.5,
+        Piece::Barseat => 0.66,
         Piece::Armchair => 0.54,
         Piece::Sofa => 0.42,
+        Piece::ClubSofa => 0.45,
         Piece::Barber | Piece::Wheelchair => 0.6,
         Piece::Barstool => 0.72,
+        Piece::CafeStool => 0.6,
         Piece::Stool => 0.8,
         _ => return None,
     })

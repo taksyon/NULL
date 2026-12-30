@@ -3,7 +3,7 @@
 A first-person stealth game with an engine of its own: Rust without any crates, SDL2 for the
 window, OpenGL with GLSL 1.20. One mission: a rainy street, a tower, the man on top.
 
-The source is about 800,000 tokens. Look things up instead of reading files, and let the game
+The source is about 1,900,000 tokens. Look things up instead of reading files, and let the game
 show what a change does. The scripts in `dev/` do both. They run from anywhere, find the
 compiler themselves (nix-shell) and need no window.
 
@@ -57,7 +57,7 @@ begin a new task with a fresh agent instead of a full one.
 - Rules send a `Cue`, `src/audio/cues.rs` says what it sounds like.
 - Metres. x is east, y up, z south, so north is -z. `yaw` 0 looks north, 90 east. The street
   starts at (0, 0, 19), the storeys of the tower are at 0.3, 5, 10, 15, 20 and 25.
-- `tools/` turns free assets into `assets/packed/`, 706 MB that are not in git. `./get-assets.sh`
+- `tools/` turns free assets into `assets/packed/`, 1.6 GB that are not in git. `./get-assets.sh`
   fetches them from a release. Without them the game runs with a plain look, and the tests that
   examine them are skipped.
 

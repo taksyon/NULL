@@ -194,7 +194,7 @@ fn breaking_the_glass_floor_drops_whoever_stands_on_it() {
         g.guards.push(guard);
         run(&mut g, 0.3);
         assert!((g.guards[who].b.p.1 - 25.).abs() < 0.1, "{:?}", g.guards[who].b.p);
-        g.shatter_near(spot, 1.);
+        g.shatter_near(spot, 1., 5.);
         run(&mut g, 5.);
         assert!(g.guards[who].b.p.1 < 18. && g.guards[who].hp <= 0, "still at {:?}", g.guards[who].b.p);
     }

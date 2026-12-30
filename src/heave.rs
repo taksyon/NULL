@@ -44,6 +44,8 @@ data! {
         grip: bool,
         /// On the back when they lie down: the way they get up.
         supine: bool,
+        /// Somebody else moves the joints for now: the hands of an assassin (assassin.rs).
+        led: bool,
     }
 }
 /// What the picture needs to know about a limp body. Travels along in [`Motion`].
@@ -60,6 +62,10 @@ pub struct Droop {
     pub grip: bool,
     /// Eyes open and the lights of the armour on: only knocked over.
     pub awake: bool,
+    /// How far the head is turned on its neck, in radians.
+    pub twist: f32,
+    /// Seconds since the joints took over.
+    pub age: f32,
 }
 
 /// Seconds FIRE has to be held for the farthest throw, and the shortest wind-up there is.
@@ -214,7 +220,7 @@ impl Game {
         self.guards[i].face = f;
     }
     /// From now on the joints decide where this body is. No thud for `hush` seconds.
-    fn go_limp(&mut self, i: usize, joints: Joints, from: Option<V>, hush: f32) {
+    pub fn go_limp(&mut self, i: usize, joints: Joints, from: Option<V>, hush: f32) {
         self.let_drop(i);
         self.limps.push(Limp {
             who: i,
@@ -233,6 +239,7 @@ impl Game {
             rise: 0.,
             grip: false,
             supine: false,
+            led: false,
         });
         self.guards[i].motion.set(Act::Fall);
         // The rules learn at once where it is, or it would look as if a lift had moved it.
@@ -284,12 +291,13 @@ impl Game {
             // Somebody else takes over: picked up, or grabbed while on the floor.
             let i = self.limps[n].who;
             let taken = self.carry == Some(i)
-                || self.grab.is_some_and(|g| g.0 == i)
-                || self.finish.is_some_and(|f| f.victim == i || f.second == Some(i));
+                || self.grab.is_some_and(|g| g.0 == i);
             if taken || i >= self.guards.len() || self.limps[n].rise >= RISE {
                 self.limps.remove(n);
                 continue;
             }
+            // Whoever the player has just landed on is pushed to the floor (finisher.rs).
+            let dt = self.press(n).unwrap_or(dt);
             self.flop(n, dt, scene);
             n += 1;
         }
@@ -332,6 +340,14 @@ impl Game {
         let g = &self.guards[i];
         let (moved, pushed) = (g.b.p - self.limps[n].at, g.b.v);
         let l = &mut self.limps[n];
+        if l.led {
+            l.age += dt;
+            // The dead on a chair stay there until something pushes them.
+            if !l.still || moved.len() < 1e-4 && pushed.len() < 0.6 {
+                return self.follow(n);
+            }
+            l.led = false;
+        }
         // Lifts move bodies, explosions and Impulse push them.
         if moved.len() > 1e-4 {
             l.joints.shift(moved);
@@ -449,6 +465,10 @@ impl Game {
     /// The body hits something solid.
     fn thud(&mut self, n: usize, b: Blow, speed: V, count: usize) {
         let i = self.limps[n].who;
+        // The scene has its own thud, and nobody is pushed through a pane.
+        if self.pressed_down(i) {
+            return;
+        }
         let from = self.limps[n].from;
         // Knocked over by the player, and then down the shaft: that is their doing too.
         let dazed = self.limps[n].daze > 0.;
@@ -457,7 +477,7 @@ impl Game {
         if b.block < self.w.len() {
             let kind = self.w[b.block].kind;
             if kind == Kind::Glass && b.speed > 2.2 || kind == Kind::Vent && b.speed > 5. {
-                self.shatter(b.block);
+                self.shatter(b.block, wade::barge(&self.w[b.block], &self.limps[n], speed));
                 let l = &mut self.limps[n];
                 l.joints.v = [speed * 0.78; ragdoll::JOINTS].map(|v| v);
                 l.joints.spin(V(b.normal.2, 0., -b.normal.0) * 1.6);
@@ -495,7 +515,7 @@ impl Game {
         }
         if floor && fallen > DEADLY && b.speed > 6. && self.pool_at(b.at + Y * 0.1).is_none() {
             // Glass floors do not hold that either.
-            self.shatter_near(b.at, 0.4);
+            self.shatter_near(b.at, 0.4, 5.);
             if self.guards[i].hp > 0 {
                 self.strike(i, 99, O, false);
                 if (from.is_some() || dazed) && !self.guards[i].boss {
@@ -700,11 +720,12 @@ impl Game {
     /// What the picture shows of somebody limp, relative to where they are drawn.
     pub fn drooping(&self, i: usize) -> Option<Droop> {
         let l = self.limp(i)?;
-        let fresh = if l.grip { smooth(l.age / 0.12) } else { 1. };
+        let quick = if self.finish.is_some_and(|f| f.victim == i) { 0.05 } else { 0.12 };
+        let fresh = if l.grip || self.last(i).is_some() { smooth(l.age / quick) } else { 1. };
         let knee = smooth((l.rise - 0.05) / (KNEEL - 0.05));
         let stand = smooth((l.rise - KNEEL * 0.92) / (RISE - KNEEL * 0.92));
         let at = self.guards[i].b.p;
-        Some(Droop { p: l.joints.p.map(|p| p - at), share: fresh, knee, stand, grip: l.grip, awake: self.guards[i].up() })
+        Some(Droop { p: l.joints.p.map(|p| p - at), share: fresh, knee, stand, grip: l.grip, awake: self.guards[i].up(), twist: self.last(i).map_or(0., |l| l.twist), age: l.age })
     }
 }
 

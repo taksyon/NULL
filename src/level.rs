@@ -28,6 +28,9 @@ use std::sync::OnceLock;
 
 #[path = "homes.rs"]
 pub mod homes;
+// What stands where in the rooms of the tower, one file per storey.
+#[path = "rooms/plans.rs"]
+pub mod plans;
 /// The buildings left and right of the approach.
 #[path = "westside.rs"]
 pub mod westside;
@@ -138,7 +141,7 @@ data! {
 }
 
 /// What a lamp looks like, and where its light goes.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Form {
     /// Long hanging tube with a dark housing on top. Shines down only.
     Tube,
@@ -146,6 +149,9 @@ pub enum Form {
     Shade,
     /// Bare bulb: signs, bulkheads, street lights. Shines everywhere.
     Bulb,
+    /// A bulb whose fixture turned out to have a flat shade over it. Only the picture knows
+    /// this one (lamps::drawn). To the rules it is a bare bulb.
+    Hood,
     /// Light of something that is drawn elsewhere: a vending machine, screens.
     Glow,
 }
@@ -178,8 +184,8 @@ pub struct Lamp {
 }
 impl Lamp {
     /// Share of the light that leaves the lamp towards a point. Shades keep it
-    /// off the ceiling and off the upper part of the walls. The same formula is
-    /// in lighting.glsl.
+    /// off the ceiling and off the upper part of the walls. That is what guards
+    /// see by. The picture knows more about every kind of lamp: `lamps::sends`.
     pub fn towards(&self, p: V) -> f32 {
         if self.form == Form::Bulb {
             return 1.;
@@ -304,6 +310,7 @@ pub fn level() -> &'static Level {
         midway::people(&mut l);
         hearth::kindle(&mut l);
         motor::park(&mut l);
+        plans::change(&mut l);
         backrooms::build(&mut l);
         airways::build(&mut l);
         loads::build(&mut l);
@@ -872,41 +879,22 @@ fn undercity(l: &mut Level) {
     l.wall(Brick, Z, -28.15, (0.3, 13.), (y, -0.02), 0.3, c, &[]);
     l.wall(Brick, Z, -24.85, (0.3, 13.), (y, -0.02), 0.3, c, &[]);
 
-    // Station hall: a wide platform and a flooded track bed. It stays west of
-    // x = -19 because the cooling stacks reach far below street level.
-    l.slab(Tile, [-38., -25., -30., 0.5], y, 0.5, &[]);
-    l.slab(Concrete, [-25., -19., -30., 0.5], -7.2, 0.5, &[]);
+    // Station hall: a wide platform and a flooded track, with a tunnel at either end. It stays
+    // west of x = -19 because the cooling stacks reach far below street level. The floors, the
+    // columns, the track and the carriage are in rooms/plan_under.rs.
     l.slab(Concrete, [-38., -30., -30., 0.5], -0.6, 0.4, &[]);
-    // The vertical face below the platform edge.
-    l.solid(Concrete, V(-25.2, -7.2, -30.), V(-25., y - 0.5, 0.5));
-    l.pools.push((V(-25., -7.2, -30.), V(-19., -6.75, 0.5)));
-    // Rubble steps so nobody is trapped in the water.
-    l.stairs(Concrete, V(-23.95, -7.2, -27.), X * -1., 2., 3, 0.3, 0.35);
-    l.stairs(Concrete, V(-23.95, -7.2, -2.), X * -1., 2., 3, 0.3, 0.35);
+    l.pools.push((V(-24.4, -7.2, -39.6), V(-19.2, plans::under::FLOOD, 12.6)));
     l.wall(Brick, Z, -38., (-30., 0.5), (y, -1.), 0.4, c, &[]);
     l.wall(Brick, Z, -19., (-30., 0.5), (-7.2, -1.), 0.4, c, &[]);
     l.wall(Brick, X, 0.5, (-38., -28.), (y, -1.), 0.4, c, &[]);
-    l.wall(Brick, X, 0.5, (-25., -19.), (-7.2, -1.), 0.4, c, &[]);
+    // The openings of the tunnels, 4.65 m high.
+    let portal = gap(-21.6, 4.8, 4.65);
+    l.wall(Brick, X, 0.5, (-25., -19.), (-7.2, -1.), 0.4, c, &[portal]);
     l.wall(Brick, X, -30., (-38., -19.), (-7.2, -1.), 0.4, c, &[
         // The base of this wall is the track bed, 1.2 m below the platform.
         Hole { at: -26., w: 1.6, sill: 1.2, h: 2.5, fill: Fill::Door(Lock::Free) },
+        gap(-21.55, 4.7, 4.65),
     ]);
-    for z in [-24., -18., -12., -6.] {
-        l.put(Tile, -31., y, z, V(0.8, 5., 0.8));
-    }
-    // A carriage that never left. Walk through it or over it.
-    l.solid(Steel, V(-23.8, -6.3, -21.), V(-20.6, -6.1, -7.));
-    l.solid(Steel, V(-23.8, -3.7, -21.), V(-20.6, -3.5, -7.));
-    for x in [-23.75, -20.65] {
-        l.wall(Steel, Z, x, (-21., -7.), (-6.1, -3.7), 0.1, c, &[
-            gap(-18., 1.6, 2.2),
-            gap(-10., 1.6, 2.2),
-            window(-14., 4., 0.9, 1.1),
-        ]);
-    }
-    for z in [-16.5, -14., -11.5] {
-        l.put(Seat, -21.1, -6.1, z, V(0.7, 0.5, 1.6));
-    }
     l.item(Item::Shard, -22.2, -6.1, -20.2, 0);
     l.item(Item::Note, -22.2, -6.1, -8., 0);
     // Somebody hid this where only a climber finds it.
@@ -915,9 +903,6 @@ fn undercity(l: &mut Level) {
     l.item(Item::Supplies, -36.8, y, -1., 0);
     // Someone lives here now.
     l.put(Bed, -36.8, y, -5., V(1., 0.4, 2.));
-    l.put(Bed, -36.8, y, -9., V(1., 0.4, 2.));
-    l.put(Machine, -37., y, -14., V(1.2, 2., 2.2));
-    l.put(Stall, -34., y, -20., V(2.6, 1.1, 1.2));
     l.zone("MERIDIAN STATION", [-38., -19., -30., 13.], (-9., -1.), 0.9, 0.06);
     l.lamps([-38., -25., -30., 0.5], (-8., -1.4), (2, 3), 0xffa85c, 0.8, 9.5, c);
     l.lamps.push(Lamp {
@@ -932,9 +917,7 @@ fn undercity(l: &mut Level) {
         flicker: 0.,
     });
 
-    // Maintenance corridor: north, then east under the yard.
-    l.slab(Concrete, [-28., -24., -44., -30.], y, 0.4, &[]);
-    l.slab(Concrete, [-24., -18., -44., -40.], y, 0.4, &[]);
+    // Maintenance corridor: north, then east under the yard. Its floor is in rooms/plan_works.rs.
     l.wall(Brick, Z, -28., (-44., -30.), (y, -1.), 0.3, c, &[]);
     l.wall(Brick, Z, -24., (-40., -30.), (y, -1.), 0.3, c, &[]);
     l.wall(Brick, X, -44., (-28., -18.), (y, -1.), 0.3, c, &[]);
@@ -943,25 +926,14 @@ fn undercity(l: &mut Level) {
         l.solid(Pipe, V(-27.8, -2.4, z), V(-24.2, -2.1, z + 0.3));
     }
     l.zone("MAINTENANCE", [-28., -18., -44., -30.], (-7., -1.), 0.5, 0.);
-    l.lamps([-28., -24., -44., -30.], (-6.2, -1.3), (1, 2), 0xffb469, 0.7, 7., c);
-    l.lamps([-24., -18., -44., -40.], (-6.2, -1.3), (1, 1), 0xffb469, 0.7, 7., c);
     l.item(Item::Cell, -27.2, y, -43., 0);
 
-    // Generator hall. Two turbines, a flooded sump and the main switch.
-    l.slab(Concrete, [-18., 12., -56., -36.], y, 0.4, &[[6., 11., -44., -38.]]);
-    l.slab(Concrete, [6., 11., -44., -38.], -6.8, 0.4, &[]);
-    l.pools.push((V(6., -6.8, -44.), V(11., -6.2, -38.)));
+    // Generator hall. The floor, the turbines, the sump and the cabin are in rooms/plan_under.rs.
+    l.pools.push((V(6., -7.2, -44.), V(11., -6.62, -38.)));
     l.wall(Concrete, Z, -18., (-56., -36.), (y, -0.1), 0.4, c, &[door(-42., Lock::Staff)]);
     l.wall(Concrete, Z, 12., (-56., -36.), (y, -0.1), 0.4, c, &[door(-54., Lock::Free)]);
     l.wall(Concrete, X, -36., (-18., 12.), (y, -0.1), 0.4, c, &[]);
     l.wall(Concrete, X, -56., (-18., 12.), (y, -0.1), 0.4, c, &[door(-15., Lock::Staff)]);
-    for x in [-9., 0.] {
-        l.put(Machine, x, y, -47., V(3.6, 2.8, 8.));
-        l.put(Pipe, x, -3.2, -47., V(0.7, 3.1, 0.7));
-    }
-    // Catwalk along the west wall, two metres and a bit above the floor.
-    l.solid(Grid, V(-17.8, -3.3, -55.8), V(-15.6, -3.2, -45.));
-    l.solid(Rail, V(-15.66, -3.2, -55.8), V(-15.6, -2.1, -45.));
     l.put(Machine, -16.6, y, -44.2, V(1.6, 1.3, 1.4));
     l.device(Gadget::Generator, V(3.6, y + 1.2, -36.4), 0, c);
     l.device(Gadget::Breaker, V(-17.7, y + 1.3, -38.), 0, c);
@@ -1248,16 +1220,19 @@ fn lobby(l: &mut Level) {
     for x in [-12., -6.6, 6.6, 12.] {
         l.put(Marble, x, y, -40., V(0.8, 4.3, 0.8));
     }
-    // Reception and the scanner gates in front of it.
-    l.put(Desk, 0., y, -43.6, V(5., 1.1, 0.9));
+    // Reception: a raised front that visitors lean on, and a desk behind it. In front of it
+    // the gates. Everything around them is in rooms/plan_lobby.rs.
+    l.put(Desk, 0., y, -43.34, V(5.6, 1.12, 0.38));
+    l.put(Desk, 0., y, -43.84, V(5., 0.76, 0.62));
     for x in [-2.6, -0.9, 0.9, 2.6] {
-        l.put(Machine, x, y, -37.4, V(0.22, 1.25, 1.5));
+        l.put(Machine, x, y, -37.4, V(0.26, 1.02, 1.6));
     }
     for x in [-15.5, 15.5] {
         l.put(Planter, x, y, -36., V(3., 0.6, 1.2));
-        l.put(Seat, x, y, -40.5, V(1.85, 0.7, 0.85));
-        // The western one makes room for the ventilation shaft (airways.rs).
-        l.put(Seat, if x < 0. { -15.2 } else { x }, y, -43.5, V(1.85, 0.7, 0.85));
+    }
+    // Clients wait on leather. The western corner leaves room for the ventilation shaft (airways.rs).
+    for (x, z) in [(-15.5, -40.5), (-15.2, -43.5)] {
+        l.put(Seat, x, y, z, V(1.85, 0.7, 0.85));
     }
     l.lamps([-18., 18., -46., -34.], span, (4, 2), 0xf2f6ff, 1., 9., c);
     l.lamps([-6., 6., -58., -46.], (y, 24.6), (1, 1), 0x9fdcff, 1.2, 16., c);
@@ -1391,12 +1366,7 @@ fn labs(l: &mut Level) {
         crawl(-8.4, true),
         crawl(8.4, true),
     ]);
-    for x in [-14., -9.5, -5., 5., 9.5, 14.] {
-        l.put(Bed, x, y, -38., V(1., 0.75, 2.2));
-        l.put(Machine, x + 1.1, y, -37., V(0.6, 1.7, 0.6));
-    }
-    l.put(Machine, 0., y, -39., V(2.2, 2.4, 2.2));
-    l.lamps([-18., 18., -46., -34.], span, (4, 2), 0xdff2ff, 1.15, 9., c);
+    // The chairs, the scanner and the lamps above them: src/rooms/gear.rs and plan_labs.rs.
     l.cam(V(17.5, 12.45, -44.2), V(-1., -0.25, 0.6), c);
     l.item(Item::Cell, -14., y + 0.75, -38., 0);
 
@@ -1412,28 +1382,12 @@ fn labs(l: &mut Level) {
     for z in [-54., -50.] {
         l.wall(Panel, X, z, (-18., -12.), span, 0.2, c, &[]);
     }
-    for z in [-57., -53., -49.] {
-        l.put(Bed, -17., y, z, V(1., 0.45, 2.));
-    }
     l.device(Gadget::Cells, V(-9.3, y + 1.3, -47.4), 0, c);
-    l.lamps([-12., -9., -58., -46.], span, (1, 2), 0xdff2ff, 0.7, 7., c);
-    // The pod of the Retriever at the end of the corridor: open at the front, and
-    // dressed up in fittings.rs. Its plug is on the side.
-    let k = hunter::KENNEL;
-    for (low, high) in [
-        (V(-0.55, 0., -0.57), V(0.55, 2.5, -0.42)),
-        (V(-0.55, 0., -0.42), V(-0.45, 2.5, 0.38)),
-        (V(0.45, 0., -0.42), V(0.55, 2.5, 0.38)),
-        (V(-0.45, 2.38, -0.42), V(0.45, 2.5, 0.38)),
-    ] {
-        l.solid(Steel, k + low, k + high);
-    }
-    l.device(Gadget::Kennel, k + V(0.62, 1.3, 0.12), 0, c);
+    // The plug of the Retriever. It sleeps in the cabinet beside it, see src/rooms/gear.rs.
+    l.device(Gadget::Kennel, hunter::KENNEL + V(0.62, 1.3, 0.12), 0, c);
     l.item(Item::Note, -9.6, y, -57.2, 10);
     l.item(Item::Blueprint, -11.8, y, -56.4, 0);
-    for z in [-58., -54., -50.] {
-        l.lamps([-18., -12., z, z + 4.], span, (1, 1), 0xbfd8ff, 0.5, 6., c);
-    }
+    // Bunks, hatches, the desk of the guard: src/rooms/gear.rs.
 
     // Clean lab (east): the consent dossier.
     l.wall(Panel, X, -46., (9., 18.), span, 0.2, c, &[vent(16.), crawl(16.2, true)]);
@@ -1442,21 +1396,21 @@ fn labs(l: &mut Level) {
         door(-48., Lock::Staff),
         window(-54., 6., 0.9, 2.2),
     ]);
-    l.put(Desk, 13.5, y, -52., V(1.4, 0.9, 5.));
-    l.put(Rack, 17.4, y, -56.4, V(0.8, 2.2, 2.));
-    l.item(Item::Evidence, 13.5, y + 0.9, -53., 1);
+    // Two rooms: in the southern one they sign, from the northern one somebody watches through the
+    // mirror (Gear::Mirror stands in its hole).
+    l.wall(Panel, X, -49.4, (9., 18.), span, 0.2, c, &[
+        Hole { at: 12.6, w: 3.2, sill: 0.95, h: 1.15, fill: Fill::Open },
+        gap(16.9, 1.2, 2.5),
+        crawl(16.2, false),
+    ]);
+    l.item(Item::Evidence, 13.5, y + 1.06, -53., 1);
     l.item(Item::Supplies, 17.3, y, -47., 0);
-    l.lamps([9., 18., -58., -46.], span, (1, 2), 0xe8fbff, 1.1, 8., c);
 
     // The corridor door to this room is sealed. The chemical store next to it
     // shares a duct. Inside: what is left of Project NULL.
-    l.put(Bed, -8., y, -66., V(1.1, 0.8, 2.3));
-    l.put(Machine, -10.6, y, -69., V(2., 2.2, 1.));
-    l.put(Core, -5.4, y, -69., V(0.8, 2.6, 0.8));
-    l.item(Item::Note, -8., y + 0.8, -65.4, 5);
+    l.item(Item::Note, -8., y + 0.62, -65.4, 5);
     l.item(Item::Shard, -10.8, y, -67.6, 0);
     l.item(Item::Shard, -5.6, y, -63.2, 0);
-    l.lamps([-12., -4., -69.9, -62.], span, (1, 1), 0xff86ab, 0.6, 7., c);
     l.zones.insert(0, Zone {
         name: "PROJECT NULL",
         min: V(-12., 9.8, -70.),
@@ -1464,7 +1418,6 @@ fn labs(l: &mut Level) {
         echo: 0.3,
         open: 0.,
     });
-    l.put(Rack, -1.8, y, -69.2, V(3., 2.2, 0.8));
     l.device(Gadget::Breaker, V(5.7, y + 1.3, -66.), 0, c);
     l.item(Item::Ammo, 12.4, y, -68.6, 0);
 }
@@ -1474,21 +1427,14 @@ fn archive(l: &mut Level) {
     use Kind::*;
     let (y, top, c) = (15., 19.6, Circuit::Archive);
     let span = (y, top);
-    for x in [-15., -11.5, -8., 8., 11.5, 15.] {
-        l.put(Rack, x, y, -42.2, V(1.1, 2.4, 4.));
-        l.put(Rack, x, y, -36.8, V(1.1, 2.4, 3.4));
-    }
-    l.lamps([-18., 18., -46., -34.], span, (4, 2), 0x59d6ff, 0.55, 8., c);
+    // Cabinets, desks, the core and the lamps: src/rooms/gear.rs and plan_archive.rs.
     l.cam(V(0., 17.45, -35.6), V(0., -0.25, -1.), c);
 
     l.wall(Steel, X, -46., (-18., -9.), span, 0.2, c, &[crawl(-16.2, false)]);
     l.wall(Steel, X, -58., (-18., -9.), span, 0.2, c, &[vent(-16.), crawl(-16.2, false)]);
     l.wall(Steel, Z, -9., (-58., -46.), span, 0.2, c, &[door(-52., Lock::Free)]);
-    l.put(Desk, -16.6, y, -52., V(1.2, 0.8, 5.));
-    l.put(Desk, -12.6, y, -50., V(1., 0.8, 2.4));
     l.item(Item::Note, -16.6, y + 0.8, -50.6, 6);
     l.item(Item::Cell, -17., y, -47., 0);
-    l.lamps([-18., -9., -58., -46.], span, (1, 2), 0x7fdcff, 0.7, 8., c);
 
     // The archive core (east). Broadcast from here to ruin Voss without a kill.
     l.wall(Steel, X, -46., (9., 18.), span, 0.2, c, &[crawl(11., true)]);
@@ -1498,17 +1444,11 @@ fn archive(l: &mut Level) {
         window(-56., 2.6, 0.9, 2.2),
         window(-48., 2.6, 0.9, 2.2),
     ]);
-    l.put(Core, 15.6, y, -52., V(2.4, 3.6, 2.4));
-    l.put(Desk, 12.8, y, -52., V(0.8, 1.05, 1.8));
     l.device(Gadget::Broadcast, V(12.8, y + 1.2, -52.), 0, c);
     l.item(Item::Shard, 17., y, -57., 0);
-    l.lamps([9., 18., -58., -46.], span, (1, 2), 0x8ff0ff, 0.9, 8., c);
-
-    l.put(Machine, -8., y, -68.6, V(5., 2.4, 1.6));
     // On the cabinet at the end of the aisle between the forgotten memories.
     l.item(Item::Note, 2.28, y + 1.13, -69.34, 19);
     l.device(Gadget::Breaker, V(5.7, y + 1.3, -66.), 0, c);
-    l.put(Machine, 10., y, -68.6, V(4., 2.4, 1.6));
     l.item(Item::Ammo, 7., y, -63.4, 0);
 }
 
@@ -1530,7 +1470,7 @@ fn garden(l: &mut Level) {
     for x in [-10.5, 10.5] {
         l.put(Seat, x, y, -40., V(0.9, 0.45, 2.));
     }
-    l.lamps([-18., 18., -46., -34.], span, (4, 2), 0xffe9c4, 0.75, 9., c);
+    // All the lamps of this storey and the smaller furniture are in rooms/plan_garden.rs.
     l.cam(V(2.6, 22.45, -44.6), V(-0.3, -0.25, 1.), c);
     l.item(Item::Shard, -16.8, y, -40., 0);
 
@@ -1542,12 +1482,12 @@ fn garden(l: &mut Level) {
         window(-54., 6., 0.3, 2.8),
     ]);
     l.put(Desk, -13.6, y, -52.4, V(2., 0.78, 7.));
-    for z in [-55., -52.4, -49.8] {
+    for z in [-54.95, -53.25, -51.55, -49.85] {
         l.put(Seat, -12., y, z, V(0.6, 0.5, 0.6));
         l.put(Seat, -15.2, y, z, V(0.6, 0.5, 0.6));
     }
+    l.put(Seat, -13.6, y, -56.45, V(0.6, 0.5, 0.6));
     l.item(Item::Note, -13.6, y + 0.78, -50., 7);
-    l.lamps([-18., -9., -58., -46.], span, (1, 2), 0xffdcae, 0.85, 8., c);
 
     // Bar (east).
     l.wall(Wood, X, -46., (9., 18.), span, 0.2, c, &[gap(13., 3., 3.), crawl(16.2, false)]);
@@ -1555,13 +1495,12 @@ fn garden(l: &mut Level) {
     l.wall(Wood, Z, 9., (-58., -46.), span, 0.2, c, &[gap(-52., 6., 3.2)]);
     l.put(Desk, 16., y, -52., V(0.9, 1.1, 6.));
     l.put(Rack, 17.5, y, -52., V(0.5, 2.2, 6.));
-    for z in [-54., -52., -50.] {
+    for z in [-54.4, -53.2, -52., -50.8, -49.6] {
         l.put(Seat, 14.9, y, z, V(0.45, 0.7, 0.45));
     }
     l.item(Item::Supplies, 17., y, -56.4, 0);
     l.item(Item::Credits, 16., y + 1.1, -50., 0);
     l.item(Item::Note, 15.9, y + 1.1, -52.4, 11);
-    l.lamps([9., 18., -58., -46.], span, (1, 2), 0xffb0c8, 0.7, 8., c);
 
     l.put(Bed, -10.8, y, -68., V(1., 0.5, 2.));
     l.put(Bed, -5.4, y, -68., V(1., 0.5, 2.));
@@ -1579,16 +1518,18 @@ fn garden(l: &mut Level) {
     for x in [-2.45, 2.45] {
         l.solid(Rail, V(x - 0.03, y, -33.3), V(x + 0.03, y + 1.1, -21.));
     }
-    for x in [-2., 2.] {
+    // The strips of light under both handrails. Three on each side, so that they leave a row
+    // of streaks on the wet bridge and not two spots.
+    for (x, z) in [(-2.3, -23.), (2.3, -23.), (-2.3, -27.1), (2.3, -27.1), (-2.3, -31.2), (2.3, -31.2)] {
         l.lamps.push(Lamp {
-            p: V(x, 21.2, -27.),
+            p: V(x, 21.1, z),
             color: 0x9fe6ff,
-            reach: 8.,
-            power: 0.5,
+            reach: 6.5,
+            power: 0.30,
             circuit: c,
             min: V(-6., 19., -34.),
-            max: V(6., 26., -20.),
-            form: Form::Bulb,
+            max: V(6., 26., -17.),
+            form: Form::Tube,
             flicker: 0.,
         });
     }
@@ -1646,23 +1587,16 @@ fn penthouse(l: &mut Level) {
     ]);
     l.wall(Wood, Z, -3., (-64., -58.), span, 0.2, c, &[]);
     l.wall(Steel, Z, 5., (-64., -58.), span, 0.3, c, &[]);
-    l.put(Seat, -8.8, y, -47., V(0.85, 0.7, 1.85));
-    l.put(Desk, -6.8, y, -44.4, V(1.2, 0.4, 1.2));
-    l.put(Seat, 8.4, y, -46.5, V(1.85, 0.7, 0.85));
-    l.put(Planter, 9.6, y, -43.2, V(1.4, 0.6, 1.));
+    // The rest of the furniture is in rooms/plan_penthouse.rs.
     // Bedroom with the neural cradle that keeps Voss young.
     l.put(Bed, -8.6, y, -62.55, V(2.2, 0.55, 2.4));
-    l.put(Core, -4.2, y, -62.6, V(1., 2.2, 1.));
-    l.item(Item::Shard, -10.2, y, -59.2, 0);
+    l.put(Core, -6.62, y, -63.1, V(0.9, 2.2, 0.9));
+    l.item(Item::Shard, -10.2, y, -59.0, 0);
     // Study: the encryption key.
     l.put(Desk, 1., y, -62., V(2.4, 0.78, 1.));
-    l.put(Rack, 3.9, y, -63.3, V(1.8, 2.3, 0.6));
     l.item(Item::Evidence, 1.5, y + 0.78, -62., 2);
     l.item(Item::Note, 0.3, y + 0.78, -62., 8);
     l.item(Item::Supplies, 10.2, y + 0.5, -62.7, 0);
-    l.lamps([-11., 11., -58., -42.], span, (3, 2), 0xffe2b8, 0.85, 9., c);
-    l.lamps([-11., -3., -64., -58.], span, (1, 1), 0xffc7a0, 0.7, 7., c);
-    l.lamps([-3., 5., -64., -58.], span, (1, 1), 0xffe2b8, 0.7, 7., c);
     l.lamps([5., 11., -64., -58.], span, (1, 1), 0xff5a50, 0.7, 7., c);
     l.zone("PENTHOUSE", [-11., 11., -64., -42.], (24.8, 29.8), 0.45, 0.05);
 
@@ -1681,11 +1615,11 @@ fn penthouse(l: &mut Level) {
             p: V(x, 27.6, z),
             color: 0xbfe0ff,
             reach: 10.,
-            power: 0.7,
+            power: 1.7,
             circuit: c,
             min: V(-18.2, 24.8, -70.2),
             max: V(18.2, 30., -33.),
-            form: Form::Bulb,
+            form: Form::Shade,
             flicker: 0.,
         });
     }

@@ -139,7 +139,7 @@ pub fn populate(l: &mut Level) {
     add(Look::Executive(6), o, &[(14.6, -57.)], (-0.2, 1.), 90., Talk);
     add(Look::Executive(7), o, &[(13.2, -56.6)], (0.6, 0.6), 90., Idle);
     // The better sort of guest, among the plants.
-    for (i, (x, z, fx, fz)) in [(-4.6, -36.9, 1., 0.3), (-3.4, -36.4, -1., -0.2), (5.2, -36.6, 0.4, 1.), (6.4, -37.2, -0.6, 1.)]
+    for (i, (x, z, fx, fz)) in [(-4.6, -36.9, 1., 0.3), (-3.4, -36.4, -1., -0.2), (5.2, -36.6, 0.4, 1.), (6.4, -36.9, -0.6, 1.)]
         .into_iter()
         .enumerate()
     {

@@ -23,6 +23,19 @@ pub(super) mod skin {
     pub const TREAD: f32 = 8.;
     pub const PLATE: f32 = 9.;
     pub const LEATHER: f32 = 10.;
+    /// The dullness of CARPET that is earth in a planter.
+    pub const EARTH: f32 = 2.2;
+    /// The dullness of PLATE that is galvanised sheet instead of painted steel.
+    pub const ZINC: f32 = 2.2;
+    /// Tiles come in several makes, which are added to the dullness of TILES. Without one they
+    /// are ten centimetres square. The names of the sizes are in masonry.glsl.
+    pub const METRO: f32 = 10.;
+    pub const NARROW: f32 = 20.;
+    pub const SQUARE: f32 = 30.;
+    pub const PLATES: f32 = 40.;
+    pub const TINY: f32 = 50.;
+    /// The same for a floor of MOSAIC: slabs of terrazzo.
+    pub const TERRAZZO: f32 = 10.;
     pub const RIBBED: f32 = 11.;
     /// A room behind glass. The tint is the colour of the light inside.
     pub const WINDOW: f32 = 19.;
@@ -33,11 +46,10 @@ pub(super) mod skin {
     pub const LEAF: f32 = 23.;
     pub const SHELF: f32 = 24.;
     pub const PLASMA: f32 = 25.;
-    pub const GLASS: f32 = 26.;
     pub const WATER: f32 = 27.;
     /// Shines without power: status lights with a battery, holograms, fire.
     pub const FLARE: f32 = 28.;
-    /// Dust in the light below a lamp.
+    /// Haze around a lamp in low quality (`halos` in hall.rs).
     pub const BEAM: f32 = 29.;
 }
 use skin::*;
@@ -53,7 +65,7 @@ const TRIM: Paint = Paint(PLATE, 0x2f363f, 0.8);
 
 /// Edge length of a chunk, and the largest piece of a face, in metres. Pieces
 /// are small so that each gets the shelter of the place it is in.
-const CHUNK: f32 = 7.;
+pub(super) const CHUNK: f32 = 7.;
 const PIECE: f32 = 3.;
 
 pub(super) type Key = (i32, i32, i32);
@@ -81,9 +93,20 @@ pub(super) struct Builder {
     pub busy: Vec<Block>,
     /// What is built now is so small that it only has to be drawn from nearby.
     pub fine: bool,
+    /// It is even thinner than a finger: screws, wires, leaves on the ground.
+    pub tiny: bool,
+    /// Where people walk, once scraps.rs has worked it out.
+    pub traces: Option<traces::Traces>,
+    /// Drinking glasses, which are drawn after everything solid (rooms/stemware.rs).
+    pub clear: HashMap<Key, Cell>,
 }
-/// Added to the storey of a chunk that holds such small things.
+/// Added to the storey of a chunk that holds such small things, twice for the tiny ones, and three
+/// times for what is blended over the rest (prints.rs).
 pub(super) const FINE: i32 = 300;
+/// The storey of a chunk, and how far away it is still drawn: for ever, or only from nearby.
+pub(super) fn reach(key: i32) -> (i32, f32) {
+    ((key + 1).rem_euclid(FINE) - 1, [f32::INFINITY, 24., 9., 24.][((key + 1) / FINE) as usize])
+}
 
 /// Number of the storey a height belongs to: -1 undercity, 0 street level...
 pub(super) fn storey(y: f32) -> i32 {
@@ -91,15 +114,18 @@ pub(super) fn storey(y: f32) -> i32 {
     if y < -0.2 {
         return -1;
     }
-    FLOOR.iter().rposition(|f| y >= f - 0.45).unwrap_or(0) as i32
+    // Ceilings hang 40 cm below the next floor. What is fixed to them belongs to the room below:
+    // a chunk that reaches through a ceiling is drawn on both sides of it.
+    FLOOR.iter().rposition(|f| y >= f - 0.402).unwrap_or(0) as i32
 }
 /// 0 under the open sky, 1 deep indoors.
-fn shelter(p: V) -> f32 {
+pub(super) fn shelter(p: V) -> f32 {
     1. - level().zones.iter().find(|z| z.holds(p)).map_or(1., |z| z.open)
 }
 /// Does the light of the room show on this kind of surface at all?
-fn takes_light(skin: f32) -> bool {
-    skin < GLOW || matches!(skin, SCREEN | LEDS | LEAF | SHELF)
+pub(super) fn takes_light(skin: f32) -> bool {
+    // Nor on drinking glasses, whose number is behind those of prints.rs.
+    skin < GLOW || (prints::PRINT..looks::VESSEL).contains(&skin) || matches!(skin, SCREEN | LEDS | LEAF | SHELF)
 }
 fn square(x: f32) -> i32 {
     (x / 4.).floor() as i32
@@ -124,16 +150,16 @@ impl Builder {
         }
         b
     }
-    fn covered(&self, p: V) -> bool {
+    pub fn covered(&self, p: V) -> bool {
         self.solids
             .get(&(square(p.0), square(p.2)))
             .is_some_and(|list| list.iter().any(|b| b.holds(p)))
     }
     /// The chunk around a point, grown to include a box.
-    fn cell(&mut self, at: V, low: V, high: V) -> &mut Cell {
+    pub fn cell(&mut self, at: V, low: V, high: V) -> &mut Cell {
         let key = (
             (at.0 / CHUNK).floor() as i32,
-            storey(at.1) + if self.fine { FINE } else { 0 },
+            storey(at.1) + if self.tiny { FINE * 2 } else if self.fine { FINE } else { 0 },
             (at.2 / CHUNK).floor() as i32,
         );
         let c = self.cells.entry(key).or_insert_with(|| Cell {
@@ -150,7 +176,7 @@ impl Builder {
     /// One rectangular face with corner `p`, edges `u` and `v`, normal `n`.
     /// `finish` picks the paint from how sheltered a piece is, and from a point
     /// just in front of it.
-    fn face(&mut self, p: V, u: V, v: V, n: V, finish: &dyn Fn(f32, V) -> Paint) {
+    pub fn face(&mut self, p: V, u: V, v: V, n: V, finish: &dyn Fn(f32, V) -> Paint) {
         let count = |edge: V| (edge.len() / PIECE).ceil().max(1.) as i32;
         let (nu, nv) = (count(u), count(v));
         let (du, dv) = (u * (1. / nu as f32), v * (1. / nv as f32));
@@ -162,7 +188,10 @@ impl Builder {
                 let inner = |s: f32, t: f32| {
                     self.covered(mid + du * (s * 0.48) + dv * (t * 0.48) + n * 0.012)
                 };
-                if inner(0., 0.) && inner(1., 1.) && inner(1., -1.) && inner(-1., 1.) && inner(-1., -1.) {
+                // The corners and the middle are not enough: a cabinet between two walls covers
+                // all of them, and the wall behind it would have a hole.
+                let spots = [0., 1., -1., 0.5, -0.5];
+                if spots.iter().all(|s| spots.iter().all(|t| inner(*s, *t))) {
                     continue;
                 }
                 let at = mid + n * 0.2;
@@ -172,7 +201,10 @@ impl Builder {
                 let low = V(a.0.min(end.0), a.1.min(end.1), a.2.min(end.2));
                 let high = V(a.0.max(end.0), a.1.max(end.1), a.2.max(end.2));
                 let rims = self.rims(p, (u, v), n, a, (du, dv));
-                let Cell { batch, patches, .. } = self.cell(at, low, high);
+                // The top of something below a ceiling still belongs to the room it hangs in, and a
+                // ceiling to the room below it.
+                let height = mid.1 + if n.1 < -0.5 { -0.2 } else { n.1 * 0.003 };
+                let Cell { batch, patches, .. } = self.cell(V(at.0, height, at.2), low, high);
                 if takes_light(skin) {
                     let step = bake::spacing(shade);
                     patches.push(Patch {
@@ -217,7 +249,7 @@ impl Builder {
         })
     }
     /// All six faces of a box, painted by their direction and shelter.
-    fn sides(&mut self, low: V, high: V, finish: &dyn Fn(V, f32, V) -> Paint) {
+    pub fn sides(&mut self, low: V, high: V, finish: &dyn Fn(V, f32, V) -> Paint) {
         let size = high - low;
         // For bouncing light the whole box has the colour of its largest sides.
         let broad = if size.1 < size.0.min(size.2) { Y } else if size.0 < size.2 { X } else { Z };
@@ -259,7 +291,7 @@ impl Builder {
     }
     pub fn rod(&mut self, a: V, b: V, r: f32, skin: f32, tint: u32) {
         let size = (b - a).abs() + V(r, r, r) * 2.;
-        self.round((a + b) * 0.5, size, skin, |batch| tube(batch, a, b, r, r, tint, 12));
+        self.round((a + b) * 0.5, size, skin, |batch| carpenter::bar(batch, (a, b), (r, r), Paint(skin, tint, 1.), 12, true));
     }
     /// Lit letters from their upper left corner. `right` is the reading direction, and
     /// `size` a seventh of the height. Signs that tools/draw_signs.py knows become real
@@ -304,7 +336,7 @@ impl Builder {
 }
 
 /// Paint for structural materials, by storey and by indoors or out.
-fn structure(kind: Kind, n: V, p: V, shade: f32) -> Paint {
+pub(super) fn structure(kind: Kind, n: V, p: V, shade: f32) -> Paint {
     let level = storey(p.1);
     let outside = shade < 0.5;
     if level::homes::inside(p) {
@@ -333,8 +365,8 @@ fn structure(kind: Kind, n: V, p: V, shade: f32) -> Paint {
         Kind::Carpet if n.1 > 0.5 => Paint(CARPET, 0x34465a, 1.),
         Kind::Wood if n.1 > 0.5 => Paint(WOOD, 0x5c3f2b, 0.7),
         Kind::Wood => Paint(WOOD, 0x6d4a33, 0.8),
-        Kind::Tile if level < 0 && n.1.abs() < 0.5 => Paint(TILES, 0x8d9a94, 0.8),
-        Kind::Tile if level < 0 => Paint(MOSAIC, 0x6e736c, 0.9),
+        Kind::Tile if level < 0 && n.1.abs() < 0.5 => Paint(TILES, 0x8d9a94, METRO + 0.8),
+        Kind::Tile if level < 0 => Paint(MOSAIC, 0x6e736c, TERRAZZO + 0.9),
         Kind::Tile => Paint(MOSAIC, 0x838c8e, 0.55),
         Kind::Brick => Paint(BRICK, 0x5f4c42, 1.),
         Kind::Grid => Paint(TREAD, 0x4a525c, 0.9),
@@ -375,9 +407,13 @@ pub(super) fn scenery(l: &Level) -> Builder {
     // The solid pieces are among the boxes below.
     // Leaves let too much through to count as a box.
     let shades = |t: &&clutter::Thing| {
-        !t.item.solid() && t.item.size().1 > 0.25 && matches!(t.fit, clutter::Fit::Free)
+        // Nor does a lampshade stand in the way of its own light.
+        !t.item.solid() && !t.item.set() && !t.item.airy() && t.item.size().1 > 0.25 && t.item.shine().is_none() && matches!(t.fit, clutter::Fit::Free)
     };
     for t in l.things.iter().filter(shades) {
+        if looks::airy(&mut b, t) {
+            continue;
+        }
         let s = t.bounds();
         let h = V(s.h.0 * 0.85, s.h.1 * 0.95, s.h.2 * 0.85);
         b.solids_for_light.push(Solid::new(s.p - h, s.p + h, Paint(PLATE, 0x4a463f, 1.)));
@@ -396,6 +432,10 @@ pub(super) fn scenery(l: &Level) -> Builder {
                 }
                 _ => {}
             }
+            continue;
+        }
+        // A file in src/rooms may have a better idea of what this box is.
+        if looks::draws(&mut b, l, s) {
             continue;
         }
         match s.kind {
@@ -423,17 +463,16 @@ pub(super) fn scenery(l: &Level) -> Builder {
             Kind::Rail if s.h.0.min(s.h.2) < level::BANISTER + 0.002 => {}
             Kind::Rail if level::westside::inside(s.p) || level::midway::inside(s.p) => westfront::rail(&mut b, low, high),
             Kind::Rail => rail(&mut b, low, high),
-            Kind::Rack => rack(&mut b, low, high),
+            Kind::Rack => rack(&mut b, l, low, high),
             Kind::Desk => desk(&mut b, l, s),
             Kind::Seat => seat(&mut b, l, s),
             Kind::Planter => planter(&mut b, low, high),
             Kind::Machine => machine(&mut b, low, high),
-            Kind::Stall => {
-                stall(&mut b, low, high);
-                stall_sign(&mut b, l, low, high);
-            }
+            Kind::Stall => stall(&mut b, l, low, high),
+            // The roof of a stall: sheets of tin, see backstreet.rs.
+            Kind::Steel if backstreet::roof(s) => b.solids_for_light.push(Solid::new(low, high, Paint(PLATE, 0x4a4540, 1.))),
             Kind::Bed => bed(&mut b, low, high),
-            Kind::Core => core(&mut b, low, high),
+            Kind::Core => looks::trunk(&mut b, low, high),
             Kind::Pipe => pipe(&mut b, low, high),
             Kind::Duct => duct(&mut b, low, high),
             Kind::Beam => girder(&mut b, low, high),
@@ -450,9 +489,12 @@ pub(super) fn scenery(l: &Level) -> Builder {
     westfront::build(&mut b, l);
     eastfront::build(&mut b);
     midfront::build(&mut b);
-    fixtures(&mut b, l);
+    roofing::build(&mut b, l);
+    looks::build(&mut b, l);
+    fixtures::hang(&mut b, l, hung_from);
+    edges(&mut b);
     stairwell(&mut b);
-    kennel(&mut b);
+    looks::under::plant::pod(&mut b);
     outfit::build(&mut b);
     sheetmetal::build(&mut b);
     rigging::mounts(&mut b);
@@ -460,7 +502,9 @@ pub(super) fn scenery(l: &Level) -> Builder {
     plumes::openings(&mut b);
     plumes::camp(&mut b);
     looking_glass::dress(&mut b);
-    vigil(&mut b);
+    frames::build(&mut b);
+    garage::blocks(&mut b);
+    looks::under::plant::vigil(&mut b);
     curtain_rods(&mut b);
     picture_lamps(&mut b, l);
     signs(&mut b);
@@ -469,6 +513,7 @@ pub(super) fn scenery(l: &Level) -> Builder {
     flames::pipes(&mut b, l);
     wiring::run(&mut b, l);
     scraps::run(&mut b, l);
+    fixtures::spares(&mut b, l);
     b.fine = false;
     pave(&mut b, l);
     b
@@ -488,11 +533,9 @@ fn pave(b: &mut Builder, l: &Level) {
                 let low = V(s.p.0 - s.h.0 + step.0 * i as f32, 0., s.p.2 - s.h.2 + step.2 * j as f32);
                 let high = low + step;
                 let mut batch = Batch::default();
-                batch.color(0x344051, 1.);
-                batch.normal(0., 1., 0.);
-                batch.quad(low, Z * step.2, X * step.0);
+                paving::lay(&mut batch, low, high);
                 let shape = Shape::Flat { p: low, u: Z * step.2, v: X * step.0, n: Y, step: bake::spacing(0.) };
-                let patches = vec![Patch { first: 0, count: 4, shape }];
+                let patches = vec![Patch { first: 0, count: batch.count(), shape }];
                 b.cells.insert((index as i32 * 100 + i, STREET, j), Cell { batch, patches, low, high });
             }
         }
@@ -560,17 +603,13 @@ fn rail(b: &mut Builder, low: V, high: V) {
 }
 
 /// Server racks downstairs and in the archive, shelves everywhere else.
-fn rack(b: &mut Builder, low: V, high: V) {
+fn rack(b: &mut Builder, l: &Level, low: V, high: V) {
     let level = storey(low.1 + 0.1);
-    let home = level::homes::inside(low) || level::eastside::inside(low);
-    let front = if matches!(level, 0 | 2 | 3) && !home { LEDS } else { SHELF };
-    let tint = match level {
-        3 if !home => 0x57e4ff,
-        0 if !home => 0x8dff9a,
-        2 if !home => 0xbfe8ff,
-        _ => 0x8a6a4c,
-    };
-    let frame = if front == LEDS { DARK } else { Paint(WOOD, 0x4a3426, 0.9) };
+    if matches!(level, 0 | 2 | 3) && !level::homes::inside(low) && !level::eastside::inside(low) {
+        looks::servers(b, l, low, high);
+        return;
+    }
+    let frame = Paint(WOOD, 0x4a3426, 0.9);
     b.slab(low, V(high.0, low.1 + 0.08, high.2), frame);
     b.slab(V(low.0, high.1 - 0.06, low.2), high, frame);
     // Bays of about 60 cm along the longer side, with the equipment set back. At the ends
@@ -580,7 +619,7 @@ fn rack(b: &mut Builder, low: V, high: V) {
     let long = (high - low).dot(along);
     let n = (long / 0.62).round().max(1.);
     let inset = side * 0.03 + along * 0.01;
-    b.slab(low + Y * 0.08 + inset, high - Y * 0.06 - inset, Paint(front, tint, 1.));
+    b.slab(low + Y * 0.08 + inset, high - Y * 0.06 - inset, Paint(SHELF, 0x8a6a4c, 1.));
     for i in 0..=n as i32 {
         let p = low + along * ((long - 0.05) * i as f32 / n);
         b.slab(p, p + along * 0.05 + side * (high - low).dot(side) + Y * (high.1 - low.1), frame);
@@ -640,6 +679,10 @@ fn desk(b: &mut Builder, l: &Level, s: &Block) {
 }
 /// Monitors look at whoever sits closest.
 fn monitors(b: &mut Builder, l: &Level, s: &Block) {
+    // Unless somebody has laid the whole desk already, screens and all.
+    if l.things.iter().any(|t| t.item.set() && (t.p - (s.p + Y * s.h.1)).len() < 0.6) {
+        return;
+    }
     let (level, high) = (storey(s.p.1), s.p + s.h);
     let along = if s.h.0 > s.h.2 { X } else { Z };
     let side = if along == X { Z } else { X };
@@ -716,14 +759,13 @@ fn planter(b: &mut Builder, low: V, high: V) {
     ] {
         b.slab(p, q, shell);
     }
-    b.slab(low + inner, high - inner - Y * 0.07, Paint(CARPET, 0x2a1f17, 1.));
-    // Glow at the foot, a quiet guide through the dark garden.
-    b.slab(low - inner * 0.05 + Y * 0.02, V(high.0, low.1 + 0.055, high.2) + inner * 0.05, Paint(GLOW, if garden { 0xffc987 } else { 0x7fd6ff }, 1.));
+    b.slab(low + inner, high - inner - Y * 0.07, Paint(CARPET, 0x2a1f17, EARTH));
+    // A dark plinth, set forward by a finger, so that nobody's shoes and no mop reach the stone.
+    b.slab(low - inner * 0.08, V(high.0, low.1 + 0.055, high.2) + inner * 0.08, Paint(PLATE, 0x14161a, 0.8));
 }
 
 fn machine(b: &mut Builder, low: V, high: V) {
     let size = high - low;
-    let mid = (low + high) * 0.5;
     if size.0.min(size.2) < 0.3 {
         // Scanner gates in the lobby: a glass-thin arch leg with a light seam.
         b.slab(low, high, Paint(PLATE, 0x7d868f, 0.4));
@@ -733,105 +775,17 @@ fn machine(b: &mut Builder, low: V, high: V) {
         b.slab(V(a.0, low.1 + 0.1, low.2 + 0.1), V(z.0, high.1 - 0.13, low.2 + 0.13), seam);
         return;
     }
-    if size.2 > 7. {
-        // Turbines: a horizontal drum on a plinth, ringed with flanges.
-        let r = (size.0 * 0.5).min(size.1 * 0.5) - 0.05;
-        let axis = V(mid.0, high.1 - r, 0.);
-        b.slab(low, V(high.0, low.1 + 0.7, high.2), Paint(CONCRETE, 0x4d4b47, 1.));
-        let (a, z) = (axis + Z * (low.2 + 0.4), axis + Z * (high.2 - 0.4));
-        b.round(mid, size, PLATE, |batch| {
-            tube(batch, a, z, r * 0.9, r * 0.9, 0x57564f, 40);
-            for i in 0..7 {
-                let p = a + (z - a) * (i as f32 / 6.);
-                tube(batch, p - Z * 0.09, p + Z * 0.09, r, r, 0x7a5a34, 40);
-            }
-        });
-        for s in [-1., 1.] {
-            b.brick(V(mid.0 + s * (r * 0.92), axis.1, mid.2), V(0.04, 0.07, size.2 * 0.7), Paint(GLOW, 0xffa640, 1.));
-        }
-        return;
-    }
-    let outside = shelter(high + Y * 0.3) < 0.5 && storey(low.1 + 0.1) == 0;
-    let body = if outside {
-        // Containers and skips in the streets, in faded colours.
-        let c = [0x4e3a34, 0x2e4347, 0x4a4632, 0x37404e];
-        Paint(RIBBED, c[(rand((low.0 * 3. + low.2) as i32) * 3.99) as usize], 1.)
+    // Containers in the streets, and what hums indoors: both are in rooms/look_plant.rs.
+    if shelter(high + Y * 0.3) < 0.5 && storey(low.1 + 0.1) == 0 {
+        looks::under::plant::container(b, low, high);
     } else {
-        Paint(RIBBED, 0x4b545e, 0.9)
-    };
-    let frame = V(0.05, 0.05, 0.05);
-    b.slab(low + frame, high - frame, body);
-    // Frame of square section along all twelve edges.
-    for (e, u, v) in [(X, Y, Z), (Y, Z, X), (Z, X, Y)] {
-        for s in [0., 1.] {
-            for t in [0., 1.] {
-                let p = low + u * ((size.dot(u) - 0.07) * s) + v * ((size.dot(v) - 0.07) * t);
-                b.slab(p, p + e * size.dot(e) + (u + v) * 0.07, TRIM);
-            }
-        }
-    }
-    // Fan grilles on top and a status light at the front.
-    if !outside && size.0.min(size.2) > 0.9 {
-        let along = if size.0 > size.2 { X } else { Z };
-        let n = (size.dot(along) / 1.5).round().max(1.) as i32;
-        let r = (size.0.min(size.2) * 0.36).min(0.55);
-        for i in 0..n {
-            let p = V(mid.0, high.1, mid.2) + along * (size.dot(along) * ((i as f32 + 0.5) / n as f32 - 0.5));
-            b.round(p, V(r * 2., 0.2, r * 2.), PLATE, |batch| {
-                tube(batch, p - Y * 0.04, p + Y * 0.05, r, r * 0.96, 0x2b3138, 24);
-                tube(batch, p, p + Y * 0.07, r * 0.8, r * 0.8, 0x0c0f13, 24);
-                for k in 0..6 {
-                    let a = k as f32 * std::f32::consts::PI / 6.;
-                    let d = V(a.cos(), 0., a.sin()) * (r * 0.95);
-                    tube(batch, p - d + Y * 0.08, p + d + Y * 0.08, 0.012, 0.012, 0x6b747e, 6);
-                }
-            });
-        }
-    }
-    let lamp = if outside { 0xff8a3a } else { 0x7dff9b };
-    b.brick(V(mid.0, high.1 - 0.16, high.2), V(0.24, 0.035, 0.03), Paint(GLOW, lamp, 1.));
-}
-
-/// Market stall: ribbed counter, goods on top, neon under a striped awning.
-fn stall(b: &mut Builder, low: V, high: V) {
-    let seed = (low.2 * 3.) as i32;
-    let neon = [0xffc27a, 0xff4f8e, 0x63e8ff][(rand(seed) * 2.99) as usize];
-    b.slab(low + V(0.05, 0., 0.05), high - V(0.05, 0.08, 0.05), Paint(RIBBED, 0x5a4237, 1.));
-    b.slab(V(low.0, high.1 - 0.08, low.2), high, Paint(WOOD, 0x5c422f, 1.));
-    let mid = (low + high) * 0.5;
-    for s in [-1., 1.] {
-        for t in [-1., 1.] {
-            let p = V(mid.0 + s * (high.0 - low.0) * 0.48, low.1, mid.2 + t * (high.2 - low.2) * 0.48);
-            b.rod(p, V(p.0, low.1 + 2.5, p.2), 0.03, PLATE, 0x6c747d);
-        }
-        // Tubes run the whole length under the roof.
-        let p = V(mid.0 + s * 0.6, low.1 + 2.38, low.2);
-        b.rod(p, p + Z * (high.2 - low.2), 0.022, GLOW, neon);
-    }
-    // Whatever else a stall sells (clutter.rs), in the middle of the counter there
-    // is always a tray of memories: thin vials, most of them somebody's.
-    let tray = V(mid.0, high.1 + 0.02, mid.2);
-    b.brick(tray, V(0.52, 0.04, 0.44), Paint(PLATE, 0x23282e, 0.8));
-    for x in [-1., 1.] {
-        b.brick(tray + V(x * 0.25, 0.03, 0.), V(0.02, 0.06, 0.44), Paint(PLATE, 0x343b44, 0.7));
-        b.brick(tray + V(0., 0.03, x * 0.21), V(0.52, 0.06, 0.02), Paint(PLATE, 0x343b44, 0.7));
-    }
-    for i in 0..20 {
-        // A few have been sold.
-        if rand(seed * 17 + i) < 0.2 {
-            continue;
-        }
-        let p = tray + V(-0.19 + (i % 5) as f32 * 0.095, 0.02, -0.15 + (i / 5) as f32 * 0.10);
-        let empty = rand(seed * 5 + i) < 0.35;
-        let (skin, tint) = if empty { (PLATE, 0x59636c) } else { (GLOW, [neon, 0xd9a8ff, neon][i as usize % 3]) };
-        b.rod(p, p + Y * 0.075, 0.009, skin, tint);
-        b.rod(p + Y * 0.075, p + Y * 0.09, 0.011, PLATE, 0x8b949d);
+        looks::under::plant::unit(b, low, high);
     }
 }
 
-/// What a stall sells, in neon: standing on the edges of its roof, or on the front of
-/// the counter if it has none.
-fn stall_sign(b: &mut Builder, l: &Level, low: V, high: V) {
+/// A stall, and what it sells in neon: standing on the edges of its roof, or on the front
+/// of the counter if it has none.
+fn stall(b: &mut Builder, l: &Level, low: V, high: V) {
     let mid = (low + high) * 0.5;
     let trade = match (mid.0 as i32, mid.2.round() as i32) {
         (28, 16) => "STALL PARTS",
@@ -843,13 +797,16 @@ fn stall_sign(b: &mut Builder, l: &Level, low: V, high: V) {
         (36, _) => "STALL NOODLES",
         _ => "STALL FISH",
     };
+    let over = |r: &&Block| r.kind == Kind::Steel && r.h.1 < 0.1 && (r.p - mid).flat().len() < 0.1 && r.p.1 > high.1;
+    let roof = l.w.iter().find(over);
+    // Customers come from the middle of the market, or along the longer side.
+    let walk = if high.0 - low.0 > high.2 - low.2 { Z } else if mid.0 > 26. { X * -1. } else { X };
+    backstreet::stall(b, (low, high), walk, roof, trade);
     let Some(shape) = neon::find(trade) else { return };
     let seed = (mid.2 * 3.) as i32 + mid.0 as i32;
     let colors = [(0xff4a80, 0x58d8ee), (0xffa648, 0xff4a80), (0x5cf0a8, 0xffa648), (0x49dbe6, 0xff5a90)][(rand(seed) * 3.99) as usize];
-    let over = |r: &&Block| r.kind == Kind::Steel && r.h.1 < 0.1 && (r.p - mid).flat().len() < 0.1 && r.p.1 > high.1;
-    if let Some(roof) = l.w.iter().find(over) {
+    if let Some(roof) = roof {
         let top = roof.p.1 + roof.h.1;
-        let walk = if mid.0 > 26. { X * -1. } else { X };
         for out in [walk, Z, Z * -1.] {
             let right = V(out.2, 0., -out.0);
             let edge = V(mid.0, top, mid.2) + out * (roof.h.dot(out.abs()) - 0.06);
@@ -904,35 +861,6 @@ fn bed(b: &mut Builder, low: V, high: V) {
     let wide = (high - low).dot(side);
     let p = low + side * (wide * 0.15) + along * 0.08;
     b.slab(p + Y * h, p + side * (wide * 0.7) + along * 0.35 + Y * (h + 0.1), Paint(LEATHER, 0xa4a8ac, 1.));
-}
-
-/// Columns of stored memories: glowing plasma behind steel rings.
-fn core(b: &mut Builder, low: V, high: V) {
-    let mid = (low + high) * 0.5;
-    let r = (high.0 - low.0) * 0.5;
-    let foot = V(mid.0, low.1, mid.2);
-    let h = high.1 - low.1;
-    b.round(mid, high - low, PLASMA, |batch| {
-        // Split along its height so that the light swirl has enough vertices.
-        let n = (h / 2.).ceil() as i32;
-        for i in 0..n {
-            let (a, z) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
-            tube(batch, foot + Y * (h * a), foot + Y * (h * z), r * 0.62, r * 0.62, 0x7fe6ff, 28);
-        }
-    });
-    let n = (h / 1.2).ceil() as i32;
-    b.round(mid, high - low, PLATE, |batch| {
-        for i in 0..=n {
-            // The last one ends a little below the light, or both lids would flicker.
-            let y = Y * ((h - 0.13) * i as f32 / n as f32);
-            tube(batch, foot + y, foot + y + Y * 0.12, r, r, 0x39424d, 28);
-        }
-        for i in 0..6 {
-            let a = i as f32 * std::f32::consts::TAU / 6.;
-            let d = V(a.cos(), 0., a.sin()) * (r * 0.92);
-            tube(batch, foot + d, foot + d + Y * (h - 0.03), 0.035, 0.035, 0x59626e, 8);
-        }
-    });
 }
 
 fn pipe(b: &mut Builder, low: V, high: V) {
@@ -997,16 +925,24 @@ fn hangers(b: &mut Builder, low: V, high: V, every: f32) {
 fn duct(b: &mut Builder, low: V, high: V) {
     let (along, across) = grain(low, high);
     let long = (high - low).dot(along);
-    let clean = storey(high.1) == 2;
-    let skin = Paint(PLATE, if clean { 0x7d868c } else { 0x59564f }, 1.05);
+    // Clean in the labs, and painted against the damp below the street.
+    let (skin, frame) = match storey(high.1) {
+        2 => (Paint(PLATE, 0x8f9698, ZINC), Paint(PLATE, 0x6d706f, ZINC)),
+        -1 => (Paint(PLATE, 0x4d4f46, 0.95), Paint(PLATE, 0x44463e, 0.9)),
+        _ => (Paint(PLATE, 0x7c7d79, ZINC), Paint(PLATE, 0x6d706f, ZINC)),
+    };
     let lip = across * 0.03;
-    b.slab(low + lip + Y * 0.03, high - lip - Y * 0.012, skin);
-    // Two folds along the sides stiffen the sheet.
+    // Made of sections, each with its own shade and crease (`zincSheet` in surfaces.glsl). Frames
+    // hold them together.
     let n = (long / 1.45).round().max(1.);
     let step = long / n;
     for i in 0..=n as i32 {
         let p = low + along * (step * i as f32 - 0.025).clamp(0., long - 0.05);
-        b.slab(p, p + along * 0.05 + (high - low) - along * long, Paint(PLATE, 0x3c3f42, 1.));
+        b.slab(p, p + along * 0.05 + (high - low) - along * long, frame);
+        if i < n as i32 {
+            let from = low + along * (step * i as f32);
+            b.slab(from + lip + Y * 0.03, from + along * step + (high - low) - along * long - lip - Y * 0.012, skin);
+        }
     }
     let seed = (low.0 * 3. + low.2 * 17. + low.1 * 5.) as i32;
     for i in 0..n as i32 {
@@ -1090,92 +1026,14 @@ fn hung_from(l: &Level, p: V) -> f32 {
     above.map(|b| b.p.1 - b.h.1).filter(|low| *low > p.1).fold(ceiling(p), f32::min)
 }
 
-/// Visible lamps, one per light source, so light never comes from nowhere.
-/// Broken ones hang there too, dark and crooked.
-fn fixtures(b: &mut Builder, l: &Level) {
-    let live = l.lamps.iter().map(|lamp| (lamp, true));
-    // Fires are drawn in hearth.rs.
-    let live = live.filter(|(lamp, _)| lamp.flicker >= 0.);
-    for (lamp, works) in live.chain(l.dead.iter().map(|lamp| (lamp, false))) {
-        let p = lamp.p;
-        // Values above 1 tell the shader to flicker, see hall.frag.
-        let beat = if lamp.flicker > 0. { 2. + lamp.flicker } else { 1. };
-        let paint = if works { Paint(GLOW, lamp.color, beat) } else { Paint(PLASTER, 0x3a3f42, 0.6) };
-        let top = hung_from(l, p);
-        let sag = if works { 0. } else { 0.22 };
-        match lamp.form {
-            Form::Tube => {
-                // Trough on two cables, open at the bottom.
-                let along = lamps::tube(lamp).unwrap().unit();
-                let across = V(1., 0., 1.) - along;
-                for s in [-1., 1.] {
-                    let q = p + along * (s * 0.66) + Y * (0.05 - sag * (s + 1.));
-                    b.rod(q, V(q.0, top, q.2), 0.007, PLATE, 0x2b3036);
-                }
-                let (a, z) = (p - along * 0.75, p + along * 0.75 - Y * (sag * 2.));
-                b.round(p, along * 1.5 + across * 0.24 + Y * 0.12, PLATE, |batch| {
-                    // A roof of two slanted sheets.
-                    batch.color(0x2b3138, 0.9);
-                    for s in [-1., 1.] {
-                        let edge = across * (s * 0.13) - Y * 0.02;
-                        let n = (across * s + Y).unit();
-                        for (n, order) in [(n, [0, 1, 2, 3]), (n * -1., [3, 2, 1, 0])] {
-                            batch.normal(n.0, n.1, n.2);
-                            let c = [a + Y * 0.07, z + Y * 0.07, z + edge, a + edge];
-                            for k in order {
-                                batch.vertex(c[k]);
-                            }
-                        }
-                    }
-                });
-                b.round(p, along * 1.4 + V(0.04, 0.04, 0.04), paint.0, |batch| {
-                    let first = batch.count();
-                    let ends = [a + along * 0.05, z - along * 0.05];
-                    for s in [-0.045, 0.045] {
-                        tube(batch, ends[0] + across * s, ends[1] + across * s, 0.022, 0.022, paint.1, 10);
-                    }
-                    batch.gloss(first, paint.2);
-                });
-            }
-            Form::Shade => {
-                b.rod(p + Y * 0.16, V(p.0, top, p.2), 0.008, PLATE, 0x2b3036);
-                b.round(p, V(0.6, 0.3, 0.6), PLATE, |batch| {
-                    tube(batch, p - Y * 0.03, p + Y * 0.13, 0.27, 0.07, 0x33413c, 24);
-                    tube(batch, p + Y * 0.11, p + Y * 0.2, 0.05, 0.04, 0x23282f, 12);
-                });
-                b.round(p, V(0.3, 0.1, 0.3), paint.0, |batch| {
-                    let first = batch.count();
-                    tube(batch, p - Y * 0.075, p - Y * 0.025, 0.1, 0.15, paint.1, 18);
-                    batch.gloss(first, paint.2);
-                });
-            }
-            Form::Bulb if p.1 > 0. && !level::eastside::unseen(p) => {
-                b.round(p, V(0.4, 0.3, 0.4), GLOW, |batch| {
-                    tube(batch, p - Y * 0.05, p + Y * 0.03, 0.16, 0.13, lamp.color, 16);
-                });
-                b.round(p, V(0.5, 0.3, 0.5), PLATE, |batch| {
-                    tube(batch, p + Y * 0.03, p + Y * 0.12, 0.2, 0.1, 0x2b3138, 16);
-                });
-            }
-            Form::Bulb | Form::Glow => {}
-        }
-    }
+/// Strips of light on the building itself. The lamps are in fixtures.rs.
+fn edges(b: &mut Builder) {
     // Cold light along every ledge of the south face.
     for (i, y) in FLOOR.iter().enumerate().skip(1) {
-        let c = if i == 5 { 0xb8275f } else { 0x6d9db2 };
-        b.slab(V(-18., y - 0.24, -33.31), V(18., y - 0.17, -33.27), Paint(GLOW, c, 1.));
+        looks::ledge(b, *y, if i == 5 { 0xb8275f } else { 0x6d9db2 });
     }
-    // Neon at the corners of the building, from the street to the roof.
-    for x in [-18.03, 18.03] {
-        b.slab(V(x - 0.05, 0.3, -34.05), V(x + 0.05, 25., -33.93), Paint(GLOW, 0xa52456, 1.));
-    }
-    // Edge light on the rings around the Memory Tree.
-    for y in [3.2, 7.6, 12.6, 17.6] {
-        for s in [-1., 1.] {
-            b.brick(V(s * 2.21, y - 0.15, -52.), V(0.03, 0.05, 4.4), Paint(GLOW, 0x8fe9ff, 1.));
-            b.brick(V(0., y - 0.15, -52. + s * 2.21), V(4.4, 0.05, 0.03), Paint(GLOW, 0x8fe9ff, 1.));
-        }
-    }
+    stacks::corner_tubes(b);
+    looks::branches(b);
 }
 
 /// The brass lamp over each painting. Its light is added in litter.rs.
@@ -1235,22 +1093,8 @@ fn stairwell(b: &mut Builder) {
                 let (a, c) = (front - dir * 0.006, front + dir * 0.05);
                 b.slab(V(left, top - 0.035, a.min(c)), V(right, top + 0.004, a.max(c)), EDGE);
             }
-            for (k, x) in sides.into_iter().enumerate() {
-                // Rails on both sides, with a level piece at either end.
-                let x = x + if k == 0 { 0.08 } else { -0.08 };
-                let at = |i: f32| V(x, low + rise * i + 0.98, z + dir * 0.35 * i);
-                let (foot, head) = (at(0.), at(10.));
-                let level = Z * (dir * 0.3);
-                for (p, q) in [(foot - level, foot), (foot, head), (head, head + level)] {
-                    b.rod(p, q, 0.022, PLATE, 0x59636c);
-                }
-                for i in [0.4, 3.6, 6.8, 9.8] {
-                    let p = at(i);
-                    let wall = V(x + if k == 0 { -0.08 } else { 0.08 }, p.1 - 0.07, p.2);
-                    b.rod(p, wall, 0.011, PLATE, 0x3c444b);
-                }
-            }
         }
+        looks::handrails(b, (y, next), n == 0, n + 2 == levels.len());
         // Painted straight onto the concrete next to the door.
         let name = ["B", "0", "1", "2", "3", "4"][n];
         b.letters(V(WEST + 0.012, y + 2.25, -62.7), Z * -1., name, 0.13, 0x59666b);
@@ -1263,62 +1107,6 @@ fn stairwell(b: &mut Builder) {
             let y = UNDER + 1. + i as f32 * 1.95;
             b.slab(V(x - r - 0.03, y, -69.85), V(x + r + 0.03, y + 0.05, z + r + 0.02), DARK);
         }
-    }
-}
-
-/// The pod the Retriever sleeps in. The solids are in level.rs.
-fn kennel(b: &mut Builder) {
-    let k = hunter::KENNEL;
-    let at = |x: f32, y: f32, z: f32| k + V(x, y, z);
-    // Stained padding inside, and clamps that hold it by the shoulders.
-    b.slab(at(-0.36, 0.25, -0.42), at(0.36, 2.2, -0.36), Paint(CARPET, 0x3a3427, 1.));
-    for x in [-1., 1.] {
-        for y in [0.75, 1.45] {
-            b.slab(at(x * 0.45 - 0.05, y, -0.2), at(x * 0.45 + 0.05, y + 0.12, 0.12), DARK);
-        }
-        // Light strips down the front edges, half of them long dead.
-        for i in 0..6 {
-            let y = 0.25 + i as f32 * 0.36;
-            let lit = !(x > 0. && i % 3 == 1 || x < 0. && i == 4);
-            let paint = if lit { Paint(GLOW, 0xb8ff3c, 1.) } else { DARK };
-            b.slab(at(x * 0.50 - 0.018, y, 0.378), at(x * 0.50 + 0.018, y + 0.28, 0.392), paint);
-        }
-        // Feed lines from the ceiling.
-        for (dx, r, tint) in [(0.30, 0.035, 0x4a4a3a), (0.18, 0.022, 0x7a3a1c)] {
-            b.rod(at(x * dx, 2.5, -0.3), at(x * dx * 1.4, 4.6, -0.36), r, PLATE, tint);
-        }
-    }
-    // Head panel with its number.
-    b.slab(at(-0.55, 2.5, -0.4), at(0.55, 2.86, 0.3), Paint(PLATE, 0x2f3329, 0.8));
-    b.letters(at(-0.40, 2.77, 0.306), X, "RETRIEVER 04", 0.0115, 0xb8ff3c);
-    // A drain, and tape on the floor that keeps the staff at a distance.
-    b.slab(at(-0.4, 0.002, -0.3), at(0.4, 0.012, 0.36), Paint(TREAD, 0x33362f, 0.9));
-    for i in 0..9 {
-        let x = -0.66 + i as f32 * 0.16;
-        let c = if i % 2 == 0 { 0x8f7420 } else { 0x17181a };
-        b.slab(at(x, 0.001, 0.62), at(x + 0.16, 0.007, 0.74), Paint(PLATE, c, 1.));
-    }
-}
-
-/// Grave lights in coloured jars, in front of the people who keep watch (crowd.rs).
-fn vigil(b: &mut Builder) {
-    for i in 0..26 {
-        // A loose heap: close together in the middle, a few strays outside.
-        let (turn, out) = (rand(i * 3) * std::f32::consts::TAU, rand(i * 3 + 1));
-        let at = crowd::VIGIL + V(turn.cos() * out * 1.25, 0., turn.sin() * out * 0.42 + 0.1);
-        let (r, h) = (0.032 + 0.012 * rand(i + 70), 0.10 + 0.09 * rand(i + 90));
-        let glow = [0xff5a1e, 0xff7a2c, 0xc42a18, 0xffa24a][i as usize % 4];
-        let lit = i % 6 != 5;
-        b.round(at + Y * (h * 0.5), V(r * 2., h, r * 2.), if lit { FLARE } else { PLATE }, |batch| {
-            tube(batch, at + Y * 0.004, at + Y * h, r, r * 0.94, if lit { glow } else { 0x3a1512 }, 12);
-            if lit {
-                // Brighter where the flame is.
-                tube(batch, at + Y * (h * 0.45), at + Y * (h * 0.72), r * 1.02, r * 1.0, 0xffc27a, 12);
-            }
-        });
-        b.round(at + Y * (h + 0.012), V(r * 2., 0.03, r * 2.), PLATE, |batch| {
-            tube(batch, at + Y * h, at + Y * (h + 0.022), r * 1.08, r * 0.8, 0x8a6a34, 12);
-        });
     }
 }
 
@@ -1347,16 +1135,20 @@ fn signs(b: &mut Builder) {
         .into_iter()
         .enumerate()
     {
+        // The two lowest storeys have real signs (rooms/plan_lobby.rs and plan_offices.rs).
+        if i < 2 && looks::signs() {
+            continue;
+        }
         let y = FLOOR[i] + 3.35;
         b.letters(V(-17.6, y, -61.88), X, name, 0.05, ICE);
         b.letters(V(15.4, y, -65.88), X, "LIFT", 0.05, GOLD);
-        b.letters(V(-1.75, FLOOR[i] + 2.3, -61.88), X, ["LOCKERS", "PRINT", "SUPPLIES", "COOLING", "LINEN"][i], 0.036, WHITE);
+        b.letters(V(-1.75, FLOOR[i] + 2.3, -61.855), X, ["LOCKERS", "PRINT", "SUPPLIES", "COOLING", "LINEN"][i], 0.036, WHITE);
     }
     // (corner, reading direction, text). Text on walls that face west or east
     // reads along Z.
     let north = Z * -1.;
     for (p, right, s, c) in [
-        (V(-10.9, 2.5, -45.88), X, "SECURITY", ICE),
+        (V(-10.9, 2.5, -45.85), X, "SECURITY", ICE),
         (V(-8.88, 7.85, -51.2), north, "RECORDS", ICE),
         (V(-8.88, 12.85, -51.4), north, "HOLDING", RED),
         (V(-8.88, 17.85, -51.4), north, "NETWORK", ICE),
@@ -1366,9 +1158,12 @@ fn signs(b: &mut Builder) {
         (V(8.88, 17.85, -53.3), Z, "ARCHIVE CORE", PINK),
         (V(-6.2, 12.75, -46.12), X * -1., "THEATRE", RED),
         (V(-28.4, 1.4, 0.55), X, "MERIDIAN STATION", GOLD),
-        (V(-37.78, -2.4, -12.), north, "MERIDIAN", GOLD),
-        (V(-18.22, -2.9, -43.4), Z, "GENERATOR HALL", GOLD),
+        (V(-37.78, -2.4, -12.5), north, "MERIDIAN", GOLD),
+        (V(-18.22, -2.9, -43.62), Z, "GENERATOR HALL", GOLD),
     ] {
+        if matches!(s, "SECURITY" | "RECORDS" | "MEETING") && looks::signs() {
+            continue;
+        }
         b.letters(p, right, s, 0.04, c);
     }
     // The name of the station stands free on its parapet. Without a back whoever comes down
@@ -1390,4 +1185,20 @@ fn walls_that_go_on_have_no_worn_edge() {
     assert_eq!(front[1][0], 2.);
     assert!(front.iter().all(|c| c[1] == 50.));
     assert_eq!(front[2][3], 0.);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Whoever is below the street is not shown the distant parts of the storeys above
+    /// (`draw` in hall.rs). A ceiling that belonged to them would be missing at the far end.
+    #[test]
+    fn a_ceiling_belongs_to_the_room_below_it() {
+        let ceilings = [(-0.1, -1)].into_iter().chain(FLOOR[1..].iter().enumerate().map(|(i, y)| (y - 0.4, i as i32)));
+        for (y, room) in ceilings {
+            let mut b = Builder::new(&[]);
+            b.face(V(0., y, -50.), X * 2., Z * 2., Y * -1., &|_, _| DARK);
+            assert!(b.cells.keys().all(|k| k.1 == room), "the ceiling at {y} belongs to {:?}, not to {room}", b.cells.keys());
+        }
+    }
 }

@@ -40,6 +40,9 @@ mod raised;
 /// The hold around somebody's throat.
 #[path = "headlock.rs"]
 mod headlock;
+/// Hands and steel for somebody taken from behind.
+#[path = "knifework.rs"]
+mod knifework;
 
 /// The arms in front of the camera, with five real fingers per hand.
 #[path = "arms.rs"]
@@ -356,6 +359,8 @@ pub(in super::super) struct Figure {
     marks: Option<clinch::Marks>,
     /// Whoever stands in the player's hold (headlock.rs).
     throat: Option<headlock::Throat>,
+    /// Whoever is being assassinated (knifework.rs).
+    held: Option<knifework::Held>,
     /// When the trial of all fingers began, one after the other. Only for the pictures of
     /// portrait.rs, never in play.
     pub(in super::super) trial: Option<f32>,
@@ -390,6 +395,7 @@ impl Default for Figure {
             streak: Vec::new(),
             marks: None,
             throat: None,
+            held: None,
             trial: None,
         }
     }
@@ -577,6 +583,10 @@ impl Hero {
         if m.act == Act::Fall {
             return pose;
         }
+        if g.slaughter() > 0. {
+            // No walking on the spot while both hands are on somebody.
+            pose = pose.mix(&self.clip(Play::Idle).at(0.), g.slaughter());
+        }
         // Knees give way on landing, less so when running on.
         let deep = p.impact * pulse(p.landed, 0.07, 0.42, 0.32) * (1. - 0.6 * (m.speed / 5.).min(1.));
         let deep = deep.max(g.kneel());
@@ -685,6 +695,10 @@ impl Hero {
         }
         self.cling(g, world, &mut bones);
         let gripped = out.marks.map(|m| clinch::arms(g, &m, world, clinch::view(g), self.clips.grip, &body.bind, &mut bones, true));
+        let gripped = out.held.as_ref().map(|h| {
+            knifework::stance(g, h, world, &body.bind, &mut bones);
+            knifework::arms(g, h, [world; 2], self.clips.grip, &body.bind, &mut bones, true)
+        }).or(gripped);
         if g.arc.on > 0. {
             // The launcher points at what the arc burns.
             let hit = world.turn.inverse().rotate(g.arc.at - world.at);
@@ -837,9 +851,10 @@ impl Hero {
             headlock::hold(g, t, [left, right], &body.bind, &mut bones);
         }
         let grip = arms.grip().then(Frame { turn: Quat::NONE, at: X * Arms::thicker(g) });
-        let blade = match out.marks {
-            Some(m) => clinch::arms(g, &m, right, clinch::view(g), grip, &body.bind, &mut bones, false),
-            None => bones[Bone::R_HAND].then(grip),
+        let blade = match (&out.held, out.marks) {
+            (Some(h), _) => knifework::arms(g, h, [left, right], grip, &body.bind, &mut bones, false),
+            (_, Some(m)) => clinch::arms(g, &m, right, clinch::view(g), grip, &body.bind, &mut bones, false),
+            _ => bones[Bone::R_HAND].then(grip),
         };
         // The same arm a moment ago, for the smear behind the edge.
         out.streak = arms.streak(g, |bones| {
@@ -895,6 +910,7 @@ impl Cast {
         if let Some(hero) = &self.hero {
             figure.marks = self.marks(g);
             figure.throat = self.throat(g);
+            figure.held = self.held(g);
             hero.stand(&self.library, g, figure);
         }
     }
@@ -925,7 +941,12 @@ impl Cast {
     pub(in super::super) unsafe fn draw_arms(&self, g: &Game, figure: &mut Figure, eye: V) {
         if let Some((hero, arms)) = self.hero.as_ref().and_then(|h| Some((h, h.arms.as_ref()?))) {
             hero.raise(arms, g, eye, figure);
+            // The fist that drove the blade in is wet as well (less than 0: see gash.glsl).
+            let [elbow, wrist] = [2, 3].map(|k| arms.model.body.bind[Bone::R_ARM + k].at);
+            let fist = wrist + (wrist - elbow).unit() * 0.07;
+            self.wounded([fist.0, fist.1, fist.2, if splatter::shown() { -0.26 * g.smear.blade() } else { 0. }]);
             self.submit(&arms.model, &figure.palette[..JOINTS * 3], DYE, eye, false, [0.; 3], [0.; 4]);
+            self.wounded([0.; 4]);
         }
     }
 }

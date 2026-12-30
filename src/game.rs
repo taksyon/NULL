@@ -134,6 +134,7 @@ impl Game {
             ran: false,
             low: 0.,
             slide: 0.,
+            foothold: Default::default(),
             lean: 0.,
             mantle: None,
             climber: pipes::Climber::default(),
@@ -172,6 +173,7 @@ impl Game {
             glints: Vec::new(),
             burns: Vec::new(),
             veil: Veil::default(),
+            cipher: Cipher::default(),
             waves: Vec::new(),
             decoy: None,
             sights: Vec::new(),
@@ -187,7 +189,9 @@ impl Game {
             leap: 0.,
             plunge: plunge::Plunge::default(),
             haul: None,
+            smear: stains::Smear::default(),
             finish: None,
+            assassin: assassin::Assassin::default(),
             carry: None,
             windup: None,
             limps: Vec::new(),
@@ -219,6 +223,8 @@ impl Game {
             fx: Vec::new(),
             stains: Vec::new(),
             spurts: Vec::new(),
+            breaks: Vec::new(),
+            heap: shards::Heap::default(),
             sounds: Vec::new(),
             noise: Vec::new(),
             fate: Fate::Active,
@@ -248,7 +254,7 @@ impl Game {
         // On stairs the eyes rise evenly although the body jumps from tread to tread.
         let height = 1.62 - 0.62 * self.low + self.motion.trail;
         let usual = self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5);
-        self.staged_eye(usual)
+        self.slay_eye(self.staged_eye(usual))
     }
     /// Collision size. Crouching and sliding make the player shorter.
     pub fn stance(&self) -> V {
@@ -313,6 +319,7 @@ impl Game {
             *t = (*t - dt).max(0.)
         }
         self.veil.follow(self.cloak, self.poise.swing <= self.poise.shot, dt);
+        self.cipher.follow(self.aim, self.yaw, self.pitch, self.b.p, dt);
         if self.poise.cuts.asked && self.cool <= 0. {
             self.poise.cuts.asked = false;
             self.attack(true);
@@ -328,9 +335,9 @@ impl Game {
             self.energy -= dt * 14.;
         }
         let dt = if hang { dt * 0.25 } else { dt };
-        // Right before landing on somebody a moment takes a little longer (plunge.rs).
-        let dt = dt * self.stretch();
-        let delta = dt * self.world_rate() * self.breath();
+        // When the player lands on somebody, the world stands still for a moment (finisher.rs).
+        let dt = dt * self.stretch(dt);
+        let delta = dt * self.world_rate();
         self.clock += delta;
         self.energy = (self.energy + dt * 9.).min(100.);
 
@@ -369,6 +376,7 @@ impl Game {
         self.release();
         self.minds(delta, &w);
         self.finishing(dt);
+        self.slaying(dt);
         self.torches(delta);
         self.projectiles(delta, &w);
         self.clatter(delta, &w);
@@ -391,6 +399,7 @@ impl Game {
         }
         self.fx.retain(|f| f.2 > 0.);
         self.seep(delta);
+        self.splinter(delta);
         self.spread(dt);
         for s in &mut self.speech {
             s.2 -= dt;
@@ -406,7 +415,8 @@ impl Game {
     fn walk(&mut self, dt: f32, keys: &[u8], w: &[Block]) {
         // Watching through a camera leaves the body standing still.
         let away = self.remote.is_some() || self.grab.is_some() || self.pounce.is_some()
-            || (keys[26] | keys[22] | keys[4] | keys[7] == 0 && self.staged()) || self.hurry();
+            || (keys[26] | keys[22] | keys[4] | keys[7] == 0 && self.staged()) || self.hurry()
+            || (keys[26] | keys[22] | keys[4] | keys[7] == 0 && self.slays()) || self.intent();
         let key = |k: usize| !away && keys[k] != 0;
         let (forward, back, left, right) = (key(26), key(22), key(4), key(7));
         let sprint = key(225);
@@ -430,16 +440,18 @@ impl Game {
         self.ran = run && (self.ran || !self.sneak);
         // Looking through a camera, the body stays the way it was.
         let watching = self.remote.is_some() && self.crouch;
-        let low = key(224) || key(6) || self.sneak || watching || self.staged();
+        // An assassination is done standing, and afterwards the player crouches again.
+        let low = (key(224) || key(6) || self.sneak || watching || self.staged()) && !self.slays();
 
         // Stand up only where there is headroom.
         let was = self.crouch;
         self.crouch = low || (self.crouch || self.slide > 0.) && !room;
         // With a knee on a ledge (holds.rs) the eyes have to be quick, or they would run
         // ahead of the hands. Over somebody on the floor (plunge.rs) there is time.
-        let kneels = self.kneeling();
-        self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(kneels).max(self.kneel()) - self.low)
-            * (dt * if kneels > self.low { 28. } else { 14. }).min(1.);
+        // Right before landing on somebody the body folds up at once.
+        let (kneels, folds) = (self.kneeling(), self.folded());
+        self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(kneels).max(self.kneel()).max(folds) - self.low)
+            * (dt * if kneels.max(folds) > self.low { 28. } else { 14. }).min(1.);
 
         let f = self.dir().flat().unit();
         let side = V(-f.2, 0., f.0);
@@ -583,6 +595,7 @@ impl Game {
         self.lurk(dt, wish);
         self.dive(dt);
         self.ride(dt);
+        self.stalk(dt);
         let before = if scaling { start } else { self.b };
         let size = self.stance();
         if scaling {
@@ -598,6 +611,9 @@ impl Game {
                 // Up there it goes straight on for those who keep running.
                 self.b.v = if forward && impact.is_none() { f * 2.6 } else { O };
                 self.jump_buffer = 0.;
+                if impact.is_none() {
+                    self.arrive();
+                }
             }
         } else {
             let local = near(w, self.b.p, size, 0.8);
@@ -605,6 +621,7 @@ impl Game {
             if self.slide <= 0. {
                 shoulder(&mut self.b, size, wish, &local, dt);
             }
+            self.hold_feet(before, keys, w, dt);
         }
         let moved = self.b.p - before.p;
         self.gait.advance(moved, f, self.b.ground, self.crouch, dt);
@@ -717,10 +734,12 @@ impl Game {
             loud *= 0.5;
         }
         self.sounds.push(Cue::Land(floor, loud));
-        self.noise.push((self.b.p, loud * 14.));
+        let far = self.crunch(loud * 14., true);
+        self.noise.push((self.b.p, far));
         self.startle(self.b.p, 0.25);
         // Falls up to about nine metres are safe. Water breaks any fall.
-        let safe = if self.has(Upgrade::Cushion) { 27. } else { 20. };
+        // What a leap has added to the fall (plunge.rs) does no harm.
+        let safe = if self.has(Upgrade::Cushion) { 27. } else { 20. } + self.plunge.haste;
         if speed > safe && floor != Floor::Water {
             self.wounded((speed - safe) * 6., None);
         }
@@ -756,6 +775,7 @@ impl Game {
         if wet {
             self.sounds.push(Cue::Splash(self.b.p));
         }
+        let radius = self.crunch(radius, sprint);
         self.noise.push((self.b.p, radius));
     }
 

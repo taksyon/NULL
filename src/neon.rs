@@ -20,17 +20,17 @@ extern "C" {
     );
 }
 /// Texture unit and texture name of the picture.
-const UNIT: u32 = 27;
-const PICTURE: u32 = 992;
+const UNIT: u32 = slots::SIGNS.unit;
+const PICTURE: u32 = slots::SIGNS.name;
 
 /// Where a sign is in the picture. Lengths are in rows of 100 drawing units.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Shape {
-    area: [f32; 4],
+    pub area: [f32; 4],
     pub wide: f32,
     pub tall: f32,
     /// Room for the glow on every side.
-    margin: f32,
+    pub margin: f32,
     /// Flat letters that are lit from behind, instead of tubes.
     flat: bool,
 }
@@ -92,6 +92,28 @@ pub(super) struct Hung {
     pub fault: f32,
     /// Goes dark together with this circuit.
     pub circuit: Circuit,
+}
+
+/// How brightly a sign shines on average, with its width and height including the glow around
+/// it. The numbers are those of neon.frag for a sign far away. None without the picture.
+pub(super) fn average(s: &Hung) -> Option<(V, f32, f32)> {
+    let (a, shape) = (atlas()?, find(&s.name)?);
+    let (w, h) = (a.size.0 as f32, a.size.1 as f32);
+    let [left, top, right, bottom] = shape.area;
+    let (mut one, mut two, mut count) = (0., 0., 0.);
+    for y in ((top * h) as usize..(bottom * h) as usize).step_by(3) {
+        for x in ((left * w) as usize..(right * w) as usize).step_by(3) {
+            let Some(p) = a.pixels.get((y * a.size.0 as usize + x) * 4..).and_then(|p| p.first_chunk::<4>()) else { continue };
+            let (second, burns) = (p[2] as f32 / 255., p[3] as f32 / 255.);
+            one += burns * (1. - second);
+            two += burns * second;
+            count += 1.;
+        }
+    }
+    let bright = if shape.flat { 1.73 } else { 3.4 } * s.power / f32::max(count, 1.);
+    let light = lamps::linear(s.colors.0) * (one * bright) + lamps::linear(s.colors.1) * (two * bright);
+    let whole = |v: f32| (v + 2. * shape.margin) * s.row;
+    Some((light, whole(shape.wide), whole(shape.tall)))
 }
 
 /// The second colour of signs that don't ask for a certain one.

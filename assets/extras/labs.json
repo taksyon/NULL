@@ -1,0 +1,113 @@
+{
+ "labstool": {
+  "model": "B07HG8M97Z",
+  "triangles": 4500,
+  "large": false,
+  "tint": "#8a8a88"
+ },
+ "rollstool": {
+  "model": "B07R1PVS26",
+  "triangles": 3500,
+  "large": false
+ },
+ "highstool": {
+  "model": "B07HGGVRCZ",
+  "triangles": 5000,
+  "large": false,
+  "tint": "#9a9a98"
+ },
+ "steelcart": {
+  "model": "B07TDMJPWG",
+  "triangles": 5500,
+  "large": true,
+  "tint": "#a5a39c"
+ },
+ "tubcart": {
+  "model": "B07TBGH48M",
+  "triangles": 5000,
+  "large": false
+ },
+ "flatcart": {
+  "model": "B07YPLBD42",
+  "triangles": 5000,
+  "large": false,
+  "tint": "#b0aea6"
+ },
+ "pedalbin": {
+  "model": "B07YPTDRLV",
+  "triangles": 2500,
+  "large": false,
+  "tint": "#a8a69a"
+ },
+ "openbin": {
+  "model": "B07YPRSX86",
+  "triangles": 2500,
+  "large": false,
+  "tint": "#a8a69a"
+ },
+ "foldchair": {
+  "model": "B07Y5Y1264",
+  "triangles": 4000,
+  "large": true,
+  "tint": "#8f8f8c"
+ },
+ "plainchair": {
+  "model": "B07QM1QGTV",
+  "triangles": 4500,
+  "large": false,
+  "tint": "#8c8a84"
+ },
+ "stepladder": {
+  "model": "B07WGNT4GG",
+  "triangles": 5000,
+  "large": false,
+  "tint": "#b0aea6"
+ },
+ "burner": {
+  "model": "bunsen_burner",
+  "triangles": 1800,
+  "large": false
+ },
+ "gallon": {
+  "model": "plastic_bottle_gallon",
+  "triangles": 1200,
+  "large": false
+ },
+ "canister": {
+  "model": "multi_cleaner_5_litre",
+  "triangles": 1500,
+  "large": false,
+  "tint": "#b8b4a8"
+ },
+ "bluedrum": {
+  "model": "Barrel_02",
+  "triangles": 2500,
+  "large": false
+ },
+ "eye": {
+  "model": "security_camera_01",
+  "triangles": 3000,
+  "large": false,
+  "at": "wall"
+ },
+ "radio": {
+  "model": "vintage_radio_transceiver",
+  "triangles": 5000,
+  "large": false
+ },
+ "bigfan": {
+  "model": "B07XGQ9RM3",
+  "triangles": 6000,
+  "large": false
+ },
+ "cordage": {
+  "model": "modular_electric_cables",
+  "triangles": 4000,
+  "large": false
+ },
+ "soap": {
+  "model": "B07FFSKHK4",
+  "triangles": 900,
+  "large": false
+ }
+}

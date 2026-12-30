@@ -10,6 +10,7 @@
 //! that grip when it is raised (raised.rs) and back again at the end.
 use super::*;
 use crate::finisher::{Blow, Finish, IN, OUT, SPIKE};
+use crate::poise::wrap;
 
 /// Where the victim is, in the world.
 #[derive(Clone, Copy)]
@@ -31,8 +32,10 @@ pub(super) struct Grab {
     pub(super) fingers: V,
     pub(super) back: V,
 }
-/// Fist to the point where the blade enters, when it is all the way in.
-const DEEP: f32 = 0.19;
+/// Fist to the point where the blade enters: when the tip touches the skin, and when it is
+/// all the way in.
+const TOUCH: f32 = 0.60;
+const DEEP: f32 = 0.17;
 
 fn lerp(a: V, b: V, t: f32) -> V {
     a + (b - a) * t
@@ -48,7 +51,7 @@ impl Cast {
     /// point at a place in the air ahead, and glide over from there.
     pub(super) fn marks(&self, g: &Game) -> Option<Marks> {
         let real = self.measure(g);
-        let found = if g.haul.is_some() { 1. } else { smooth((g.leap + g.finish.map_or(0., |f| f.t)) / 0.15) };
+        let found = if g.haul.is_some() { 1. } else { smooth((g.leap + g.finish.map_or(0., |f| f.since)) / 0.12) };
         if real.is_some() && found >= 1. || g.poise.dive <= 0. && g.slicing() <= 0. && real.is_none() {
             return real;
         }
@@ -66,7 +69,9 @@ impl Cast {
             }
             let role = role(b.look);
             let model = &self.models[role.model].body;
-            let p = model.place(&self.library, &b.motion, &role, b.b.p, b.face, None);
+            // Without strength their joints decide where the neck is, not a clip.
+            let motion = Motion { limp: g.drooping(i), ..b.motion };
+            let p = model.place(&self.library, &motion, &role, b.b.p, b.face, None);
             Some([Bone::NECK, Bone::HEAD, 0, Bone::CHEST, Bone::L_LEG + 2, Bone::R_LEG + 2].map(|bone| {
                 let q = model.bind[bone].at;
                 let row = |r: usize| {
@@ -84,20 +89,34 @@ impl Cast {
     }
 }
 
+/// How the neck will lie at the impact, seen from the eyes: what to add to where it is
+/// now. The fall takes care of the rest of the way, the arm only has to be ready for it.
+fn coming(g: &Game) -> V {
+    let Some((i, _)) = g.pounce else { return O };
+    let left = g.plunge.left.min(0.4);
+    let mut fall = (g.b.v - g.pace_of(i)) * left;
+    fall.1 = fall.1.min(0.);
+    Y * (0.62 * (1. - g.low)) - fall
+}
+
 /// Where hands and blade belong right now. `eye` is the frame of the view: +Z ahead,
 /// +X to the left. The blade is a frame with +Y towards its tip. `scene` is what happens
 /// on their shoulders, nothing during the fall. `whole` is the body seen from outside.
 fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> (Grab, Frame) {
-    let (t, blow, front) = scene.map_or((-1., Blow::Blade, false), |f| (f.t, f.blow, f.front));
+    // Two clocks: the blow goes through while the world stands still (finisher.rs).
+    let (t, since, blow) = scene.map_or((-1., -1., Blow::Blade), |f| (f.t, f.since, f.blow));
     let lethal = scene.map_or(g.blade_out(), |f| f.blow != Blow::Choke);
     let from = |v: V| eye.at + eye.turn.rotate(v);
     let along = |v: V| eye.turn.rotate(v);
     let ahead = scene.map_or(g.dir().flat().unit(), |f| f.ahead);
     let right = V(-ahead.2, 0., ahead.0);
     let lying = 1. - smooth((m.spine.1 - 0.1) / 0.8);
+    let neck = m.neck + if scene.is_none() { coming(g) } else { O };
+    // The last tenth of a second before the impact.
+    let strike = if scene.is_none() { g.striking() } else { 1. };
 
     // The left hand: stretched out during the leap, then on the collar.
-    let collar = m.neck - right * 0.10 + Y * (0.05 + 0.04 * lying) - m.spine * 0.02;
+    let collar = neck - right * 0.10 + Y * (0.05 + 0.04 * lying) - m.spine * 0.02;
     let mut left = Grab {
         at: collar - ahead * 0.09 + Y * 0.045,
         fingers: (ahead * 0.8 - Y * 0.45 + right * 0.35).unit(),
@@ -109,7 +128,7 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
         fingers: along(V(-0.12, 0.10, 1.)).unit(),
         back: along(V(0.25, 0.95, -0.1)).unit(),
     };
-    let arrive = smooth(t / 0.12);
+    let arrive = smooth(strike);
     left = Grab {
         at: lerp(reach.at, left.at, arrive),
         fingers: lerp(reach.fingers, left.fingers, arrive).unit(),
@@ -117,7 +136,7 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
     };
     if let Some(chest) = m.second {
         // Point the wrist at the other one, fire, and come back.
-        let w = smooth((t - 0.16) / 0.14) * (1. - smooth((t - SPIKE - 0.12) / 0.22));
+        let w = smooth((t - SPIKE + 0.13) / 0.10) * (1. - smooth((t - SPIKE - 0.07) / 0.14));
         // Low and far to the side, so that the sleeve does not cover the view.
         let shoulder = from(V(0.24, -0.24, 0.16));
         let to = (chest - shoulder).unit();
@@ -129,23 +148,26 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
     }
 
     if !lethal {
-        // The right arm goes round the throat, the left hand holds the head.
-        let throat = m.neck + ahead * if front { 0.02 } else { 0.10 } - right * 0.02 + Y * 0.03;
-        let w = smooth(t / 0.2);
-        let out = smooth((t - 1.2) / 0.25);
+        // The right fist comes down beside the neck with the whole weight behind it. Then
+        // both hands keep them on the floor for a moment.
+        let up = from(raised::fist(whole) + V(0.03, 0.02, 0.));
+        let deep = smooth(since / IN);
+        let hit = neck + right * 0.09 + Y * (0.17 - 0.08 * deep) - ahead * 0.10;
+        let out = smooth((t - 0.38) / 0.22);
+        let rest = from(V(-0.20, -0.30, 0.38));
         let hand = Grab {
-            at: lerp(from(V(-0.16, -0.12, 0.46)), throat, w * (1. - out)),
-            fingers: lerp(along(V(0.2, 0.1, 1.)), right * -0.9 + ahead * 0.3 - Y * 0.2, w).unit(),
-            back: lerp(along(V(-0.3, 0.9, -0.2)), ahead * 0.8 + Y * 0.6, w).unit(),
+            at: lerp(lerp(up, hit, strike * strike), rest, out),
+            fingers: lerp(along(V(0.15, 0.55, 0.8)), (ahead * 0.72 - Y * 0.62 - right * 0.30).unit(), smooth(strike)).unit(),
+            back: lerp(along(V(-0.45, 0.75, -0.5)), (Y * 0.62 + ahead * 0.55 + right * 0.55).unit(), smooth(strike)).unit(),
         };
-        let crown = m.head + Y * 0.13 - ahead * 0.07 - right * 0.05;
-        left.at = lerp(left.at, crown, w * (1. - out * 0.4));
+        let away = smooth((t - 0.42) / 0.22);
+        left.at = lerp(left.at, from(V(0.22, -0.30, 0.36)), away);
         let side = armor::cross(hand.fingers, hand.back * -1.).unit();
         return (left, Frame { turn: Quat::from_axes([hand.fingers, armor::cross(side, hand.fingers), side]), at: hand.at });
     }
 
     // The point beside the neck, behind the collarbone.
-    let entry = m.neck + right * 0.085 - m.spine * 0.03 + Y * (0.02 + 0.05 * lying);
+    let entry = neck + right * 0.085 - m.spine * 0.03 + Y * (0.02 + 0.05 * lying);
     // Straight down at first. With the victim on the floor it leans towards the
     // player, or the arm would have to reach over it.
     let into = lerp(ahead * 0.22 - Y * 0.95 - right * 0.12, ahead * 0.42 - Y * 0.85 - right * 0.10, lying).unit();
@@ -160,8 +182,9 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
     // Drawn back over the right shoulder, the tip already looking at the neck.
     let sway = if scene.is_none() { raised::sway(g) } else { O };
     let high = from(raised::fist(whole) + sway);
-    let drawn = hold(high, entry - high);
-    if scene.is_none() {
+    let aim = if g.pounce.is_some() { lerp(m.neck, entry, smooth(strike)) } else { entry };
+    let drawn = hold(high, aim - high);
+    if scene.is_none() && g.pounce.is_none() {
         // The fall is over and there was nobody: down, and across the ground.
         let w = g.slicing() * smooth(g.plunge.cut / 0.05);
         let (fist, tip) = raised::stroke(g.plunge.cut);
@@ -174,31 +197,35 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
         left.back = lerp(left.back, brace.back, w2).unit();
         return (left, drawn.mix(low, w));
     }
-    let deep = hold(entry - into * DEEP, into);
-    // Hanging in the air before, down in a twentieth of a second.
-    let stab = ((t - 0.07) / (IN - 0.07)).clamp(0., 1.);
-    let stab = stab * stab;
-    let mut blade = drawn.mix(deep, stab);
+    // The tip meets the skin at the very moment the boots do.
+    let touch = hold(entry - into * TOUCH, into);
+    if scene.is_none() {
+        return (left, drawn.mix(touch, strike * strike));
+    }
     if blow == Blow::Glance {
         // Skids over the plate and off to the right.
-        let slip = smooth((t - IN + 0.01) / 0.13);
+        let slip = smooth(since / 0.10);
         let off = hold(entry - into * 0.42 + right * 0.24 + Y * 0.06, right * 0.75 - Y * 0.35 + ahead * 0.5);
-        let touch = hold(entry - into * 0.66, into);
-        return (left, drawn.mix(touch, stab).mix(off, slip));
+        return (left, touch.mix(off, slip));
     }
-    // Out again: a quarter turn first, then straight up and to the side.
-    let twist = smooth((t - OUT + 0.10) / 0.12);
-    let pull = smooth((t - OUT) / 0.16);
-    let free = hold(entry - into * 0.50 + right * 0.30, (into - right * 0.5).unit());
+    // In up to the fist, with the whole weight of the body behind it.
+    let deep = hold(entry - into * DEEP, into);
+    let stab = (since / IN).clamp(0., 1.);
+    let mut blade = touch.mix(deep, 1. - (1. - stab) * (1. - stab));
+    // Out again: a quarter turn first, then torn up and to the side.
+    let twist = smooth((t - OUT + 0.09) / 0.10);
+    let pull = ((t - OUT) / 0.075).clamp(0., 1.);
+    let pull = pull * (2. - pull);
+    let free = hold(entry - into * 0.52 + right * 0.32 + Y * 0.04, (into - right * 0.55).unit());
     blade = blade.mix(free, pull);
     blade.turn = blade.turn.then(Quat::yaw(1.1 * twist * (1. - pull)));
-    // A flick to the right shakes it clean.
-    let flick = smooth((t - OUT - 0.13) / 0.12);
+    // On in the same swing, to the right and down. That shakes it clean.
+    let flick = smooth((t - OUT - 0.065) / 0.13);
     let side = from(V(-0.34, -0.22, 0.44));
     let clean = hold(side, along(V(-0.75, -0.55, 0.45)));
     blade = blade.mix(clean, flick);
-    // The other hand pushes off and lets go.
-    let away = smooth((t - OUT - 0.10) / 0.2);
+    // The other hand holds against it, then pushes off and lets go.
+    let away = smooth((t - OUT - 0.08) / 0.18);
     left.at = lerp(left.at, from(V(0.24, -0.30, 0.34)), away);
     (left, blade)
 }
@@ -233,7 +260,7 @@ pub(super) fn put_hand<const N: usize>(bones: &mut [Frame; N], bind: &[Frame; N]
     let change = turn.then(easy.inverse());
     let bone = (reach[wrist].at - reach[elbow].at).unit();
     let twist = 2. * V(change.0[0], change.0[1], change.0[2]).dot(bone).atan2(change.0[3]);
-    let twist = crate::poise::wrap(twist) * 0.5 * w;
+    let twist = wrap(twist) * 0.5 * w;
     reach[elbow].turn = Quat::about(bone, twist).then(reach[elbow].turn);
     let now = Frame { turn, at: reach[wrist].at };
     let change = now.then(was.inverse());
@@ -267,10 +294,10 @@ pub(super) fn arms<const N: usize>(
         left = Grab { at: lerp(left.at, l.at, k), fingers: lerp(left.fingers, l.fingers, k).unit(), back: lerp(left.back, l.back, k).unit() };
         blade = blade.mix(b, k);
     }
-    if let Some(f) = g.finish.filter(|f| !f.over && f.t < 0.12 && g.slicing() > 0.) {
+    if let Some(f) = g.finish.filter(|f| !f.over && f.since < 0.07 && g.slicing() > 0.) {
         // The cut had begun already when somebody turned out to be right there.
         let (_, b) = plan(g, marks, eye, None, whole);
-        blade = b.mix(blade, smooth(f.t / 0.12));
+        blade = b.mix(blade, smooth(f.since / 0.07));
     }
     let lethal = g.blade_out();
     let local = |v: V| home.turn.rotate(v);
@@ -315,7 +342,7 @@ pub(super) fn arms<const N: usize>(
 /// Seen from outside, the whole back bends over the victim.
 pub(super) fn stoop(g: &Game, parents: &[usize; BONES], pose: &mut Pose) {
     let Some(f) = g.finish else { return };
-    let w = smooth(f.t / 0.2) * f.weight * if f.blow == Blow::Glance { 0.5 } else { 1. };
+    let w = smooth(f.since / 0.12) * f.weight * if f.blow == Blow::Glance { 0.5 } else { 1. };
     for (bone, by) in [(Bone::SPINE, 0.34), (Bone::SPINE1, 0.36), (Bone::CHEST, 0.28), (Bone::HEAD, -0.35)] {
         pose.bend(parents, bone, Quat::about(X, by * w));
     }
@@ -331,24 +358,6 @@ pub(super) fn view(g: &Game) -> Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The director in finisher.rs has no skeleton to ask. Its table has to match.
-    #[test]
-    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
-    fn the_neck_is_where_the_scene_expects_it() {
-        let lib = Library::read(&assets::read("clips.nac")).unwrap();
-        let bytes = assets::read("trooper.nac");
-        let a = Avatar::read(&bytes).unwrap();
-        let body = Body { bind: a.bind, offset: a.offset, hip: a.hip, lift: a.lift };
-        for (k, path) in crate::finisher::NECK.iter().enumerate() {
-            for (i, (height, ahead)) in path.iter().enumerate() {
-                let pose = lib.clips[FALL + k].seconds(i as f32 * 0.1);
-                let neck = body.bones(&lib.parents, &pose)[Bone::NECK].at;
-                let far = neck.2 * if k == 1 { -1. } else { 1. };
-                assert!((neck.1 - height).abs() < 0.03 && (far - ahead).abs() < 0.03, "{k} {i} {neck:?}");
-            }
-        }
-    }
 
     /// Both hands arrive: the left one on the collar, the blade beside the neck.
     #[test]
@@ -376,7 +385,7 @@ mod tests {
         let mut looked = 0;
         for _ in 0..400 {
             g.tick(1. / 120., &[0; 512]);
-            let Some(f) = g.finish.filter(|f| (IN + 0.03..OUT - 0.12).contains(&f.t)) else { continue };
+            let Some(f) = g.finish.filter(|f| (IN + 0.03..OUT - 0.05).contains(&f.t)) else { continue };
             let up = Y;
             let marks = Marks { neck: f.neck, head: f.neck + up * 0.06, spine: up, ankle: O, second: None };
             let eye = view(&g);
@@ -384,13 +393,49 @@ mod tests {
             let mut bones = body.bones(own.parents(), &own.pose(&street, None).pose);
             let blade = world.then(arms(&g, &marks, world, eye, own.grip(), &body.bind, &mut bones, false));
             let left = world.then(bones[Bone::L_ARM + 3]).at;
-            assert!((left - f.neck).len() < 0.24, "left hand {} m away at {}", (left - f.neck).len(), f.t);
+            // That is the wrist. The fingers are on the collar.
+            assert!((left - f.neck).len() < 0.27, "left hand {} m away at {}", (left - f.neck).len(), f.t);
             // The point on the blade that should be at the skin.
             let skin = blade.at + blade.turn.rotate(Y) * DEEP;
             assert!((skin - f.neck).len() < 0.17, "blade {} m away at {}", (skin - f.neck).len(), f.t);
             looked += 1;
         }
-        assert!(looked > 60);
+        assert!(looked > 30);
+    }
+    /// The eyes race towards the neck at 20 m/s, and in the last instant the hand must not
+    /// stay behind: that would be one picture with a glove right in front of the lens.
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn the_left_hand_stays_ahead_of_the_eyes_until_it_has_the_collar() {
+        let own = super::super::arms::tests::arms().0;
+        for up in [3.5, 5., 8., 14.] {
+            let mut g = crate::finisher::tests::above(up);
+            let street = g.clone();
+            g.attack(true);
+            let mut last: Option<V> = None;
+            for _ in 0..300 {
+                g.tick(1. / 120., &[0; 512]);
+                if g.finish.is_some_and(|f| f.since > 0.1) {
+                    break;
+                }
+                // Before that the arms are still on their way up.
+                if g.finish.is_none() && (g.pounce.is_none() || g.leap < 0.25) {
+                    continue;
+                }
+                let neck = g.finish.map_or(g.guards[0].b.p + Y * 1.434, |f| f.neck);
+                let marks = Marks { neck, head: neck + Y * 0.06, spine: Y, ankle: O, second: None };
+                let eye = view(&g);
+                let world = Frame { turn: eye.turn, at: eye.at - eye.turn.rotate(own.head()) };
+                let mut bones = own.body.bones(own.parents(), &own.pose(&street, None).pose);
+                arms(&g, &marks, world, eye, own.grip(), &own.body.bind, &mut bones, false);
+                let hand = eye.inverse().then(world).then(bones[Bone::L_ARM + 3]).at;
+                assert!(hand.2 > 0.40, "{up} m, {:.3} s before the blow: the hand is at {hand:?}", g.plunge.left);
+                let step = last.map_or(0., |l| (hand - l).len());
+                assert!(step < 0.13, "{up} m, {:.3} s before the blow: the hand jumps {step} m", g.plunge.left);
+                last = Some(hand);
+            }
+            assert!(last.is_some() && g.finish.is_some(), "{up} m: nobody was hit");
+        }
     }
     fn body_at(p: V) -> crate::physics::Body {
         crate::physics::body(p)

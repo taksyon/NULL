@@ -4,7 +4,7 @@
 
 Only needed to rebuild assets/packed/*.nac. The game itself never downloads
 anything. The default directory is assets/source/rocketbox, which is also where
-pack_actors.py looks. The set is about 0.95 GB, so it is not shipped with NULL.
+pack_actors.py looks. The set is about 1.8 GB, so it is not shipped with NULL.
 
 assets/actors.json pins every file to one commit of Microsoft's repository with
 its size and SHA-256. A file that does not match is never kept under its real

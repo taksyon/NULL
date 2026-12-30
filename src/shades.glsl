@@ -42,7 +42,8 @@ float pastCrowd(vec3 world,vec3 lamp,float form){
     float light=1.;
     vec3 way=lamp-world;
     float d=max(.0001,dot(way,way));
-    float round_=form>1.5?.12:form>.5?.19:.12;
+    // About the radius of whatever shines: a trough with its reflector, a shade, a sign, a bulb.
+    float round_=form>1.5?.16:form>.5?.20:form>.1?.45:.12;
     vec3 tube=form>2.5?vec3(0.,0.,TUBE):form>1.5?vec3(TUBE,0.,0.):vec3(0.);
     float widest=round_+(form>1.5?TUBE:0.);
     for(int i=0;i<CROWD;i++){

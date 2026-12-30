@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# border VIEW OTHER: how much two views of the same moment differ, by distance from the edge
+# of the picture. To prove that something stays at the border and leaves the middle alone:
+#   dev/border gore-eyes gore-eyes-dry      (also with MODE=--low)
+cd "$(dirname "$0")/.." || exit 1
+dev/fresh || exit 1
+export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
+mkdir -p shots/border; rm -f shots/border/tour-*
+dev/slot gpu 3 dev/inside "cd shots/border && timeout 240 ../../target/release/null ${MODE:-} --tour $1. $2. 2>&1 | grep -E 'panicked|rror'"
+exec python3 -I - "shots/border/tour-$1.rgba" "shots/border/tour-$2.rgba" <<'PY'
+import sys
+a, b = (open(p, "rb").read() for p in sys.argv[1:3])
+w, h = (2560, 1440) if len(a) == 14745600 else (1280, 720)
+rings = [[0, 0, 0] for _ in range(13)]
+for y in range(h):
+    row = y * w * 4
+    if a[row:row + w * 4] == b[row:row + w * 4]:
+        same = True
+    else:
+        same = False
+    for x in range(w):
+        # As a part of the width and of the height, whichever is less.
+        far = min(min(x + .5, w - x - .5) / w, min(y + .5, h - y - .5) / h)
+        ring = rings[min(int(far * 100), 12)]
+        ring[0] += 1
+        if not same:
+            i = row + x * 4
+            most = max(abs(a[i + k] - b[i + k]) for k in range(3))
+            ring[1] += most > 0
+            ring[2] = max(ring[2], most)
+for k, (all_, other, most) in enumerate(rings):
+    where = "the rest of the picture" if k == 12 else f"{k:2d} to {k + 1:2d} % from the edge "
+    print(f"{where}: {other:7d} of {all_:7d} pixels differ, by {most} of 255 at most")
+inner = sum(r[1] for r in rings[6:])
+print(f"inner 88 %: {inner} pixels differ")
+PY

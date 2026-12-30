@@ -9,7 +9,7 @@
 uniform sampler2D frame;    // depth of the full picture
 uniform vec3 target,source; // sizes, and target.z: tangent of half the field of view
 #define REACH 1.15          // metres
-#define STRENGTH 1.25
+#define STRENGTH 1.45
 vec3 positionAt(vec2 uv){
     float t=(texture2D(frame,uv).r-.12)/.88;
     float z=.05/(1.-t*(1.-.05/250.));
@@ -53,6 +53,6 @@ void main(){
         }
         blocked+=high;
     }
-    float open=1.-min(.62,blocked/5.*STRENGTH);
+    float open=1.-min(.74,blocked/5.*STRENGTH);
     gl_FragColor.x=mix(open,1.,smoothstep(26.,42.,far));
 }

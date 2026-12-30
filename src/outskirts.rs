@@ -4,7 +4,12 @@
 //! The mission takes place on one deck, high above the old streets. Bridges with
 //! sealed gates, struts and pipes connect it to its neighbours. Except for Lethe
 //! House, nobody can enter those buildings, but they are solid: bridges can be stood on, and towers stop
-//! bolts and Glitch. This file only says where things are. `city.rs` draws them.
+//! bolts and Glitch. This file only says where things are. `skyline.rs` draws them.
+//!
+//! A wide avenue runs through the city from west to east, right below the southern half of
+//! the deck. Nothing tall may stand in it (`AVENUE`): from the market and from the alley one
+//! looks down its whole length, row of towers behind row of towers, until the rain swallows
+//! them. Where it passes the deck, two low roofs lie in it (`yards`).
 use super::*;
 
 /// The streets end here: [west, east, north, south].
@@ -12,12 +17,19 @@ pub const DECK_EDGE: [f32; 4] = [-30., 31., -72., 24.];
 /// Nothing is drawn below this height. The haze hides it long before.
 pub const DEPTHS: f32 = -110.;
 
+/// The avenue lies between these two: its northern and its southern side.
+pub const AVENUE: [f32; 2] = [-5., 33.5];
+
+/// Motorways and the railway run from north to south along these. No tower may stand on them,
+/// nor on the one that crosses behind the headquarters.
+const CLEARINGS: [f32; 3] = [-39., 39., 81.];
+
 pub struct Tower {
     /// Middle of the footprint, level with the streets.
     pub at: V,
     /// Width, height above the streets, and depth.
     pub size: V,
-    /// Which photographed front it has (`city::FRONTS`).
+    /// How its fronts are made (`skyline::STYLES`).
     pub front: usize,
     pub seed: i32,
     /// Next to the platform: gets solid walls and small details.
@@ -42,6 +54,8 @@ impl Tower {
         steps
             .iter()
             .map(|&(inset, top)| {
+                // A slim one keeps at least four metres of itself.
+                let inset = inset.min(self.size.0.min(self.size.2) * 0.5 - 2.);
                 let half = V(self.size.0 * 0.5 - inset, 0., self.size.2 * 0.5 - inset);
                 let low = self.at - half + Y * from;
                 from = h * top;
@@ -49,6 +63,12 @@ impl Tower {
             })
             .collect()
     }
+}
+
+/// Low roofs in the avenue, one on each side of the deck: lowest and highest corner. Whoever
+/// falls off the deck there does not get up again, so nobody ever stands on them.
+pub fn yards() -> [(V, V); 2] {
+    [(V(-70., DEPTHS, -2.), V(-46., -14., 26.)), (V(46., DEPTHS, 0.), V(70., -14., 26.))]
 }
 
 /// A closed bridge along X or Z.
@@ -104,54 +124,67 @@ fn chance(i: i32) -> f32 {
 /// All towers, nearest first.
 pub fn towers() -> Vec<Tower> {
     let mut all = Vec::new();
-    // The ring around the platform is laid out by hand: x, z, width, depth,
-    // height, front.
-    for (i, (x, z, w, d, h, front)) in [
+    // The ring around the platform is laid out by hand: number, x, z, width, depth, height,
+    // front. The numbers pick what is accidental about each of them.
+    for (seed, x, z, w, d, h, front) in [
         // West
-        (-57., 12., 22., 26., 88., 2),
-        (-59., -18., 26., 22., 62., 0),
-        (-56., -45., 20., 24., 118., 5),
-        (-60., -74., 28., 24., 80., 3),
+        (1, -59., -18., 26., 22., 62., 1),
+        (2, -56., -45., 20., 24., 118., 3),
+        (3, -60., -66., 28., 15., 46., 4),
         // East
-        (57., 15., 22., 24., 104., 6),
-        (69.5, -24., 11., 37., 86., 3), // rises behind Lethe House
-        (57., -61., 22., 26., 126., 0),
+        (5, 69.5, -24., 11., 37., 116., 2), // rises behind Lethe House
+        (6, 57., -61., 22., 26., 126., 6),
         // South, behind the place where the mission starts
-        (-28., 53., 26., 26., 76., 4),
-        (2., 54., 24., 28., 112., 1),
-        (31., 52., 24., 24., 66., 2),
+        (7, -24.5, 53., 19., 26., 58., 0),
+        (8, 2., 54., 24., 28., 112., 5),
+        (9, 25.5, 52., 17., 24., 74., 3),
         // North, behind the headquarters
-        (-27., -101., 26., 26., 98., 1),
-        (3., -102., 24., 28., 70., 6),
-        (31., -101., 24., 26., 122., 4),
+        (10, -24.5, -101., 19., 26., 98., 0),
+        (11, 3., -102., 24., 28., 70., 1),
+        (12, 26., -101., 16., 26., 122., 5),
         // Corners
-        (-62., 46., 28., 28., 124., 7),
-        (63., 48., 28., 28., 92., 5),
-        (-64., -106., 28., 28., 132., 0),
-        (64., -100., 28., 28., 84., 7),
+        (13, -62., 51., 28., 28., 124., 2),
+        (14, 63., 51., 28., 28., 92., 0),
+        (15, -64., -106., 28., 28., 132., 3),
+        (16, 64., -100., 28., 28., 84., 6),
+    ] {
+        all.push(Tower { at: V(x, 0., z), size: V(w, h, d), front, seed, near: true });
+    }
+    // What Lethe House stands on.
+    all.push(Tower { at: V(53.6, 0., -24.), size: V(20.4, 0., 37.), front: 5, seed: 40, near: true });
+    // Both sides of the avenue, on its way out of the city: x, width, how far back from the
+    // kerb, depth, height, front.
+    for (i, (x, w, back, d, h, front)) in [
+        (100., 30., 2., 30., 58., 0), (137., 32., 5., 34., 146., 2), (176., 34., 0., 30., 92., 1), (216., 30., 3., 36., 178., 6),
+        (104., 28., 5., 32., 152., 3), (141., 36., 1., 30., 84., 5), (182., 30., 4., 36., 128., 0), (218., 34., 0., 30., 104., 2),
+        (-98., 28., 4., 34., 104., 2), (-134., 34., 0., 30., 70., 3), (-174., 30., 5., 36., 158., 5), (-214., 34., 1., 30., 120., 0),
+        (-101., 32., 1., 30., 78., 1), (-139., 30., 5., 36., 148., 6), (-178., 34., 2., 30., 96., 0), (-218., 32., 4., 34., 184., 2),
     ]
     .into_iter()
     .enumerate()
     {
-        all.push(Tower { at: V(x, 0., z), size: V(w, h, d), front, seed: i as i32, near: true });
+        let z = if i / 4 % 2 == 0 { AVENUE[0] - 1. - back - d * 0.5 } else { AVENUE[1] + 3.5 + back + d * 0.5 };
+        all.push(Tower { at: V(x, 0., z), size: V(w, h, d), front, seed: 50 + i as i32, near: false });
     }
-    // What Lethe House stands on.
-    all.push(Tower { at: V(53.6, 0., -24.), size: V(20.4, 0., 37.), front: 3, seed: 40, near: true });
-    // Behind them the city goes on, taller with distance.
+    // Everywhere else the city goes on by chance, taller with distance.
     let middle = V(0., 0., -24.);
     let mut tries = 0;
-    while all.len() < 92 && tries < 4000 {
+    while all.len() < 100 && tries < 6000 {
         tries += 1;
         let r = |k: i32| chance(tries * 7 + k);
         let (turn, far) = (r(0) * std::f32::consts::TAU, 88. + r(1).sqrt() * 122.);
         let at = middle + V(turn.sin() * far, 0., turn.cos() * far);
-        let size = V(20. + r(2) * 16., 60. + r(3) * 90. + (far - 88.) * 0.35, 20. + r(4) * 16.);
+        let size = V(20. + r(2) * 16., 46. + r(3) * r(3) * 118. + (far - 88.) * 0.35, 20. + r(4) * 16.);
+        let clear = |low: f32, high: f32, x: f32, wide: f32| x + wide * 0.5 < low || x - wide * 0.5 > high;
+        let open = clear(AVENUE[0], AVENUE[1] + 2., at.2, size.2)
+            && clear(-86., -74., at.2, size.2)
+            && CLEARINGS.iter().all(|x| clear(x - 6., x + 6., at.0, size.0));
         let apart = |t: &Tower| {
             (t.at.0 - at.0).abs() > (t.size.0 + size.0) * 0.5 + 5.
                 || (t.at.2 - at.2).abs() > (t.size.2 + size.2) * 0.5 + 5.
         };
-        if all.iter().all(apart) {
-            all.push(Tower { at, size, front: (r(5) * 7.99) as usize, seed: tries, near: false });
+        if open && all.iter().all(apart) {
+            all.push(Tower { at, size, front: (r(5) * 6.99) as usize, seed: 100 + tries, near: false });
         }
     }
     all.sort_by(|a, b| (a.at - middle).len().total_cmp(&(b.at - middle).len()));
@@ -218,6 +251,13 @@ mod tests {
         }
     }
     #[test]
+    fn no_tower_steps_back_so_far_that_it_turns_inside_out() {
+        for t in towers() {
+            let tiers = t.tiers();
+            assert!(tiers.iter().all(|(low, high)| high.0 - low.0 > 3.9 && high.2 - low.2 > 3.9 && high.1 > low.1), "tower {}: {tiers:?}", t.seed);
+        }
+    }
+    #[test]
     fn towers_keep_clear_of_the_platform_and_each_other() {
         let [west, east, north, south] = DECK_EDGE;
         let towers = towers();
@@ -233,6 +273,15 @@ mod tests {
                 assert!(apart, "towers at {:?} and {:?} overlap", t.at, o.at);
             }
         }
+    }
+    #[test]
+    fn nothing_tall_stands_in_the_avenue() {
+        for t in towers() {
+            let (low, high) = (t.at.2 - t.size.2 * 0.5, t.at.2 + t.size.2 * 0.5);
+            assert!(high <= AVENUE[0] || low >= AVENUE[1], "tower at {:?} blocks the view", t.at);
+        }
+        // Whoever jumps down onto the roofs in it has fallen too far to live (Game::tick).
+        assert!(yards().iter().all(|(_, high)| high.1 <= -14.));
     }
     #[test]
     fn railings_leave_the_gates_open() {

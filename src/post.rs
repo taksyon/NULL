@@ -4,8 +4,9 @@
 //!
 //! The glow is made by shrinking the picture seven times, each time to half its
 //! size, and then growing it back while mixing the steps together. Small copies
-//! are blurry by nature, so this gives a wide, soft halo for little work. Nothing
-//! is added: lens.frag takes from the sharp picture what it gives to the glow.
+//! are blurry by nature, so this gives a wide, soft halo for little work. How much
+//! each size counts (`SHARES`) decides whether it looks like glass or like cotton
+//! wool: in a real lens most of the stray light stays close to the lamp.
 //!
 //! The gloom in corners is worked out here as well, at half size (nooks.frag),
 //! and calmed (soothe.frag) before lens.frag lays it over the picture.
@@ -27,23 +28,25 @@ const FBO: u32 = 0x8d40;
 const COLOR: u32 = 0x8ce0;
 const STEPS: usize = 7;
 /// Texture unit of the finished glow.
-const UNIT: u32 = 19;
+const UNIT: u32 = slots::POST.unit;
 /// Fixed texture names, like the other textures of the renderer: the glow steps
 /// from here up, then the finished picture before its edges are smoothed.
-const FIRST: u32 = 910;
+const FIRST: u32 = slots::POST.name;
 pub(super) const PICTURE: u32 = FIRST + STEPS as u32;
 /// A single pixel that remembers how bright the last second was.
 const EYE: u32 = PICTURE + 1;
 /// Texture unit where lens.frag finds it.
-const EYE_UNIT: u32 = 20;
+const EYE_UNIT: u32 = UNIT + 1;
 /// Gloom in corners, and the same picture halfway through calming it.
 const NOOKS: u32 = EYE + 1;
-pub(super) const NOOKS_UNIT: u32 = 40;
+pub(super) const NOOKS_UNIT: u32 = slots::NOOKS.unit;
 /// The widest part of the glow alone: how much strong light falls into the lens.
-const VEIL_UNIT: u32 = 41;
+const VEIL_UNIT: u32 = NOOKS_UNIT + 1;
 const VEIL: usize = 4;
-/// How much of each larger step comes from the smaller, softer ones.
-const SPREAD: f32 = 0.80;
+/// Share of each size in the glow, from narrow to wide. Every step reaches twice as far as
+/// the one before. Stray light in a lens gets weaker with a bit more than the square of the
+/// distance from the lamp, which comes to about a third less from step to step.
+const SHARES: [f32; STEPS] = [0.30, 0.22, 0.16, 0.12, 0.09, 0.06, 0.05];
 
 pub(super) struct Post {
     shrink: u32,
@@ -179,7 +182,9 @@ impl Post {
         glBlendFunc(770, 771);
         for i in (0..STEPS - 1).rev() {
             let (tw, th) = self.step(i);
-            self.pass(self.grow, from, (FIRST + i as u32, tw, th), SPREAD);
+            // What the wider steps have together, compared with this one and them.
+            let (rest, all) = (SHARES[i + 1..].iter().sum::<f32>(), SHARES[i..].iter().sum::<f32>());
+            self.pass(self.grow, from, (FIRST + i as u32, tw, th), rest / all);
             from = (FIRST + i as u32, tw, th);
         }
         glDisable(3042);

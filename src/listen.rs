@@ -65,7 +65,6 @@ fn sources() -> &'static [Source] {
             let (hum, gain) = match unit.what {
                 What::Pump => (Hum::Fan, 0.6),
                 What::Vending => (Hum::Neon, 0.4),
-                What::Vault => (Hum::Transformer, 0.4),
                 What::Grow | What::Console => (Hum::Neon, 0.25),
                 _ => continue,
             };
@@ -73,6 +72,10 @@ fn sources() -> &'static [Source] {
             if !out.iter().any(|s| s.hum == hum && (s.p - p).len() < 4.) {
                 out.push(Source { p, hum, gain, circuit: circuit(p) });
             }
+        }
+        // The glasses with the unclaimed memories.
+        if let Some(p) = level::plans::gear::hum() {
+            out.push(Source { p, hum: Hum::Transformer, gain: 0.4, circuit: circuit(p) });
         }
         for d in &l.devices {
             if matches!(d.kind, Gadget::Breaker | Gadget::Generator) {
@@ -107,6 +110,7 @@ impl Game {
         let ear = self.eye();
         // Outside of every named zone counts as open air.
         let (open, echo) = self.zone_at(ear).map_or((1., 0.1), |z| (z.open, z.echo));
+        let open = open.max(self.draught(ear));
         let live = Circuit::ALL.iter().filter(|c| self.live(**c)).count();
         // The machines that matter, nearest first.
         let mut near: Vec<(f32, &Source)> = sources()
@@ -182,7 +186,7 @@ impl Game {
         }
     }
 
-    /// How fast the air goes past the ears, 0..1: falling, or riding down a rope.
+    /// How fast the air goes past the ears: falling, or riding down a rope.
     fn rush(&self) -> f32 {
         let ease = |a: f32, b: f32, x: f32| {
             let t = ((x - a) / (b - a)).clamp(0., 1.);
@@ -194,8 +198,9 @@ impl Game {
         if self.b.ground || self.climber.on.is_some() {
             return 0.;
         }
-        // An ordinary jump lands at about 7 m/s and stays silent.
-        ease(7.5, 27., self.b.v.len())
+        // An ordinary jump lands at about 7 m/s and stays silent. A leap at somebody is a roar
+        // from the first metre on, and the blow cuts it off (plunge.rs).
+        ease(7.5, 27., self.b.v.len()).max(1.6 * self.seized())
     }
 
     /// How much solid walls dampen a sound on its way to the ear, 0..1.

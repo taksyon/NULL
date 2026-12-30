@@ -36,6 +36,7 @@ struct Watch {
 }
 thread_local! {
     static ON: Cell<bool> = const { Cell::new(false) };
+    static HELD: Cell<bool> = const { Cell::new(false) };
     static DRAWN: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
     static WATCH: RefCell<Watch> = RefCell::default();
 }
@@ -54,9 +55,14 @@ pub(super) fn drew(commands: u64, corners: i32) {
     let (calls, triangles) = DRAWN.get();
     DRAWN.set((calls + commands, triangles + corners as u64 / 3));
 }
+/// While this is on, no mark counts: a mirror draws the walls again, and all of that belongs
+/// to the mirror.
+pub(super) fn hold(on: bool) {
+    HELD.set(on);
+}
 /// From here on, everything belongs to `name`.
 pub(super) unsafe fn mark(name: &'static str) {
-    if !ON.get() {
+    if !ON.get() || HELD.get() {
         return;
     }
     WATCH.with_borrow_mut(|w| {
@@ -110,10 +116,13 @@ pub(super) fn report(title: &str) {
     }
     WATCH.with_borrow(|w| {
         let n = w.pictures.max(1) as u64;
+        // With `--best` the fastest tenth instead of the middle: what it costs while nobody
+        // else uses the machine, even if somebody does now and then.
+        let part = if std::env::args().any(|a| a == "--best") { 10 } else { 2 };
         let middle = |times: &[f64]| {
             let mut times = times.to_vec();
             times.sort_by(f64::total_cmp);
-            times.get(times.len() / 2).copied().unwrap_or(0.)
+            times.get(times.len() / part).copied().unwrap_or(0.)
         };
         println!("{title:<16} {:>8} {:>10} {:>7} {:>10}", "card ms", "proc. ms", "calls", "triangles");
         let mut sum = (0., 0., 0, 0);

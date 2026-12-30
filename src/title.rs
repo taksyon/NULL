@@ -129,6 +129,19 @@ impl Title {
 pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, wanted: &[String]) {
     let (mut w, mut h) = (0, 0);
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
+    let keep = |name: &str| {
+        glFinish();
+        println!("{name}");
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+        glReadPixels(0, 0, w, h, 6408, 5121, pixels.as_mut_ptr() as Ptr);
+        std::fs::write(format!("tour-{name}.rgba"), pixels).unwrap();
+        SDL_GL_SwapWindow(win);
+    };
+    // The picture before the title.
+    if wanted.iter().any(|w| "loading".contains(w.trim_end_matches('.'))) {
+        loading::paint(w, h, 0.4, "THE LIGHT OF EVERY LAMP");
+        keep("loading");
+    }
     for n in 0..TAKES.len() {
         let name = format!("title-{n}");
         if !wanted.is_empty() && !wanted.iter().any(|w| name.contains(w.as_str())) {
@@ -147,11 +160,6 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
             }
         }
         draw(&mut targets, &t.frame(), &view, w, h, id, post, model, scene);
-        glFinish();
-        println!("{name}");
-        let mut pixels = vec![0u8; (w * h * 4) as usize];
-        glReadPixels(0, 0, w, h, 6408, 5121, pixels.as_mut_ptr() as Ptr);
-        std::fs::write(format!("tour-{name}.rgba"), pixels).unwrap();
-        SDL_GL_SwapWindow(win);
+        keep(&name);
     }
 }

@@ -12,11 +12,39 @@ description: Measure and improve the speed of NULL - frame rate, slow places, hi
     dev/bench --profile-passes                 # also how long every part of a picture takes
     dev/bench --only=FULL,TURN                 # one or some of the modes. TURN spins: hiccups
     dev/slow bench                             # on the card inside the processor
+    NULL_START=1 dev/bench --quick --only=LOW  # how long every part of the start takes
     dev/inside "cd shots && ../target/release/null --tour lobby. --meter"   # the parts of one view
+                                               # --stare=40 takes 40 pictures, --large 2560x1440
+                                               # --best: the fastest tenth of them, the only
+                                               # number worth something on a busy machine
+
+For one effect in a prepared view: `NULL_COST=1` with `--tour glass-row.` draws the same moment with and
+without it in turns, and that stays honest on a busy machine (`src/portrait.rs`, now Glitch and glass).
+
+`--meter` also works for moments with the player in them (`--tour drop-7. --meter --stare=60`), and
+`NULL_COST=1` in front of it takes such a picture in turns with and without Glitch, streaks and blood.
+That comparison is the one to trust when others are working on the machine.
+
+Started by hand, without `dev/bench`, the program needs `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+Otherwise it opens a window on the user's screen, and on a laptop the wrong card draws it.
 
 A number is only worth something when the machine is quiet. Check `uptime`: a load above 2 makes the
 result useless for a table. Compare two builds in turns, old, new, old, new, at least three times, and
 take the medians. Differences below 3 percent are noise.
+
+When the machine cannot be quiet, `--meter` still helps: take turns for eight rounds or more and
+compare the lowest value of each part, not the sums. Expect half a millisecond of doubt: the same
+old program gave 2.5 to 3.0 ms for its walls. Rounded edges, 50,000 triangles and ten small lamps
+made no difference one could measure.
+
+What does a part of a shader cost? `dev/parts lobby. walls FILE` leaves out one part after the
+other, as FILE says, and prints what each saves. It needs no new build: every line of FILE is an
+exchange of text that is made while the shaders are compiled (`NULL_SHADER`, `src/render.rs`). The
+same variable is handy to try out a constant: `NULL_SHADER='#define GLOW .075 => #define GLOW .12'
+dev/shot spawn`. Add `--alive` to `--meter`: single photographs look for reflections four times.
+While others use the machine only one thing works: both programs in turns, `--tour NAME. --large --stare=120
+--meter`, three rounds or more, and of each round the mean of the quietest quarter instead of the median. The
+card's own clock then repeats to about .15 ms even at a load of 40. The processor's does not.
 
 The table at the top of `PERFORMANCE.md` has the latest numbers and how they were taken. Below it is what
 was tried and did not help. Read that part before you try the same.
@@ -26,12 +54,21 @@ was tried and did not help. Read that part before you try the same.
 At 2560x1600 almost everything is work per pixel: walls with ten lamps, photographs, dirt and
 shadows. So the questions are, in this order:
 
-1. Is it drawn although nobody sees it? Walls behind walls are left out (`src/hidden.rs`), shadows
-   and reflections have checks of their own. New kinds of things need one, too.
+1. Is it drawn although nobody sees it? Walls behind walls are left out (`src/hidden.rs`), things
+   behind the walls of the tower and of the houses as well (`src/screens.rs`), shadows and
+   reflections have checks of their own. New kinds of things need one, too. Polished or metal
+   surfaces ask for a mirror image in every pixel: 0.3 ms at the gates of the lobby, invisible.
 2. Is it drawn twice? The mirror picture of the street, mirrors and shadow maps draw again.
 3. Is each pixel expensive? Reading textures costs most, then noise made of formulas. Leave out what
    is multiplied by zero anyway, with an `if` around a whole block.
-4. Is it many small calls? Collect them in one `Batch`.
+4. Is it many small calls? Collect them in one `Batch`. A second camera (mirrors) costs calls and
+   corners as well as pixels: leaving out what it cannot see saves most (`src/outlook.rs` finds that
+   out at the start), two samples instead of four and a picture a tenth smaller another tenth each.
+
+Furniture built by hand is sorted into pieces of 7 m per storey. What is smaller than a hand belongs
+into `Builder::fine` (set it to true, draw, set it back): that is only drawn within 24 m. Round
+things cost most, a handle needs six sides, not twelve. `dev/test -v how_heavy_every_piece_is`
+lists the triangles.
 
 What never moves is uploaded once (`Packed`, 52 bytes a corner), what moves goes through a `Stream`.
 Mark a new part with `meter::mark("name")`, and it shows up in the table.

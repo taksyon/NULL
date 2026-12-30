@@ -61,7 +61,8 @@ pub const PASSAGE: usize = 5;
 pub const COOK: usize = 6;
 pub const HOTEL: usize = 7;
 pub const HALL: usize = 8;
-pub const ROOMS: [Room; 9] = [
+pub const REPAIR: usize = 9;
+pub const ROOMS: [Room; 10] = [
     room("LONG NIGHT NOODLES", [6.75, 13.25, 11.25, 16.75], 0., 0.1, 0.25),
     room("LONG NIGHT NOODLES", [13.25, 19.75, 13.63, 16.75], 0., 0.1, 0.25),
     room("LANTERN ARCADE", [7.6, 20., 3., 7.75], 0., 0.3, 0.55),
@@ -71,24 +72,29 @@ pub const ROOMS: [Room; 9] = [
     room("THE COOK'S FLAT", [13.75, 19.75, 13.63, 16.75], UP, 0.05, 0.2),
     room("CAPSULE HOTEL", [8.55, 15.3, -1.15, 2.65], UP, 0.05, 0.25),
     room("MARKET ROW", [8.3, 18.3, 2.9, 4.9], UP, 0.3, 0.45),
+    room("STALL REPAIR", [15.9, 17.7, 0.5, 3.], 0., 0.05, 0.15),
 ];
 /// Furniture that eastfront.rs draws. The boxes here are what one bumps into.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Fit { Counter, Bar, Fridge, Table, Stove, Sink, Freezer, Game, Cage, Display, Glass, Shelf, Limbs, Desk, Tank, Cooler, Skylight }
+pub enum Fit { Counter, Bar, Fridge, Table, Stove, Sink, Freezer, Game, Cage, Display, Glass, Shelf, Limbs, Desk, Tank, Cooler, Skylight, Boards, Bins }
 /// Each with its lowest and highest corner.
-pub const FITTED: [(Fit, V, V); 28] = [
+pub const FITTED: [(Fit, V, V); 30] = [
     // The diner and its kitchen.
     (Fit::Counter, V(7.7, 0., 15.), V(11., 1.04, 15.55)),
-    (Fit::Bar, V(7.6, 0., 16.42), V(11.2, 0.9, 16.75)),
+    (Fit::Bar, V(7.6, 0., 16.42), V(9.58, 0.9, 16.75)),
     (Fit::Fridge, V(11.9, 0., 16.05), V(12.7, 1.95, 16.75)),
     (Fit::Table, V(7.3, 0., 11.35), V(8., 0.74, 11.95)),
     (Fit::Table, V(12.3, 0., 11.6), V(13., 0.74, 12.2)),
     (Fit::Stove, V(14.2, 0., 13.63), V(17.4, 0.92, 14.33)),
     (Fit::Sink, V(17.9, 0., 13.63), V(19.1, 0.9, 14.23)),
     (Fit::Freezer, V(17.5, 0., 16.1), V(18.8, 0.88, 16.75)),
+    // Where fruit is sold, in front of a closed shop in the market.
+    (Fit::Boards, V(20.12, 0., -0.86), V(21.06, 0.36, 1.54)),
     // Two machines in the second niche of the arcade.
     (Fit::Game, V(15.45, 0., 6.98), V(16.15, 1.85, 7.75)),
     (Fit::Game, V(16.55, 0., 6.98), V(17.25, 1.85, 7.75)),
+    // Whoever repairs things has a wall full of small drawers.
+    (Fit::Bins, V(15.9, 0., 1.35), V(16.12, 2.3, 2.8)),
     // The pawnbroker.
     (Fit::Cage, V(9.5, 0., -1.15), V(10.1, 1.02, 1.3)),
     (Fit::Display, V(7.85, 0., -0.5), V(8.3, 0.75, 2.1)),
@@ -138,6 +144,8 @@ pub fn hums() -> Vec<(V, audio::Hum, f32)> {
         (V(17.4, UP + 0.5, 14.1), Neon, 0.12),
         (V(10.6, UP + 2.2, 4.7), Neon, 0.16),
         (V(14.2, 0.1, -11.4), Water, 0.15),
+        // The tube above the bench of the repair shop.
+        (V(16.8, 2.4, 1.4), Neon, 0.2),
         // Air for ten sleepers.
         (V(11.2, UP + 3.2, 1.9), Fan, 0.25),
     ];
@@ -187,6 +195,9 @@ impl Room {
         p.0 > a && p.0 < b && p.2 > c && p.2 < d && p.1 > self.y.0 - 0.1 && p.1 < self.y.1 + 0.05
     }
 }
+
+/// How far above the ground the shutter of the parts store got stuck.
+pub const STUCK: f32 = 0.52;
 
 /// Which room is this in?
 pub fn room_at(p: V) -> Option<usize> {
@@ -279,9 +290,15 @@ fn arcade(l: &mut Level) {
     let low = (0., UP - SLAB);
     let high = (UP, 2. * UP - SLAB);
     // South side of the arcade: shops that are shut, and two niches between them.
-    for (a, b) in [(7.6, 9.), (11.4, 15.2), (17.6, 20.)] {
+    for (a, b) in [(7.6, 9.), (11.4, 11.65), (13.15, 15.2), (17.6, 20.)] {
         l.solid(Brick, V(a, 0., 6.2), V(b, low.1, 8.));
     }
+    // One shutter is stuck half a metre above the ground, and the light behind it is on.
+    // Nobody fits through, but there is a store behind it.
+    l.solid(Brick, V(11.65, 0., 7.6), V(13.15, low.1, 8.));
+    l.solid(Brick, V(11.65, 2.5, 6.2), V(13.15, low.1, 7.6));
+    l.solid(Fitting, V(11.6, STUCK, 6.2), V(13.2, 2.5, 6.27));
+    l.slab(Tile, [11.65, 13.15, 6.2, 7.6], 0.015, 0.015, &[]);
     for (a, b) in [(9., 11.4), (15.2, 17.6)] {
         l.solid(Brick, V(a, 0., 7.75), V(b, low.1, 8.));
     }
@@ -293,7 +310,12 @@ fn arcade(l: &mut Level) {
     l.wall(Brick, X, -1.275, (7.6, 15.55), low, T, c, &[gap(11., 1.5, 2.4)]);
     l.wall(Brick, Z, 7.725, (-1.15, 2.75), low, T, c, &[window(0.8, 2.6, 0.8, 1.6)]);
     l.slab(Wood, ROOMS[PAWN].area, 0.015, 0.015, &[]);
-    l.solid(Brick, V(15.55, 0., -1.4), V(20., low.1, 3.));
+    // Next to it somebody who repairs things, in a room not much wider than a door.
+    l.solid(Brick, V(15.55, 0., -1.4), V(20., low.1, 0.5));
+    l.solid(Brick, V(15.55, 0., 0.5), V(15.9, low.1, 3.));
+    l.solid(Brick, V(17.7, 0., 0.5), V(20., low.1, 3.));
+    l.solid(Brick, V(15.9, 2.55, 0.5), V(17.7, low.1, 3.));
+    l.slab(Concrete, ROOMS[REPAIR].area, 0.015, 0.015, &[]);
     // Everything above rests on pillars at the wall. Standing free they would have left a
     // gap behind them that is too narrow to run through.
     for z in [7.86, 6.34, 2.86, -1.26] {
@@ -521,6 +543,19 @@ fn light(l: &mut Level) {
     lamp(HOTEL, (11.2, 5.1, -0.5), 0xffb878, 3., 0.4, Form::Glow, 0.);
     lamp(HOTEL, (10.1, 6.25, -0.5), 0x9fd8ff, 3., 0.3, Form::Glow, 0.);
     lamp(HALL, (11., 6.9, 3.9), 0xffb060, 6.5, 0.4, Form::Shade, 0.);
+    // The repair shop, and what comes out below the shutter opposite.
+    lamp(REPAIR, (16.8, 2.2, 1.5), 0xffe0b0, 5., 0.62, Form::Glow, 0.);
+    l.lamps.push(Lamp {
+        p: V(12.3, 0.95, 7.05),
+        color: 0xffc070,
+        reach: 3.6,
+        power: 0.75,
+        circuit: Circuit::Street,
+        min: V(11.65, -0.3, 4.4),
+        max: V(13.15, STUCK + 0.05, 7.6),
+        form: Form::Glow,
+        flicker: 0.,
+    });
 }
 
 fn loot(l: &mut Level) {
@@ -613,33 +648,43 @@ pub fn furnish(l: &mut Level) {
     const E: f32 = 90.;
     const N: f32 = 180.;
     const W: f32 = -90.;
+    // The repair shop: a bench below a lamp, parts up to the ceiling, and a stool that is still warm.
+    put(l, 0., &[(Workbench, 16.85, 0.9, S), (Partsrack, 17.4, 1.95, W), (Stool, 16.72, 1.72, 0.), (Television, 16.55, 2.62, 60.), (Notices, 14.84, 3.05, S)]);
+    put(l, 0., &[(Crate, 12.75, 7.2, 5.), (Crate, 12.75, 7.2, -8.), (Boots, 12.3, 6.8, 25.), (Carton, 11.93, 7.3, 80.), (Jerrycan, 12.33, 7.42, 96.)]);
     // In front of the houses, under the gallery.
     put(l, 0., &[
-        (Can, 5.95, 11.6, W), (Bag, 5.95, 10.9, 30.), (Curfew, 6.1, -4.6, W),
-        (Potplant, 6.55, -5.2, 40.), (Carton, 7.2, -0.8, 85.), (Carton, 7.2, -0.8, 95.), (Bag, 7.1, 7.4, 60.),
+        (Plants, 6.62, -6.62, W), (Plants, 7.24, 1.35, W), (Letterboxes, 12.75, 17.06, S), (Bells, 19.45, 17.06, S),
+        (Dustbin, -5.93, 0.98, E), (Meters, -6.4, -0.52, E), (Curfew, 6.1, -4.6, W),
+        (Potplant, 6.55, -5.2, 40.), (Crate, 7.2, -0.8, 85.), (Crate, 7.2, -0.8, 95.), (Bag, 7.1, 7.4, 60.),
         (Missing, 7.3, 6.9, W),
     ]);
     // Fish Lane and the yard: what a kitchen throws away.
     put(l, 0., &[
-        (Can, 12.3, 8.35, S), (Bag, 13., 8.35, 20.), (Bag, 13.7, 8.4, 130.),
-        (Crate, 8.2, 10.7, 88.), (Crate, 8.2, 10.7, 80.), (Crate, 8.75, 10.75, 95.), (Tub, 12.7, 10.75, 90.),
-        (Carton, 15.6, 8.35, 5.), (Carton, 15.65, 8.35, 20.), (Carton, 16.2, 8.4, 95.),
-        (Propane, 19.6, 11.6, 0.), (Propane, 19.2, 11.75, 0.), (Handtruck, 17.4, 8.5, S), (Tyre, 19.4, 8.4, 30.),
-        (Crate, 14.2, 12.6, 5.), (Crate, 14.2, 12.6, 15.), (Crate, 14.8, 12.8, 80.), (Rat, 14.6, 8.4, 70.),
+        (Dustbin, 14.66, 8.58, S), (Greens, 8.2, 10.6, N), (Gasbottles, 11.32, 10.8, N), (Crate, 12.7, 10.75, 90.), (Crate, 12.7, 10.75, 99.),
+        (Cardboard, 15.9, 8.2, S), (Empties, 17.3, 8.5, S),
+        (Propane, 19.6, 11.6, 0.), (Propane, 19.2, 11.75, 0.), (Handtruck, 18.4, 8.5, S), (Tyre, 19.4, 8.4, 30.),
+        (Crate, 14.2, 12.6, 5.), (Crate, 14.2, 12.6, 15.), (Crate, 14.8, 12.8, 80.), (Rat, 12.5, 8.3, 70.),
         (Recall, 10.7, 8., S), (ForgetMore, 11.4, 8., S),
     ]);
+    // The menu once more, for whoever sits at the counter.
+    l.things.push(Thing { item: Slats, p: V(8.47, 2.84, 16.746), turn: std::f32::consts::PI, fit: clutter::Fit::Stowed });
+    // The bins themselves are solid, the bags around them are not.
+    l.put(Kind::Prop, -6.0, 0., 1.03, V(0.54, 0.95, 0.54));
+    l.put(Kind::Prop, 14.61, 0., 8.51, V(0.54, 0.95, 0.54));
+    // Its front: the menu on slats of wood, sauces at the hatch, umbrellas of the guests.
+    put(l, 0., &[(Slats, 6.4, 14.6, W), (Umbrellas, 6.24, 13.93, 40.), (Oldnotices, 7.48, 17.06, S)]);
     // Long Night Noodles.
     put(l, 0., &[
         (Barstool, 8.3, 14.6, S), (Barstool, 9.3, 14.6, 20.), (Barstool, 10.3, 14.6, S),
         (Stool, 7.65, 12.2, 0.), (Stool, 8.35, 11.6, 0.), (Stool, 12.65, 12.5, 0.), (Stool, 11.95, 11.9, 0.),
-        (Register, 8., 15.3, N), (Food, 8.5, 15.15, 20.), (Food, 10.3, 15.15, 160.), (Thermos, 9.2, 15.4, 0.),
-        (Teaset, 8.3, 16.55, N), (Kettle, 9.95, 16.58, 30.), (Boombox, 10.75, 16.6, N),
-        (Food, 7.65, 11.6, 80.), (Vase, 12.6, 11.8, 0.),
-        (Potplant, 7.15, 14.4, 0.), (LostCat, 13.25, 13.2, W), (Clock, 13.25, 16.3, W), (Doormat, 8.4, 13., 90.),
+        (Register, 7.93, 15.3, N), (Sauces, 8.62, 15.36, 176.), (Sauces, 9.7, 15.38, 185.), (Meal, 10.3, 15.2, 172.), (Meal, 8.42, 15.12, 184.), (Thermos, 9.2, 15.42, 0.),
+        (Bowls, 8.15, 16.56, N), (Boombox, 9.1, 16.6, N), (Range, 10.41, 16.4, N), (Pantry, 8.56, 16.4, N), (Ladles, 10.41, 16.4, N),
+        (Sauces, 7.62, 11.48, 90.), (Meal, 12.66, 11.92, 60.), (Umbrellas, 7.12, 13.75, 0.),
+        (Potplant, 7.15, 14.4, 0.), (LostCat, 13.25, 13.2, W), (Clock, 13.25, 16.3, W),
     ]);
     // The kitchen.
     put(l, 0., &[
-        (Shelves, 14.4, 16.4, N), (Shelves, 15.6, 16.4, N), (Kettle, 14.6, 13.95, 200.), (Tub, 16.8, 16.4, 85.),
+        (Shelves, 14.4, 16.4, N), (Shelves, 15.6, 16.4, N), (Kettle, 14.6, 13.95, 200.), (Carton, 16.8, 16.4, 85.),
         (Crate, 19.3, 16.4, 5.), (Crate, 19.3, 16.4, 12.), (Propane, 17.65, 13.9, 0.), (Extinguisher, 19.6, 14., W),
         (Boots, 13.8, 14., 20.),
     ]);
@@ -648,9 +693,9 @@ pub fn furnish(l: &mut Level) {
     // The arcade.
     put(l, 0., &[
         (Payphone, 10.95, 7.6, N), (Monobloc, 14.2, 5.7, N), (ForgetMore, 13.32, 6., N), (Missing, 15.3, 6.55, E),
-        (LostCat, 9.05, 7., E), (Carton, 8.2, 5.9, 10.), (Bag, 17.3, 3.5, 50.), (Stool, 16.9, 6.3, 0.),
+        (LostCat, 9.05, 7., E), (Monobloc, 8.24, 5.72, 172.), (Bag, 17.3, 3.5, 50.), (Stool, 16.9, 6.3, 0.),
         (Crate, 12.3, 5.85, 0.), (Crate, 12.3, 5.85, 8.), (Boombox, 12.3, 5.9, N), (Can, 19.6, 5.7, W),
-        (Potplant, 8., 3.5, 0.), (Curfew, 16.8, 3.1, S), (Meter, 17.4, 7.5, N),
+        (Potplant, 8., 3.5, 0.), (Meter, 17.4, 7.5, N),
     ]);
     // The pawnbroker: a lifetime of other people's things.
     put(l, 0., &[
@@ -665,26 +710,26 @@ pub fn furnish(l: &mut Level) {
         (Barber, 13.3, -8.7, S), (Toolcart, 14., -6.2, 85.), (Drawers, 13.6, -10., S), (Meter, 14., -6.1, 100.),
         (Dining, 8.4, -6.2, W), (Dining, 7.6, -4.7, E), (Dining, 7.6, -5.4, E), (Laptop, 9.5, -6.2, W), (Register, 9.5, -5.2, W),
         (Potplant, 7.7, -7.6, 30.), (Consent, 10.6, -4.3, N), (WeKeep, 13.6, -4.3, N), (LiveTwice, 7.3, -7.9, E),
-        (Medkit, 9.5, -7., 80.), (Tub, 12.3, -10., 0.),
+        (Medkit, 9.5, -7., 80.), (Crate, 12.3, -10., 0.), (Crate, 12.3, -10., 9.),
     ]);
     // Ladder Lane and the back passage.
     put(l, 0., &[
         (Bag, 8.1, -3.7, 0.), (Bag, 8.6, -3.62, 80.), (Can, 9.3, -3.7, S), (Crate, 13.6, -1.7, 5.), (Crate, 13.6, -1.7, 95.),
         (Jerrycan, 16., -1.6, 10.), (Tyre, 16.6, -1.75, 0.), (TagUp, 15.9, -1.5, N), (Employee, 12.5, -1.5, N),
-        (Carton, 8.8, -12.3, 10.), (Bag, 9.5, -12.25, 40.), (Utility, 13.4, -12.4, S), (Tub, 17., -10.9, 90.), (Barrier, 7.6, -16.4, 80.),
+        (Carton, 8.8, -12.3, 10.), (Bag, 9.5, -12.25, 40.), (Utility, 13.4, -12.4, S), (Crate, 17., -10.9, 90.), (Barrier, 7.6, -16.4, 80.),
         (Missing, 11.2, -10.7, N), (Remembers, 15.4, -12.5, S), (Extinguisher, 12.4, -10.8, N),
     ]);
     // At 4 m: the terrace, the gallery, the balcony.
     put(l, UP, &[
         (Monobloc, 9.2, 15.8, 30.), (Monobloc, 11.9, 15.9, -40.), (Crate, 10.6, 15.9, 0.), (Crate, 10.6, 15.9, 6.), (Thermos, 10.6, 15.9, 0.),
-        (Propane, 12.9, 16.5, 0.), (Ladder, 7.4, 16.4, 90.), (Tub, 7.1, 12., 0.),
+        (Propane, 12.9, 16.5, 0.), (Ladder, 7.4, 16.4, 90.), (Jerrycan, 7.1, 12., 0.),
         (Aircon, 8.2, 7.6, W), (Boots, 8.1, 6.4, W), (Potplant, 7.9, 2.75, 0.), (Suitcase, 8.05, 0.5, 90.),
         (Potplant, 7.95, -5.7, 0.), (Bag, 8., -7., 20.), (Aircon, 8.2, -10., W), (Monobloc, 7.95, -14.9, W), (Tyre, 7.95, -12.7, 0.),
         (Boots, 18.6, 6.4, E), (Monobloc, 18.75, -1., E), (Carton, 18.6, -9.8, 10.), (Aircon, 18.4, -8.6, E), (Potplant, 18.75, -4.4, 0.),
         (Potplant, 18.8, 5.3, 0.),
         // The terrace at the north end.
         (Table, 15.6, -14.6, 5.), (Monobloc, 14.7, -14.5, E), (Monobloc, 16.5, -14.3, -75.), (Boombox, 15.6, -15., 10.), (Food, 15.55, -14.3, 60.),
-        (Stove, 16.9, -13.2, W), (Kettle, 16.9, -13.2, 30.), (Tub, 14.6, -12.8, 80.), (Potplant, 13.95, -16.5, 0.),
+        (Stove, 16.9, -13.2, W), (Kettle, 16.9, -13.2, 30.), (Crate, 14.6, -12.8, 80.), (Crate, 14.6, -12.8, 89.), (Potplant, 13.95, -16.5, 0.),
         (Daybed, 14., -15., E), (Compressor, 15.3, -16.4, 90.), (Can, 13.9, -13.2, E), (Bag, 13.9, -12.4, 0.), (Floodlight, 13.9, -11.1, 130.),
     ]);
     // The cook's flat, his bed under the deck he keeps his life on.
@@ -697,14 +742,14 @@ pub fn furnish(l: &mut Level) {
     put(l, UP + 2.35, &[(Suitcase, 14.3, 16.2, 10.), (Books, 15.1, 15.9, 5.), (Pillows, 16.6, 16.2, 80.), (Horse, 15.1, 16.4, 150.), (Carton, 15.7, 16.4, 85.), (Candles, 16., 15.7, 0.)]);
     // The hotel and the hallway.
     put(l, UP, &[
-        (Boots, 9.2, 1.2, S), (Boots, 12.9, 1.15, 10.), (SuitcaseB, 11.2, 1.2, 0.), (Mirror, 15.2, -0.2, W), (Tub, 15., 0.4, 90.),
+        (Boots, 9.2, 1.2, S), (Boots, 12.9, 1.15, 10.), (SuitcaseB, 11.2, 1.2, 0.), (Mirror, 15.2, -0.2, W), (Carton, 15., 0.4, 90.),
         (Curfew, 11.6, 2.6, N), (Monobloc, 14.9, 1.3, W), (Clock, 10.2, 2.6, N),
         (Potplant, 9.3, 3.3, 0.), (Crate, 12.4, 3.2, 0.), (Crate, 12.4, 3.2, 10.), (Boots, 10.7, 4.7, N), (Boots, 13.9, 4.7, 170.),
         (TagWho, 16.6, 3., S), (Sidetable, 17.8, 3.2, S), (Vase, 17.8, 3.2, 0.), (Bag, 15.3, 4.6, 30.),
     ]);
     // The roofs.
     put(l, 2. * UP, &[
-        (Monobloc, 7.35, 7.2, 60.), (Tub, 12.4, 6.6, 0.), (Jerrycan, 12.9, 6.7, 40.), (Crate, 7.6, 4.6, 5.), (Crate, 7.6, 4.6, 15.),
+        (Monobloc, 7.35, 7.2, 60.), (Crate, 12.4, 6.6, 0.), (Crate, 12.4, 6.6, 9.), (Jerrycan, 12.9, 6.7, 40.), (Crate, 7.6, 4.6, 5.), (Crate, 7.6, 4.6, 15.),
         (Ladder, 17.6, 3.5, S), (Monobloc, 8.6, -7.6, 130.), (Carton, 11.4, -4.5, 10.), (Aircon, 18.4, 0.6, E), (Aircon, 18.4, -6., E),
         (Potplant, 14.2, 16.4, 0.), (Monobloc, 14.8, 14.2, 200.), (Searchlight, 19.4, -9.9, 90.),
     ]);

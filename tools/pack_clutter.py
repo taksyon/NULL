@@ -16,6 +16,7 @@ where its origin goes: "floor" is the middle of the underside, "wall" the middle
 the back, which then points towards -Z. "keep" leaves it where it is.
 """
 import json
+import math
 import struct
 import subprocess
 import tempfile
@@ -193,7 +194,7 @@ def flat(sheet, i):
 
 
 # See-through materials are left out, except for these: labels and mesh with holes.
-KEEP = ("plastic_crate_02", "korean_fire_extinguisher_01_paper")
+KEEP = ("plastic_crate_02", "korean_fire_extinguisher_01_paper", "Lantern_01_brass")
 
 
 def mips(size):
@@ -226,10 +227,10 @@ def placed(doc, node, above):
     return [[sum(above[r][k] * own[k][c] for k in range(3)) + (above[r][3] if c == 3 else 0) for c in range(4)] for r in range(3)]
 
 
-def shape(name):
+def shape(name, item=None, source=SOURCE):
     """Simplified triangles of one item, one list of vertices per material."""
-    model, nodes, budget, origin, large, scale = ITEMS[name]
-    folder = SOURCE / model
+    model, nodes, budget, origin, large, scale, *turn = item or ITEMS[name]
+    folder = source / model
     source = next(folder.glob("*.gltf"))
     doc = json.loads(source.read_text())
     if nodes:
@@ -241,8 +242,12 @@ def shape(name):
     # gltfpack calls a material solid when its picture has no opacity, so ask the source.
     glass = {m["name"] for m in doc["materials"]
              if m.get("alphaMode") == "BLEND" or "KHR_materials_transmission" in m.get("extensions", {})} - set(KEEP)
-    total = sum(doc["accessors"][p["indices"]]["count"] // 3 for i in doc["scenes"][doc.get("scene", 0)]["nodes"]
-                if "mesh" in doc["nodes"][i] for p in doc["meshes"][doc["nodes"][i]["mesh"]]["primitives"])
+    total, below = 0, list(doc["scenes"][doc.get("scene", 0)]["nodes"])
+    while below:
+        node = doc["nodes"][below.pop()]
+        below += node.get("children", [])
+        if "mesh" in node:
+            total += sum(doc["accessors"][p["indices"]]["count"] // 3 for p in doc["meshes"][node["mesh"]]["primitives"])
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         for buffer in doc["buffers"]:
@@ -287,6 +292,11 @@ def shape(name):
             normals = [[sum(m[r][k] * n[k] for k in range(3)) / size[0] for r in range(3)] for n in read(at["NORMAL"], 3)]
             parts.append((mat, points, normals, read(at["TEXCOORD_0"], 2),
                           [i for (i,) in read(part["indices"], 1)], doc))
+    if turn and turn[0]:
+        c, s = math.cos(math.radians(turn[0])), math.sin(math.radians(turn[0]))
+        for part in parts:
+            for v in part[1] + part[2]:
+                v[0], v[2] = c * v[0] + s * v[2], c * v[2] - s * v[0]
     # Move the origin to where the item touches the world.
     points = [p for part in parts for p in part[1]]
     low, high = ([f(p[k] for p in points) * scale for k in range(3)] for f in (min, max))
@@ -319,14 +329,19 @@ def layer(job):
         out = []
         arm_file = ["(", str(folder / arm), *fit, "-alpha", "off", ")"] if arm else ["(", *plain("rgb(255,150,0)"), ")"]
         normal_file = ["(", str(folder / normal), *fit, "-alpha", "off", ")"] if normal else ["(", *plain("rgb(128,128,255)"), ")"]
+        if mat.get("relief") is not None:       # 1 as photographed, 0 flat
+            normal_file[-1:] = ["-fill", "rgb(128,128,255)", "-colorize", f"{100 * (1 - mat['relief']):.0f}%", ")"]
         if colour:
             paint = ["(", str(folder / colour), *fit, ")"]
         else:
             paint = ["(", *plain(grey(pbr.get("baseColorFactor", [0.5])[0] ** (1 / 2.2))), ")"]
+        if mat.get("tint"):
+            paint = ["(", *paint, *plain(mat["tint"]), "-compose", "multiply", "-composite", ")"]
+        cavities = "35%,100%" if mat.get("cavities", True) else "100%,100%"
         holes = mat.get("alphaMode") in ("BLEND", "MASK") and colour and colour.endswith(".png")
         mask = ["(", str(folder / colour), *fit, "-alpha", "extract", ")"] if holes else ["(", *plain("white"), ")"]
         # Colour, darkened a little in the cavities.
-        jobs = [("colour", [*paint, "-alpha", "off", "(", *arm_file, "-channel", "R", "-separate", "+channel", "+level", "35%,100%", ")",
+        jobs = [("colour", [*paint, "-alpha", "off", "(", *arm_file, "-channel", "R", "-separate", "+channel", "+level", cavities, ")",
                             "-compose", "multiply", "-composite", *mask, "-compose", "copy-opacity", "-composite"]),
                 # Red roughness, green normal y, blue metal, opacity normal x.
                 ("finish", ["(", *arm_file, "-channel", "G", "-separate", "+channel", ")",
@@ -351,20 +366,25 @@ def main():
     with ThreadPoolExecutor(8) as pool:
         shapes = list(pool.map(shape, ITEMS))
     # Where the pictures of an item come from, and whether they are large ones.
-    origin = {name: (item[0], item[4]) for name, item in ITEMS.items()}
+    origin = {name: (SOURCE / item[0], item[4]) for name, item in ITEMS.items()}
     for sheet, (*_, names) in SHEETS.items():
         for i, name in enumerate(names):
             shapes.append(flat(sheet, i))
-            origin[name] = ("../posters", True)
+            origin[name] = (SOURCE / "../posters", True)
+    write(ROOT / "packed" / "clutter.ncl", shapes, origin)
+
+
+def write(path, shapes, origin):
+    """One file from what `shape` returns, and the folder and picture size of every item."""
     layers, places, head, body = {True: [], False: []}, {}, bytearray(), bytearray()
     for name, parts, scale, shift, low, high in shapes:
         folder, large = origin[name]
         vertices, indices = bytearray(), bytearray()
         for mat, pos, normals, uv, order, doc in parts:
-            key = (folder, mat["name"])
+            key = (folder, mat["name"], mat.get("tint"))
             if key not in places:
                 places[key] = (large, len(layers[large]))
-                layers[large].append((SOURCE / folder, mat, doc, LARGE if large else SMALL))
+                layers[large].append((folder, mat, doc, LARGE if large else SMALL))
             # Small layers are numbered from 100 up.
             size, slot = places[key]
             base = len(vertices) // 36
@@ -381,7 +401,6 @@ def main():
             for k in range(2):
                 for pair in done:
                     data += pair[k]
-    path = ROOT / "packed" / "clutter.ncl"
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(data)
     tmp.replace(path)

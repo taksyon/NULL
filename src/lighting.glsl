@@ -30,9 +30,10 @@ uniform vec4 room;
 bool baked=false;
 float seen[LAMPS];          // how much of each lamp is visible from here
 float corner=1.;            // less in corners and under furniture
+float trace=0.;             // floors: how much is walked here, walls: touched (traces.rs)
 vec4 around=vec4(0.);       // light bounced off the surroundings, share of sky
 vec3 nearby=vec3(0.);       // the same as it is right now, set by lampLight()
-const vec3 DIM=vec3(.011,.014,.022);
+const vec3 DIM=vec3(.019,.023,.033);
 #ifdef BAKED
 uniform sampler2DArray lightmap;
 void lookUp(vec2 at){
@@ -42,10 +43,14 @@ void lookUp(vec2 at){
     vec4 c=texture2DArray(lightmap,vec3(at,2.));
     around=texture2DArray(lightmap,vec3(at,3.));
     around.rgb*=around.rgb*1.5;
+    // A texel knows which part of a lamp its area sees. The edge of the shadow is where that is
+    // one half. Pulling the values apart around it makes a line out of a flight of stairs.
+    a=smoothstep(.15,.85,a);b=smoothstep(.15,.85,b);c.xy=smoothstep(vec2(.15),vec2(.85),c.xy);
     seen[0]=a.x;seen[1]=a.y;seen[2]=a.z;seen[3]=a.w;
     seen[4]=b.x;seen[5]=b.y;seen[6]=b.z;seen[7]=b.w;
     seen[8]=c.x;seen[9]=c.y;
     corner=c.z;
+    trace=c.w;
     baked=true;
 }
 #endif
@@ -125,6 +130,12 @@ vec3 illuminateTube(vec3 N,vec3 V,vec3 lamp,vec3 half_,vec3 diffuse,vec3 f0,floa
     vec3 plain=illuminate(N,V,normalize(lamp),diffuse,vec3(0.),1.);
     return plain+illuminate(N,V,S/far,vec3(0.),f0,rough)*weaker;
 }
+// Share of its light that a lamp sends into a direction, see `sends` in lamps.rs: a bulb, a
+// sign, a hood, a shade, a trough. `down` is 1 right below it.
+float sends(float form,float down){
+    return form<.25?1.:form<.5?.35+.65*smoothstep(-.6,.2,down):form<.9?1.2*smoothstep(-.03,.20,down):
+        form<1.5?smoothstep(.10,.52,down):1.35*smoothstep(.08,.98,down);
+}
 // SHARED_SHADES
 // Direct light from the nearby lamps. Scenery knows from the lightmap which of
 // them it can see. For everything else a lamp is confined to the box of its room,
@@ -141,11 +152,11 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
         if(!baked&&(any(lessThan(world,lampLow[i]))||any(greaterThan(world,lampHigh[i]))))continue;
         vec3 delta=lampAt[i].xyz-world;
         float d2=dot(delta,delta);
-        // Inverse square with a soft core, eased to zero at the reach.
+        // Inverse square with a soft core, eased to zero at the reach (lamps.rs).
         float fade=clamp(1.-d2*d2/(reach*reach*reach*reach),0.,1.);
-        float strength=fade*fade/(1.+.32*d2);
+        float strength=fade*fade*2.49/(.6+d2);
         // Hanging lamps keep their light off the ceiling (Lamp::towards).
-        if(lampColor[i].w>.5)strength*=smoothstep(.10,.52,delta.y*inversesqrt(max(.0001,d2)));
+        strength*=sends(lampColor[i].w,delta.y*inversesqrt(max(.0001,d2)));
         if(baked){
             // The signals of a parked car (form -1) are not part of that light.
             if(lampColor[i].w>-.5){
@@ -168,10 +179,13 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
     }
     // The bounced light was computed with every lamp on. When some are dark, it
     // fades with them.
-    nearby=baked?around.rgb*(all>.001?on/all:1.)+DIM:room.rgb;
+    // Eyes that look at a lit place do not get used to the dark next to it.
+    nearby=baked?around.rgb*(all>.001?on/all:1.)+DIM*(1.-.68*on/(on+.02)):room.rgb;
     // A body in front of the lamp also keeps out some of the light that bounces
     // in from around it.
     if(baked)nearby*=mix(.55,1.,kept/open);
+    // Most lamps hang below the ceiling and shine down, and dark floors send little back up.
+    if(baked)nearby*=1.-.38*smoothstep(.2,.95,-N.y);
     if(crowd[0].w!=0.)corner*=besideCrowd(world,N);
     return sum;
 }
@@ -301,6 +315,9 @@ vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,flo
         ambient=mix(ambient,room.rgb*(1.+.25*N.y),shelter);
     }
     vec3 envF=fresnel(f0,dot(N,v));
+#ifdef OWN_MIRROR
+    sky*=1.-OWN_MIRROR;     // this shader has a real picture of it
+#endif
     vec3 bounce=ambient*diffuse*(1.-envF)+sky*envF*(1.-.78*rough);
     vec3 rgb=bounce*base.a;
     vec3 key=normalize(vec3(.45,.92,.38));

@@ -11,7 +11,8 @@
 //! something else covered it, is thrown away.
 //!
 //! One picture on its way through this file:
-//!   scene (light.rs) -> air.frag: gloom in corners, haze in the beams of flashlights
+//!   scene (light.rs) -> air.frag: gloom in corners, haze around lamps and in the beams
+//!                       of flashlights
 //!                    -> steady.frag: the average, kept for the next picture as well
 //!                    -> back into the scene's target, and on to glow and lens
 use super::*;
@@ -33,10 +34,10 @@ const FBO: u32 = 0x8d40;
 const COLOR: u32 = 0x8ce0;
 /// Fixed texture names, like the other textures of the renderer: the picture with its
 /// air, then two averages that take turns.
-const AIR: u32 = 930;
+const AIR: u32 = slots::STEADY.name;
 const PAST: u32 = AIR + 1;
 /// Texture unit of the average so far.
-const PAST_UNIT: u32 = 42;
+pub(super) const PAST_UNIT: u32 = slots::STEADY.unit;
 /// So many people can tell the averaging how they moved.
 const MOVERS: usize = 48;
 /// A jump of the camera by more than this (metres) starts afresh.
@@ -76,6 +77,8 @@ impl Steady {
         if !on {
             self.on = false;
             self.before = None;
+            // Nothing is averaged, but the visors of guards mirror the picture before (actor.frag).
+            self.turn = (self.turn + 1) % 8;
             return (0., 0.);
         }
         if !self.on {
@@ -103,6 +106,11 @@ impl Steady {
             (0., 0.)
         }
     }
+    /// The texture with the picture as `settle` has left it, before rain and flames. For
+    /// effects that show what is behind them.
+    pub fn picture(&self) -> u32 {
+        PAST + (self.turn as u32 + 1) % 2
+    }
     /// The picture's fourth channel says who moves: 1 for the fixed world, 2 and up for
     /// people. Only people may write to it.
     pub unsafe fn tag(&self, on: bool) {
@@ -112,13 +120,18 @@ impl Steady {
     pub fn number(&self, i: usize) -> f32 {
         if self.on && i < MOVERS { 2. + i as f32 } else { 1. }
     }
+    /// Where the patterns of shaders begin that look at a few places only and at others in
+    /// every pixel, 0..1. Each picture has another beginning, so the average shows no pattern.
+    /// Nothing for single pictures.
+    pub fn grain(&self) -> Option<f32> {
+        self.on.then_some((self.turn * 5 % 8) as f32 / 8.)
+    }
     unsafe fn resize(&mut self, w: i32, h: i32) {
         if self.size == (w, h) {
             return;
         }
         if self.fb == 0 {
-            let vertex = "#version 120\nvoid main(){gl_Position=vec4(gl_Vertex.xy,0.,1.);}";
-            self.blend = compile(vertex, include_str!("steady.frag"));
+            self.blend = compile(loading::COVER, include_str!("steady.frag"));
             glUseProgram(self.blend);
             surface::sampler(self.blend, "depthMap", 1);
             surface::sampler(self.blend, "past", PAST_UNIT as i32);
@@ -126,6 +139,7 @@ impl Steady {
             glUseProgram(self.air);
             surface::sampler(self.air, "depthMap", 1);
             surface::sampler(self.air, "nooks", post::NOOKS_UNIT as i32);
+            surface::sampler(self.air, "murk", murk::UNIT as i32);
             glGenFramebuffers(1, &mut self.fb);
         }
         self.size = (w, h);
@@ -159,7 +173,7 @@ impl Steady {
         beams.lens(self.air, &camera, shelter);
         let at = |name: &[u8]| glGetUniformLocation(self.air, name.as_ptr());
         glUniform3f(at(b"lens\0"), w as f32, h as f32, 0.);
-        glUniform3f(at(b"view\0"), camera.tall, 0., 0.);
+        glUniform3f(at(b"view\0"), camera.tall, self.grain().unwrap_or(0.), 0.);
         glBindTexture(3553, scene);
         cover();
         // The two averages take turns: one is read, the other written, together with the
@@ -222,7 +236,12 @@ mod tests {
         let mean = all.iter().fold((0., 0.), |m, j| (m.0 + j.0 / 8., m.1 + j.1 / 8.));
         assert!(mean.0.abs() < 0.07 && mean.1.abs() < 0.07, "{mean:?}");
         assert!(all.iter().all(|j| j.0.abs() <= 0.5 && j.1.abs() <= 0.5));
+        // Patterns begin somewhere else in each of them as well.
+        let mut grains: Vec<_> = (0..8).map(|_| { s.nudge(true, std::iter::empty()); s.grain().unwrap() }).collect();
+        grains.sort_by(f32::total_cmp);
+        assert!(grains.windows(2).all(|g| (g[1] - g[0] - 0.125).abs() < 1e-6), "{grains:?}");
         assert_eq!(s.nudge(false, std::iter::empty()), (0., 0.));
+        assert_eq!(s.grain(), None);
     }
     /// Who walks is followed, who is put somewhere else is not.
     #[test]

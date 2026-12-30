@@ -17,25 +17,80 @@ const STEP: f32 = 0.1;
 const SHORT: f32 = 1.8;
 
 /// One side of one wall.
-struct Face<'a> {
+pub(super) struct Face<'a> {
     /// Out of the wall, and along it.
-    n: V,
-    u: V,
+    pub n: V,
+    pub u: V,
     /// Where the surface is, measured along `n`.
-    at: f32,
+    pub at: f32,
     /// Floor of the storey.
-    y: f32,
+    pub y: f32,
     /// What is behind the surface, and what is in front of it.
     back: Vec<&'a Block>,
     front: Vec<Block>,
+    /// The part of `front` that was hung up since.
+    taken: Vec<Block>,
 }
-impl Face<'_> {
+impl<'a> Face<'a> {
+    fn new(l: &'a Level, (x, front, at, k): Key, (from, to): (f32, f32), busy: &[Block]) -> Self {
+        let (axis, u) = if x { (X, Z) } else { (Z, X) };
+        let sign = if front { 1. } else { -1. };
+        let n = axis * sign;
+        let (at, y) = (at as f32 / 100. * sign, levels()[k]);
+        // Only what is close to this surface has to be asked later.
+        let mid = u * ((from + to) * 0.5) + n * (at + 0.09) + Y * (y + 1.9);
+        let zone = Block { p: mid, h: u * ((to - from) * 0.5) + axis * 0.08 + Y * 1.9, kind: Kind::City };
+        let things = l.things.iter().map(|t| t.bounds()).chain(busy.iter().copied());
+        let lamps = l.lamps.iter().map(|q| Block { p: q.p, h: V(0.3, 0.3, 0.3), kind: Kind::City });
+        Face {
+            n,
+            u,
+            at,
+            y,
+            back: l.w.iter().filter(|s| wall(s) && s.holds(V(0., s.p.1, 0.) + u * s.p.dot(u) + n * (at - 0.04))).collect(),
+            front: l.w.iter().copied().chain(things).chain(lamps).filter(|s| s.overlaps(zone)).collect(),
+            taken: Vec::new(),
+        }
+    }
     /// The point `t` metres along, `h` above the floor and `out` in front.
-    fn point(&self, t: f32, h: f32, out: f32) -> V {
+    pub fn point(&self, t: f32, h: f32, out: f32) -> V {
         self.u * t + self.n * (self.at + out) + Y * (self.y + h)
     }
+    /// The direction to the right for somebody who looks at the wall.
+    pub fn right(&self) -> V {
+        cross(Y, self.n)
+    }
+    /// From now on something is in this place.
+    pub fn take(&mut self, (t, h): (f32, f32), (wide, tall): (f32, f32)) {
+        let half = self.u.abs() * (wide * 0.5) + self.n.abs() * 0.05 + Y * (tall * 0.5);
+        let place = Block { p: self.point(t, h, 0.), h: half, kind: Kind::City };
+        self.front.push(place);
+        self.taken.push(place);
+    }
+    /// All stretches of bare wall between two places that are longer than `short`, in a band
+    /// around the height `h`.
+    pub fn free(&self, (from, to): (f32, f32), (h, tall): (f32, f32), short: f32, wanted: &impl Fn(V) -> bool) -> Vec<(f32, f32)> {
+        let mut found = Vec::new();
+        let mut start = None;
+        let count = ((to - from) / STEP) as i32;
+        for i in 0..=count + 1 {
+            let t = from + i as f32 * STEP;
+            let free = i <= count && self.bare(t, h, (STEP, tall)) && wanted(self.point(t, h, 0.3));
+            match (free, start) {
+                (true, None) => start = Some(t),
+                (false, Some(s)) => {
+                    if t - STEP - s > short {
+                        found.push((s, t - STEP));
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        found
+    }
     /// Is there bare wall in a patch this wide and high around a point?
-    fn bare(&self, t: f32, h: f32, (wide, tall): (f32, f32)) -> bool {
+    pub fn bare(&self, t: f32, h: f32, (wide, tall): (f32, f32)) -> bool {
         let free = |b: &Block| {
             let d = b.p - self.point(t, h, 0.);
             d.dot(self.u).abs() > b.h.dot(self.u.abs()) + wide * 0.5 || d.1.abs() > b.h.1 + tall * 0.5
@@ -64,68 +119,61 @@ fn taste(p: V) -> Option<(f32, f32)> {
     }
 }
 
-pub(super) fn run(b: &mut Builder, l: &Level) {
-    // Every wall surface, by direction, position and storey, with its extent. A map
-    // that keeps its order, so that the result is the same every time.
-    let mut faces: BTreeMap<(bool, bool, i32, i32), (f32, f32)> = BTreeMap::new();
-    let wall = |s: &Block| {
-        matches!(s.kind, Kind::Concrete | Kind::Panel | Kind::Brick | Kind::Tile) && s.h.1 > 0.12 && s.h.0.max(s.h.2) > 0.4
-    };
-    let levels: Vec<f32> = [UNDER].into_iter().chain(FLOOR).collect();
+/// A surface: across x or z, its front or its back, where it is in centimetres, the storey.
+type Key = (bool, bool, i32, usize);
+
+/// Floors of the tower, then those of the houses around the start, whose storeys are lower.
+fn levels() -> Vec<f32> {
+    [UNDER].into_iter().chain(FLOOR).chain([0., 4.]).collect()
+}
+/// Does a building at this place have the floor with this number?
+fn has(p: V, k: usize) -> bool {
+    let low = FLOOR.len() + 1;
+    match (p.0 > 43., p.2 > -21.) {
+        (true, _) => k == low || (2..low).contains(&k),
+        (_, true) => k >= low,
+        _ => k < low,
+    }
+}
+fn wall(s: &Block) -> bool {
+    matches!(s.kind, Kind::Concrete | Kind::Panel | Kind::Brick | Kind::Tile) && s.h.1 > 0.12 && s.h.0.max(s.h.2) > 0.4
+}
+/// Every wall surface that covers the heights from `low` to `high` above a floor, with its
+/// extent. A map that keeps its order, so that the result is the same every time.
+fn surfaces(l: &Level, low: f32, high: f32) -> BTreeMap<Key, (f32, f32)> {
+    let mut faces: BTreeMap<Key, (f32, f32)> = BTreeMap::new();
     for s in l.w.iter().filter(|s| wall(s)) {
-        for (k, y) in levels.iter().enumerate() {
-            if s.p.1 - s.h.1 > y + 2.4 || s.top() < y + 2.8 {
+        for (k, y) in levels().iter().enumerate() {
+            if s.p.1 - s.h.1 > y + low || s.top() < y + high || !has(s.p, k) {
                 continue;
             }
             for (x, n, u) in [(true, X, Z), (false, Z, X)] {
                 for front in [false, true] {
                     let at = s.p.dot(n) + s.h.dot(n) * if front { 1. } else { -1. };
                     let (mid, half) = (s.p.dot(u), s.h.dot(u));
-                    let e = faces.entry((x, front, (at * 100.).round() as i32, k as i32)).or_insert((1e9, -1e9));
+                    let e = faces.entry((x, front, (at * 100.).round() as i32, k)).or_insert((1e9, -1e9));
                     *e = (e.0.min(mid - half), e.1.max(mid + half));
                 }
             }
         }
     }
-    let signs = std::mem::take(&mut b.busy);
-    for ((x, front, at, k), (from, to)) in faces {
-        let (axis, u) = if x { (X, Z) } else { (Z, X) };
-        let sign = if front { 1. } else { -1. };
-        let n = axis * sign;
-        let (at, y) = (at as f32 / 100. * sign, levels[k as usize]);
-        // Only what is close to this surface has to be asked later.
-        let mid = u * ((from + to) * 0.5) + n * (at + 0.09) + Y * (y + 1.9);
-        let zone = Block { p: mid, h: u * ((to - from) * 0.5) + axis * 0.08 + Y * 1.9, kind: Kind::City };
-        let things = l.things.iter().map(|t| t.bounds()).chain(signs.iter().copied());
-        let lamps = l.lamps.iter().map(|q| Block { p: q.p, h: V(0.3, 0.3, 0.3), kind: Kind::City });
-        let face = Face {
-            n,
-            u,
-            at,
-            y,
-            back: l.w.iter().filter(|s| wall(s) && s.holds(V(0., s.p.1, 0.) + u * s.p.dot(u) + n * (at - 0.04))).collect(),
-            front: l.w.iter().copied().chain(things).chain(lamps).filter(|s| s.overlaps(zone)).collect(),
-        };
-        // Walk along and cut the wall into free stretches.
-        let mut start = None;
-        let count = ((to - from) / STEP) as i32;
-        for i in 0..=count + 1 {
-            let t = from + i as f32 * STEP;
-            let p = face.point(t, 2.6, 0.3);
-            let free = i <= count
-                && taste(p).is_some_and(|(_, h)| face.bare(t, h, (STEP, 0.34)))
-                && l.zones.iter().find(|z| z.holds(p)).is_some_and(|z| z.open < 0.5);
-            match (free, start) {
-                (true, None) => start = Some(t),
-                (false, Some(s)) => {
-                    if t - STEP - s > SHORT {
-                        stretch(b, &face, s + 0.12, t - STEP - 0.12);
-                    }
-                    start = None;
-                }
-                _ => {}
-            }
+    faces
+}
+
+pub(super) fn run(b: &mut Builder, l: &Level) {
+    let mut busy = std::mem::take(&mut b.busy);
+    for (key, span) in surfaces(l, 2.4, 2.8) {
+        let mut face = Face::new(l, key, span, &busy);
+        let high = taste(face.point((span.0 + span.1) * 0.5, 2.6, 0.3)).map_or(2.6, |(_, h)| h);
+        let wanted = |p: V| taste(p).is_some_and(|(_, h)| h == high) && l.zones.iter().find(|z| z.holds(p)).is_some_and(|z| z.open < 0.5);
+        for (from, to) in face.free(span, (high, 0.34), SHORT, &wanted) {
+            stretch(b, &mut face, from + 0.12, to - 0.12);
         }
+        busy.append(&mut face.taken);
+    }
+    // Lower down there are more walls: many end below the height of the pipes.
+    for (key, span) in surfaces(l, 0.3, 1.9) {
+        fixings::dress(b, &mut Face::new(l, key, span, &busy), l, span);
     }
 }
 
@@ -142,7 +190,7 @@ fn line(b: &mut Builder, from: V, to: V, r: f32, tint: u32) {
 const IRON: Paint = Paint(PLATE, 0x2c3136, 1.);
 
 /// Fill one free stretch of wall from `from` to `to`.
-fn stretch(b: &mut Builder, f: &Face, from: f32, to: f32) {
+fn stretch(b: &mut Builder, f: &mut Face, from: f32, to: f32) {
     let seed = (from * 41. + f.at * 173. + f.y * 7. + f.n.0 * 11. + f.n.2 * 29.) as i32;
     let r = |i: i32| rand(seed + i * 7);
     let p = f.point((from + to) * 0.5, 2.6, 0.3);
@@ -213,6 +261,9 @@ fn stretch(b: &mut Builder, f: &Face, from: f32, to: f32) {
                 b.brick(f.point(t, q, 0.02), f.u.abs() * 0.06 + f.n.abs() * 0.04 + Y * 0.022, IRON);
             }
             boxes(b, f, kind, t, h, (wide, tall), seed + i);
+            // The box, what comes out of it below, and the pipe above.
+            f.take((t, h - 0.1), (wide + 0.06, tall + 0.5));
+            f.take((t, (h + high) * 0.5), (0.08, high - h));
         }
         t += 2.6 + 3.6 * r(i + 1);
     }

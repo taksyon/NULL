@@ -26,11 +26,6 @@ pub enum What {
     Copier,
     /// Archive shelves on rails, moved with a wheel at the end.
     Roller,
-    /// Stored memories nobody came back for.
-    Vault,
-    /// A cloth on a frame with wheels.
-    Drape,
-    Gurney,
     /// Seedlings under violet light.
     Grow,
     /// Timber bench with pots and soil.
@@ -44,10 +39,6 @@ pub enum What {
     /// Rifles behind bars.
     Guncase,
     Bunk,
-    /// Gas cylinders on a chain.
-    Cylinders,
-    /// Tank of liquid nitrogen.
-    Dewar,
 }
 use What::*;
 
@@ -60,9 +51,6 @@ pub fn size(what: What) -> V {
         Pump => V(2.4, 1.1, 0.95),
         Copier => V(1.25, 1.1, 0.7),
         Roller => V(2.8, 1.86, 0.8),
-        Vault => V(3., 1.88, 0.66),
-        Drape => V(2.2, 2.1, 0.12),
-        Gurney => V(2., 0.78, 0.72),
         Grow => V(2.2, 1.88, 0.6),
         Potting => V(2., 0.9, 0.7),
         Worktop => V(1.9, 0.9, 0.75),
@@ -71,8 +59,6 @@ pub fn size(what: What) -> V {
         Console => V(2.4, 0.78, 0.8),
         Guncase => V(1.2, 1.85, 0.34),
         Bunk => V(2., 1.6, 0.9),
-        Cylinders => V(1.1, 1.5, 0.36),
-        Dewar => V(1.1, 1.8, 1.1),
     }
 }
 
@@ -131,7 +117,7 @@ impl Unit {
                 }
                 out
             }
-            Grow | Vault => vec![(V(-u, 0., -v), V(u, s.1, v))],
+            Grow => vec![(V(-u, 0., -v), V(u, s.1, v))],
             // The mattress of the upper bunk is also the ceiling of the lower one.
             Bunk => vec![(V(-u, 0., -v), V(u, 0.46, v)), (V(-u, 1.36, -v), V(u, 1.5, v))],
             // Pipes on their way to the ceiling.
@@ -142,7 +128,6 @@ impl Unit {
             // Cupboards above the counter.
             Kitchen => vec![(V(-u, 0., -v), V(u, s.1, v)), (V(-u, 1.5, -v), V(u, 2.15, 0.02))],
             Console => vec![(V(-u, 0., -v), V(u, s.1, v)), (V(-u, 0.95, -v), V(u, 2.05, -0.2))],
-            Dewar => vec![(V(-0.48, 0., -0.48), V(0.48, 1.8, 0.48))],
             _ => vec![(V(-u, 0., -v), V(u, s.1, v))],
         }
     }
@@ -171,28 +156,15 @@ pub const UNITS: &[Unit] = &[
     unit(Copier, -9.2, 1, -66.3, 0),
     unit(Copier, -7.7, 1, -66.3, 0),
     unit(Worktop, -10.4, 1, -64.3, 1),
-    unit(Roller, -2.2, 1, -66.1, 1),
-    unit(Roller, -1.36, 1, -66.1, 1),
-    unit(Roller, 0.45, 1, -66.1, 1),
-    unit(Roller, 1.29, 1, -66.1, 1),
-    unit(Roller, 2.13, 1, -66.1, 1),
+    unit(Roller, -2.2, 1, -66.1, 3),
+    unit(Roller, -1.36, 1, -66.1, 3),
+    unit(Roller, 0.45, 1, -66.1, 3),
+    unit(Roller, 1.29, 1, -66.1, 3),
+    unit(Roller, 2.13, 1, -66.1, 3),
     unit(Racking { tall: true }, 9.6, 1, -67.1, 0),
     unit(Worktop, 12.2, 1, -64.6, 3),
-    // L2. Chemicals for the extraction theatre, and the room where they wait.
-    unit(Worktop, 2.8, 2, -66.4, 1),
-    unit(Cylinders, -3.5, 2, -66.4, 1),
-    unit(Dewar, -1.2, 2, -65.6, 0),
-    unit(Dewar, -1.2, 2, -67.0, 0),
-    unit(Gurney, 8.7, 2, -66.4, 1),
-    unit(Gurney, 11.6, 2, -66.2, 1),
-    unit(Drape, 10.15, 2, -66.6, 1),
-    unit(Drape, 8.5, 2, -64.7, 0),
-    unit(Drape, 11.75, 2, -64.5, 0),
-    // L3. Coolant, everybody's memories, and spare servers.
-    unit(Dewar, -9.3, 3, -65.4, 0),
+    // L3. Coolant and spare servers. What else is up here, and all of L2, is in rooms/gear.rs.
     unit(Pump, -7.2, 3, -65.4, 0),
-    unit(Vault, -0.9, 3, -66.0, 1),
-    unit(Vault, 2.9, 3, -66.0, 3),
     unit(Racking { tall: true }, 9.6, 3, -65.2, 0),
     // L4. Where the staff of the garden eat, and where the garden grows up.
     unit(Kitchen, -3.55, 4, -68.64, 1),
@@ -229,7 +201,6 @@ fn glow(l: &mut Level, unit: &Unit) {
     let (h, v, color, reach, power) = match unit.what {
         Vending => (1.3, 0.75, 0xbfe6ff, 4.2, 0.45),
         Grow => (1.0, 0.75, 0xa64dff, 4.8, 0.55),
-        Vault => (1.1, 0.7, 0x58d2ff, 4.2, 0.34),
         Console => (1.4, 0.4, 0x7fc8ff, 3.6, 0.35),
         _ => return,
     };

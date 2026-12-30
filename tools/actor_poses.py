@@ -43,6 +43,11 @@ def hand(pose, s, along, thumb):
     pose.orient(f"{s} Hand", frame(along, thumb) @ bind.T @ base[h])
 
 
+def frame_of(clip, i, skeleton):
+    """The pose of one frame, to change it."""
+    return Pose(skeleton, clip.q[i % len(clip.q)], clip.root[i % len(clip.root)])
+
+
 def weapon_frame(forward, up=(0, 1, 0)):
     """Axes of a weapon whose barrel points forward, as matrix columns."""
     f, up = unit(forward), np.asarray(up, float)
@@ -126,7 +131,7 @@ def library(source):
     female = shared_skeleton(source, FEMALE)
 
     def frame(c, i):
-        return Pose(skeleton, c.q[i % len(c.q)], c.root[i % len(c.root)])
+        return frame_of(c, i, skeleton)
 
     stand = frame(clips["idle_m"], 0)
     feet = {s: stand.at(f"{s} Foot") for s in "LR"}

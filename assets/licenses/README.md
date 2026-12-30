@@ -25,6 +25,34 @@ These files are derived from [Poly Haven assets released under CC0](https://poly
 
 [The catalog](../catalog.json) records source URLs, published checksums, sizes, authors and dimensions. Source assets are stored in their original form. The runtime uses repacked texture channels and baked, optimized static triangles. The generator's transparent dial cover is omitted. Material colors and lighting are adjusted in the game shaders.
 
+## Floors, walls and dirt
+
+Photographed materials and masks of dirt from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `tools/pack_surfaces.py` packs them into `packed/skins.nsk` and `packed/soil.nsl`. The [list](../surfaces.json) holds addresses, sizes and checksums.
+
+| Asset | Creator | Use |
+| --- | --- | --- |
+| [concrete floor worn 001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers | Concrete floors |
+| [plastered wall 04](https://polyhaven.com/a/plastered_wall_04) | Rob Tuytel | Walls, plaster ceilings, glazed tiles |
+| [concrete wall 009](https://polyhaven.com/a/concrete_wall_009) | Charlotte Baglioni | Concrete walls |
+| [green metal rust](https://polyhaven.com/a/green_metal_rust) | Rob Tuytel | Painted metal |
+| [Carpet015](https://ambientcg.com/view?id=Carpet015) | Lennart Demes (ambientCG) | Carpet tiles, cloth of partitions |
+| [linoleum brown](https://polyhaven.com/a/linoleum_brown) | Rob Tuytel | Vinyl tiles, plates of the raised floor |
+| [red brick 03](https://polyhaven.com/a/red_brick_03) | Rob Tuytel | Bricks, cut apart and laid anew |
+| [Metal055A](https://ambientcg.com/view?id=Metal055A) | Lennart Demes (ambientCG) | Bare metal |
+| [herringbone parquet](https://polyhaven.com/a/herringbone_parquet) | Jenelle van Heerden, Sergej Majboroda | Garden floor |
+| [SurfaceImperfections014](https://ambientcg.com/view?id=SurfaceImperfections014) | Lennart Demes (ambientCG) | Trodden dirt |
+| [SurfaceImperfections012](https://ambientcg.com/view?id=SurfaceImperfections012) | Lennart Demes (ambientCG) | Splashes |
+| [SurfaceImperfections001](https://ambientcg.com/view?id=SurfaceImperfections001) | Lennart Demes (ambientCG) | Blotches |
+| [SurfaceImperfections008](https://ambientcg.com/view?id=SurfaceImperfections008) | Lennart Demes (ambientCG) | Large stains, damp, pools |
+| [Leaking016C](https://ambientcg.com/view?id=Leaking016C) | Lennart Demes (ambientCG) | Runs of water |
+| [PaintedMetal004](https://ambientcg.com/view?id=PaintedMetal004) | Lennart Demes (ambientCG) | Chipped paint |
+| [Fingerprints002](https://ambientcg.com/view?id=Fingerprints002) | Lennart Demes (ambientCG) | Greasy hands |
+| [Scratches002](https://ambientcg.com/view?id=Scratches002) | Lennart Demes (ambientCG) | Scratches |
+| [PaintedMetal012](https://ambientcg.com/view?id=PaintedMetal012) | Lennart Demes (ambientCG) | Flaking paint, rust |
+| [Scratches003](https://ambientcg.com/view?id=Scratches003) | Lennart Demes (ambientCG) | Hair cracks |
+| [Smear002](https://ambientcg.com/view?id=Smear002) | Lennart Demes (ambientCG) | Traces of wiping |
+| [SurfaceImperfections013](https://ambientcg.com/view?id=SurfaceImperfections013) | Lennart Demes (ambientCG) | Crumbs |
+
 ## Furniture, cloth and litter
 
 123 models and materials from [Poly Haven](https://polyhaven.com), all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `tools/pack_clutter.py` simplifies them and packs them into `packed/clutter.ncl`. The [list](../clutter.json) holds addresses, sizes and checksums. `packed/relief.ndh` is made from the displacement maps of the materials above.
@@ -179,10 +207,11 @@ Photographs published by the [Metropolitan Museum of Art](https://www.metmuseum.
 
 ## Lettering
 
-Posters, graffiti and neon signs are our own drawings. The typefaces in them, and Barlow Condensed on the screen displays, are open:
+Posters, graffiti and neon signs are our own drawings, and so are the papers, screens and signs of the lobby and the offices (`tools/shape_ground.py`). The typefaces in them, and Barlow Condensed on the screen displays, are open:
 
 - [SIL Open Font License 1.1](fonts-OFL.txt): Barlow Condensed, Anton, Bebas Neue, Rubik Wet Paint, Sedgwick Ave Display, Tilt Neon, M PLUS Rounded 1c, Monoton, Sacramento, Dela Gothic One, Michroma. Ship the licence with `packed/font.nfn`.
 - [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0): Permanent Marker and Rock Salt by Font Diner, Special Elite by Astigmatic.
+- [Bitstream Vera licence](https://dejavu-fonts.github.io/License.html): DejaVu Sans Mono, on screens and labels of the laboratories and the archive. The game contains only pictures of it.
 
 ## Voices
 
@@ -395,4 +424,40 @@ NULL repacks the skin and samples the walk animation. The game scales and poses 
 
 [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft, under the [MIT License](rocketbox-MIT.txt). Ship that notice with every copy of `packed/*.nac`.
 
-NULL uses eleven avatars and part of the motion capture. It reduces the skeleton to 34 bones, recolors some clothing, and derives roughness from the original specular maps. Aiming, striking, staggering, cowering, sneaking and falling are NULL's own poses built on that skeleton. The security armor and carbine are NULL's own geometry. The player combines the hooded jacket of `Male_Adult_18` with the trousers, boots and gloves of `Police_Male_02`, both dyed and dirtied. The player's mask, plates, belt, coat, blade and launcher are NULL's own geometry. The [actor manifest](../actors.json) pins the source commit, byte counts and SHA-256 hashes.
+NULL uses fifteen avatars and part of the motion capture. It reduces the skeleton to 34 bones, recolors some clothing, rounds off heads and collars, lays the hair closer to the skull, and derives roughness from the original specular maps. Aiming, striking, staggering, cowering, sneaking and falling are NULL's own poses built on that skeleton. The guards wear the uniforms, vests, boots and helmets of `Police_Male_02` and `Police_Female_01` with the original marks painted over. Their armor, masks, packs and weapons, the telephones, and the cameras, sentry guns and drones in `machines.nac` are NULL's own geometry and paint. The player combines the hooded jacket of `Male_Adult_18` with the trousers, boots and gloves of `Police_Male_02`, both dyed and dirtied. The player's mask, plates, belt, coat, blade and launcher are NULL's own geometry. The [actor manifest](../actors.json) pins the source commit, byte counts and SHA-256 hashes.
+
+The faces on the big screens of the city (`assets/screens.bin`) are pictures of these avatars, taken inside the game and reduced to 160 by 240 points by `tools/screens.py`.
+
+## Amazon Berkeley Objects
+
+Furniture, lamps and tools in `packed/extra-*.ncl` whose model name in `assets/extras/*.json` consists of capitals and digits (such as `B00IIFW2L4`) come from the [Amazon Berkeley Objects dataset](https://amazon-berkeley-objects.s3.us-east-1.amazonaws.com/index.html), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit for the data, including all images and 3D models: Amazon.com. Credit for building the dataset: Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng, Himanshu Arora, Arnab Dhua, Xi (Brian) Zhang, Tomas Yago-Vicente (Amazon.com), Jasmine Collins, Shubham Goel and Jitendra Malik (UC Berkeley). Changes: simplified to fewer triangles, pictures made smaller, some of them dyed or scaled. The makers of these models do not endorse this game.
+
+In the laboratories and the archive (`assets/extras/labs.json`) seven models are from [Poly Haven](https://polyhaven.com): [Barrel 02](https://polyhaven.com/a/Barrel_02) by Jorge Camacho, [Bunsen Burner](https://polyhaven.com/a/bunsen_burner) by BKS, [Modular Electric Cables](https://polyhaven.com/a/modular_electric_cables) by Kuutti Siitonen, [Multi Cleaner 5 Litre](https://polyhaven.com/a/multi_cleaner_5_litre) by James Ray Cock, [Plastic Bottle Gallon](https://polyhaven.com/a/plastic_bottle_gallon) by Rahul Chaudhary, [Security Camera 01](https://polyhaven.com/a/security_camera_01) by Alexander Otterbeck and Yann Kervran, [Vintage Radio Transceiver](https://polyhaven.com/a/vintage_radio_transceiver) by Mateusz Sadek.
+
+The fronts, screens, labels, floors and marks in `packed/labs.npr` are our own drawings (`tools/draw_prints.py`).
+
+The other models in `assets/extras/*.json` (names in small letters) come from [Poly Haven](https://polyhaven.com) and are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## Vehicles
+
+Nine models from [Sketchfab](https://sketchfab.com), fetched through the [Objaverse](https://objaverse.allenai.org) collection, all licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `tools/vehicles.py` makes them into `packed/extra-street.ncl`. Changes: turned, cropped and brought to their true size, simplified to fewer triangles with the lost detail written into bump pictures, names and badges of makers painted over, number plates replaced by an invented one, colours and dirt mixed in while drawing. The makers of these models do not endorse this game.
+
+| Model | Creator | Name in `tools/vehicles.py` |
+| --- | --- | --- |
+| [Dirty car](https://sketchfab.com/3d-models/da77a8c75ddd4d7a8391912ba35735b8) | 3DError404 | saloon |
+| [Black Modern Sedan (Free Raw Scan)](https://sketchfab.com/3d-models/9fb20dd907f747bf8cd1ddf961d8a3b9) | kryik1023 | sedan |
+| [Moldering Minivan (Free Raw Scan)](https://sketchfab.com/3d-models/14acd80b35004d8b932cb6ee94dca468) | kryik1023 | minivan |
+| [Abandoned 1970s Postal Truck (Free Raw Scan)](https://sketchfab.com/3d-models/ad9b0615c802466da827042bb7cf50a0) | kryik1023 | mailcar |
+| [Interceptor rusty old car](https://sketchfab.com/3d-models/e226ba450c22452e9efb96adfecdab98) | alban | tricycle |
+| [MOPED Derbi DS-50 Scooter](https://sketchfab.com/3d-models/5e3ba0954ffc4a8f853c86cb7fdaa91b) | jake.martinez | scooter |
+| [MOPED 1978 Puch Moped Hero](https://sketchfab.com/3d-models/b6c212a12d85425bb166f43cd3d70248) | jake.martinez | moped |
+| [Vintage Bicycle](https://sketchfab.com/3d-models/1795f6e907634afda88fdaf45f67b279) | vlad.neko | bicycle |
+| [pallet truck](https://sketchfab.com/3d-models/0419ee072fa4427aaadc2afbcae2894d) | Kwon_Hyuk | pallet_truck |
+
+## Streets
+
+Asphalt, slabs, iron lids, grates, damage and leaves in `packed/street.ngd` (`tools/pack_street.py`) are made from these materials by [Lennart Demes, ambientCG](https://ambientcg.com), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): [Asphalt010](https://ambientcg.com/view?id=Asphalt010), [Asphalt027C](https://ambientcg.com/view?id=Asphalt027C), [Asphalt031](https://ambientcg.com/view?id=Asphalt031), [AsphaltDamage001](https://ambientcg.com/view?id=AsphaltDamage001), [Concrete049](https://ambientcg.com/view?id=Concrete049), [Grate001](https://ambientcg.com/view?id=Grate001), [Grate002](https://ambientcg.com/view?id=Grate002), [ManholeCover005](https://ambientcg.com/view?id=ManholeCover005), [ManholeCover007](https://ambientcg.com/view?id=ManholeCover007), [ManholeCover008](https://ambientcg.com/view?id=ManholeCover008), [ManholeCover010](https://ambientcg.com/view?id=ManholeCover010), [ManholeCover011](https://ambientcg.com/view?id=ManholeCover011), [PavingStones092](https://ambientcg.com/view?id=PavingStones092), [PavingStones127](https://ambientcg.com/view?id=PavingStones127), [ScatteredLeaves003](https://ambientcg.com/view?id=ScatteredLeaves003). The flattened cardboard is Poly Haven's cardboard box 01, credited above. The newspaper, the pieces of paper and the paint of the road markings are drawn by the tool.
+
+## Goods in the shops
+
+Fruit, pots, radios, tools, tins, bins and paper on the counters and stalls (the `street_*` models in `assets/extras/street.json`) are arranged by `tools/goods.py`. The seventy things in these heaps are models from [Poly Haven](https://polyhaven.com), all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); their names stand in the script. Bowls, ladles, umbrellas, scales and everything printed are made by the script itself, with the typefaces of the neon signs, credited above. All names and texts are invented.

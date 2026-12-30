@@ -299,8 +299,10 @@ CUES |= {f"arc_pop_{i}": [L("freesound/sizzling_transformer", 1, .4, start=start
 # LUFS (see perceived()). New recordings are brought to the same level, so the
 # gains in src/audio/cues.rs stay right. Clips not listed keep the older rule.
 BALANCE = {
-    "glitch": -18.5, "rift": -16., "blink": -13.3, "well_push": -16.5, "well_pull": -16.5, "tackle": -18.5, "plunge": -19.5, "draw": -21., "lens": -25.,
+    "glitch": -18.5, "rift": -16., "blink": -13.3, "well_push": -16.5, "well_pull": -16.5, "tackle": -18.5, "plunge": -19.5, "draw": -21.,
+    "dive": -20., "slice": -14.5, "rend": -18.5, "spatter": -24., "lens": -25.,
     "boost": -17., "rung": -21., "step_duct": -17.5, "step_duct_soft": -19.5, "groan": -22.,
+    "muffle": -22., "slit": -19.5, "wrench": -23., "kick": -19.5, "knees": -21.5, "gear": -23., "canopy": -24.,
     "vector": -17., "razor": -16.5, "contact": -18.6, "clang": -16.5, "seize": -22.,
     "haul": -21., "heave": -20., "slam": -17.5, "flick": -27., "arc_on": -16., "arc_off": -19., "arc_pop": -28., "loop_arc": -16., "loop_rush": -16.,
     "loop_flap": -20., "siren_far": -18., "far_train": -20., "far_horn": -20., "far_dog": -21., "far_jet": -20., "guard": -14.8, "lure": -19.7,
@@ -308,7 +310,7 @@ BALANCE = {
     "hurt": -21.1, "pickup": -18.4, "objective": -15., "denied": -22.5, "overclock_on": -15.9,
     "overclock_off": -16.2, "blackout_on": -18.6, "blackout_off": -19.4, "body": -21.2,
     "honk": -14., "chirp": -17., "douse": -20., "kindle": -23., "ignite": -17., "powder": -15.5, "puff": -21., "loop_mains": -13., "loop_tubes": -15., "loop_sizzle": -16., "loop_fire": -27., "loop_bell": -18., "loop_shower": -24., "loop_tape": -24., "door_open": -15.8, "door_shut": -17.6, "lift_go": -17.4, "lift_stop": -17.2, "breaker_on": -16.2,
-    "breaker_off": -17.9, "alarm": -14.3, "glass": -16.5, "blast": -20.6, "spark": -15.7,
+    "breaker_off": -17.9, "alarm": -14.3, "blast": -20.6, "spark": -15.7,
 }
 
 # Player footsteps, one set per Floor. The same six stone recordings underlie
@@ -686,29 +688,6 @@ CUES |= {
         L("freesound/ventilation_off", .4, 1, 30, start=7300, length=900, low=2500, rise=20, fade=900, end=.4),
     ],
 
-    # Glass: the crack, the sheet letting go, then pieces landing.
-    "glass_0": [
-        L("freesound/glass_smashes", 1, .92, start=1194, length=800, high=180, fade=400),
-        L("freesound/glass_shatter_1", .6, .9, 25, length=700, fade=300),
-        L("break75/bfh1_glass_falling_02", .4, .9, 220),
-    ],
-    "glass_1": [
-        L("freesound/glass_smashes", 1, .9, start=7850, length=800, high=180, fade=400),
-        L("freesound/glass_shatter_2", .6, .9, 25, length=700, fade=250),
-        L("break75/bfh1_glass_falling_04", .4, .85, 240),
-        L("break75/bfh1_glass_falling_03", .3, .9, 460),
-    ],
-    "glass_2": [
-        L("freesound/glass_smashes", 1, .95, start=10938, length=800, high=180, fade=400),
-        L("freesound/glass_shatter_4", .6, .85, 25, length=600, fade=250),
-        L("break75/bfh1_glass_falling_02", .4, 1, 200),
-        L("break75/bfh1_glass_falling_01", .3, .9, 440),
-    ],
-    "glass_3": [
-        L("freesound/glass_smashes", 1, .88, start=13545, length=800, high=180, fade=400),
-        L("freesound/printer_smash", .5, 1, 20, start=0, length=700, high=300, fade=350),
-        L("break75/bfh1_glass_falling_04", .4, .9, 230),
-    ],
     # Real demolition charges, a sub hit for the chest, then rubble.
     "blast_0": [
         L("freesound/blast_ordnance", 1, .85, start=0, length=1650, fade=900),
@@ -747,6 +726,94 @@ CUES |= {
 # Armoured guards wear hard boots, so they never share a sample with the player.
 for i, take in enumerate((3, 9, 11, 15, 18, 20, 23, 25)):
     CUES[f"boot_{i}"] = [L(f"boots/metal_steps_{take:02d}", 1, .86, low=5200), L("synth/thump", .45, 1.2)]
+
+# --- Glass -------------------------------------------------------------------
+# Three kinds of it (src/glazing.rs), and each one goes in its own way. The game plays the
+# break when the pane is hit. What reaches the floor later has recordings of its own,
+# because only the rules know when that is (src/shards.rs).
+
+# Toughened: the tension of the whole pane lets go in one dry crack, brighter than anything
+# else in the game. Then it creaks and ticks while the crumbs lose hold of each other.
+for i, (snap, smash, shatter, ticks) in enumerate([
+    (("ice_crack_3", 1485), 1194, ("glass_shatter_1", 5), 860), (("ice_crack_1", 130), 7850, ("glass_shatter_4", 5), 1115),
+    (("ice_crack_3", 1910), 10938, ("glass_shatter_2", 460), 500), (("ice_crack_3", 1330), 13545, ("glass_shatter_1", 5), 1000),
+]):
+    speed = 1 + .04 * (i % 3)
+    CUES[f"tough_{i}"] = [
+        L(f"freesound/{snap[0]}", 1, .92 * speed, start=snap[1], length=60, high=350, fade=45),
+        L("freesound/glass_smashes", .75, 1.08 * speed, start=smash, length=300, high=260, fade=230),
+        L(f"freesound/{shatter[0]}", .6, 1.02 * speed, 3, start=shatter[1], length=330, high=900, fade=240),
+        L("freesound/deep_thumps", .28, 2.1, start=262, length=130, low=320, fade=100),
+        L("freesound/ice_crack_2", .8, 1.35 * speed, 45, start=ticks, length=430, high=1600, rise=8, fade=260),
+        L("break75/bfh1_glass_falling_02", .16, 1.2, 190, start=200, high=2500, rise=20, fade=200),
+    ]
+# Thousands of crumbs on a hard floor. Glass falling, again and again, each time a little
+# different, dense at first and then thinning out until single ones can be heard.
+FALLS = ["break75/bfh1_glass_falling_04", "break75/bfh1_glass_falling_02", "break75/bfh1_glass_falling_01", "break75/bfh1_glass_falling_03"]
+for i in range(4):
+    rain = random.Random(41 + i)
+    layers, at = [], 0
+    for k in range(13):
+        # The first ones are only the first ones.
+        level = (1 - k / 13) ** 1.5 * rain.uniform(.7, 1) * (.42, .68, .88, 1)[min(k, 3)]
+        layers.append(L(FALLS[(i + k * 3 + k // 4) % 4], level, rain.uniform(.95, 1.45), at, high=1300, rise=0 if k == 0 else 12, fade=140))
+        at += rain.uniform(38, 60) * (1 + .22 * k)
+    CUES[f"hail_{i}"] = layers + [
+        L("break75/bfh1_falling_04", .22, 1.5 + .1 * i, 20, start=80, length=900, high=2600, rise=60, fade=600),
+        L("freesound/chandelier_swing", .10, 1.25 + .07 * i, 240, start=245 + 330 * (i % 3), length=1300, high=3000, rise=120, fade=800),
+    ]
+# Plain: a crash, and the long blades ring against each other while they lose their hold.
+for i, (smash, shatter, ring) in enumerate([(1194, ("glass_shatter_1", 5), 245), (7850, ("glass_shatter_2", 400), 570),
+                                            (10938, ("glass_shatter_4", 5), 900), (13545, ("printer_smash", 0), 435)]):
+    CUES[f"pane_{i}"] = [
+        L("freesound/glass_smashes", 1, .88 + .03 * (i % 3), start=smash, length=760, high=180, fade=420),
+        L(f"freesound/{shatter[0]}", .55, .92, 22, start=shatter[1], length=620, high=300, fade=300),
+        L("freesound/chandelier_swing", .16, .82 + .06 * i, 170, start=ring, length=1500, high=1400, rise=60, fade=1000),
+        L(FALLS[i], .22, .85, 230, high=1500, fade=150),
+    ]
+# One blade that bursts on the floor, and what is left of it skipping away.
+for i, (start, speed, length) in enumerate([(4315, 1.05, 200), (16520, 1.2, 240), (1765, 1.1, 190), (4630, 1.15, 180), (13980, .95, 260), (11365, 1.05, 200)]):
+    CUES[f"shard_{i}"] = [
+        L("freesound/glass_smashes", 1, speed, start=start, length=length, high=500, fade=130),
+        L(FALLS[(i + 1) % 4], .4, 1.1 + .05 * i, 40 + 8 * i, high=2200, length=300, fade=170),
+        L("freesound/bottle_break", .22, 1.35 + .06 * i, 4, start=15, length=90, high=900, fade=60),
+    ]
+for i, (start, tail) in enumerate([(4315, 860), (16520, 975), (4315, 1275)]):
+    CUES[f"shard_big_{i}"] = [
+        L("freesound/glass_smashes", 1, .82 + .06 * i, start=start, length=330, high=260, fade=220),
+        L("freesound/glass_shatter_4", .45, .9 + .07 * i, 12, start=5 if i % 2 else 185, length=280, high=900, fade=180),
+        L("freesound/bottle_smash", .4, .95 + .08 * i, 70, start=tail, length=420, high=1500, rise=6, fade=280),
+        L(FALLS[i], .3, 1.05, 160, high=2000, fade=150),
+    ]
+# Wired: no crash. A dull crunch, because the mesh holds on to everything, and then the
+# wire itself: links that jump, and one that is pulled out.
+for i, (smash, grind, rattle) in enumerate([(10938, 1285, 105), (7850, 975, 245), (13545, 1440, 105)]):
+    CUES[f"wired_{i}"] = [
+        L("freesound/glass_smashes", 1, .74 + .03 * i, start=smash, length=300, high=120, low=3400, fade=220),
+        L("freesound/plank_chain_smash", .8, .92 + .05 * i, 4, start=212, length=520, high=150, low=6500, fade=380),
+        L("freesound/ice_crack_3", .55, .8, 20, start=grind, length=520, high=500, low=6000, fade=200),
+        L("freesound/lock_rattle", .35, .82 + .05 * i, 130, start=rattle, length=330, high=900, rise=5, fade=160),
+        L("freesound/steel_chain_drop", .30, .95, 95 + 30 * i, start=30, length=300, high=1200, fade=200),
+        L(FALLS[i], .16, 1.05, 170, high=2500, fade=140),
+    ]
+# The torn mesh, shaken once more: wire that rattles, a few bits that let go of it, and the
+# squeal of steel that is bent back and forth.
+for i, (gear, creak) in enumerate([(4490, 700), (5230, 1700), (6265, 2900), (3960, 3800)]):
+    CUES[f"mesh_{i}"] = [
+        L("freesound/lock_rattle", 1, .9 + .07 * i, start=105 if i % 2 else 245, length=500 if i % 2 else 380, high=500, fade=300),
+        L("freesound/climbing_gear", .7, .9 + .06 * i, 30, start=gear, length=430, high=900, fade=330),
+        L("freesound/metal_creak", .55, 1.5 + .15 * i, 20, start=creak, length=640, high=400, rise=50, fade=420),
+        L(FALLS[(i + 2) % 4], .22, 1.2, 80, high=2500, length=260, fade=150),
+    ]
+# Crumbs under a sole. They do not ring, they grind: many tiny cracks at once.
+for i, (grind, second, grit) in enumerate([(850, 1285, "L1"), (1330, 850, "R1"), (500, 1440, "L2"), (1100, 975, "R2"), (930, 1725, "L1")]):
+    CUES[f"crunch_{i}"] = [
+        L("freesound/ice_crack_2", 1, .85 + .05 * (i % 3), start=grind, length=230, high=700, low=11000, fade=130),
+        L("freesound/ice_crack_3", .45, 1.15 + .06 * i, 12, start=second, length=210, high=900, low=9000, fade=120),
+        L(f"fantozzi/Fantozzi-Sand{grit}", .5, 1.15, high=1200, length=240, fade=110),
+        L(FALLS[i % 4], .28, 1.35 + .05 * i, 25, high=3000, length=200, fade=130),
+    ]
+BALANCE |= {"tough": -15.3, "hail": -18., "pane": -16.5, "shard": -20., "shard_big": -17.5, "wired": -17., "mesh": -21.5, "crunch": -21.}
 
 # --- The third round of moves ----------------------------------------------
 
@@ -879,6 +946,123 @@ for i, (stab, breath, out) in enumerate([(278, .84, 6330), (478, .92, 6380), (70
         L("freesound/knife_drawn", 1, .95 - .05 * i, start=out, length=230, high=700, low=7000, rise=4, fade=150),
         L("freesound/bag_movement", .5, .8, start=150 + 60 * i, length=260, low=2200, rise=3, fade=180),
         L("freesound/glove_punch", .3, .7, 20, length=120, low=600, fade=90),
+    ]
+
+# The same from high up, with the world pulling (plunge.rs). It has four parts.
+#
+# First the leap: the coat is torn upwards, and the air is drawn in for the roar that
+# rush.rs lets grow from there.
+for i, (swing, coat, speed) in enumerate([(1, 125, .72), (3, 240, .66), (2, 125, .6)]):
+    CUES[f"dive_{i}"] = [
+        L("freesound/fabric_flap", .8, .92 - .06 * i, start=coat, length=200, high=90, low=5000, rise=4, fade=130),
+        L(f"freesound/bamboo_swing_{swing}", 1, speed, 10, start=40, length=230, low=3200, rise=70, fade=60),
+        L("freesound/stick_swing", .9, .62, 20, start=60, length=230, high=45, low=420, rise=90, fade=90),
+        L(f"freesound/sword_move_{1 + i}", .3, .9, 40, start=15, length=150, high=1500, low=9000, rise=30, fade=110),
+    ]
+# Then the slice, all of it in the same instant: steel through a coat, something wet that
+# gives way, two bodies that meet, and below them a blow one feels rather than hears. The
+# steel leads by the few milliseconds the ear needs to tell it from the thud.
+for i, (stab, sweep, first, boots, low) in enumerate([(477, (11, 28), 366, 1, 262), (702, (12, 158), 380, 2, 3122), (477, (12, 170), 366, 2, 262)]):
+    blade, edge = sweep
+    CUES[f"slice_{i}"] = [
+        L("rpg80/blade_02", .75, .92 + .05 * i, start=147, length=90, high=1800, low=12000, fade=75),
+        L(f"freesound/blade_{blade}", .85, .92 - .05 * i, start=edge, length=105, high=1300, low=12500, rise=1, fade=80),
+        L("freesound/knife_scrape", .3, .94 - .04 * i, 6, start=480, length=330, high=2200, low=9500, fade=300),
+        L("freesound/melon_stabs", 1.15, .84 - .03 * i, 3, start=stab, length=170, high=90, low=7500, fade=90),
+        L("freesound/splat", .85, .78 + .05 * i, 12, start=2, length=380, high=110, low=6500, fade=290),
+        L("freesound/quick_rip", .5, .8, 4, start=338, length=150, high=600, low=7000, rise=2, fade=100),
+        L("freesound/body_thump", 1, .74 - .03 * i, 5, start=first, length=260, low=2600, fade=190),
+        L(f"freesound/fist_kick_{boots}", .9, .6, 5, start=76 if boots == 1 else 28, length=250, low=800, fade=190),
+        L("freesound/ground_thump", .7, .8, 64 + 6 * i, start=527, length=260, low=1700, fade=200),
+        L("freesound/deep_thumps", 1, 1.12 - .06 * i, 6, start=low, length=620, low=210, fade=470),
+        L("freesound/gasp_male", .34, .82 + .04 * i, 62, start=125, length=330, high=200, low=2800, rise=20, fade=250),
+    ]
+# Then the blade is torn out: it sticks for a moment, comes free with a smack, and rings.
+for i, (stab, edge) in enumerate([(952, 150), (1262, 165), (702, 140)]):
+    CUES[f"rend_{i}"] = [
+        L("freesound/quick_rip", .7, .95 + .08 * i, start=338, length=120, high=350, low=7000, rise=2, fade=70),
+        L("freesound/splat", .6, 1.1 - .06 * i, 4, start=0, length=60, high=250, low=5500, rise=30, fade=8, reverse=True),
+        L("freesound/melon_stabs", .9, 1.02 + .05 * i, 52, start=stab, length=130, high=160, low=6500, fade=80),
+        L("freesound/blade_12", .6, 1.05 - .05 * i, 50, start=edge, length=110, high=1700, low=12000, rise=6, fade=70),
+        L("freesound/knife_drawn", .4, 1.1, 60, start=6330, length=300, high=1500, low=9000, rise=8, fade=240),
+        L("freesound/bag_movement", .5, .8, 30, start=150 + 60 * i, length=280, low=2200, rise=20, fade=190),
+    ]
+# And last the drops come down around it, thick ones and small ones, no two the same.
+for i in range(4):
+    fall = random.Random(f"spatter {i}")
+    CUES[f"spatter_{i}"] = [L("freesound/splat", .7, 1.35 + .1 * i, start=3, length=60, high=250, low=4200, fade=45)] + [
+        L("freesound/splat", fall.uniform(.12, .5) * (1 - .45 * k / 17), fall.uniform(1.5, 3), 15 + 400 * (k / 17) ** 1.5 + fall.uniform(0, 14),
+          start=fall.choice([2, 48, 96]), length=fall.uniform(22, 55), high=500, low=fall.uniform(3000, 6000), fade=14)
+        for k in range(1, 18)
+    ]
+# Assassinations from behind. The game decides when each part is heard (assassin.rs), so
+# every part is a sound of its own.
+#
+# A glove shuts a mouth: the slap, a sleeve, and a shout that stays behind the hand.
+# Leather keeps everything above a hum to itself, and the breath has to leave through the
+# nose. The recording begins with somebody breathing in, which is left out.
+for i, (voice, after, speed, cloth, sleeve) in enumerate([("03", 158, .78, "jacket_on", 310), ("06", 72, .70, "leather_jacket", 1160),
+                                                          ("14", 172, .74, "jacket_on", 7330)]):
+    CUES[f"muffle_{i}"] = [
+        L("freesound/glove_punch", .75, 1.02 - .05 * i, length=90, high=130, low=2600, fade=60),
+        L(f"freesound/{cloth}", .6, 1, start=sleeve, length=330, low=4600, rise=4, fade=230),
+        L(f"strain/slightscream-{voice}", .8, speed, 42, start=after, length=180, high=110, low=430, rise=14, fade=70),
+        L("freesound/gasp_male", .22, 1.25, 60, start=125, length=300, high=1100, low=2900, rise=25, fade=200),
+    ]
+# A blade drawn across a throat. The edge itself is heard only while it parts a collar and
+# skin. From then on it is wet, and the breath leaves the wrong way.
+for i, (stab, rip, drain) in enumerate([(278, 330, 11050), (953, 385, 12300), (703, 440, 10400)]):
+    CUES[f"slit_{i}"] = [
+        L("freesound/quick_rip", .42, .78 + .05 * i, start=rip, length=110, high=700, low=5200, rise=5, fade=70),
+        L("freesound/knife_drawn", .16, .82, 6, start=6330, length=170, high=1300, low=5200, rise=25, fade=100),
+        L("freesound/melon_stabs", .9, .66, 8, start=stab, length=140, high=110, low=2700, fade=90),
+        L("freesound/splat", .75, .82 + .05 * i, 62, start=5, length=250, low=3000, fade=170),
+        L("freesound/wet_splat", .3, 1.25, 165 + 15 * i, length=240, low=4200, fade=170),
+        L("freesound/hydrophone_drain", .5, 1.35, 130, start=drain, length=620, high=130, low=1500, rise=70, fade=300),
+        L("freesound/gasp_male", .34, .62, 95, start=125, length=300, high=170, low=1300, rise=40, fade=220),
+    ]
+# The blade is turned once while it is in: something soft, a strap that creaks, and a breath
+# that nothing comes of.
+for i, (stab, creak) in enumerate([(478, 3820), (1263, 1160), (278, 5900)]):
+    CUES[f"wrench_{i}"] = [
+        L("freesound/melon_stabs", 1, .52 + .04 * i, start=stab, length=110, high=90, low=1700, rise=4, fade=80),
+        L("freesound/splat", .3, .62, 24, start=5, length=150, low=1800, rise=6, fade=110),
+        L("freesound/leather_jacket", .5, .74, start=creak, length=230, high=150, low=3200, rise=10, fade=160),
+        L("freesound/gasp_male", .4, .72 - .05 * i, 12, start=125, length=230, high=130, low=1000, rise=15, fade=160),
+    ]
+# A boot into the hollow of a knee or the small of a back: sole, trousers, and the weight
+# that was standing there.
+for i, (first, coat) in enumerate([(1, 1420), (2, 4150), (1, 5240)]):
+    CUES[f"kick_{i}"] = [
+        L(f"freesound/fist_kick_{first}", 1, .78 - .05 * i, start=76 if first == 1 else 28, length=230, low=1500, fade=160),
+        L("freesound/glove_punch", .65, .74 + .06 * i, length=120, low=2200, fade=80),
+        L("freesound/body_thump", .4, 1.1, 4, start=366, length=240, low=460, fade=170),
+        L("freesound/jacket_on", .4, 1.05, 6, start=coat, length=280, high=250, low=4500, rise=6, fade=210),
+    ]
+# Two knees come down on concrete, never quite together.
+for i, (gap, speed) in enumerate([(52, 1.16), (38, 1.05), (70, 1.1)]):
+    CUES[f"knees_{i}"] = [
+        L("freesound/ground_thump", 1, speed, start=529, length=130, low=2100, fade=90),
+        L("freesound/glove_punch", .35, .9, length=70, high=500, low=3800, fade=50),
+        L("freesound/body_fall_4", .8, speed, gap, start=482, length=210, low=2000, fade=150),
+        L("freesound/jacket_on", .3, 1, 12, start=330 + 2100 * i, length=280, high=250, low=4200, rise=8, fade=220),
+    ]
+# What somebody was holding lands beside them: a rifle's stock, its magazine, its sling.
+for i, (rattle, speed) in enumerate([(3950, .92), (4300, .84)]):
+    CUES[f"gear_{i}"] = [
+        L("freesound/pipe_fist_1", .5, .8 + .1 * i, length=130, high=160, low=2300, fade=95),
+        L("freesound/charger_insert", .7, .8 * speed, 4, length=150, high=250, low=5200, fade=90),
+        L("freesound/ground_thump", .5, 1.3, start=529, length=90, low=1200, fade=70),
+        L("freesound/charger_insert", .35, 1.05 * speed, 118 + 26 * i, length=110, high=400, low=5200, fade=70),
+        L("freesound/climbing_gear", .22, speed, 40, start=rattle, length=420, high=800, low=7000, fade=280),
+    ]
+# An open umbrella lands on its rim: taut cloth over thin ribs, and it rocks once.
+for i, speed in enumerate([.95, 1.08]):
+    CUES[f"canopy_{i}"] = [
+        L("freesound/wing_flap", .8, .62 * speed, start=70, length=260, high=90, low=2600, fade=190),
+        L("freesound/fabric_flap", .7, .9 * speed, 5, start=125 + 115 * i, length=260, high=150, low=4200, rise=5, fade=190),
+        L("freesound/metal_taps", .1, 1.35 * speed, 8, length=120, high=900, low=6000, fade=90),
+        L("freesound/bag_movement", .5, .9 * speed, 230, start=150, length=280, low=2600, rise=50, fade=170),
     ]
 
 # The second jump: a valve opens for a moment and a coil in the boots lets go.

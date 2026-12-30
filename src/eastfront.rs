@@ -59,7 +59,7 @@ pub(super) fn finish(kind: Kind, n: V, p: V) -> Paint {
         0 => Paint(BRICK, 0x443a37, 1.),
         1 if z > 11. => Paint(RIBBED, 0x4c4238, 1.),
         1 if z > 4.8 => Paint(PLASTER, 0x46564e, 1.05),
-        1 if z > -1.5 => Paint(TILES, 0x5c6a6c, 0.9),
+        1 if z > -1.5 => Paint(TILES, 0x5c6a6c, TINY + 0.9),
         1 if z > -10.7 => Paint(BRICK, 0x574339, 1.),
         1 => Paint(PLASTER, 0x5b4a40, 1.05),
         2 if z > -1.5 => Paint(RIBBED, 0x3c4a4e, 1.),
@@ -83,17 +83,18 @@ fn indoors(room: usize, kind: Kind, n: V) -> Paint {
         };
     }
     if n.1 < -0.5 {
-        return Paint(PLASTER, [0x3d352c, 0x4a463d, 0x3e403c, 0x3a3029, 0x5d6360, 0x3a3a37, 0x54493a, 0x4a444c, 0x43443f][room], 1.1);
+        return Paint(PLASTER, [0x3d352c, 0x4a463d, 0x3e403c, 0x3a3029, 0x5d6360, 0x3a3a37, 0x54493a, 0x4a444c, 0x43443f, 0x36342e][room], 1.1);
     }
     match room {
         DINER => Paint(PLASTER, 0x6a4a32, 1.),
         KITCHEN => Paint(TILES, 0x81867c, 0.75),
-        ARCADE => Paint(TILES, 0x4d5a58, 0.95),
+        ARCADE => Paint(TILES, 0x4d5a58, NARROW + 0.95),
         PAWN => Paint(PLASTER, 0x5a3b34, 1.),
-        CLINIC => Paint(TILES, 0x76898a, 0.75),
+        CLINIC => Paint(TILES, 0x76898a, PLATES + 0.75),
         COOK => Paint(PLASTER, 0x70563a, 1.),
         HOTEL => Paint(PLASTER, 0x575064, 1.),
         HALL => Paint(PLASTER, 0x44534c, 1.05),
+        REPAIR => Paint(PLASTER, 0x4e4c40, 1.1),
         _ => Paint(BRICK, 0x4a3e39, 1.),
     }
 }
@@ -134,6 +135,10 @@ impl Wall {
     fn along(&self) -> V {
         self.right().abs()
     }
+    /// A carpenter's bench in front of this wall, with its foot at `t` and `y`.
+    fn bench<'a>(&self, b: &'a mut Builder, t: f32, y: f32) -> carpenter::Bench<'a> {
+        carpenter::Bench::new(b, self.at(t, y, 0.), self.out.0.atan2(self.out.2).to_degrees())
+    }
     /// A box between two points given as (along the wall, height, distance).
     fn slab(&self, b: &mut Builder, a: (f32, f32, f32), z: (f32, f32, f32), paint: Paint) {
         let (p, q) = (self.at(a.0, a.1, a.2), self.at(z.0, z.1, z.2));
@@ -150,18 +155,13 @@ impl Wall {
     }
     /// Text painted on the wall, which does not glow.
     fn paint(&self, b: &mut Builder, t: f32, y: f32, d: f32, s: &str, size: f32, tint: u32) {
-        let wide = (s.len() as f32 * 6. - 1.) * size;
-        let right = self.right();
-        let p = self.at(t, y, d) - right * (wide * 0.5);
-        let around = self.along() * wide + Y * (size * 7.) + self.out.abs() * 0.02;
-        b.round(self.at(t, y - size * 3.5, d), around, PLASTER, |batch| {
-            batch.color(tint, 1.);
-            batch.normal(self.out.0, self.out.1, self.out.2);
-            glyphs(O, s, size, -size, |q, u, v| batch.quad(p + right * q.0 + Y * q.1, right * u.0, v));
-        });
+        signwriter::write(&mut self.bench(b, t, y), Z * d, s, size, tint, if size > 0.02 { 0.55 } else { 0.2 });
     }
     /// Glowing text with its middle at `t` and its upper edge at `y`.
     fn text(&self, b: &mut Builder, t: f32, y: f32, d: f32, s: &str, size: f32, color: u32) {
+        if neon::find(s).is_none() {
+            return signwriter::display(&mut self.bench(b, t, y), Z * d, s, size, color);
+        }
         let wide = (s.len() as f32 * 6. - 1.) * size;
         b.letters(self.at(t, y, d) - self.right() * (wide * 0.5), self.right(), s, size, color);
     }
@@ -293,19 +293,15 @@ fn door(b: &mut Builder, w: Wall, t: f32, y: f32, number: &str, lit: Option<u32>
     }
 }
 
-/// A roller shutter with its box, rails and lock. Half of them were painted by somebody.
-fn shutter(b: &mut Builder, w: Wall, (a, z): (f32, f32), tall: f32, tint: u32) {
-    w.taken(b, (a - 0.1, 0.), (z + 0.1, tall + 0.35));
-    w.slab(b, (a, 0.02, 0.), (z, tall, 0.045), Paint(RIBBED, tint, 1.));
-    for t in [a - 0.09, z] {
-        w.slab(b, (t, 0., 0.), (t + 0.09, tall + 0.32, 0.11), FRAME);
-    }
-    w.slab(b, (a, tall, 0.), (z, tall + 0.32, 0.2), Paint(PLATE, 0x34383a, 1.));
-    w.slab(b, (a, 0.02, 0.045), (z, 0.13, 0.075), RUST);
-    let mid = (a + z) * 0.5;
-    w.slab(b, (mid - 0.05, 0.03, 0.075), (mid + 0.05, 0.12, 0.11), CHROME);
-    // A slit for letters, and the plate with the name of whoever gave up.
-    w.slab(b, (mid + 0.4, 1.1, 0.045), (mid + 0.72, 1.16, 0.055), BLACK);
+/// A roller shutter. What it looks like is in ironwork.rs.
+fn shutter(b: &mut Builder, w: Wall, span: (f32, f32), tall: f32, tint: u32) {
+    raised(b, w, span, tall, 0., tint);
+}
+/// The same, pulled up as far as `open`.
+fn raised(b: &mut Builder, w: Wall, (a, z): (f32, f32), tall: f32, open: f32, tint: u32) {
+    w.taken(b, (a - 0.25, 0.), (z + 0.25, tall + 0.35));
+    let seed = (a * 13. + w.at * 7.) as i32;
+    ironwork::shutter(&mut w.bench(b, (a + z) * 0.5, 0.), (z - a, tall), open, tint, seed);
 }
 
 /// Cloth on two arms above a shop, sloping down from the wall. Stripes in two colours.
@@ -440,7 +436,7 @@ pub(super) fn trough(b: &mut Builder, low: V, high: V) {
             b.slab(p, q, tint(k));
         }
     }
-    b.slab(low + V(0.05, 0., 0.05), high - V(0.05, 0.08, 0.05), Paint(CARPET, 0x2a1f17, 1.));
+    b.slab(low + V(0.05, 0., 0.05), high - V(0.05, 0.08, 0.05), Paint(CARPET, 0x2a1f17, EARTH));
     // Posts outside the boards.
     let long = if along_x { high.0 - low.0 } else { high.2 - low.2 };
     let m = (long / 1.1).ceil() as i32;
@@ -467,7 +463,7 @@ fn meters(b: &mut Builder, w: Wall, t: f32, y: f32, n: i32) {
     for i in 0..n {
         let u = t + (i as f32 - (n - 1) as f32 * 0.5) * 0.3;
         w.slab(b, (u - 0.12, y, 0.), (u + 0.12, y + 0.34, 0.13), Paint(PLATE, pick(&[0x565b58, 0x4b4f52, 0x5e5a4e], i), 1.));
-        w.slab(b, (u - 0.08, y + 0.17, 0.13), (u + 0.08, y + 0.29, 0.135), Paint(GLASS, 0x20282a, 1.));
+        w.slab(b, (u - 0.08, y + 0.17, 0.13), (u + 0.08, y + 0.29, 0.135), Paint(PLATE, 0x0d1213, 0.35));
         w.slab(b, (u - 0.05, y + 0.07, 0.13), (u - 0.03, y + 0.09, 0.135), Paint(GLOW, pick(&[0x40a060, 0xb03020, 0x40a060], i * 7 + t as i32), 1.));
         w.rod(b, (u, y + 0.34, 0.06), (u, y + 0.75, 0.06), 0.016, 0x4a4a46);
     }
@@ -681,20 +677,9 @@ fn ground_fronts(b: &mut Builder) {
     frame(b, w, 16.05, 1.05, 1.2, 1.35, Paint(WOOD, 0x4a3324, 0.8));
     // The shelf in front of the hatch, with sauces.
     w.slab(b, (15.3, 0.98, -0.25), (16.8, 1.04, 0.34), Paint(WOOD, 0x5e4430, 0.6));
-    for (t, c, h) in [(15.42, 0x7a2a1c, 0.17), (15.5, 0x3a2c1c, 0.2), (15.58, 0x8a6a2c, 0.14), (16.7, 0x6a6a60, 0.11)] {
-        w.rod(b, (t, 1.04, 0.2), (t, 1.04 + h, 0.2), 0.027, c);
-    }
     awning(b, w, (15.15, 16.98), 2.95, 1.1, (0x7a2c24, 0x8a8068));
     tin(b, w, (11.9, 14.1), 2.95, 1.0, 0x5a4436);
     sign(b, w, "NOODLES", 14.0, 3.42, 0.62, (WARM, RED), Some(0x1c1916));
-    // The menu, on boards between the door and the hatch.
-    for (i, t) in [14.05, 14.42, 14.79].into_iter().enumerate() {
-        w.slab(b, (t, 1.25, 0.02), (t + 0.32, 2.35, 0.045), Paint(WOOD, 0x8a6a44, 0.9));
-        for k in 0..6 {
-            let long = 0.12 + 0.1 * chance(i as i32 * 9 + k);
-            w.slab(b, (t + 0.05, 2.2 - k as f32 * 0.16, 0.045), (t + 0.05 + long, 2.23 - k as f32 * 0.16, 0.047), Paint(PLASTER, 0x1c1612, 1.));
-        }
-    }
     drain(b, w, 11.25, (0.1, 3.6), 0.05);
     // To the lane: the side door, a window of the diner, pipes.
     let w = north(11.);
@@ -741,7 +726,7 @@ fn ground_fronts(b: &mut Builder) {
     // Shops on the south side of it, and closed ones on the north side.
     let w = north(6.2);
     shutter(b, w, (7.78, 8.85), 2.5, 0x3f4a4c);
-    shutter(b, w, (11.6, 13.2), 2.5, 0x4c3f36);
+    raised(b, w, (11.6, 13.2), 2.5, eastside::STUCK, 0x4c3f36);
     shutter(b, w, (13.45, 15.05), 2.5, 0x3b444a);
     door(b, w, 18.3, 0.015, "A4", Some(0xffb060));
     window(b, w, 19.3, 1.1, 0.9, 1.1, 0x0, Style::Shut);
@@ -749,7 +734,8 @@ fn ground_fronts(b: &mut Builder) {
         sign(b, w, name, t, 3.12, 0.34, c, Some(0x15181a));
     }
     let w = south(3.);
-    shutter(b, w, (15.9, 17.7), 2.5, 0x44403a);
+    raised(b, w, (15.9, 17.7), 2.5, 2.36, 0x44403a);
+    backstreet::repairs(b);
     door(b, w, 18.8, 0.015, "A7", None);
     sign(b, w, "STALL REPAIR", 16.8, 3.12, 0.34, (CYAN, WARM), Some(0x15181a));
     // The pawnbroker, to both sides.
@@ -1117,11 +1103,12 @@ fn ways(b: &mut Builder) {
     westfront::arm(b, south, 8.3, 3.62, 0.36);
     westfront::painted(b, south, 10.35, 3.52, 0.004, "LONG NIGHT", 0.055, 0x8a4a34);
     westfront::painted(b, south, 10.9, 2.98, 0.004, "ROOMS UPSTAIRS", 0.026, 0x7a7868);
+    westfront::downpipe(b, south, 6.74, 0., 7.6);
+    westfront::aircon(b, south, 9.35, 2.42);
     westfront::downpipe(b, south, 13.42, 0., 7.6);
     westfront::meters(b, south, 14.6, 0., 3);
     westfront::downpipe(b, south, 19.6, 0., 7.6);
-    let (side, u) = south.side(16.9);
-    stacks::louvre(b, &side, u, 1.8, 1.7, 1.2);
+    ironwork::slats(&mut south.bench(b, 16.9, 0.), ((-0.85, 1.2), (0.85, 2.4)), 0., 0.075, 0x454b4e, 61);
     let (side, u) = south.side(16.6);
     stacks::window(b, &side, u, 6., 0.75, 0.5);
     flight(b, V(19.8, 0.1, 12.7), V(13.5, 4., 12.7), 1.3, [false, true]);
@@ -1337,6 +1324,11 @@ fn furniture(b: &mut Builder, fit: Fit, low: V, high: V) {
             b.slab(V(low.0 - 0.08, high.1 - 0.06, low.2 - 0.1), V(high.0 + 0.08, high.1, high.2 + 0.04), Paint(WOOD, 0x5e4430, 0.5));
             rod(b, V(low.0 + 0.1, 0.2, low.2 - 0.12), V(high.0 - 0.1, 0.2, low.2 - 0.12), 0.02, PLATE, 0x8a7040);
         }
+        // The shelves above it are photographed (Pantry in clutter.rs).
+        Fit::Bar if assets::has("extra-street.ncl") => {
+            b.slab(low, V(high.0, high.1 - 0.04, high.2), Paint(TILES, 0x4a544c, 0.9));
+            b.slab(V(low.0, high.1 - 0.04, low.2 - 0.02), high, Paint(PLATE, 0x82847c, 0.6));
+        }
         Fit::Bar => {
             // Shelves with bottles and bowls against the wall.
             b.slab(low, high, Paint(WOOD, 0x4a3426, 0.9));
@@ -1386,7 +1378,7 @@ fn furniture(b: &mut Builder, fit: Fit, low: V, high: V) {
             rod(b, V(q.0 + 0.06, high.1 + 0.02, q.2), V(q.0 + 0.1, high.1 + 0.19, q.2 + 0.03), 0.004, WOOD, 0x8a6a44);
         }
         Fit::Stove => {
-            b.slab(low, high, Paint(PLATE, 0x56534c, 0.8));
+            b.slab(low, high, Paint(PLATE, 0x56534c, 0.7));
             let w = south(high.2);
             let n = (size.0 / 0.8).round() as i32;
             for i in 0..n {
@@ -1407,8 +1399,8 @@ fn furniture(b: &mut Builder, fit: Fit, low: V, high: V) {
                 }
             }
             // The hood, black with fat, and tools on a rail in front of the tiles.
-            b.slab(V(low.0 - 0.05, 1.98, low.2), V(high.0 + 0.05, 2.32, high.2 + 0.06), Paint(PLATE, 0x4c463d, 1.));
-            b.slab(V(16.42, 2.32, low.2), V(16.82, 3.7, low.2 + 0.4), Paint(PLATE, 0x4c463d, 1.));
+            b.slab(V(low.0 - 0.05, 1.98, low.2), V(high.0 + 0.05, 2.32, high.2 + 0.06), Paint(PLATE, 0x6b675e, 0.7));
+            b.slab(V(16.42, 2.32, low.2), V(16.82, 3.7, low.2 + 0.4), Paint(PLATE, 0x6f706a, ZINC));
             w.slab(b, (low.0 + 0.2, 1.955, -0.4), (high.0 - 0.2, 1.98, -0.3), Paint(GLOW, 0xffd8a0, 1.));
             rod(b, V(low.0, 1.62, low.2 + 0.05), V(high.0, 1.62, low.2 + 0.05), 0.011, PLATE, 0x8a8a84);
             for i in 0..9 {
@@ -1419,7 +1411,7 @@ fn furniture(b: &mut Builder, fit: Fit, low: V, high: V) {
             }
         }
         Fit::Sink => {
-            b.slab(low, V(high.0, high.1 - 0.05, high.2), Paint(PLATE, 0x5c5f5c, 0.8));
+            b.slab(low, V(high.0, high.1 - 0.05, high.2), Paint(PLATE, 0x5c5f5c, 0.72));
             b.slab(V(low.0, high.1 - 0.05, low.2), high, CHROME);
             b.slab(V(low.0 + 0.12, high.1, low.2 + 0.1), V(mid.0 + 0.1, high.1 + 0.004, high.2 - 0.08), Paint(PLATE, 0x15181a, 0.6));
             rod(b, V(mid.0 - 0.2, high.1, low.2 + 0.06), V(mid.0 - 0.2, high.1 + 0.28, low.2 + 0.06), 0.014, PLATE, 0x9a9c98);
@@ -1555,6 +1547,8 @@ fn furniture(b: &mut Builder, fit: Fit, low: V, high: V) {
             b.slab(V(low.0 - 0.05, high.1 - 0.05, low.2 - 0.05), high + V(0.05, 0., 0.05), Paint(PLASTER, 0x9aa09c, 0.4));
             east(high.0).slab(b, (low.2 + 0.1, 0.3, 0.), (high.2 - 0.1, 0.36, 0.01), Paint(GLOW, 0x3fc8c0, 1.));
         }
+        Fit::Boards => backstreet::boards(b, low, high),
+        Fit::Bins => backstreet::bins(b, low, high),
         Fit::Skylight => {
             // Wired glass over somebody's kitchen, warm from below.
             b.slab(low, V(high.0, high.1 - 0.06, high.2), Paint(CONCRETE, 0x45443f, 1.));
@@ -1673,13 +1667,9 @@ fn rooms(b: &mut Builder) {
         b.slab(V(x - 0.07, 3.5, 11.25), V(x + 0.07, 3.7, 16.75), Paint(WOOD, 0x3a2a1e, 1.));
     }
     let w = north(16.75);
-    for i in 0..9 {
-        let t = 7.7 + 0.38 * i as f32;
-        w.slab(b, (t, 2.55, 0.), (t + 0.17, 3.2, 0.006), Paint(PLASTER, pick(&[0x9a8a5c, 0x9a7a4c, 0x8a3a2a], i), 1.));
-        for k in 0..4 {
-            w.slab(b, (t + 0.05, 2.65 + 0.13 * k as f32, 0.006), (t + 0.12, 2.72 + 0.13 * k as f32, 0.008), Paint(PLASTER, 0x201814, 1.));
-        }
-    }
+    // The rest of the menu hangs above the shelves (clutter.rs), the hood above the stove.
+    w.taken(b, (7.7, 2.3), (11.3, 3.6));
+    backstreet::hood(b);
     // The rods for the cloths above its doors.
     for (w, t) in [(west(6.62), 13.), (east(13.38), 15.), (north(11.12), 10.)] {
         w.rod(b, (t - 0.76, 2.47, 0.), (t + 0.76, 2.47, 0.), 0.012, 0x4a3a2a);
@@ -1723,8 +1713,6 @@ fn rooms(b: &mut Builder) {
         w.slab(b, (t, 5.05 + 0.01 * (k % 2) as f32, 0.022), (t + 0.077, 5.78, d), Paint(CARPET, 0x7a8484, 1. + CLOTH));
         w.slab(b, (t, 5.14, d), (t + 0.077, 5.19, d + 0.002), Paint(CARPET, 0x7a3a30, 1. + CLOTH));
     }
-    // Above the stair at the start, letters as tall as a hand, washed out by the rain.
-    south(17.).paint(b, 10., 3.35, 0.004, "LONG NIGHT NOODLES", 0.036, 0x7a4a38);
     // --- The clinic ---
     // The lamp above the chair: five eyes on an arm.
     let p = V(13.3, 2.3, -8.7);

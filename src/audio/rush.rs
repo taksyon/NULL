@@ -39,9 +39,10 @@ impl Default for Rush {
 impl Rush {
     pub fn mix(&mut self, out: &mut [[f32; 2]], scene: &Ambience, pace: f32) {
         let frames = out.len();
-        let fast = scene.rush.clamp(0., 1.);
-        // Builds up with the fall, but stops at once.
-        let slide = if fast > self.level.value() { 0.1 } else { 0.05 };
+        let fast = scene.rush.clamp(0., 1.6);
+        // Builds up with the fall, but stops at once: the boots are down, or on somebody. What
+        // follows is a blow, and nothing of the air may lie over it.
+        let slide = if fast > self.level.value() { 0.1 } else if fast > 0. { 0.05 } else { 0.008 };
         self.level.aim(fast, slide, frames);
         if self.level.silent() {
             return;

@@ -36,6 +36,8 @@ const EYES: f32 = 1.62;
 /// A floor this far below the point of aim still catches the feet. More would
 /// pull a shot at a high wall down to the street.
 const CATCH: f32 = 2.15;
+/// The highest sill, above the floor behind it, that one goes over instead of standing on it.
+const WINDOW: f32 = 2.4;
 /// Gap left between the body and a wall.
 const GAP: f32 = 0.025;
 /// A Glitch shorter than this isn't worth any Flux.
@@ -128,14 +130,50 @@ impl Field {
         None
     }
 
+    /// Where the feet could go when the edge above `q` at the height `top` is climbed, the best
+    /// place first, standing before crouched. `own` is the height the player comes from.
+    fn steps(&self, q: V, n: V, block: &Block, behind: V, top: f32, own: f32) -> Vec<(V, V)> {
+        let both = |x: V, y: f32| [(V(x.0, y, x.2), HUMAN), (V(x.0, y, x.2), LOW)];
+        let depth = 2. * block.h.dot(n.abs());
+        if depth >= footing::THIN {
+            // Far enough in to stand behind the edge.
+            return both(q - n * (HUMAN.0 + 0.03), top).to_vec();
+        }
+        let floor = footing::floor_below(&self.solids, V(behind.0, top, behind.2));
+        let close = |far: f32| floor.is_some_and(|y| y > top - far);
+        let over = |near: bool| {
+            let y = if near { self.floor(V(behind.0, top, behind.2), 0.02) } else { floor };
+            both(behind, y.unwrap_or(top))
+        };
+        // A railing, a parapet, a window sill: right over it. Never over what hangs from a ceiling.
+        let overhead = footing::overhead(block);
+        if !overhead && close(footing::RAILING) {
+            return over(true).to_vec();
+        }
+        // With no floor there this is a girder or the top of a wall, and the feet belong onto it.
+        let onto = footing::carries(block, n);
+        let mut all = vec![];
+        if onto {
+            all.extend(both(q - n * (depth * 0.5), top));
+        }
+        // Too thin for feet, or a window too narrow to stand in: down to the ground behind it.
+        // From the street that is a balcony. From the balcony it is the street four metres
+        // below, and at the edge of the quarter it is nothing at all, so the ground must be
+        // close below the edge, or behind a fence at least no lower than the one in front.
+        // Otherwise the thing is there to stand in front of. And a body has to fit through
+        // between the edge and what is above it.
+        let near = !overhead && close(if onto { WINDOW } else { CATCH });
+        let gap = bounds(V(behind.0, top, behind.2), LOW);
+        if (near || !onto && floor.is_some_and(|y| y > own - 0.5)) && !self.solids.iter().any(|b| b.overlaps(gap)) {
+            all.extend(over(close(CATCH)));
+        }
+        all
+    }
+
     /// Try to climb: `q` is a point on a wall, `n` the direction it faces.
     fn climb(&self, eye: V, q: V, n: V, block: Block, grab: f32) -> Option<Reach> {
-        // Step in far enough to stand behind the edge. Railings and sills are
-        // too thin for that, so go right over them.
         let depth = 2. * block.h.dot(n.abs());
-        let thin = depth < 0.5;
-        let inside = if thin { depth + HUMAN.0 + GAP } else { HUMAN.0 + 0.03 };
-        let c = q - n * inside;
+        let behind = q - n * (depth + HUMAN.0 + GAP);
         // Walls are often stacked from several boxes. The upper edge is the
         // first top above the crosshair with space over it.
         let mut tops: Vec<f32> = self
@@ -146,31 +184,15 @@ impl Field {
             .filter(|top| (q.1 - 0.05..=q.1 + grab).contains(top))
             .collect();
         tops.sort_by(f32::total_cmp);
-        // Right over a railing also means: into whatever is behind it. From the street that is
-        // a balcony. From the balcony it is the street four metres below, and at the edge of
-        // the quarter it is nothing at all. So there has to be a floor close below the edge,
-        // or at least one that is no lower than the one the player comes from, as behind a
-        // fence. Without it the railing is something to stand in front of.
-        let lands = |top: f32| {
-            let floor = self.solids.iter()
-                .filter(|s| (s.p.0 - c.0).abs() < s.h.0 && (s.p.2 - c.2).abs() < s.h.2)
-                .map(|s| s.top()).filter(|y| *y < top + 0.02).max_by(f32::total_cmp);
-            floor.is_some_and(|y| y > top - CATCH || y > eye.1 - EYES - 0.5)
-        };
         for top in tops {
-            if thin && !lands(top) {
-                continue;
-            }
-            for size in [HUMAN, LOW] {
-                let y = if thin { self.floor(V(c.0, top, c.2), 0.02).unwrap_or(top) } else { top };
-                let p = V(c.0, y, c.2);
+            for (p, size) in self.steps(q, n, &block, behind, top, eye.1 - EYES) {
                 let me = bounds(p, size);
                 if self.solids.iter().chain(&self.people).any(|b| b.overlaps(me)) {
                     continue;
                 }
                 // The way over the edge has to be open. Glass is not open.
-                let face = V(c.0, top.max(y), c.2) + Y * (size.1 * 1.65);
-                if clear(&self.solids, eye, face) {
+                let face = |up: f32| V(p.0, top.max(p.1) + up, p.2);
+                if [size.1 * 1.65, 0.3].iter().any(|up| clear(&self.solids, eye, face(*up))) {
                     return Some(Reach {
                         p,
                         ground: true,
@@ -325,6 +347,9 @@ impl Game {
         if reach.low {
             self.crouch = true;
             self.low = 1.;
+        }
+        if reach.ground {
+            self.arrive();
         }
         // The body is there at once. Only the picture travels, for less than a
         // fifth of a second, so that the player keeps track of where they went.

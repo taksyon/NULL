@@ -241,7 +241,7 @@ pub fn mains() -> [(V, V); 5] {
 
 /// Where steam escapes a little, all the time: the place, the direction, and how many
 /// metres it gets. Drawn by plumes.rs. Nobody can hide in it.
-pub const LEAKS: [(V, V, f32); 5] = [
+pub const LEAKS: [(V, V, f32); 10] = [
     // By the red valves in the pump hall, and from the flange of a pump.
     (V(-17.6, 2.32, -0.62), V(0.35, 0.1, 0.93), 1.),
     (V(-17.95, 1.72, 7.6), V(0.7, 0.25, -0.67), 0.8),
@@ -250,6 +250,12 @@ pub const LEAKS: [(V, V, f32); 5] = [
     (V(-14.9, 3.2, -3.7), V(0.2, -0.45, 0.87), 0.7),
     // The big pot in the kitchen.
     (V(-14.05, 1.3, 16.35), Y, 0.6),
+    // Long Night Noodles: the pots under the hood, the kitchen behind it, and somebody's bowl.
+    (V(10.02, 1.26, 16.40), Y, 0.8),
+    (V(10.72, 1.22, 16.42), Y, 0.55),
+    (V(10.36, 1.10, 15.2), Y, 0.28),
+    (V(15.4, 1.2, 14.0), Y, 0.8),
+    (V(12.6, 0.82, 11.92), Y, 0.25),
 ];
 /// What can be heard in the works, and how loud (listen.rs).
 pub fn hums() -> Vec<(V, audio::Hum, f32)> {
@@ -547,15 +553,15 @@ pub fn furnish(l: &mut Level) {
     put(l, 0., &[
         (Monobloc, -10., 14.95, 200.), (Dining, -10., 15.75, 10.), (Barstool, -7.85, 15.75, E), (Dining, -12.1, 15.6, 80.),
         (Barstool, -7.9, 14.3, 80.), (Stool, -12.0, 14.6, 0.),
-        (Food, -11.2, 14.7, 30.), (Thermos, -11.1, 15.6, 0.), (Papers, -8.9, 15.2, 20.), (Food, -8.8, 16.0, 200.), (Kettle, -7.1, 14.5, 60.),
-        (Register, -13.1, 14.25, N), (Teaset, -14.8, 14.25, 5.), (Kettle, -14.5, 16.4, N), (Tub, -13.0, 15.0, 0.),
+        (Meal, -11.2, 14.7, 100.), (Sauces, -11.1, 15.5, 84.), (Papers, -8.9, 15.2, 20.), (Meal, -8.8, 16.0, 200.), (Sauces, -8.95, 15.52, 95.), (Kettle, -7.1, 14.5, 60.), (Bowls, -7.12, 15.5, W),
+        (Register, -13.1, 14.25, N), (Teaset, -14.8, 14.25, 5.), (Kettle, -14.5, 16.4, N), (Carton, -13.0, 15.0, 0.),
         (Cabinet, -14.7, 10.4, S), (Microwave, -14.7, 10.35, S), (Commode, -13.4, 10.4, S), (Extinguisher, -12.4, 10.3, S), (Potplant, -9.4, 10.45, 0.),
         (Clock, -15.1, 14.9, E), (WeKeep, -15.1, 11.0, E), (Employee, -15.1, 13.8, E), (Payphone, -6.95, 13.6, W), (LostCat, -6.95, 15.9, W),
-        (Wetfloor, -12.6, 13.4, 30.), (Propane, -12.95, 16.4, 0.), (Crate, -12.95, 15.6, 80.),
+        (Wetfloor, -12.6, 13.4, 30.), (Propane, -12.95, 16.4, 0.), (Crate, -12.95, 15.6, 80.), (Brooms, -7.9, 10.4, S),
     ]);
     // The wash room, and what lies on the shelf above it.
     put(l, 0., &[
-        (Boots, -17.2, 15.1, 20.), (Boots, -16.4, 15.1, -10.), (Tub, -20.0, 15.6, 85.), (Bag, -20.0, 14.8, 0.), (Wetfloor, -17.6, 11.1, 60.),
+        (Boots, -17.2, 15.1, 20.), (Boots, -16.4, 15.1, -10.), (Crate, -20.0, 15.6, 85.), (Crate, -20.0, 15.6, 94.), (Bag, -20.0, 14.8, 0.), (Wetfloor, -17.6, 11.1, 60.),
         (Danger, -16.0, 10.3, S), (Missing, -15.7, 11.0, W), (Spray, -17.1, 10.3, 20.), (Crate, -20.0, 14.0, 95.),
     ]);
     put(l, 2.45, &[
@@ -564,7 +570,7 @@ pub fn furnish(l: &mut Level) {
     // The pump hall: tools on wheels, spare parts, and the things that go wrong.
     put(l, 0., &[
         (Toolcart, -14.6, 1.7, 85.), (Compressor, -8.0, 0.3, 80.), (Cabinet, -7.1, 3.1, W), (Toolbox, -7.1, 3.1, W), (Propane, -7.1, -0.5, 0.), (Propane, -7.5, -0.6, 40.),
-        (Danger, -16.3, 9.4, N), (Extinguisher, -15.8, 9.4, N), (Handtruck, -14.4, 3.2, 170.), (Utility, -14.9, -0.5, S), (Utility, -14.2, -0.5, S), (Tub, -13.2, 3.0, 10.),
+        (Danger, -16.3, 9.4, N), (Extinguisher, -15.8, 9.4, N), (Handtruck, -14.4, 3.2, 170.), (Utility, -14.9, -0.5, S), (Utility, -14.2, -0.5, S), (Crate, -13.2, 3.0, 10.),
         (Cement, -11.6, 9.0, 88.), (Cement, -11.6, 9.0, 95.), (Barrier, -16.2, 3.4, 84.), (Drill, -9.0, 3.1, 30.), (Floodlight, -16.2, 0.4, 200.),
         (Jerrycan, -16.3, 8.6, 80.), (Crate, -12.8, 9.0, 85.), (Curfew, -19.9, 3.6, E), (Tyre, -19.6, -0.4, 80.),
     ]);
@@ -576,9 +582,9 @@ pub fn furnish(l: &mut Level) {
     // The dock.
     put(l, 0., &[
         (Rack, -18.4, -16.3, S), (Rack, -17.4, -16.3, S), (Handtruck, -13.95, -14.2, W), (Barrier, -19.7, -15.6, 88.), (Propane, -20.0, -14.4, 0.),
-        (Propane, -20.0, -13.9, 60.), (Cement, -14.4, -12.9, 0.), (Cement, -14.4, -12.9, 8.), (Tub, -13.95, -7.8, 80.), (Bag, -14.7, -7.8, 30.),
+        (Propane, -20.0, -13.9, 60.), (Cement, -14.4, -12.9, 0.), (Cement, -14.4, -12.9, 8.), (Jerrycan, -13.95, -7.8, 80.), (Bag, -14.7, -7.8, 30.),
         (Curfew, -13.9, -11.9, W), (Recall, -13.9, -12.8, W), (Extinguisher, -15.6, -7.7, N), (Wetfloor, -15.0, -8.6, 40.), (Clipboard, -14.6, -15.6, 30.),
-        (Crate, -12.9, -8.9, 5.), (Carton, -12.2, -8.95, 80.), (Danger, -11.0, -10.6, S), (SellMemory, -9.0, -8.8, N),
+        (Crate, -12.9, -8.9, 5.), (Carton, -12.2, -8.95, 80.), (PalletTruck, -16.2, -12.4, 20.), (Danger, -11.0, -10.6, S), (SellMemory, -9.0, -8.8, N),
     ]);
     // Behind the bins of Valve Lane.
     put(l, 0., &[
@@ -599,7 +605,7 @@ pub fn furnish(l: &mut Level) {
     ]);
     // Along the gallery and in the hallway.
     put(l, up, &[
-        (Potplant, -7.85, -7.5, 0.), (Boots, -7.95, -6.95, E), (Bag, -7.9, 9.3, 30.), (Crate, -7.9, 3.4, 90.), (Crate, -7.9, 3.4, 82.), (Tub, -7.9, -8.6, 95.),
+        (Potplant, -7.85, -7.5, 0.), (Boots, -7.95, -6.95, E), (Bag, -7.9, 9.3, 30.), (Crate, -7.9, 3.4, 90.), (Crate, -7.9, 3.4, 82.), (Crate, -7.9, -8.6, 95.), (Crate, -7.9, -8.6, 104.),
         (Aircon, -8.0, 4.3, E), (Bag, -16.9, -11.4, 0.), (Carton, -18.2, -11.4, 80.), (Missing, -14.6, -11.5, S), (TagWho, -16.6, -10.2, N),
     ]);
     // The terrace: where the shift takes its breaks.
@@ -826,7 +832,7 @@ mod tests {
     #[test]
     fn the_short_ways_down_work() {
         let mut g = quiet();
-        g.shatter_near(V(-14.6, 7.9, 6.5), 1.2);
+        g.shatter_near(V(-14.6, 7.9, 6.5), 1.2, 5.);
         for (from, to, floor) in [
             (V(-14.6, 8., 9.), V(-14.6, 4., 6.6), 4.),
             (V(-7.2, 4., 7.2), V(-4.5, 0., 7.2), 0.),

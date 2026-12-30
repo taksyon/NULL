@@ -4,7 +4,7 @@
 //! is and how far it carries. This is the file to edit when balancing the game.
 //! Bank clips are already matched for loudness, so gains compare directly:
 //! doubling a gain here doubles that sound relative to everything else.
-use super::{Bark, Cue, Floor, Load};
+use super::{Bark, Cue, Floor, Load, Make};
 
 /// Start one recording from a family of variants.
 #[derive(Clone, Copy)]
@@ -121,8 +121,21 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         ),
         Cue::Tackle => one(shot("tackle", 0.6, 1.).send(0.25)),
         Cue::Lens => one(shot("lens", 0.3, 1.).send(0.05).vary(0.03)),
-        Cue::Plunge => one(shot("plunge", 0.8, 1.).send(0.25).vary(0.03)),
+        Cue::Plunge => one(shot("plunge", 1.0, 1.).send(0.25).vary(0.03)),
         Cue::Draw => one(shot("draw", 0.6, 1.).send(0.25).vary(0.03)),
+        Cue::Dive => one(shot("dive", 0.42, 1.).send(0.1)),
+        // The loudest thing the player's own hands can do. A shot at close range is about
+        // as loud, only an explosion is louder. The room answers.
+        Cue::Slice => one(shot("slice", 1.1, 1.).send(0.45).vary(0.03)),
+        Cue::Rend => one(shot("rend", 0.75, 1.).send(0.25)),
+        // The assassinations. A shout behind a glove is no louder than a word.
+        Cue::Muffle(high) => one(shot("muffle", 0.62, 1.).pitch(if high { 1.3 } else { 1. }).send(0.12).vary(0.04)),
+        Cue::Slit => one(shot("slit", 0.98, 1.).send(0.2).vary(0.04)),
+        Cue::Wrench => one(shot("wrench", 0.6, 1.).send(0.15).vary(0.05)),
+        Cue::Kick => one(shot("kick", 0.32, 1.).send(0.25).vary(0.05)),
+        Cue::Knees(_) => one(shot("knees", 0.65, 6.).send(0.35).vary(0.05)),
+        Cue::Gear(_) => one(shot("gear", 0.55, 7.).send(0.45).vary(0.06)),
+        Cue::Canopy(_) => one(shot("canopy", 0.5, 6.).send(0.3).vary(0.06)),
         Cue::Boost => one(shot("boost", 0.42, 1.).send(0.25).vary(0.05)),
         Cue::Rung => one(shot("rung", 0.3, 1.).send(0.35).vary(0.06)),
         Cue::Haul => one(shot("haul", 0.4, 1.).send(0.25).vary(0.04)),
@@ -200,7 +213,21 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
             let strength = strength.clamp(0., 1.);
             one(shot("slam", 0.4 + 0.45 * strength, 6. + 6. * strength).pitch(1.08 - 0.12 * strength).send(0.55).vary(0.05))
         }
-        Cue::Glass(_) => one(shot("glass", 0.95, 12.).send(0.7)),
+        // The break itself. What reaches the floor afterwards is heard when it does.
+        Cue::Glass(_, make, late) => {
+            let (family, reach) = match make {
+                Make::Toughened => ("tough", 14.),
+                Make::Plain => ("pane", 12.),
+                Make::Wired => ("wired", 10.),
+            };
+            one(shot(family, 0.95, reach).send(0.7).vary(0.05).late(late))
+        }
+        Cue::Hail(_, much) => one(shot("hail", 0.35 + much, 9. + 4. * much).send(0.5).vary(0.07)),
+        Cue::Shard(_, much) if much > 0.45 => one(shot("shard_big", 0.3 + 0.5 * much, 8.).send(0.5).vary(0.08)),
+        Cue::Shard(_, much) => one(shot("shard", 0.12 + 0.9 * much, 6.).send(0.4).vary(0.12)),
+        Cue::Mesh(_, much) => one(shot("mesh", 0.35 + 1.3 * much, 8.).send(0.5).vary(0.09)),
+        // Under a boot. Someone else's is a little farther away from the ear.
+        Cue::Crunch(at, much) => one(shot("crunch", 0.04 + if at.is_some() { 0.45 } else { 0.55 } * much, 5.).send(0.3).vary(0.1)),
         Cue::Smash(_) => one(shot("bottle", 0.9, 11.).send(0.6).vary(0.05)),
         Cue::Clink(_) => one(shot("clink", 0.4, 5.).send(0.3).vary(0.08)),
         Cue::Can(_, strength) => one(shot("can", 0.2 + 0.5 * strength.clamp(0., 1.), 7.).send(0.4).vary(0.12)),
@@ -246,6 +273,7 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Blink(_) => one(shot("blink", 0.95, 14.).pitch(0.78).send(0.9).vary(0.03)),
         Cue::Ward(_) => one(shot("parry", 0.8, 9.).pitch(0.72).send(0.6).vary(0.03)),
         Cue::Splash(_) => one(shot("splash", 0.6, 7.)),
+        Cue::Spatter(_, much) => one(shot("spatter", 0.2 + 0.4 * much.clamp(0., 1.), 5.).vary(0.12)),
         Cue::Body(_) => one(shot("body", 0.75, 6.)),
         Cue::Alarm(_) => one(shot("alarm", 0.6, 20.).send(0.8).vary(0.)),
         Cue::Bark(_, line) => {

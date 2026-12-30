@@ -12,6 +12,13 @@ use crate::cuts::{self, Met, Stroke};
 /// Both hands at once.
 #[path = "duet.rs"]
 mod duet;
+#[path = "breakage.rs"]
+mod breakage;
+/// Assassinations from behind.
+#[path = "ambush.rs"]
+mod ambush;
+#[path = "folk.rs"]
+mod folk;
 
 /// Scancodes of the keys used below.
 const W: usize = 26;
@@ -68,6 +75,9 @@ struct Scenery<'a> {
     mash: Option<f32>,
     /// What else happens during a film: so many seconds from now, and what.
     then: Vec<(f32, fn(&mut Scenery))>,
+    /// Where a camera beside the player stays, and which way is ahead for it, when the
+    /// player moves and turns too much to follow.
+    anchor: Option<(V, V)>,
 }
 
 impl Scenery<'_> {
@@ -94,13 +104,16 @@ impl Scenery<'_> {
                 self.g.attack(true);
             }
             self.g.tick(1. / 120., &down);
+            if self.targets.staged {
+                folk::advance(&mut self.targets.actors, self.g.clock, 1. / 120.);
+            }
             if let (0, Some(cast)) = (i % 2, &self.scene.cast) {
                 cast.pose_player(&self.g, &mut self.targets.figure);
             }
         }
     }
-    /// Leap from `up` metres onto somebody and stop `when` seconds after the landing,
-    /// or that long before it if negative.
+    /// Leap from `up` metres onto somebody and stop `when` seconds after the impact. A
+    /// negative number counts from the press of the key instead.
     fn drop(&mut self, look: Look, role: Role, up: f32, toward: bool, lethal: bool, when: f32) {
         let g = &mut self.g;
         let f = g.dir().flat().unit();
@@ -116,7 +129,7 @@ impl Scenery<'_> {
             return self.hold(&[], -when);
         }
         for _ in 0..400 {
-            if self.g.finish.is_some_and(|x| x.t >= when) {
+            if self.g.finish.is_some_and(|x| x.since >= when) {
                 break;
             }
             if self.g.finish.is_none() {
@@ -148,7 +161,7 @@ impl Scenery<'_> {
             return self.hold(&[], -when);
         }
         for _ in 0..400 {
-            if self.g.finish.is_some_and(|x| x.t >= when) {
+            if self.g.finish.is_some_and(|x| x.since >= when) {
                 break;
             }
             self.hold(&[], 1. / 120.);
@@ -270,6 +283,52 @@ fn killing(s: &mut Scenery, ago: f32, pitch: f32) {
     s.hold(&[], ago.min(0.4));
     s.g.pitch = pitch;
     s.hold(&[], (ago - 0.4).max(0.));
+}
+
+/// What a drop kill leaves behind, `when` seconds after the blow. The victim stands at `at`
+/// and looks along `yaw`, the player leaps from `up` metres above. The picture is taken from
+/// `eye` and shows `to`, both seen from the victim: right, up, ahead.
+fn gore(s: &mut Scenery, at: V, yaw: f32, up: f32, when: f32, eye: V, to: V) {
+    let (f, r) = (V(yaw.sin(), 0., -yaw.cos()), V(yaw.cos(), 0., yaw.sin()));
+    killed(s, at, yaw, up, when);
+    let g = &mut s.g;
+    let place = |q: V| at + r * q.0 + Y * q.1 + f * q.2;
+    let d = place(to) - place(eye);
+    g.b.p = g.b.p + place(eye) - g.eye();
+    (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.atan2(d.flat().len()));
+}
+
+/// The same without looking at it: a guard at `at` has been dropped on from `up` metres
+/// above, `when` seconds ago.
+fn killed(s: &mut Scenery, at: V, yaw: f32, up: f32, when: f32) {
+    let f = V(yaw.sin(), 0., -yaw.cos());
+    (s.g.b, s.g.yaw) = (body(at - f * 1.7), yaw);
+    // Late enough for the card with the keys and the first call to be over.
+    s.g.clock = 100.;
+    s.drop(Look::Guard, Role::Guard, up, false, true, when.min(0.8));
+    s.hold(&[], (when - 0.8).max(0.));
+}
+
+/// Every outline a mark can have, laid out on the floor of the offices.
+fn chart(s: &mut Scenery) {
+    use stains::{Form, Mark, Spill, Stain};
+    let mid = V(-12., 5., -40.);
+    let mut marks = Vec::new();
+    let mut put = |form: Form, x: f32, z: f32, wide: f32, ratio: f32| {
+        let luck = (x * 7.31 + z * 3.17 + ratio).fract().abs();
+        marks.push(Mark { form, p: mid + V(x, 0., z), n: Y, way: X, wide, long: wide * ratio, born: 0., luck });
+    };
+    for k in 0..6 {
+        let x = -0.80 + k as f32 * 0.32;
+        put(Form::Drop, x, -0.42, 0.004 + 0.003 * k as f32, 1.);
+        put(Form::Drop, x, -0.30, 0.016, 1. + 0.7 * k as f32);
+        put(Form::Burst, x, -0.08, 0.03 + 0.012 * k as f32, 1. + 0.15 * k as f32);
+        put(Form::Burst, x, 0.22, 0.11, 1. + 0.15 * (k % 3) as f32);
+        put(Form::Run, x, 0.44, 0.0026 + 0.0005 * k as f32, 60.);
+    }
+    s.g.stains.push(Stain { nr: 1, kind: Spill::Floor, p: mid, marks, edge: [0.; 4], age: 4., left: 1., rain: false, from: None, who: None, cut: O, much: 0. });
+    s.g.b = body(mid + Z * 0.28);
+    (s.g.yaw, s.g.pitch) = (0., -1.40);
 }
 
 /// Impulse, this long ago. Crouched with the upgrade it pulls.
@@ -609,8 +668,8 @@ fn outside() -> Vec<Shot> {
         shot("hero-plunge-high", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 8., &[W], 0.1, Some(2.5), true)),
         shot("hero-plunge-jump", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 1.5, &[W, SPACE], 0.15, Some(2.2), false)),
         shot("hero-plunge-empty", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 3., &[W], 0.1, None, false)),
-        shot("hero-quiet-drop-1", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.7)),
-        shot("hero-quiet-drop-2", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 1.15)),
+        shot("hero-quiet-drop-1", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.2)),
+        shot("hero-quiet-drop-2", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.45)),
         shot("hero-turn", from(150., 2.9, 1.4, 0.95), |s| {
             s.hold(&[], 0.4);
             s.g.yaw = 0.8;
@@ -624,11 +683,21 @@ fn outside() -> Vec<Shot> {
             }
         }),
         shot("hero-drop-0", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, -0.3)),
-        shot("hero-drop-1", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.04)),
-        shot("hero-drop-2", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.18)),
-        shot("hero-drop-3", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.5)),
-        shot("hero-drop-4", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.85)),
-        shot("hero-drop-5", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 1.2)),
+        shot("hero-drop-1", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.03)),
+        shot("hero-drop-2", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.12)),
+        shot("hero-drop-3", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.3)),
+        shot("hero-drop-4", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.48)),
+        shot("hero-drop-5", from(75., 3.4, 1.6, 0.9), |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.75)),
+        // All that a drop kill leaves behind, seen from above.
+        shot("hero-gore-street", from(-35., 2.6, 3.6, 0.1), |s| killed(s, V(0., 0., 18.), 0., 4., 2.5)),
+        shot("hero-gore-lobby", from(-35., 2.6, 3.6, 0.1), |s| killed(s, V(3.6, 0.3, -49.4), -0.5, 4., 3.)),
+        shot("hero-gore-office", from(-35., 2.6, 3.0, 0.1), |s| killed(s, V(-12., 5., -40.), 0., 2.2, 3.)),
+        shot("hero-haul-0", from(75., 3.4, 1.6, 0.9), |s| s.haul(-0.25)),
+        shot("hero-haul-1", from(75., 3.4, 1.6, 0.9), |s| s.haul(0.03)),
+        shot("hero-haul-2", from(75., 3.4, 1.6, 0.9), |s| s.haul(0.15)),
+        shot("hero-haul-3", from(75., 3.4, 1.6, 0.9), |s| s.haul(0.30)),
+        shot("hero-haul-4", from(75., 3.4, 1.6, 0.9), |s| s.haul(0.50)),
+        shot("hero-haul-5", from(75., 3.4, 1.6, 0.9), |s| s.haul(0.70)),
     ]
 }
 
@@ -1033,6 +1102,46 @@ fn inside() -> Vec<Shot> {
         shot("hands-blood-spray", |s| killing(s, 0.10, 0.)),
         shot("hands-blood-wall", |s| killing(s, 5., 0.)),
         shot("hands-blood-pool", |s| killing(s, 22., -0.62)),
+        // What a leap leaves behind: rain and neon, marble, a wall, furniture, no light.
+        shot("gore-street", |s| gore(s, V(0., 0., 18.), 0., 4., 2.5, V(0.9, 1.7, -1.9), V(0.3, 0.1, 0.7))),
+        shot("gore-street-low", |s| gore(s, V(0., 0., 18.), 0., 4., 2.5, V(1.8, 0.45, -0.6), V(0.2, 0.05, 1.2))),
+        shot("gore-chart", chart),
+        // The last moment of a fall, and the same place just after the blow, with and
+        // without blood in the eyes (which has to make no difference in the middle).
+        shot("gore-fall", |s| s.drop(Look::Guard, Role::Guard, 9., false, true, -0.70)),
+        shot("gore-eyes", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.35)),
+        shot("gore-eyes-dry", |s| {
+            s.drop(Look::Guard, Role::Guard, 4., false, true, 0.35);
+            s.g.smear.eyes = 99.;
+        }),
+        // With an option changed: nothing sudden (calm), no blood (dry), no head movement.
+        shot("gore-calm-fall", |s| s.drop(Look::Guard, Role::Guard, 9., false, true, -0.70)),
+        shot("gore-calm-blow", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.12)),
+        shot("gore-dry-blow", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.12)),
+        shot("gore-dry-crash", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.32)),
+        shot("gore-dry-tear", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.49)),
+        shot("gore-dry-after", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.75)),
+        // In the open, where the rain has left water for them to fall into.
+        shot("gore-dry-rain", |s| {
+            s.g.b.p = V(0., 0., 20.6);
+            s.drop(Look::Guard, Role::Guard, 4., false, true, 0.28)
+        }),
+        shot("gore-still-fall", |s| {
+            s.g.nodding = 0.;
+            s.drop(Look::Guard, Role::Guard, 9., false, true, -0.70)
+        }),
+        shot("gore-still-blow", |s| {
+            s.g.nodding = 0.;
+            s.drop(Look::Guard, Role::Guard, 4., false, true, 0.12)
+        }),
+        shot("gore-lobby", |s| gore(s, V(3.6, 0.3, -49.4), -0.5, 4., 3., V(0.9, 1.7, -1.7), V(0.2, 0.1, 0.9))),
+        shot("gore-wall", |s| gore(s, V(-12.5, 10., -59.7), std::f32::consts::PI, 1.7, 3., V(-0.9, 1.6, -1.6), V(0.3, 0.7, 1.))),
+        shot("gore-office", |s| gore(s, V(-12., 5., -40.), 0., 2.2, 3., V(1.1, 1.7, -1.6), V(0.3, 0.1, 0.8))),
+        shot("gore-dark", |s| {
+            s.g.power[Circuit::Offices as usize] = false;
+            gore(s, V(-12., 5., -40.), 0., 2.2, 3., V(1.1, 1.7, -1.6), V(0.3, 0.1, 0.8))
+        }),
+        shot("gore-pool", |s| gore(s, V(3.6, 0.3, -49.4), -0.5, 4., 20., V(0.9, 1.7, -1.7), V(0.2, 0.1, 0.9))),
         // The player's own body, looking down at it.
         shot("body-stand", |s| {
             s.g.pitch = -1.3;
@@ -1215,44 +1324,44 @@ fn inside() -> Vec<Shot> {
             s.hold(&[], 0.);
         }),
         shot("drop-0", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, -0.3)),
-        shot("drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.02)),
-        shot("drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.1)),
-        shot("drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.18)),
-        shot("drop-4", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.45)),
-        shot("drop-5", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.6)),
-        shot("drop-6", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.8)),
-        shot("drop-7", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.98)),
-        shot("drop-8", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 1.1)),
-        shot("drop-9", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 1.3)),
+        shot("drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.01)),
+        shot("drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.045)),
+        shot("drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.12)),
+        shot("drop-4", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.2)),
+        shot("drop-5", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.32)),
+        shot("drop-6", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.44)),
+        shot("drop-7", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.49)),
+        shot("drop-8", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.6)),
+        shot("drop-9", |s| s.drop(Look::Guard, Role::Guard, 4., false, true, 0.85)),
         shot("front-drop-0", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.04)),
-        shot("front-drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.18)),
-        shot("front-drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.5)),
-        shot("front-drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.95)),
+        shot("front-drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.16)),
+        shot("front-drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.35)),
+        shot("front-drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., true, true, 0.6)),
         shot("high-drop-0", |s| {
             s.g.b.p = RUN_UP;
             s.drop(Look::Guard, Role::Guard, 9., true, true, 0.03)
         }),
         shot("high-drop-1", |s| {
             s.g.b.p = RUN_UP;
-            s.drop(Look::Guard, Role::Guard, 9., true, true, 0.80)
+            s.drop(Look::Guard, Role::Guard, 9., true, true, 0.5)
         }),
         shot("pair-drop-0", |s| s.pair(0.1)),
-        shot("pair-drop-1", |s| s.pair(0.36)),
-        shot("pair-drop-2", |s| s.pair(0.44)),
-        shot("pair-drop-3", |s| s.pair(0.7)),
+        shot("pair-drop-1", |s| s.pair(0.28)),
+        shot("pair-drop-2", |s| s.pair(0.34)),
+        shot("pair-drop-3", |s| s.pair(0.55)),
         shot("haul-drop-0", |s| s.haul(-0.15)),
         shot("haul-drop-1", |s| s.haul(-0.4)),
         shot("haul-drop-2", |s| s.haul(0.02)),
-        shot("haul-drop-3", |s| s.haul(0.18)),
-        shot("haul-drop-4", |s| s.haul(0.5)),
-        shot("haul-drop-5", |s| s.haul(1.0)),
-        shot("quiet-drop-0", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.1)),
-        shot("quiet-drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.6)),
-        shot("quiet-drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 1.1)),
-        shot("quiet-drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 1.4)),
-        shot("armour-drop-0", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.1)),
-        shot("armour-drop-1", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.2)),
-        shot("armour-drop-2", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.32)),
+        shot("haul-drop-3", |s| s.haul(0.14)),
+        shot("haul-drop-4", |s| s.haul(0.34)),
+        shot("haul-drop-5", |s| s.haul(0.6)),
+        shot("quiet-drop-0", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.04)),
+        shot("quiet-drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.2)),
+        shot("quiet-drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.4)),
+        shot("quiet-drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.6)),
+        shot("armour-drop-0", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.02)),
+        shot("armour-drop-1", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.08)),
+        shot("armour-drop-2", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.16)),
     ]
 }
 
@@ -1717,7 +1826,8 @@ pub(super) unsafe fn capture(
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
     // One picture per shot, or one shot many times.
     let mut plan: Vec<(Shot, Option<(f32, usize)>)> = Vec::new();
-    for shot in outside().into_iter().chain(inside()).chain(duet::shots()).chain(jumps()).chain(veils()).chain(arcshots::all()) {
+    let extra = breakage::shots().into_iter().chain(folk::shots());
+    for shot in outside().into_iter().chain(inside()).chain(duet::shots()).chain(ambush::shots()).chain(jumps()).chain(veils()).chain(arcshots::all()).chain(extra) {
         let film = wanted.iter().find_map(|w| {
             let mut parts = w.strip_prefix("film=")?.split(',');
             let (name, step, count) = (parts.next()?, parts.next()?.parse::<f32>().ok()?, parts.next()?.parse::<usize>().ok()?);
@@ -1742,6 +1852,7 @@ pub(super) unsafe fn capture(
             honest: shot.name.starts_with("veil"),
             mash: None,
             then: Vec::new(),
+            anchor: None,
         };
         (shot.play)(&mut set);
         if let Some((seconds, _)) = later {
@@ -1756,7 +1867,7 @@ pub(super) unsafe fn capture(
                 draw(set.targets, &set.g, &View::default(), w, h, id, post, model, scene);
             }
         }
-        let (mut g, before) = (set.g, set.before);
+        let (mut g, before, anchor) = (set.g, set.before, set.anchor);
         if !shot.name.starts_with("veil") {
             (g.cloak, g.veil) = (0., Veil::default());
         }
@@ -1764,13 +1875,16 @@ pub(super) unsafe fn capture(
         g.sounds.clear();
         if let Some(c) = shot.camera {
             let (sin, cos) = c.around.to_radians().sin_cos();
-            let (f, r) = (g.dir().flat().unit(), g.right());
+            let (mut f, mut r) = (g.dir().flat().unit(), g.right());
             // The pictures called throw-fly go along with the body.
             let flying = g.limp(1).filter(|_| shot.name.starts_with("throw-fly"));
             let mut at = flying.map_or(g.b.p, |l| l.joints.core() - Y * 0.5);
             // And this one stays with whoever was hit.
             if shot.name == "throw-rise" {
                 at = g.guards.last().map_or(at, |b| b.b.p);
+            }
+            if let Some((spot, ahead)) = anchor {
+                (at, f, r) = (spot, ahead, V(-ahead.2, 0., ahead.0));
             }
             let eye = at + (f * cos - r * sin) * c.distance + Y * c.height;
             let view = (at + Y * c.target - eye).unit();
@@ -1779,6 +1893,7 @@ pub(super) unsafe fn capture(
         let mut view = View::default();
         view.settings.fov = shot.fov;
         view.settings.flashes = !shot.name.contains("calm");
+        view.settings.blood = !shot.name.starts_with("gore-dry") && !shot.name.contains("bloodless");
         if let Some(mut before) = before {
             (before.cloak, before.veil) = (0., Veil::default());
             draw(&mut targets, &before, &view, w, h, id, post, model, scene);
@@ -1786,32 +1901,61 @@ pub(super) unsafe fn capture(
         // A second time for the clock: the first frame may include uploads.
         draw(&mut targets, &g, &view, w, h, id, post, model, scene);
         glFinish();
-        // The best of a few, or other programs on the same card would count as well.
+        // The best of a few, or other programs on the same card would count as well. More of
+        // them with --stare=60, and with --meter also how long every part takes.
         let mut best = f32::MAX;
-        for _ in 0..6 {
+        let metered = std::env::args().any(|a| a == "--meter");
+        meter::switch(metered);
+        for _ in 0..std::env::args().find_map(|a| a.strip_prefix("--stare=")?.parse().ok()).unwrap_or(if metered { 40 } else { 6 }) {
             let start = Instant::now();
             draw(&mut targets, &g, &view, w, h, id, post, model, scene);
             glFinish();
+            meter::collect();
             best = best.min(start.elapsed().as_secs_f32() * 1000.);
+            meter::collect();
         }
+        meter::report(shot.name);
+        meter::switch(false);
         let name = match later {
             Some((_, i)) => format!("{}+{i:02}", shot.name),
             None => shot.name.to_string(),
         };
         println!("{name:18} {best:6.2} ms");
-        // With NULL_COST=1: what the Glitch alone costs here. The same picture with and
-        // without it, in turn, the best of forty each.
+        // With NULL_COST=1: what a Glitch, the streaks of a leap, broken glass, all blood and an
+        // assassination cost here. The same picture with and without them, in turn, the best of forty each.
         if std::env::var_os("NULL_COST").is_some() {
-            let mut quiet = g.clone();
-            quiet.rift.age = 9.;
+            let mut quiet = ambush::idle(&shot, &calm, scene, later.map_or(0., |l| l.0)).unwrap_or_else(|| g.clone());
+            (quiet.rift.age, quiet.leap) = (9., 0.);
+            quiet.breaks.clear();
+            let mut clean = View::default();
+            (clean.settings.fov, clean.settings.flashes, clean.settings.blood) = (shot.fov, view.settings.flashes, false);
             let mut least = [f32::MAX; 2];
-            for i in 0..80 {
+            // The first picture after a change brings new things to the card, so only the
+            // second one counts, and the first is told separately.
+            let mut change = f32::MAX;
+            for i in 0..160 {
                 let start = Instant::now();
-                draw(&mut targets, if i % 2 == 0 { &quiet } else { &g }, &view, w, h, id, post, model, scene);
+                let (g, view) = if i / 2 % 2 == 0 { (&quiet, &clean) } else { (&g, &view) };
+                draw(&mut targets, g, view, w, h, id, post, model, scene);
                 glFinish();
-                least[i % 2] = least[i % 2].min(start.elapsed().as_secs_f32() * 1000.);
+                let took = start.elapsed().as_secs_f32() * 1000.;
+                match i % 4 {
+                    1 => least[0] = least[0].min(took),
+                    2 => change = change.min(took),
+                    3 => least[1] = least[1].min(took),
+                    _ => {}
+                }
             }
-            println!("    without {:.2} ms, with {:.2} ms: {:+.2} ms", least[0], least[1], least[1] - least[0]);
+            println!("    without {:.2} ms, with {:.2} ms: {:+.2} ms, the first time {:+.2} ms", least[0], least[1], least[1] - least[0], change - least[0]);
+            if !g.breaks.is_empty() {
+                let mut quiet = Targets { lens: targets.lens, photo: targets.photo, ..Targets::default() };
+                breakage::story(&g, |g, which| {
+                    let start = Instant::now();
+                    draw(if which == 0 { &mut quiet } else { &mut targets }, g, &view, w, h, id, post, model, scene);
+                    glFinish();
+                    start.elapsed().as_secs_f32() * 1000.
+                });
+            }
             draw(&mut targets, &g, &view, w, h, id, post, model, scene);
         }
         assert_eq!(glGetError(), 0, "GL error at {name}");

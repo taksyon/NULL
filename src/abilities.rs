@@ -155,7 +155,7 @@ impl Game {
 
     /// Use power 0..4 if there is enough Flux.
     pub fn power(&mut self, i: usize) {
-        if self.pounce.is_some() || self.hurry() {
+        if self.pounce.is_some() || self.hurry() || self.intent() {
             return;
         }
         let cost = self.cost(i);
@@ -396,7 +396,9 @@ impl Game {
                 if matches!(b.kind, Kind::Glass | Kind::Vent) {
                     let v = b.p - p;
                     if v.len() < 6. * power && v.unit().dot(d) > 0.55 {
-                        self.shatter(i);
+                        // When the front of the wave gets there (blasts.rs).
+                        let late = v.len() / 60. * self.world_rate();
+                        self.shatter(i, shards::Blow { late, ..shards::Blow::on(&b, p + d * v.dot(d), v.unit() * (10. * power), 3.) });
                     }
                 }
             }
@@ -439,7 +441,7 @@ impl Game {
             self.b.v = self.b.v + to.unit() * 10.;
             self.wounded(32., None);
         }
-        self.shatter_near(p, r * 0.9);
+        self.shatter_near(p, r * 0.9, 13.);
         self.jolt(p, r * 0.7);
         self.scorch(p, r);
         for c in 0..self.cams.len() {

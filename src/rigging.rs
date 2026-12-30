@@ -141,10 +141,9 @@ impl Kit<'_> {
     fn words(&mut self, p: V, right: V, s: &str, size: f32, paint: Paint) {
         let n = V(-right.2, 0., right.0);
         self.paint(paint);
-        self.b.normal(n.0, n.1, n.2);
-        glyphs(O, s, size, -size, |q, u, v| {
-            self.b.quad(p + right * q.0 + Y * q.1, right * u.0, v);
-        });
+        for (x, y) in stencil::cut(s).into_iter().flatten() {
+            mesh::emit(self.b, p + right * (x * size) - Y * (y * size), n);
+        }
     }
     /// A wooden crate: planks between four posts, and a brace across the sides.
     fn crate_(&mut self, low: V, high: V, tint: u32) {

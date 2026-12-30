@@ -14,6 +14,7 @@ description: Animate the player's arms and hands in first person, blade cuts, la
 | Fingers on ladders and ledges | `tools/arm_climb.py` | `src/arm_climb.rs` | `null_climb.nac` |
 | Whole body from outside, shadow | `tools/player_poses.py` | `src/hero.rs` | `null_clips.nac` |
 | Everybody else | `tools/pack_actors.py` | `src/actor.rs` | `clips.nac` |
+| What they do while they wait | `tools/actor_habits.py` | `src/habit.rs` | `habits.nac` |
 
 Two arms never fight over one file, so two people can work on them at the same time.
 
@@ -56,11 +57,29 @@ them) and `outline` (points on a hand and on what it holds).
    1/60 s into `shots/cut-cut_a.png` and prints how far the wrist is bent.
    `tools/hand_view.py -- NAME` shows a grip from all sides.
 3. Pack it: `blender -b --factory-startup --disable-autoexec -P tools/pack_player.py -- SOURCE right`.
-   SOURCE is the folder that `tools/fetch_actors.py` filled (0.95 GB, not in git).
+   SOURCE is the folder that `tools/fetch_actors.py` filled (1.8 GB, not in git).
 4. `dev/film hands-cut-a 0.0167 16`. The game is the judge, the sketch has neither sleeve nor light.
 
 Without Blender or the source folder you can still change timing, weights and everything made of
 code. Clips that exist can be played faster, later or mixed.
+
+## Two bodies that touch
+
+The assassinations from behind have no clips, because two bodies have to fit each other whoever they are.
+Every movement of victim, hands, blade and eyes is a line of notes in `src/score.txt`, which explains its own
+format. To change one you need no build:
+
+    cp src/score.txt /tmp/mine.txt               # change it there
+    SCORE=/tmp/mine.txt dev/film slay-hush 0.04 32
+
+- Views: `slay-hush`, `-through`, `-kneel`, `-rim`, `-chin`, `-seat`, each with `-side` and `-front`, most of them
+  with `-man`, `-woman`. Judge the eyes first, then `-front`: there you see whether a hand hovers.
+- `put_hand` (`clinch.rs`) places the wrist, not the palm, and rolls the hand to suit the forearm. With the
+  axis `O` it leaves the hand as you turned it, for a palm that lies flat on something.
+- The victim is led by the sixteen joints of `ragdoll.rs` and let go with the speeds they have. If a body jerks at
+  that moment, its last pose was one that a falling body cannot have: call `settle` before you let go.
+- Somebody who is held upright is as still as the dead. Whatever waits for a body to lie still has to
+  ask `Limp.led` as well.
 
 ## What makes it look right
 
@@ -75,6 +94,25 @@ code. Clips that exist can be played faster, later or mixed.
   stays where the mouse put it.
 - Never turn an arm by mixing two poses that are half a circle apart: it may flip the wrong way
   round. Go through a pose in between.
+
+## People, guards and machines
+
+- Look at them alive: `COLS=4 dev/film folk-men 3 12`, also `folk-women`, `folk-crowd`, `folk-guards`, `folk-talk`,
+  `folk-walk`, `folk-turn-low`, `folk-phone-men`. Up close: `dev/shot people-near- people-face-`. Cameras, guns and
+  drones: `dev/shot machine-`. All of these are in `src/folk.rs`, `src/portrait.rs` and `src/tour.rs`.
+- Nobody stands still: `src/habit.rs` picks one recording after the other from the number of the person, their
+  mood and the time. It is a pure function, so nothing is saved and nobody does what the neighbour does.
+  All standing habits begin and end in the same posture. A new one goes into `tools/actor_habits.py`
+  and into the lists of `src/habit.rs`, then `tools/pack_actors.py -- SOURCE habits` (2 min).
+- Guards: shapes in `tools/guard_shapes.py`, paint in `tools/guard_paint.py`, all six ranks in one file.
+  Try with `tools/pack_guards.py -- SOURCE --quick` (8 min), pack without it at the end (20 min).
+- One more civilian: an entry in `assets/actors.json`, one in `MODELS`, one in `role()`, 1 minute of packing.
+- The fourth number of a corner's colour tells `src/actor.frag` what it is: 0 photographed, 45 haze of a rotor,
+  50 its blades, 60 painted gear, 72 display, 90 glass, 100 glass of a flashlight, 115 lamp, from 128 on the
+  plain old armour.
+- Nearly all time a person costs goes into light on triangles smaller than a pixel. So each has three meshes
+  (`src/thin.rs`): the full one up to 3.5 m, a middle and a far one. Look at a change from 4 and 9 m, too:
+  `dev/shot folk-four. folk-eight.`
 
 ## Check
 
@@ -97,11 +135,21 @@ code. Clips that exist can be played faster, later or mixed.
   over what the gesture before still held (`Poise.rise`, `takeover`).
 - Never push the eyes back or sideways by code. Lamps, signs and people have no solid there, and the
   camera ends up inside them.
+- The arms have the nearest part of the depth for themselves: whatever flies disappears behind them, even
+  if it is closer to the eyes. Only while they hold somebody or a wall (`Game::clasp`, `on_the_wall`) do
+  they share the depth of the world, and drops pass in front of them and behind them.
+- Before a blow the eyes race at 20 m/s, so a hand can hang right in front of them for one single
+  picture, which nobody finds in steps of .03 s. `film .0083 12` takes every picture there is.
 - `where_hands_jump` leaves out the right hand in the first 0.24 s of a cut, and its random player
   never chokes anybody, climbs a ladder or holds a bottle. Film those.
 - Clips and code belong together. Copy the packed file with the change, it is not in git.
 - In a lane (`dev/lane`) the packed files are links to the common ones. The packing tools replace the
   link, they do not write through it. If you copy by hand, delete the link first.
+- Hair of the scans is made of paper strips that stick out like flaps. `comb` in `tools/actor_shape.py` cuts them
+  short and lays them on the skull. Do not try to hide them with light in the shader.
+- A lamp in a mesh has no back (`without` in `tools/guard_forms.py`): `lamps` in `src/squad.rs` adds up its
+  faces to learn which way it shines, and a closed box shines nowhere.
+- Before you name a new file, ask `git ls-files` whether it exists. `src/footing.rs` was nearly lost that way.
 - Never call a clip "walk", "run", "sneak" or another gait: `actor.rs` measures the steps of those.
 - What moves fast is drawn after the averaging, see the skill draw-things. Skin and sleeves write
   into the alpha channel how they moved, so a new shader for people has to do that, too.

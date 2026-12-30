@@ -9,11 +9,13 @@
 //! lightmap does not store finished light. For each point (texel) it stores
 //! *how much of each nearby lamp is visible*, and the shader multiplies that by
 //! what the lamp is doing right now. It also stores one bounce of light off the
-//! surroundings, which gives rooms their colour, and how much open sky there is.
+//! surroundings, which gives rooms their colour, a little of the city's glow behind every
+//! window (`city`), and how much open sky there is.
 //!
 //! The file has three parts: `Tracer` answers "what does this ray hit?", `Patch`
 //! and `pack` lay the surfaces out on the texture, and `run` puts it together.
 use super::fittings::{skin, Builder, Key, Paint};
+use super::gleam::Gleams;
 use super::lamps::{self, LAMPS};
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -48,8 +50,8 @@ pub(super) struct Solid {
 impl Solid {
     pub fn new(low: V, high: V, Paint(kind, tint, _): Paint) -> Self {
         let color = lamps::linear(tint);
-        // Screens and light strips shine. They are too small for the lamp list,
-        // but they do colour the walls next to them.
+        // Screens and light strips shine. What they do to their surroundings is worked out
+        // in gleam.rs: few of the rays below would ever hit one.
         let shines = kind == skin::GLOW || kind == skin::PLASMA;
         Self {
             low,
@@ -160,6 +162,10 @@ impl Tracer {
     /// Follow a ray for `far` metres. `any` stops at the first box found, which
     /// is enough to know that something is in the way.
     fn cast(&self, from: V, dir: V, far: f32, any: bool) -> Option<Hit> {
+        self.follow::<false>(from, dir, far, any)
+    }
+    /// `THROUGH`: things that glow do not stop it.
+    fn follow<const THROUGH: bool>(&self, from: V, dir: V, far: f32, any: bool) -> Option<Hit> {
         // A broken number would never reach the end of the grid.
         if !(from.dot(dir) + dir.len()).is_finite() {
             return None;
@@ -197,7 +203,7 @@ impl Tracer {
                     }
                     leave = leave.min(b);
                 }
-                if enter < leave && leave > 0. && enter < limit {
+                if enter < leave && leave > 0. && enter < limit && !(THROUGH && s.glow != O) {
                     let normal = [X, Y, Z][axis] * -d[axis].signum();
                     limit = enter.max(0.);
                     best = Some(Hit { far: limit, solid: i as usize, normal });
@@ -220,6 +226,20 @@ impl Tracer {
             next[k] += inv[k].abs();
         }
     }
+    /// How far one can look from here, `far` metres at most.
+    pub fn view(&self, from: V, dir: V, far: f32) -> f32 {
+        self.cast(from, dir, far, false).map_or(far, |h| h.far)
+    }
+    /// Is this inside of something that does not shine itself?
+    pub fn dark(&self, p: V) -> bool {
+        self.cube(p).is_some_and(|c| self.inside(c).iter().any(|&i| self.solids[i as usize].glow == O && self.solids[i as usize].holds(p)))
+    }
+    /// The same as `clear` for something that glows. It does not stand in its own light.
+    pub fn reaches(&self, a: V, b: V) -> bool {
+        let d = b - a;
+        let far = d.len();
+        far < 1e-3 || self.follow::<true>(a, d * (1. / far), far - 0.01, true).is_none()
+    }
     /// Can light travel between these two points?
     pub fn clear(&self, a: V, b: V) -> bool {
         let d = b - a;
@@ -231,11 +251,11 @@ impl Tracer {
     fn received(&self, p: V, n: V) -> V {
         let mut sum = O;
         for &i in self.lamps_near(p) {
-            let l = &level().lamps[i as usize];
+            let l = &lamps::drawn()[i as usize];
             let strength = lamps::falloff(l, p) * facing(l.p - p, n);
             // The signals of a parked car are nearly always off.
             if strength > 1e-4 && l.flicker != level::SIGNAL && self.clear(p, l.p) {
-                sum = sum + lamps::linear(l.color) * (l.power * lamps::BRIGHT * strength);
+                sum = sum + lamps::light(l) * strength;
             }
         }
         sum
@@ -244,14 +264,21 @@ impl Tracer {
     /// view, and the share of the view that is open sky.
     fn surroundings(&self, p: V, n: V, rays: usize) -> (V, f32) {
         let (mut light, mut sky) = (O, 0.);
+        let room = level().zones.iter().find(|z| z.holds(p)).filter(|z| z.open < 0.5);
         for i in 0..rays {
             let d = scatter(n, i, rays);
-            match self.cast(p, d, 60., false) {
+            let hit = self.cast(p, d, 60., false);
+            // Out through a window, or only into the room next door?
+            let far = p + d * hit.as_ref().map_or(60., |h| h.far - LIFT);
+            if room.is_some_and(|z| !z.holds(far) && fittings::shelter(far) < 0.5) {
+                light = light + city(p, d);
+            }
+            match hit {
                 Some(hit) => {
                     let s = &self.solids[hit.solid];
                     let e = self.received(p + d * hit.far + hit.normal * LIFT, hit.normal);
                     let back = V(e.0 * s.tint.0, e.1 * s.tint.1, e.2 * s.tint.2);
-                    light = light + back * std::f32::consts::FRAC_1_PI + s.glow;
+                    light = light + back * std::f32::consts::FRAC_1_PI;
                 }
                 None => sky += 1.,
             }
@@ -273,6 +300,14 @@ impl Tracer {
     }
 }
 
+/// What comes in through a window at night. The signs and streets of the city are no lamps
+/// of this level, but they paint the ceilings of dark rooms: pink over one street, green over
+/// the next. Most of it comes from below.
+fn city(p: V, d: V) -> V {
+    let hue = 0.5 + 0.5 * (p.0 * 0.21 + p.2 * 0.17 + p.1 * 0.5).sin();
+    let below = ((0.35 - d.1) / 0.9).clamp(0., 1.);
+    V(0.200, 0.045, 0.115).mix(V(0.030, 0.135, 0.150), hue) * (0.25 + 0.75 * below)
+}
 /// Cosine between a surface normal and the direction to a lamp. Zero stands for
 /// a point in the air, which takes light from all sides.
 fn facing(to: V, n: V) -> f32 {
@@ -312,8 +347,8 @@ pub(super) struct Patch {
     pub shape: Shape,
 }
 pub(super) enum Shape {
-    /// A flat face: corner, two edges and normal. The four vertices are in the
-    /// order corner, corner + u, corner + u + v, corner + v.
+    /// A flat face: corner, two edges and normal. If there are four vertices they are in
+    /// the order corner, corner + u, corner + u + v, corner + v.
     Flat { p: V, u: V, v: V, n: V, step: f32 },
     /// Something round or leafy, lit along the line from `a` to `b`.
     Line { a: V, b: V },
@@ -372,8 +407,8 @@ fn pack(sizes: &[(usize, usize)]) -> (Vec<(usize, usize)>, usize) {
 // Putting it together
 // ---------------------------------------------------------------------------
 
-/// Channels stored per texel: ten lamps, corners (ambient occlusion), one spare,
-/// three for bounced light and one for the sky. Four RGBA layers in total.
+/// Channels stored per texel: ten lamps, corners (ambient occlusion), where people walk and
+/// touch (traces.rs), three for bounced light and one for the sky. Four RGBA layers in total.
 const CHANNELS: usize = 16;
 type Texel = [u8; CHANNELS];
 
@@ -405,8 +440,22 @@ pub(super) fn air() -> Option<&'static Air> {
     AIR.get()
 }
 
+impl Air {
+    /// The light that comes to `from` along a ray. None if it leads to the sky. Lamps are
+    /// dimmed here: this is for blurred pictures, where one of them would be a large blot.
+    pub fn glimpse(&self, from: V, dir: V, far: f32) -> Option<V> {
+        let t = &self.tracer;
+        let hit = t.cast(from, dir, far, false)?;
+        let s = &t.solids[hit.solid];
+        let p = from + dir * hit.far + hit.normal * LIFT;
+        let (soft, sky) = self.probes.at(t, p + hit.normal * 0.15);
+        let e = t.received(p, hit.normal) * std::f32::consts::FRAC_1_PI + soft + V(0.011, 0.014, 0.022) * sky;
+        Some(V(e.0 * s.tint.0, e.1 * s.tint.1, e.2 * s.tint.2) + s.glow * 0.15)
+    }
+}
+
 /// Run `job` for 0..count on all processor cores and collect the results in order.
-fn parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub(super) fn parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let next = AtomicUsize::new(0);
     let done = Mutex::new(Vec::with_capacity(count));
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -432,11 +481,13 @@ fn parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
 pub(super) fn run(b: &mut Builder) -> Light {
     let clock = Instant::now();
     let tracer = Tracer::new(std::mem::take(&mut b.solids_for_light), &level().lamps);
+    let gleams = Gleams::new(b, &tracer, &level().lamps);
     let keys: Vec<Key> = b.cells.keys().copied().collect();
     let chunks: Vec<&Vec<Patch>> = keys.iter().map(|k| &b.cells[k].patches).collect();
+    let traces = b.traces.take().unwrap_or_else(|| traces::Traces::new(level()));
     let results = parallel(keys.len(), |i| {
         let c = &b.cells[&keys[i]];
-        chunk(&tracer, chunks[i], c.low, c.high)
+        chunk(&tracer, &gleams, &traces, chunks[i], c.low, c.high)
     });
 
     let sizes: Vec<(usize, usize)> = chunks.iter().flat_map(|c| c.iter().map(Patch::size)).collect();
@@ -448,7 +499,7 @@ pub(super) fn run(b: &mut Builder) -> Light {
         lists.insert(*key, list);
         let mut from = texels.into_iter();
         let cell = b.cells.get_mut(key).unwrap();
-        for patch in std::mem::take(&mut cell.patches) {
+        for patch in &cell.patches {
             let ((x, y), (w, h)) = (places[at], sizes[at]);
             at += 1;
             for j in 0..h {
@@ -468,6 +519,14 @@ pub(super) fn run(b: &mut Builder) -> Light {
                 ]
             };
             match patch.shape {
+                // A face with rounded edges (carpenter.rs) has more corners than four.
+                Shape::Flat { p, u, v, .. } if patch.count > 4 => {
+                    for k in patch.first..patch.first + patch.count {
+                        let d = cell.batch.place(k) - p;
+                        let part = |e: V| (d.dot(e) / e.dot(e).max(1e-6)).clamp(0., 1.);
+                        cell.batch.baked(k, spot(part(u), part(v)));
+                    }
+                }
                 Shape::Flat { .. } => {
                     for (k, (s, t)) in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)].into_iter().enumerate() {
                         cell.batch.baked(patch.first + k, spot(s, t));
@@ -483,12 +542,13 @@ pub(super) fn run(b: &mut Builder) -> Light {
             }
         }
     }
-    let probes = probes(&tracer);
+    let probes = probes(&tracer, &gleams);
     if std::env::args().any(|a| a == "--tour" || a == "--benchmark") {
         println!(
-            "Light: {} surfaces, {} boxes, {WIDTH}x{height} texels in {:.2} s",
+            "Light: {} surfaces, {} boxes, {} that glow, {WIDTH}x{height} texels in {:.2} s",
             sizes.len(),
             tracer.solids.len(),
+            gleams.len(),
             clock.elapsed().as_secs_f32()
         );
     }
@@ -496,8 +556,59 @@ pub(super) fn run(b: &mut Builder) -> Light {
     Light { height, layers, lamps: lists }
 }
 
+/// Rays for a spot at the edge of a shadow.
+const LOOKS: usize = 16;
+
+/// A lamp as something with a size. A point would throw shadows as sharp as a knife. Behind
+/// a real lamp they are sharp where the thing touches the floor and get softer from there.
+struct Source {
+    /// Both ends and the middle.
+    ends: [V; 3],
+    /// Places spread over all of it.
+    places: [V; LOOKS],
+}
+impl Source {
+    fn new(t: &Tracer, lamp: &level::Lamp) -> Self {
+        let (half, wide) = (lamps::tube(lamp).unwrap_or(O), lamps::breadth(lamp));
+        // Never inside the wall that the lamp hangs on.
+        let free = |off: V| (0..4).map(|k| lamp.p + off * 0.5f32.powi(k)).find(|p| t.clear(lamp.p, *p)).unwrap_or(lamp.p);
+        let end = if half == O { V(0.7, 0., 0.7) * wide } else { half };
+        Self {
+            ends: [free(end * -1.), free(end), lamp.p],
+            places: std::array::from_fn(|k| {
+                let (turn, r) = (even(k, 2) * std::f32::consts::TAU, (even(k, 3) + 0.5).sqrt() * wide);
+                free(half * (even(k, 1) * 2.) + V(turn.cos() * r, 0., turn.sin() * r))
+            }),
+        }
+    }
+    /// The part of the lamp that a texel sees, averaged over its whole area. One look from its
+    /// middle would be all or nothing, and the edge of every slanted shadow a flight of stairs.
+    fn share(&self, t: &Tracer, patch: &Patch, (i, j): (usize, usize), p: V) -> f32 {
+        let (w, h) = patch.size();
+        let at = |x: f32, n: usize| if n < 2 { 0.5 } else { (x / (n - 1) as f32).clamp(0., 1.) };
+        let middle = patch.at(at(i as f32, w), at(j as f32, h)).0;
+        let (mut seen, mut all) = (0., 0.);
+        for (k, place) in self.places.iter().enumerate() {
+            let q = p + patch.at(at(i as f32 + even(k, 0) * 1.1, w), at(j as f32 + even(k, 4) * 1.1, h)).0 - middle;
+            // What lies behind a thin wall belongs to somebody else.
+            if t.clear(p, q) {
+                all += 1.;
+                seen += t.clear(q, *place) as u8 as f32;
+            }
+        }
+        if all > 0. { seen / all } else { 0. }
+    }
+}
+/// Numbers from -0.5 to 0.5 that cover their range evenly however many are taken, in several
+/// directions that have nothing to do with each other.
+fn even(k: usize, way: usize) -> f32 {
+    // Powers of the number that does for five directions what the golden ratio does for one.
+    const STEP: [f32; 5] = [0.881_3, 0.776_7, 0.684_5, 0.603_2, 0.531_6];
+    ((k as f32 + 0.5) * STEP[way]).fract() - 0.5
+}
+
 /// All texels of one chunk, patch by patch, and the lamps they refer to.
-fn chunk(t: &Tracer, patches: &[Patch], low: V, high: V) -> (Vec<usize>, Vec<Texel>) {
+fn chunk(t: &Tracer, gleams: &Gleams, traces: &traces::Traces, patches: &[Patch], low: V, high: V) -> (Vec<usize>, Vec<Texel>) {
     // Where the samples are. Buried ones get their value from neighbours later.
     struct Spot {
         p: V,
@@ -529,34 +640,38 @@ fn chunk(t: &Tracer, patches: &[Patch], low: V, high: V) -> (Vec<usize>, Vec<Tex
     }
     // How much of each lamp every spot sees, for all lamps in range.
     let mut found: Vec<(f32, usize, Vec<u8>)> = Vec::new();
-    for (index, lamp) in level().lamps.iter().enumerate() {
+    for (index, lamp) in lamps::drawn().iter().enumerate() {
         if lamps::gap(lamp.p, low, high) >= lamp.reach {
             continue;
         }
-        // A tube is as long as its fixture, a bulb as wide as its shade.
-        let half = lamps::tube(lamp).unwrap_or(V(0.12, 0., 0.12));
-        let ends = [-1., 1., 0., -0.5, 0.5, -0.75, 0.75, 0.25];
-        let mut total = 0.;
-        let seen: Vec<u8> = spots
+        let shape = Source::new(t, lamp);
+        let strength: Vec<f32> = spots
             .iter()
-            .map(|s| {
-                let strength = lamps::falloff(lamp, s.p) * facing(lamp.p - s.p, s.n);
-                if s.buried || strength <= 0. {
-                    return 0;
-                }
-                // Most spots see all of the lamp or nothing. Only at the edge of
-                // a shadow is it worth looking closer.
-                let ray = |k: usize| t.clear(s.p, lamp.p + half * ends[k]) as usize;
-                let first = (0..3).map(ray).sum::<usize>();
-                let seen = match first {
-                    0 => 0.,
-                    3 => 1.,
-                    _ => (first + (3..ends.len()).map(ray).sum::<usize>()) as f32 / ends.len() as f32,
-                };
-                total += seen * strength * lamp.power;
-                (seen * 255.) as u8
-            })
+            .map(|s| if s.buried { 0. } else { lamps::falloff(lamp, s.p) * facing(lamp.p - s.p, s.n) })
             .collect();
+        // Most spots see all of the lamp or nothing, and three rays are enough to know it.
+        let first: Vec<Option<u8>> = spots
+            .iter()
+            .zip(&strength)
+            .map(|(s, &strength)| (strength > 0.).then(|| shape.ends.iter().filter(|e| t.clear(s.p, **e)).count() as u8))
+            .collect();
+        let mut seen = vec![0; spots.len()];
+        let (mut from, mut total) = (0, 0.);
+        for patch in patches {
+            let (w, h) = patch.size();
+            for k in 0..w * h {
+                let Some(count) = first[from + k] else { continue };
+                // Only at the edge of a shadow is it worth looking closer.
+                let (i, j) = (k % w, k / w);
+                let near = |k: usize, n: usize| k.saturating_sub(1)..(k + 2).min(n);
+                let edge = count % 3 != 0
+                    || near(j, h).any(|b| near(i, w).any(|a| first[from + b * w + a].is_some_and(|c| c != count)));
+                let share = if edge { shape.share(t, patch, (i, j), spots[from + k].p) } else { count as f32 / 3. };
+                total += share * strength[from + k] * lamp.power;
+                seen[from + k] = (share * 255.) as u8;
+            }
+            from += w * h;
+        }
         if total > 0.02 {
             found.push((total, index, seen));
         }
@@ -575,12 +690,15 @@ fn chunk(t: &Tracer, patches: &[Patch], low: V, high: V) -> (Vec<usize>, Vec<Tex
     for (texel, s) in texels.iter_mut().zip(&spots) {
         if !s.buried {
             texel[10] = byte(if s.n == O { 1. } else { t.room_around(s.p, s.n) });
+            texel[11] = byte(traces.at(s.p, s.n));
         }
     }
     let mut from = 0;
+    let near = gleams.near(low, high);
     for patch in patches {
         let (w, h) = patch.size();
-        bounce(t, patch, &mut texels[from..from + w * h]);
+        let shine = gleams.on(t, &near, patch, spots[from..from + w * h].iter().map(|s| (!s.buried).then_some((s.p, s.n))));
+        bounce(t, patch, &shine, &mut texels[from..from + w * h]);
         let buried: Vec<bool> = spots[from..from + w * h].iter().map(|s| s.buried).collect();
         spread(&mut texels[from..from + w * h], buried, w, h);
         from += w * h;
@@ -588,8 +706,9 @@ fn chunk(t: &Tracer, patches: &[Patch], low: V, high: V) -> (Vec<usize>, Vec<Tex
     (found.into_iter().map(|(_, i, _)| i).collect(), texels)
 }
 
-/// Bounced light and sky, sampled sparsely and blended in between.
-fn bounce(t: &Tracer, patch: &Patch, texels: &mut [Texel]) {
+/// Bounced light and sky, sampled sparsely and blended in between. `shine` is the light of
+/// whatever glows (gleam.rs), which has edges and is known for every texel.
+fn bounce(t: &Tracer, patch: &Patch, shine: &[V], texels: &mut [Texel]) {
     let (w, h) = patch.size();
     let sparse = |n: usize, len: f32| if n < 2 { 1 } else { (len / WIDE).ceil() as usize + 1 };
     let (nu, nv) = match patch.shape {
@@ -627,7 +746,8 @@ fn bounce(t: &Tracer, patch: &Patch, texels: &mut [Texel]) {
                 sky += s * weight;
                 sum += weight;
             }
-            let e = |c: f32| byte((c / sum / RANGE).max(0.).sqrt());
+            light = light * (1. / sum) + shine[j * w + i];
+            let e = |c: f32| byte((c / RANGE).max(0.).sqrt());
             texels[j * w + i][12..].copy_from_slice(&[e(light.0), e(light.1), e(light.2), byte(sky / sum)]);
         }
     }
@@ -671,7 +791,7 @@ fn spread(texels: &mut [Texel], mut buried: Vec<bool>, w: usize, h: usize) {
 }
 
 /// Sample the light in the air on a regular grid.
-fn probes(t: &Tracer) -> Probes {
+fn probes(t: &Tracer, gleams: &Gleams) -> Probes {
     let low = V(-40., -7., -72.);
     let size = [40, 32, 50];
     let cells = parallel(size[2], |k| {
@@ -683,7 +803,8 @@ fn probes(t: &Tracer) -> Probes {
                     row.push((O, 0., 0.));
                 } else {
                     let (light, sky) = t.surroundings(p, O, 32);
-                    row.push((light, (sky * 2.).min(1.), 1.));
+                    let shine = gleams.at(t, &gleams.near(p, p), p, O, 0.6);
+                    row.push((light + shine, (sky * 2.).min(1.), 1.));
                 }
             }
         }
@@ -797,8 +918,9 @@ mod tests {
             let half = lamps::tube(l).unwrap_or(O);
             assert!(
                 [-1., 0., 1.].iter().any(|s| !t.buried(l.p + half * *s)),
-                "lamp at {:?} is buried",
-                l.p
+                "lamp at {:?} is buried in one of {:?}",
+                l.p,
+                fittings::scenery(level()).solids_for_light.iter().filter(|s| s.holds(l.p)).map(|s| (s.low, s.high)).collect::<Vec<_>>()
             );
         }
     }

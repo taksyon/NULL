@@ -29,7 +29,7 @@
 //! [`dsp::BLOCK`] frames, with decisions made once per block. And any value that
 //! can change while sound is playing slides to its new setting instead of
 //! jumping, because a jump in volume is a step in the waveform, heard as a click.
-use super::{loads::Load, V};
+use super::{glazing::Make, loads::Load, V};
 
 // The parts described above. Only the mixer and the speaker are visible outside.
 mod arcing;
@@ -107,6 +107,25 @@ pub enum Cue {
     Plunge,
     /// The blade being drawn out again.
     Draw,
+    /// Leaping at somebody below, when the world begins to pull.
+    Dive,
+    /// Arriving there with the blade first: steel, flesh and two bodies in one instant.
+    Slice,
+    /// The blade being torn out of somebody.
+    Rend,
+    /// A glove over somebody's mouth, and what is left of the shout. True for a high voice.
+    Muffle(bool),
+    /// The blade drawn across a throat.
+    Slit,
+    /// The blade turned round while it is in.
+    Wrench,
+    /// A boot into the hollow of a knee or the small of a back.
+    Kick,
+    /// Somebody dropping to their knees.
+    Knees(V),
+    /// A weapon that slipped out of somebody's hands, and an open umbrella, landing.
+    Gear(V),
+    Canopy(V),
     /// The lens of a stolen camera, finding its focus.
     Lens,
     /// The second jump in midair.
@@ -147,7 +166,16 @@ pub enum Cue {
     /// A body thrown against something, or fallen from high up. Strength 0..1. For
     /// somebody who only sinks to the floor there is Body.
     Slam(V, f32),
-    Glass(V),
+    /// A pane breaking: which kind of glass, and seconds until whatever broke it gets there.
+    Glass(V, Make, f32),
+    /// What becomes of it (shards.rs), each with a strength of 0..1: crumbs pouring down,
+    /// a blade of glass bursting on the floor, torn mesh rattling.
+    Hail(V, f32),
+    Shard(V, f32),
+    Mesh(V, f32),
+    /// A boot on broken glass, on top of the usual step. Without a place it is the
+    /// player's own.
+    Crunch(Option<V>, f32),
     /// A bottle bursting, a bottle touching something, and an empty can hitting
     /// the ground with a strength of 0..1.
     Smash(V),
@@ -164,6 +192,8 @@ pub enum Cue {
     /// True when power comes on.
     Breaker(V, bool),
     Splash(V),
+    /// Drops of blood coming down all around. 0..1 for how many.
+    Spatter(V, f32),
     /// A rat has an opinion.
     Squeak(V),
     /// A rat in a hurry.
@@ -222,7 +252,10 @@ impl Cue {
             | GuardStep(p, _)
             | Crash(p, _)
             | Slam(p, _)
-            | Glass(p)
+            | Glass(p, ..)
+            | Hail(p, _)
+            | Shard(p, _)
+            | Mesh(p, _)
             | Smash(p)
             | Clink(p)
             | Can(p, _)
@@ -232,6 +265,7 @@ impl Cue {
             | Lift(p, _)
             | Breaker(p, _)
             | Splash(p)
+            | Spatter(p, _)
             | Squeak(p)
             | Patter(p)
             | Glue(p)
@@ -255,9 +289,13 @@ impl Cue {
             | Creak(p)
             | Wreck(p, _)
             | Puff(p)
+            | Knees(p)
+            | Gear(p)
+            | Canopy(p)
             | Body(p)
             | Alarm(p)
-            | Bark(p, _) => Some(p),
+            | Bark(p, _)
+            | Crunch(Some(p), _) => Some(p),
             Say(p, _) => p,
             _ => None,
         }
@@ -332,7 +370,7 @@ pub struct Ambience {
     /// The ARC, while it burns: how strongly, 0..1, where it ends, and how much is
     /// between there and the ear (as for machines).
     pub arc: Option<(f32, V, f32)>,
-    /// How fast the air goes past the ears, 0..1. 0 on foot and in a plain jump, 1 in
-    /// a deep fall.
+    /// How fast the air goes past the ears. 0 on foot and in a plain jump, 1 in a deep
+    /// fall, and up to 1.6 while the world throws the player at somebody.
     pub rush: f32,
 }

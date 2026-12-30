@@ -30,13 +30,13 @@ float speck(vec2 at){
     p+=dot(p,p.yzx+33.33);
     return fract((p.x+p.y)*p.z);
 }
-// The grain of film, strongest in the middle tones, almost none in white. The last bit
-// of it is there for the display: it hides the steps between two dark colours.
+// The grain of film: a trace of it in dark tones, nothing where there is plenty of light. The
+// last bit of it is there for the display: it hides the steps between two dark colours.
 vec3 grain(vec3 c){
     vec2 at=floor(gl_FragCoord.xy)+moment*vec2(5.588,3.137);
     float n=speck(at)+speck(at+71.7)-1.;
     float l=luma(c);
-    return c+n*(1./255.+.013*sqrt(l)*(1.-l));
+    return c+n*(1./255.+.0055*smoothstep(0.,.10,l)*(1.-smoothstep(.18,.60,l)));
 }
 void main(){
     vec2 px=1./source.xy;

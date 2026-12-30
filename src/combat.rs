@@ -258,7 +258,7 @@ impl Game {
             return;
         }
         match self.w[i].kind {
-            Kind::Glass => self.shatter(i),
+            Kind::Glass => self.shatter(i, shards::Blow::new(at, d * 9., 0.12)),
             Kind::Prop => {
                 let p = self.w[i].p;
                 let prop = PROPS.iter().position(|(k, f)| (*f + Y * k.half().1 - p).len() < 0.1);
@@ -304,7 +304,7 @@ impl Game {
         if blade && self.pressed(true) {
             return;
         }
-        if self.cool > 0. || self.grab.is_some() || self.hurry() {
+        if self.cool > 0. || self.grab.is_some() || self.hurry() || self.intent() {
             return;
         }
         if self.held.is_some() {
@@ -318,7 +318,7 @@ impl Game {
             }
             return;
         }
-        if self.pounce.is_some() || self.haul.is_some() || blade && (self.pounce(true) || self.haul_down(true)) {
+        if self.pounce.is_some() || self.haul.is_some() || blade && (self.pounce(true) || self.haul_down(true) || self.assassinate()) {
             return;
         }
         if !blade && self.round == ARC {
@@ -374,7 +374,7 @@ impl Game {
             let mut s = self.figure(i).ray(e, d);
             // The blade is generous: anyone in front and in reach counts.
             if blade && v.unit().dot(d) > 0.63 && visible(&w, e, g.b.p + Y) {
-                s = s.min(v.len() - if diving { 0.9 } else { 0. })
+                s = s.min((v.len() - if diving { 0.9 } else { 0. }).max(0.))
             }
             if s < t {
                 t = s;
@@ -601,7 +601,7 @@ impl Game {
         self.jolt(e + d * t, 0.6);
         if let Some(i) = hit.filter(|&i| i < self.w.len()) {
             if matches!(self.w[i].kind, Kind::Glass | Kind::Vent) {
-                self.shatter(i);
+                self.shatter(i, self.slit(e + d * t, d));
             } else {
                 self.cut_meets(cuts::Met::Steel, t);
             }
@@ -689,7 +689,7 @@ impl Game {
         if self.pressed(false) {
             return;
         }
-        if self.grab.is_some() || self.carry.is_some() || self.pounce.is_some() || self.haul.is_some() || self.hurry() {
+        if self.grab.is_some() || self.carry.is_some() || self.pounce.is_some() || self.haul.is_some() || self.hurry() || self.intent() {
             return;
         }
         if self.pounce(false) || self.haul_down(false) {

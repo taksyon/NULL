@@ -15,6 +15,7 @@ shows the old game. Then take the cheapest way that answers the question:
 | How does it move? | `dev/film SHOT STEP COUNT`, look at `shots/film.jpg` | 8 s, 1,500 a page |
 | What stands where? | `dev/plan` | 1 s, 900 as letters |
 | Did the look stay the same? | `dev/compare OLD_PROGRAM NAME...` | 15 s, a line a view |
+| Does an effect stay at the border? | `dev/border VIEW OTHER` | 5 s, 14 lines |
 
 A page costs the same with one picture on it or sixteen, so order everything at once. `COLS` and
 `SIZE` arrange it: `COLS=2 SIZE=960x540` for details, `COLS=4 SIZE=480x270` for an overview.
@@ -67,8 +68,20 @@ away he goes: his state, what he looks at, how alarmed he is.
 - `dev/shot at=0,1.6,19,0,2,-30` works anywhere: eyes, then the point to look at. Eyes are 1.62 m
   above the floor. Use `dev/plan` to find a spot that is not inside a wall. Pictures are named
   after the eyes: move them by a centimetre for a second view from the same spot.
+- A single picture is not averaged, so haze, reflections and thin edges show a pattern that play does not have.
+  `MODE=--alive` draws the third of a second before as well: judge light, haze and edges with that.
+- `--meter` and `dev/compare` write into `shots/` too. Do not photograph while one of them runs in the
+  background, or the page mixes both programs.
+- `at=0,1.6,19,0,2,-30,calm` is the same place with LIGHTNING / SOFT, for whatever glows or flickers.
 - `MODE=--low` is the low quality, `MODE=--procedural` the game without its packed assets,
-  `MODE=--large` 2560x1440.
+  `MODE=--large` 2560x1440. `SIZE` only changes the page: to judge a detail take `--large` and `dev/crop`.
+- Breaking glass: `dev/film glass-tough 0.0333 24`, `dev/shot -l glass` lists the other kinds, the
+  middle of a break (`-mid`) and what is left of it (`-after`).
+- Blood: `gore-street gore-office gore-wall gore-pool` lay it down in different light, `gore-chart`
+  shows many marks at once, `hero-gore-` the whole fan from above, `gore-dry-` is BLOOD off,
+  `gore-calm-` LIGHTNING / SOFT.
+- A photograph is one single picture, in play a dozen are averaged. Thin lines that break into dashes here can be
+  whole there: `dev/play "alone, at 3.8 25 -59, look -52 -9, wait .5, photo"` tells.
 - `shots/` keeps every picture until you delete it. Look at the sheet, not at an old `tour-*.jpg`.
 - `dev/slow shot NAME` uses the graphics card inside the processor. Its compiler is stricter.
 - Add a view for everything new that somebody will want to see again: a `Stop` in `stops()` of
@@ -77,9 +90,13 @@ away he goes: his state, what he looks at, how alarmed he is.
 
 ## Film
 
-`dev/film hands-cut-a 0.0167 16` takes a view of `src/portrait.rs` sixteen times, each 1/60 s
-later. Use 0.0167 for cuts and shots, 0.05 for walking, 0.1 for slow things. `MODE=--alive` also
-draws the pictures in between, as play does.
+`dev/film hands-cut-a 0.0167 16` takes a view of `src/portrait.rs` or a place of `src/tour.rs`
+sixteen times, each 1/60 s later. Use 0.0167 for cuts and shots, 0.05 for walking, 0.1 for slow
+things. `MODE=--alive` also draws the pictures in between, as play does.
+
+Something that flickers looks different in every single picture. `LIGHT=only dev/film
+marker-street-a 0.0167 600` measures how much light the Glitch marker adds to each picture of ten
+seconds and draws the curve as a line of text (`src/footage.rs`).
 
 ## Plans
 

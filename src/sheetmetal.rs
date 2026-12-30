@@ -17,9 +17,13 @@ const YELLOW: Paint = Paint(PLATE, 0xa87c1c, 1.);
 const LIGHT: u32 = 0xffa640;
 
 fn sheet(y: f32, seed: i32) -> Paint {
+    // Bare zinc would not live long below the street, so somebody has painted it, once.
+    if fittings::storey(y) < 0 {
+        return Paint(PLATE, [0x474b42, 0x3f433b, 0x4e4b40][(rand(seed) * 2.99) as usize], 0.95);
+    }
     // The labs keep theirs clean. Elsewhere no two sheets have aged the same way.
     let tints = if fittings::storey(y) == 2 { [0xa3abb1, 0x98a1a7, 0xadb6bc] } else { [0xa3a096, 0x8f8f88, 0xaea695] };
-    Paint(PLATE, tints[(rand(seed) * 2.99) as usize], 0.62)
+    Paint(PLATE, tints[(rand(seed) * 2.99) as usize], ZINC)
 }
 
 pub(super) fn build(b: &mut Builder) {

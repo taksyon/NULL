@@ -73,7 +73,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
         }
     }
     // Joints that nobody has tightened, and a pot on the stove. Thin enough to see through.
-    for (k, (p, out, long)) in level::westside::LEAKS.iter().enumerate() {
+    for (k, (p, out, long)) in level::westside::LEAKS.iter().chain(&level::plans::under::LEAKS).enumerate() {
         let mid = *p + *out * (long * 0.5);
         if (mid - camera.eye).len() > 24. || !camera.sees(mid, 1.2) {
             continue;
@@ -121,6 +121,7 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     flames::haze(g, camera, &mut puffs);
     takedown(g, &mut puffs);
     splatter::mist(g, camera, &mut puffs);
+    splinters::dust(g, camera, &mut puffs);
     puffs.sort_by(|a, b| (b.p - camera.eye).len().total_cmp(&(a.p - camera.eye).len()));
     let up = armor::cross(camera.right, camera.forward);
     for q in &puffs {
@@ -135,67 +136,61 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     }
 }
 
-/// What a drop assassination throws into the air (finisher.rs): a short dark spray
-/// when the blade goes in and a little when it comes out, and dust from the floor
-/// when both land. All of it follows from the seconds since the impact.
+/// When two bodies hit the floor in a drop assassination (finisher.rs), dust flies up from
+/// under them. In the rain it is a breath of spray, and the drops are in stains.rs.
 fn takedown(g: &Game, puffs: &mut Vec<Puff>) {
-    use crate::finisher::{Blow, IN, OUT};
-    let Some(f) = g.finish.filter(|f| f.blow != Blow::Glance) else { return };
+    let Some(f) = g.finish.filter(|f| f.blow != crate::finisher::Blow::Glance) else { return };
+    if f.t < f.down() {
+        return;
+    }
+    let wet = g.drenched(f.neck + Y * 0.3);
     let light = lamps::at(g, f.neck + Y * 0.3);
     let r = |i: i32, j: i32| rand(i * 37 + j * 1009 + f.victim as i32 * 7);
-    let bursts: &[(f32, i32, f32)] = if f.blow == Blow::Blade && splatter::shown() { &[(IN, 60, 1.), (OUT, 18, 0.6)] } else { &[] };
-    for &(at, many, force) in bursts {
-        for i in 0..many {
-            // The drops leave one after the other, not as one ball.
-            let long = 0.30 + 0.25 * r(i, 0);
-            let a = (f.t - at - 0.07 * r(i, 1)) / long;
-            if !(0. ..1.).contains(&a) {
-                continue;
-            }
-            // Every fifth is a breath of mist, the others are drops.
-            let mist = i % 5 == 0;
-            let t = a * long;
-            let way = f.right() * (0.35 + 1.3 * r(i, 2)) + Y * (0.7 + 1.5 * r(i, 3)) + f.ahead * (1.2 * r(i, 4) - 0.7);
-            let from = f.neck + f.right() * 0.10 + Y * 0.03;
-            let p = from + way * (force * t * if mist { 0.5 } else { 1. }) - Y * if mist { 0. } else { 4.9 * t * t };
-            let (size, cover) = if mist { (0.05 + 0.13 * a, 0.55 * (1. - a)) } else { (0.013 + 0.020 * r(i, 5), 1. - a * a * a) };
-            let l = lamps::scatter(g, &light, p);
-            let bright = (l.0 + l.1 + l.2) / 3. + 0.03;
-            puffs.push(Puff { p, size, cover: cover * f.weight, seed: r(i, 6), light: V(0.62, 0.03, 0.025) * bright });
-        }
-    }
-    let a = (f.t - f.down()) / 0.95;
+    let a = (f.t - f.down()) / if wet { 0.42 } else { 0.75 };
     if (0. ..1.).contains(&a) {
         for i in 0..18 {
             // Out along the floor from under the body, quick at first.
             let turn = (i as f32 + r(i, 7)) * std::f32::consts::TAU / 18.;
             let out = V(turn.cos(), 0., turn.sin());
             let far = 0.30 + (0.45 + 0.45 * r(i, 8)) * (1. - (1. - a).powi(3)) * (0.7 + 0.5 * f.hard);
-            let p = V(f.neck.0, f.spot.1, f.neck.2) - f.ahead * 0.25 + out * far + Y * (0.07 + 0.16 * a * r(i, 9));
-            let cover = 0.30 * (a * 12.).min(1.) * (1. - a).powf(1.4) * f.weight;
-            let light = lamps::scatter(g, &light, p) * 0.55;
+            let p = V(f.neck.0, f.spot.1, f.neck.2) - f.ahead * 0.25 + out * far + Y * (0.07 + if wet { 0.9 * a * (1. - a) } else { 0.16 * a } * r(i, 9));
+            let cover = if wet { 0.34 } else { 0.30 } * (a * 12.).min(1.) * (1. - a).powf(1.4) * f.weight;
+            let light = lamps::scatter(g, &light, p) * if wet { 1.5 } else { 0.55 };
             puffs.push(Puff { p, size: 0.12 + 0.30 * a, cover, seed: r(i, 10), light });
         }
     }
 }
 
-/// The four signals of a car whose alarm sounds, glowing through its cover.
+/// The four signals of a car whose alarm sounds. The lens itself is drawn by garage.rs. This
+/// is the glare around it, no wider than a hand, or a soft patch where a cover hangs over it.
 pub(super) fn signals(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     for (i, m) in g.motors.iter().enumerate() {
         if !m.flash() {
             continue;
         }
-        for p in motor::signals(i) {
-            if (p - camera.eye).len() > 90. || !camera.sees(p, 1.) {
+        let (lights, covered) = motor::signals(i);
+        for p in lights {
+            let to = camera.eye - p;
+            let far = to.len();
+            // Nobody sees a lamp through the car it belongs to.
+            let out = (p - motor::spot(i)).flat().unit().dot(to.flat().unit());
+            if far > 90. || !camera.sees(p, 1.) || out < -0.35 {
                 continue;
             }
-            // A hot spot in a wide glow.
-            for (size, color, alpha) in [(0.55, 0xff8a1c, 0.34), (0.16, 0xffc46a, 0.9)] {
+            let strong = (out + 0.35).min(1.);
+            let sizes: &[(f32, u32, f32)] = if covered {
+                &[(0.20, 0xff7a14, 0.34)]
+            } else {
+                // Farther away the eye, or the camera, spreads it wider.
+                &[(0.17, 0xff8a1c, 0.20), (0.055, 0xffb84e, 0.55)]
+            };
+            for &(size, color, alpha) in sizes {
+                let size = size * (0.8 + far * 0.035);
                 b.tex(skin::FLARE, 3., 0.);
-                b.color(color, alpha);
+                b.color(color, alpha * strong);
                 for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
                     b.normal(x, y, 0.);
-                    b.vertex(p + (camera.eye - p).unit() * 0.25 + camera.right * (x * size) + Y * (y * size));
+                    b.vertex(p + to.unit() * 0.10 + camera.right * (x * size) + Y * (y * size));
                 }
             }
         }
@@ -347,18 +342,25 @@ pub(super) fn openings(b: &mut Builder) {
         // The stub with the wheel.
         b.rod(p, p + out * 0.16, 0.045, PLATE, IRON);
         let hub = p + out * 0.18;
-        b.round(hub, V(0.4, 0.4, 0.4), PLATE, |batch| {
-            let red = 0x8a1a14;
-            district::ring(batch, hub, side, Y, 0.13, 0.016, red, 24);
-            for k in 0..3 {
-                let a = k as f32 * std::f32::consts::TAU / 3. + 0.5;
-                tube(batch, hub, hub + (side * a.cos() + Y * a.sin()) * 0.125, 0.012, 0.012, red, 8);
-            }
-        });
+        b.round(hub, V(0.4, 0.4, 0.4), PLATE, |batch| looks::under::ironwork::handwheel(batch, hub, out, 0.13, (0x8a1a14, 0.9)));
         // A gauge, a little brighter than it needs to be.
         let dial = p + Y * 0.34 + out * 0.075;
         b.rod(p + Y * 0.34, dial, 0.075, PLATE, 0x8b949d);
         b.rod(dial, dial + out * 0.004, 0.062, GLOW, 0x6a5a34);
-        b.rod(dial + out * 0.006, dial + out * 0.006 + (side + Y) * 0.045, 0.004, PLATE, 0x111111);
+        b.round(dial, V(0.2, 0.2, 0.2), PLATE, |batch| {
+            district::ring(batch, dial + out * 0.007, side, Y, 0.064, 0.005, 0x4a4d50, 32);
+            // A scale from the lower left to the lower right. Its end is red, and there it stands.
+            let on = |turn: f32, r: f32| {
+                let a = (1.25 - 1.5 * turn) * std::f32::consts::PI;
+                dial + out * 0.0045 + (side * a.cos() + Y * a.sin()) * r
+            };
+            for k in 0..=30 {
+                let t = k as f32 / 30.;
+                let long = if k % 5 == 0 { 0.041 } else { 0.047 };
+                tube(batch, on(t, long), on(t, 0.053), 0.0008, 0.0008, if k > 23 { 0x7a120c } else { 0x14120e }, 4);
+            }
+            tube(batch, on(0.86, -0.014) + out * 0.003, on(0.86, 0.048) + out * 0.003, 0.0026, 0.0007, 0x0c0b0a, 4);
+            tube(batch, dial, dial + out * 0.010, 0.0065, 0.0050, 0x2a2826, 12);
+        });
     }
 }

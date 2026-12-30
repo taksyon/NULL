@@ -14,6 +14,7 @@ extern "C" {
     fn glLightfv(light: u32, name: u32, values: *const [f32; 4]);
 }
 const GL_LIGHT7: u32 = 0x4007;
+const GL_AMBIENT: u32 = 0x1200;
 const GL_DIFFUSE: u32 = 0x1201;
 const GL_SPECULAR: u32 = 0x1202;
 
@@ -108,8 +109,9 @@ pub fn din(clock: f32) -> f32 {
     (1. - t / ROLL).clamp(0., 1.).sqrt() * (0.35 + 0.65 * near)
 }
 
-/// Hand the present flash to all shaders.
+/// Hand the present flash to all shaders, and whether the player wants things calm.
 pub(super) unsafe fn shine(clock: f32, soft: bool) {
+    glLightfv(GL_LIGHT7, GL_AMBIENT, &[soft as u8 as f32, 0., 0., 0.]);
     let Some(s) = Strike::latest(clock) else {
         // Both, because OpenGL starts out with a bright bolt from nowhere.
         glLightfv(GL_LIGHT7, GL_DIFFUSE, &[0.; 4]);

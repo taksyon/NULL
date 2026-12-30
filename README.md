@@ -11,9 +11,9 @@ Director Elias Voss sold the district's memories. Get into his tower, stop him, 
 | ![People living in the closed Meridian station](screenshots/hero-station.jpg) People living in the closed Meridian station | ![The gates in the lobby of the tower](screenshots/hero-lobby.jpg) The lobby of the tower |
 | ![A laboratory with a memory chair](screenshots/hero-laboratory.jpg) Where memories are taken out | ![Director Voss in his study](screenshots/hero-study.jpg) Director Voss in his study |
 
-These seven show the coming fifth build, straight from the engine and without the display. It is still being worked on. What you can play from here today is the fourth build:
+All seven are straight from the engine, without the display. And this is some of what the fifth playtest build adds:
 
-![The start between the pump works and Market Row, the ARC, Impulse, a moment inside Glitch, the noodle kitchen, and the player as a hologram](screenshots/playtest-4.jpg)
+![An assassination from behind, the last metre of a drop kill, the street after one, a tough pane that has just crumbled, the signal at the target of a Glitch, and a sentry gun in the lobby](screenshots/playtest-5.jpg)
 
 ## Play
 
@@ -37,6 +37,8 @@ Quicksaves of older builds no longer load. Options carry over.
 
 The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-4) that belongs to this version (287 MB), checks them and unpacks them into `assets/packed` (706 MB). Once is enough. After an update run it again: it only downloads what has changed.
 
+That release was made for the fourth build. This version runs with it, but the new guards, machines, floors and furniture stay plain until it gets a release of its own.
+
 Without these files the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how they are made from free sources.
 
 ## Controls
@@ -52,7 +54,7 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | Ctrl | Crouch for as long as you hold it |
 | Q, E | Lean left, right |
 | F | Use, take, carry |
-| V | Blade |
+| V | Blade. Close behind somebody who suspects nothing: an assassination, in one of six ways |
 | G | Subdue from behind |
 | V or G near an edge | Drop onto somebody below, or pull somebody down from above |
 | V or G at any moment of a fall | Land on whoever can be reached. If there is nobody, V ends the fall with a cut along the ground |
@@ -114,6 +116,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - The ventilation. Two shafts connect the storeys, crawl ducts lead through walls. Openings have a worn, bright edge.
 - Dropping onto somebody from up there, with V to kill or G to knock out. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
 - Throwing a body off a roof, over a railing, through a pane, down the stairs or at a guard, who goes down with it for a few seconds. Somebody who sleeps survives a fall of one storey, not of two.
+- Girders under ceilings and the beams of the glass front. Glitch onto one and you stand on it, not behind it.
 - Four heavy loads on cables. Cut the cable with the blade or a spike, or take the power from the magnet, and it lands on whoever is below. Impulse makes them swing, and you can ride them.
 - The crane on the roof of Lethe House, and the gondola that hangs from it.
 
@@ -130,6 +133,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 
 - Breakers and the generator. Without power there is no light, no cameras and no lifts, and sealed doors let go. Someone will come to repair it.
 - Fire spreads and sets off sprinklers. A fire alarm opens the staff doors, empties the offices and sends Voss to the panic room.
+- Glass, of three kinds. The panes of the tower turn white and come down as a curtain of crumbs. Shops and old houses have thin ones that break into long blades. In the pump works and the station a mesh of wire holds the pieces together. You can go through all of them, and so can whoever you throw. What falls lies where it lands.
 - Extinguishers. A white cloud hides you.
 - Steam valves, car alarms, bottles, cans and vending machines. The third kick is free.
 - The ARC, last tool of the launcher. It has a battery instead of rounds. People faint after a moment and die if you go on. Cameras, drones, breakers and the locks of staff doors burn out. Glass stops it.
@@ -166,11 +170,13 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/abilities.rs`, `src/glitch.rs`, `src/combat.rs` | Powers and fights |
 | `src/pounce.rs`, `src/plunge.rs`, `src/finisher.rs` | Drop assassinations: from an edge, out of a fall, and the scene that follows |
 | `src/clinch.rs`, `src/raised.rs` | The hands during all of that |
+| `src/assassin.rs`, `src/score.txt`, `src/knifework.rs`, `src/arteries.rs` | Assassinations from behind: the rules, every movement as notes, the hands, the blood |
 | `src/heave.rs`, `src/ragdoll.rs`, `src/droop.rs` | Throwing bodies, and how a limp body moves |
 | `src/arc.rs`, `src/arclight.rs`, `src/cramp.rs` | The ARC: its rules, its light, and how people shake |
 | `src/veil.rs`, `src/hologram.rs`, `src/hologram.frag` | Blackout: the player as a hologram |
 | `src/stains.rs`, `src/splatter.rs` | Blood: where it lands, how it looks |
-| `src/rift.rs`, `src/nightmare.rs`, `src/visitors.glsl`, `src/marker.rs` | What Glitch looks like on the way, who looks back at you, and the place you aim for |
+| `src/rift.rs`, `src/nightmare.rs`, `src/visitors.glsl` | What Glitch looks like on the way, and who looks back at you |
+| `src/marker.rs`, `src/callout.rs`, `src/cryptogram.rs`, `src/cipher.rs` | The place you aim for, and the signal of yourself that stands there |
 | `src/gravity.rs`, `src/gravity.glsl` | Impulse as a ball of bent space |
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
@@ -181,6 +187,14 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/loads.rs`, `src/toss.rs`, `src/vending.rs`, `src/motor.rs` | Hanging loads, bottles, vending machines, cars |
 | `src/chatter.rs`, `assets/script.txt` | Conversations, Wren and memories |
 | `src/fittings.rs`, `src/outfit.rs`, `src/rigging.rs` | Turn boxes into desks, racks, stairs and cranes |
+| `src/rooms/` | Every storey of the tower and below it: `plan_*.rs` says what stands where, `look_*.rs` what it looks like |
+| `src/glazing.rs`, `src/panes.rs`, `src/shards.rs`, `src/splinters.rs` | Glass: which kind stands where, how it looks, how it breaks, and what lies on the floor afterwards |
+| `src/gore.rs`, `src/arteries.rs` | A drop kill through the player's own eyes, and where blood flies |
+| `src/skins.rs`, `src/surfaces.glsl`, `src/traces.rs` | Photographed floors and walls, the dirt on them, and where feet and hands have worn them |
+| `src/squad.rs`, `src/machines.rs`, `src/habit.rs` | Guards and machines as models, and what people do while they do nothing |
+| `src/skyline.rs`, `src/traffic.rs`, `src/cityglow.rs` | The city around the platform, what flies and drives in it, and its light |
+| `src/murk.rs`, `src/downpour.rs` | Haze around every lamp, and falling rain |
+| `src/loading.rs` | From the start of the program to its first picture |
 | `src/bake.rs` | Shadows and bounced light, computed at start-up |
 | `src/shades.rs`, `src/shades.glsl`, `src/contact.rs` | Shadows of people and moving things in lamp light, and under their feet |
 | `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
@@ -205,7 +219,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 492 tests, among them whole missions with real key presses. Seventeen more are switched off: hours of random play, demos and measurements. Without `assets/packed` 47 are skipped |
+| `dev/test` | 688 tests, among them whole missions with real key presses. 23 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 54 are skipped |
 | `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |
 | `dev/film hands-cut-a 0.0167 16` | Films a movement, all pictures on one page |
@@ -222,6 +236,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 ## Known limits
 
 - One mission. Collision uses upright boxes, so crates do not tumble.
+- The fifth build is prettier and slower than the fourth: 85 pictures a second at 2560x1600 and FULL on an RTX 5070 Laptop instead of 107, and the start takes about three seconds longer.
 - During a cut the left hand leaves the picture for a moment.
 - When an alarm sends many guards off at once, a single picture can take a few thousandths of a second longer.
 - The coat passes through walls and furniture. In third person the gloves are the old ones.

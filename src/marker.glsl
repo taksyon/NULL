@@ -1,8 +1,8 @@
-// Shared by the two marker programs (afterimage.vert/.frag and marker.frag):
-// random numbers, stepped time and the three colours.
-uniform vec3 beat;   // Clock, 1 when flashing is switched off, 1 when the jump is too expensive.
-// Strength. 1 when no later step brightens the picture (LOW). How scattered everything
-// still is, from 1 when the player starts to aim down to 0.
+// Shared by the two halves of the ghost that stays where a Glitch began (afterimage.vert and
+// .frag): random numbers, stepped time and the three colours.
+uniform vec3 beat;   // Clock, 1 when flashing is switched off, the third one is not used.
+// Strength. 1 when no later step brightens the picture (LOW). How far everything has flown
+// apart: 0 as long as the ghost stands.
 uniform vec3 light;
 float luck(vec2 k){return fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453);}
 // A random number that jumps to a new value 12 to 20 times a second. Every `key` has

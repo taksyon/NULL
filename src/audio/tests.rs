@@ -2,7 +2,7 @@
 //! in for ears: is each sound there, is it in range, and does anything click?
 use super::dsp::{BLOCK, RATE};
 use super::*;
-use crate::{O, X, Z};
+use crate::{O, X, Y, Z};
 use std::time::Instant;
 
 /// Every surface.
@@ -55,6 +55,17 @@ fn every_cue() -> Vec<Cue> {
         Cue::Lens,
         Cue::Plunge,
         Cue::Draw,
+        Cue::Dive,
+        Cue::Slice,
+        Cue::Rend,
+        Cue::Muffle(false),
+        Cue::Muffle(true),
+        Cue::Slit,
+        Cue::Wrench,
+        Cue::Kick,
+        Cue::Knees(p),
+        Cue::Gear(p),
+        Cue::Canopy(p),
         Cue::Boost,
         Cue::Rung,
         Cue::Haul,
@@ -71,10 +82,16 @@ fn every_cue() -> Vec<Cue> {
         Cue::Denied,
         Cue::Guard(p),
         Cue::Lure(p),
-        Cue::Glass(p),
+        Cue::Hail(p, 0.8),
+        Cue::Shard(p, 0.1),
+        Cue::Shard(p, 0.9),
+        Cue::Mesh(p, 0.5),
+        Cue::Crunch(None, 0.6),
+        Cue::Crunch(Some(p), 0.6),
         Cue::Blast(p),
         Cue::Spark(p),
         Cue::Splash(p),
+        Cue::Spatter(p, 1.),
         Cue::Squeak(p),
         Cue::Patter(p),
         Cue::Howl(p),
@@ -86,6 +103,7 @@ fn every_cue() -> Vec<Cue> {
         Cue::Body(p),
         Cue::Alarm(p),
     ];
+    all.extend([Make::Toughened, Make::Plain, Make::Wired].map(|m| Cue::Glass(p, m, 0.)));
     for on in [true, false] {
         all.extend([
             Cue::Overclock(on),
@@ -164,12 +182,14 @@ fn blows_are_heard_when_they_are_seen() {
         (at(0.35), at(1.))
     };
     let cross = crate::cuts::CROSS * 1000.;
-    for (cue, count) in [(Cue::Razor, 5), (Cue::Struck(false), 4), (Cue::Struck(true), 4), (Cue::Clang, 4)] {
+    let [tough, plain, wired] = [Make::Toughened, Make::Plain, Make::Wired].map(|m| Cue::Glass(V(0., 1.6, -2.), m, crate::cuts::CROSS));
+    let blows = [(Cue::Razor, 5), (Cue::Struck(false), 4), (Cue::Struck(true), 4), (Cue::Clang, 4), (Cue::Slice, 3), (tough, 4), (plain, 4), (wired, 3)];
+    for (cue, count) in blows {
         for variant in 0..count {
             let (start, peak) = when(cue, variant);
             let right = match cue {
                 Cue::Razor => (cross - 28.0..cross + 8.).contains(&peak),
-                Cue::Struck(_) => (cross - 8.0..cross + 16.).contains(&start),
+                Cue::Struck(_) | Cue::Glass(..) => (cross - 8.0..cross + 16.).contains(&start),
                 _ => start < 15.,
             };
             assert!(right, "{cue:?} {variant}: from {start} ms, loudest at {peak} ms");
@@ -199,9 +219,11 @@ fn every_cue_names_its_recordings() {
     }
     // These repeat so often that a single recording would sound like a machine.
     for family in [
-        "glitch", "vector", "razor", "contact", "guard", "spark", "glass", "rift", "well_push", "well_pull",
+        "glitch", "vector", "razor", "contact", "guard", "spark", "rift", "well_push", "well_pull",
+        "tough", "hail", "pane", "shard", "shard_big", "wired", "mesh", "crunch",
         "tackle", "plunge", "draw", "boost", "rung", "step_duct", "step_duct_soft", "groan",
         "clang", "seize", "slam", "haul", "heave", "flick", "arc_on", "arc_off",
+        "muffle", "slit", "wrench", "kick", "knees", "gear", "canopy",
     ] {
         assert!(bank::bank().variants(family).len() > 1, "{family}");
     }
@@ -601,7 +623,7 @@ fn demo_tour() {
         (36., Cue::Bark(V(3., 0., -4.), Bark::Spotted)),
         (37., Cue::Guard(V(3., 1., -4.))),
         (38.2, Cue::Vector),
-        (38.4, Cue::Glass(V(4., 1., -5.))),
+        (38.4, Cue::Glass(V(4., 1., -5.), Make::Toughened, 0.)),
         (39.5, Cue::Guard(V(-5., 1., -6.))),
         (40.2, Cue::Hurt),
         (41., Cue::Overclock(true)),
@@ -692,12 +714,13 @@ fn demo_moves() {
     }
     // A drop assassination, twice. The later times are those of finisher.rs.
     for t in [16., 19.] {
-        script.extend([Cue::Contact, Cue::Tackle].map(|c| (t, c)));
         script.extend([
-            (t + 0.17, Cue::Plunge),
-            (t + 0.8, Cue::Body(X)),
-            (t + 0.8, Cue::Land(Floor::Stone, 0.5)),
-            (t + 1.02, Cue::Draw),
+            (t - 0.5, Cue::Dive),
+            (t, Cue::Slice),
+            (t + 0.25, Cue::Slam(X, 0.4)),
+            (t + 0.25, Cue::Land(Floor::Stone, 0.5)),
+            (t + 0.35, Cue::Spatter(X, 1.)),
+            (t + 0.4, Cue::Rend),
         ]);
     }
     script.extend([22., 23., 24.].map(|t| (t, Cue::Boost)));
@@ -717,6 +740,101 @@ fn demo_moves() {
         out.extend(block);
     }
     write_wav(&path, &out);
+}
+
+/// A drop kill as the game plays it, mixed with everything that is heard around it. All of
+/// it leads up to one instant: before the blow only air, after it nothing that comes near.
+/// `NULL_DEMO=drop.wav dev/test -v slice` also writes it into a file.
+#[test]
+fn nothing_in_a_drop_kill_comes_near_the_slice() {
+    let mut out = Vec::new();
+    for up in [4.5, 9.] {
+        let mut g = crate::finisher::tests::above(up);
+        g.guards.truncate(1);
+        g.attack(true);
+        let mut mixer = Mixer::default();
+        let (mut blow, mut heard) = (0., Vec::new());
+        // The volume is up before it begins.
+        seconds(&mut mixer, 1., 0., &still());
+        for step in 0..300 {
+            let t = step as f32 / 120.;
+            g.tick(1. / 120., &[0; 512]);
+            for cue in std::mem::take(&mut g.sounds) {
+                if cue == Cue::Slice {
+                    blow = t;
+                }
+                mixer.play(cue, &Listener { ear: g.eye(), yaw: g.yaw }, 0.);
+            }
+            let scene = Ambience { rush: g.ambience(false).rush, ear: g.eye(), yaw: g.yaw, ..still() };
+            heard.extend(seconds(&mut mixer, 1. / 120., 0., &scene));
+        }
+        // How loud it is around some moment, in decibels.
+        let loud = |t: f32, long: f32| {
+            let at = |t: f32| ((t * RATE) as usize * 2).min(heard.len());
+            10. * energy(&heard[at(t)..at(t + long)]).log10()
+        };
+        assert!(blow > 0.2, "there was no blow");
+        let slice = loud(blow, 0.12);
+        let air = loud(blow - 0.10, 0.09);
+        let after = (2..12).map(|k| loud(blow + k as f32 * 0.1, 0.12)).fold(-99., f32::max);
+        println!("from {up} m: blow at {blow:.2} s, slice {slice:.1} dB, the air before it {air:.1}, loudest later {after:.1}");
+        println!("every 0.05 s: {}", (0..40).map(|k| format!("{:.0} ", loud(k as f32 * 0.05, 0.05))).collect::<String>());
+        assert!(slice > air + 6. && slice > after + 4., "{up} m: {slice} dB, air {air}, later {after}");
+        assert!(air > slice - 14., "{up} m: nobody hears the fall");
+        out.extend(heard);
+    }
+    if let Ok(path) = std::env::var("NULL_DEMO") {
+        write_wav(&path, &out);
+    }
+}
+
+/// The six assassinations and an ordinary cut as the game plays them, mixed with everything
+/// that is heard around them.
+/// `NULL_DEMO=slay.wav dev/test -v loudest_of_an` also writes them into a file, two seconds each.
+#[test]
+fn the_blade_is_the_loudest_of_an_assassination() {
+    use crate::assassin::tests::{behind, taken, ALL};
+    let mut out = Vec::new();
+    for way in ALL.into_iter().map(Some).chain([None]) {
+        let mut g = way.map_or_else(|| behind(1.6), taken);
+        // The litter of the street, which has no floor here.
+        g.bits.clear();
+        if way.is_none() {
+            g.guards[0].alert = 1.;
+            g.attack(true);
+        }
+        let mut mixer = Mixer::default();
+        let (mut heard, mut said) = (Vec::new(), Vec::new());
+        seconds(&mut mixer, 1., 0., &still());
+        for step in 0..240 {
+            g.tick(1. / 120., &[0; 512]);
+            for cue in std::mem::take(&mut g.sounds) {
+                said.push(format!("{:.2} {cue:?}", step as f32 / 120.).split('(').next().unwrap().to_string());
+                mixer.play(cue, &Listener { ear: g.eye(), yaw: g.yaw }, 0.);
+            }
+            let scene = Ambience { ear: g.eye(), yaw: g.yaw, ..still() };
+            heard.extend(seconds(&mut mixer, 1. / 120., 0., &scene));
+        }
+        let loud = |t: f32, long: f32| {
+            let at = |t: f32| ((t * RATE) as usize * 2).min(heard.len());
+            10. * energy(&heard[at(t)..at(t + long)]).log10()
+        };
+        println!("{way:?}: all {:.1} dB   {}", loud(0., 1.5), said.join(", "));
+        println!("   every 0.05 s: {}", (0..40).map(|k| format!("{:.0} ", loud(k as f32 * 0.05, 0.05))).collect::<String>());
+        if let Some(way) = way {
+            // The loudest tenth of a second belongs to the blade: from when it goes in until it
+            // is out. Neither the boot nor the fall comes near.
+            let b = taken(way).assassin.now.unwrap().beats();
+            let most = |from: f32, to: f32| (0..60).map(|k| k as f32 * 0.025).filter(|t| (from..to).contains(t)).map(|t| loud(t, 0.10)).fold(-99., f32::max);
+            let (hands, blade, fall) = (most(0., b.into - 0.10), most(b.into - 0.02, b.out + 0.05), most(b.out + 0.15, 1.5));
+            println!("   hands {hands:.1} dB, blade {blade:.1}, fall {fall:.1}");
+            assert!(blade > hands + 1.5 && blade > fall + 1.5, "{way:?}: hands {hands}, blade {blade}, fall {fall}");
+        }
+        out.extend(heard);
+    }
+    if let Ok(path) = std::env::var("NULL_DEMO") {
+        write_wav(&path, &out);
+    }
 }
 
 /// One cue every two seconds in a silent place, to weigh sounds against each other,
@@ -802,6 +920,63 @@ fn demo_far() {
                 }
                 out.extend(block.iter().flatten().zip(bed).map(|(a, b)| a + b));
             }
+        }
+    }
+    write_wav(&path, &out);
+    std::fs::write(path + ".txt", table).unwrap();
+}
+
+/// Breaking glass where it stands, through the ears of whoever breaks it: each kind with
+/// everything that falls afterwards, and then a walk over it. The table next to the file
+/// says what was played when. `NULL_DEMO=glass.wav cargo test --release demo_glass -- --ignored`.
+#[test]
+#[ignore]
+fn demo_glass() {
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let (mut out, mut table) = (Vec::new(), String::new());
+    for (name, feet, pane, way) in [
+        ("toughened, lobby", V(13., 0.3, -31.6), V(13., 2., -34.), Z * -4.5),
+        ("toughened, from inside", V(13., 0.3, -36.4), V(13., 2., -34.), Z * 4.5),
+        ("toughened, 12 m away", V(13., 0., -22.), V(13., 2., -34.), Z * -9.),
+        ("plain, shop window", V(10.2, 0., 5.2), V(10.2, 1.4, 2.88), Z * -4.5),
+        ("plain, 12 m away", V(4., 0., 13.), V(10.2, 1.4, 2.88), Z * -9.),
+        ("wired, pump works", V(-11.4, 4.1, -2.2), V(-11.4, 5.6, -4.15), Z * -9.),
+    ] {
+        let mut g = crate::Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        g.cams.clear();
+        g.b.p = feet;
+        let to = pane - g.eye();
+        (g.yaw, g.pitch) = (to.0.atan2(-to.2), 0.);
+        let mut mixer = Mixer::default();
+        let mut keys = [0u8; 512];
+        for step in 0..120 * 9 {
+            if step == 180 {
+                let far = |i: &usize| (g.w[*i].p - pane).len();
+                let glass = (0..g.w.len()).filter(|&i| g.w[i].kind == crate::Kind::Glass);
+                let i = glass.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+                table += &format!("{:.3} {name}\n", (out.len() / 2) as f32 / RATE);
+                g.shatter(i, crate::shards::Blow::new(pane, way, 0.3));
+            }
+            if step == 780 {
+                // Everything lies still. W, along the foot of the window.
+                let fall = g.falls()[0].1.clone();
+                g.b.p = fall.foot + Y * 0.1 - X * 1.2;
+                (g.yaw, keys[26]) = (1.5708, 1);
+            }
+            g.tick(1. / 120., &keys);
+            let scene = g.ambience(false);
+            let ears = Listener { ear: g.eye(), yaw: g.yaw };
+            for cue in std::mem::take(&mut g.sounds) {
+                // Somebody on the radio would talk right through it.
+                if matches!(cue, Cue::Say(..)) {
+                    continue;
+                }
+                table += &format!("{:.3} {cue:?}\n", (out.len() / 2) as f32 / RATE);
+                mixer.play(cue, &ears, cue.at().map_or(0., |p| g.muffle(g.eye(), p)));
+            }
+            out.extend(seconds(&mut mixer, 1. / 120., 0., &scene));
         }
     }
     write_wav(&path, &out);

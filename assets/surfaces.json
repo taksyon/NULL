@@ -1,0 +1,504 @@
+{
+ "skins": [
+  {
+   "name": "screed",
+   "id": "concrete_floor_worn_001",
+   "metres": 3.0,
+   "author": "Dimitrios Savva, Rico Cilliers",
+   "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "concrete_floor_worn_001_diff_2k.jpg",
+    "nor_gl": "concrete_floor_worn_001_nor_gl_2k.jpg",
+    "arm": "concrete_floor_worn_001_arm_2k.jpg"
+   },
+   "files": {
+    "concrete_floor_worn_001_diff_2k.jpg": {
+     "size": 482906,
+     "sha256": "e29b45cdcd6d02fae3c087c456196ffa750779a9b62e7071aa3831dc322a0cc4",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg"
+    },
+    "concrete_floor_worn_001_nor_gl_2k.jpg": {
+     "size": 870609,
+     "sha256": "3b782137e34d63fd59b2e92b4e27b2ee4d082caf9dd23f00dc7ab4da5513daef",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+    },
+    "concrete_floor_worn_001_arm_2k.jpg": {
+     "size": 649883,
+     "sha256": "f239a75b8b816ceb85058933b6115e0fcd92e4709e9210e2b4f834f47d9fa7c6",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg"
+    }
+   }
+  },
+  {
+   "name": "plaster",
+   "id": "plastered_wall_04",
+   "metres": 3.2,
+   "author": "Rob Tuytel",
+   "source": "https://polyhaven.com/a/plastered_wall_04",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "plastered_wall_04_diff_2k.jpg",
+    "nor_gl": "plastered_wall_04_nor_gl_2k.jpg",
+    "arm": "plastered_wall_04_arm_2k.jpg"
+   },
+   "files": {
+    "plastered_wall_04_diff_2k.jpg": {
+     "size": 1465312,
+     "sha256": "aaf0e693291d51d13531480625a942f950fed23f6b1d1008ee0e91f2a23a7b1e",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/plastered_wall_04/plastered_wall_04_diff_2k.jpg"
+    },
+    "plastered_wall_04_nor_gl_2k.jpg": {
+     "size": 1760685,
+     "sha256": "904f6ca0b569754502675b8891b5d6aad1d8a07f938e8a43cf385170a21a12dc",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/plastered_wall_04/plastered_wall_04_nor_gl_2k.jpg"
+    },
+    "plastered_wall_04_arm_2k.jpg": {
+     "size": 1079967,
+     "sha256": "01034a617bb4ecf42da38bfa5abe70b3e8f5b76f73f783f43b68ffd06865e205",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/plastered_wall_04/plastered_wall_04_arm_2k.jpg"
+    }
+   }
+  },
+  {
+   "name": "formwork",
+   "id": "concrete_wall_009",
+   "metres": 1.805,
+   "author": "Charlotte Baglioni",
+   "source": "https://polyhaven.com/a/concrete_wall_009",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "concrete_wall_009_diff_2k.jpg",
+    "nor_gl": "concrete_wall_009_nor_gl_2k.jpg",
+    "arm": "concrete_wall_009_arm_2k.jpg"
+   },
+   "files": {
+    "concrete_wall_009_diff_2k.jpg": {
+     "size": 2573465,
+     "sha256": "abcdc1ad41eb5cd58ba158f954cb00bae57c2eba13f90a1145f04edfc85cc617",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_009/concrete_wall_009_diff_2k.jpg"
+    },
+    "concrete_wall_009_nor_gl_2k.jpg": {
+     "size": 2229634,
+     "sha256": "7523d077dc6d99defa5189dba3b735fce4d6ecad192009cd46eea8ed98bbbea4",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_009/concrete_wall_009_nor_gl_2k.jpg"
+    },
+    "concrete_wall_009_arm_2k.jpg": {
+     "size": 3598343,
+     "sha256": "4d73fd77208ec5681e9493299672f65d23a0d18e0993432e0c8a6ad2f8941d7d",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_009/concrete_wall_009_arm_2k.jpg"
+    }
+   }
+  },
+  {
+   "name": "enamel",
+   "id": "green_metal_rust",
+   "metres": 1.0,
+   "author": "Rob Tuytel",
+   "source": "https://polyhaven.com/a/green_metal_rust",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "green_metal_rust_diff_2k.jpg",
+    "nor_gl": "green_metal_rust_nor_gl_2k.jpg",
+    "arm": "green_metal_rust_arm_2k.jpg"
+   },
+   "files": {
+    "green_metal_rust_diff_2k.jpg": {
+     "size": 787402,
+     "sha256": "727515554ffb6410be82d3625a2837fe46612cb186ec391f77c50bd52c4d7ab2",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/green_metal_rust/green_metal_rust_diff_2k.jpg"
+    },
+    "green_metal_rust_nor_gl_2k.jpg": {
+     "size": 357436,
+     "sha256": "45ec5d256c91ccf4a87dd4c4a90f6c58b460f3862287f014bfde432055ece239",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/green_metal_rust/green_metal_rust_nor_gl_2k.jpg"
+    },
+    "green_metal_rust_arm_2k.jpg": {
+     "size": 477556,
+     "sha256": "5e6592a800b82bff8cd24fa0ceb84588c1396ee56992ab8c85fd44f607f4de46",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/green_metal_rust/green_metal_rust_arm_2k.jpg"
+    }
+   }
+  },
+  {
+   "name": "carpet",
+   "id": "Carpet015",
+   "metres": 0.4,
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Carpet015",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Carpet015_2K-JPG.zip",
+   "maps": {
+    "Diffuse": "Carpet015_2K-JPG_Color.jpg",
+    "nor_gl": "Carpet015_2K-JPG_NormalGL.jpg",
+    "rough": "Carpet015_2K-JPG_Roughness.jpg",
+    "ao": "Carpet015_2K-JPG_AmbientOcclusion.jpg"
+   },
+   "files": {
+    "Carpet015_2K-JPG_Color.jpg": {
+     "size": 5997424,
+     "sha256": "80660f04ab614e357dbd12cd23741e3c104c0d2232d4394a84096ef5077d9860"
+    },
+    "Carpet015_2K-JPG_NormalGL.jpg": {
+     "size": 9039916,
+     "sha256": "54eb424c7a965630a373de83ce06541ad562b08fcfd9ce0b779be4bb37513500"
+    },
+    "Carpet015_2K-JPG_Roughness.jpg": {
+     "size": 2547301,
+     "sha256": "572b15e20469f95caf6ccd9909d1e7f3d5f41900408236da3b1d1294c9dc30b9"
+    },
+    "Carpet015_2K-JPG_AmbientOcclusion.jpg": {
+     "size": 2715211,
+     "sha256": "cd38f1b1786f05b459fe5d6ed55912be8b38f9d64215c7ae5f3a9bb55c235dbf"
+    }
+   }
+  },
+  {
+   "name": "linoleum",
+   "id": "linoleum_brown",
+   "metres": 2.0,
+   "author": "Rob Tuytel",
+   "source": "https://polyhaven.com/a/linoleum_brown",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "linoleum_brown_diff_2k.jpg",
+    "nor_gl": "linoleum_brown_nor_gl_2k.jpg",
+    "arm": "linoleum_brown_arm_2k.jpg"
+   },
+   "files": {
+    "linoleum_brown_diff_2k.jpg": {
+     "size": 2805910,
+     "sha256": "8ef8462f319087f59ca05754ca30cf2e3d93d53121156976bb10c402bd8dda3b",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/linoleum_brown/linoleum_brown_diff_2k.jpg"
+    },
+    "linoleum_brown_nor_gl_2k.jpg": {
+     "size": 2489623,
+     "sha256": "8a5c6b16511013eaecd8e9307d884a92ba795938bd72a5a87bde685e8d982857",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/linoleum_brown/linoleum_brown_nor_gl_2k.jpg"
+    },
+    "linoleum_brown_arm_2k.jpg": {
+     "size": 2910413,
+     "sha256": "1e86627a0abbbce1ce239d155ac906112d16dd5ffe764645a5b987b2131db0a8",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/linoleum_brown/linoleum_brown_arm_2k.jpg"
+    }
+   }
+  },
+  {
+   "name": "steel",
+   "id": "Metal055A",
+   "metres": 0.8,
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Metal055A",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Metal055A_2K-JPG.zip",
+   "maps": {
+    "Diffuse": "Metal055A_2K-JPG_Color.jpg",
+    "nor_gl": "Metal055A_2K-JPG_NormalGL.jpg",
+    "rough": "Metal055A_2K-JPG_Roughness.jpg"
+   },
+   "files": {
+    "Metal055A_2K-JPG_Color.jpg": {
+     "size": 3371947,
+     "sha256": "89d22cbcfcb93f99d8a701e3a3c5b0f3f4d1ab94111ab5eff57fee3fdded3c13"
+    },
+    "Metal055A_2K-JPG_NormalGL.jpg": {
+     "size": 2987550,
+     "sha256": "58c391df0a2af49b289e21bac5f2b9c14a6b78b0ee8a3aa42aafd2778f2b73d8"
+    },
+    "Metal055A_2K-JPG_Roughness.jpg": {
+     "size": 1991438,
+     "sha256": "b35d7663ba7a7028d007a667961d72b1ca34a541c10d28d00c833147f3ecebba"
+    }
+   }
+  },
+  {
+   "name": "parquet",
+   "id": "herringbone_parquet",
+   "metres": 3.4,
+   "author": "Jenelle van Heerden, Sergej Majboroda",
+   "source": "https://polyhaven.com/a/herringbone_parquet",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "herringbone_parquet_diff_2k.jpg",
+    "nor_gl": "herringbone_parquet_nor_gl_2k.jpg",
+    "arm": "herringbone_parquet_arm_2k.jpg"
+   },
+   "files": {
+    "herringbone_parquet_diff_2k.jpg": {
+     "size": 3482793,
+     "sha256": "8305c12adf1da61f4d267611948bfdc9293c9b9915da64e41cc1ab68c0167ff1",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/herringbone_parquet/herringbone_parquet_diff_2k.jpg"
+    },
+    "herringbone_parquet_nor_gl_2k.jpg": {
+     "size": 1854683,
+     "sha256": "8891325197ab8a77689506118fade7bc812944a03bcce47b802e4b8742e590cd",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg"
+    },
+    "herringbone_parquet_arm_2k.jpg": {
+     "size": 2504350,
+     "sha256": "300b8df5e0aeec4133722b64d271bfac91a965c4a42cdfa46dff82562e471916",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/herringbone_parquet/herringbone_parquet_arm_2k.jpg"
+    }
+   }
+  },
+  {
+   "name": "brick",
+   "id": "red_brick_03",
+   "metres": 1.08,
+   "author": "Rob Tuytel",
+   "source": "https://polyhaven.com/a/red_brick_03",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "maps": {
+    "Diffuse": "red_brick_03_diff_2k.jpg",
+    "nor_gl": "red_brick_03_nor_gl_2k.jpg",
+    "arm": "red_brick_03_arm_2k.jpg",
+    "disp": "red_brick_03_disp_2k.jpg"
+   },
+   "rows": [19.5, 164.5, 307, 453.5, 598, 746, 892, 1041.5, 1187.5, 1339, 1483, 1631, 1776.5, 1924],
+   "heads": [[184, 607, 1029, 1400.5, 1815.5], [377, 797, 1176.5, 1590, 2007], [178.5, 597, 1031, 1399, 1813.5], [375.5, 796, 1169, 1581.5, 2000.5], [184, 600.5, 1023.5, 1386, 1812], [392, 823, 1173.5, 1595, 2022], [173.5, 598, 1028.5, 1394.5, 1810.5], [401.5, 828.5, 1167, 1596, 2010], [183.5, 603.5, 1025.5, 1389.5, 1809], [401, 819.5, 1191, 1596.5, 2021.5], [184.5, 598, 1025.5, 1389, 1810.5], [399.5, 813, 1181, 1597.5, 2016.5], [181, 602.5, 1029, 1388, 1810.5], [387, 804, 1177, 1594, 2015]],
+   "files": {
+    "a.png": {
+     "size": 239766,
+     "sha256": "0a517c1ee08b0933a68df0e386b8ff565b31d782bc1a72133f518b8443d898d8",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/a.png"
+    },
+    "b.png": {
+     "size": 1258079,
+     "sha256": "3cd97d4a2407cb19f4d507ead7e1465a729d5b13742cfbb57ff38ac46e2997fd",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/b.png"
+    },
+    "c.png": {
+     "size": 1412837,
+     "sha256": "860be55bba20a5eb8b27f9a9978c559a24feecb9a9a6dd0d4e31e9306fef70d6",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/c.png"
+    },
+    "red_brick_03_arm_2k.jpg": {
+     "size": 697262,
+     "sha256": "8866779a31fdda349433ed749b299bf0b4bb7c56b1ca12637ca3d17642a07982",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_arm_2k.jpg"
+    },
+    "red_brick_03_diff_2k.jpg": {
+     "size": 2969950,
+     "sha256": "c37ef11bb94a533d1c758c5c7d7199264e90f19b23946766c7c59aa189c11ff6",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_diff_2k.jpg"
+    },
+    "red_brick_03_disp_2k.jpg": {
+     "size": 595929,
+     "sha256": "f48b733ec52e43ef35fd9285a9fd4592356cf25ec86e29d711a0ad33ef3dfc7a",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_disp_2k.jpg"
+    },
+    "red_brick_03_nor_gl_2k.jpg": {
+     "size": 3684630,
+     "sha256": "3bcb8714c450369915a9608a9e5318433a5e5df932184519bdbfd993dec16a9f",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick_03/red_brick_03_nor_gl_2k.jpg"
+    }
+   }
+  }
+ ],
+ "soil": [
+  {
+   "name": "trodden",
+   "id": "SurfaceImperfections014",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=SurfaceImperfections014",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=SurfaceImperfections014_1K-JPG.zip",
+   "maps": {
+    "mask": "SurfaceImperfections014_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "SurfaceImperfections014_1K-JPG_Opacity.jpg": {
+     "size": 903322,
+     "sha256": "94b7f6f883d714ca15e91a4e76c6e174b4bd3d121f2754c652096833032eed7b"
+    }
+   }
+  },
+  {
+   "name": "spatter",
+   "id": "SurfaceImperfections012",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=SurfaceImperfections012",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=SurfaceImperfections012_1K-JPG.zip",
+   "maps": {
+    "mask": "SurfaceImperfections012_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "SurfaceImperfections012_1K-JPG_Opacity.jpg": {
+     "size": 624947,
+     "sha256": "54ae4a7a004f484f9dd14c1974b06251b96b7040c6092da74dbd209d29005089"
+    }
+   }
+  },
+  {
+   "name": "blotches",
+   "id": "SurfaceImperfections001",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=SurfaceImperfections001",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=SurfaceImperfections001_1K-JPG.zip",
+   "maps": {
+    "mask": "SurfaceImperfections001_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "SurfaceImperfections001_1K-JPG_Opacity.jpg": {
+     "size": 624393,
+     "sha256": "b475f27c591a374075b7299ab2d4e011cb3cd32994c7f268e443d831121f43b6"
+    }
+   }
+  },
+  {
+   "name": "clouds",
+   "id": "SurfaceImperfections008",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=SurfaceImperfections008",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=SurfaceImperfections008_1K-JPG.zip",
+   "maps": {
+    "mask": "SurfaceImperfections008_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "SurfaceImperfections008_1K-JPG_Opacity.jpg": {
+     "size": 652005,
+     "sha256": "7f1b2eea14e8e425ac0bcfdf51d996cc7266695f7ec46d123bd028942d4475b7"
+    }
+   }
+  },
+  {
+   "name": "runs",
+   "id": "Leaking016C",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Leaking016C",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Leaking016C_1K-JPG.zip",
+   "maps": {
+    "mask": "Leaking016C_1K-JPG_Roughness.jpg"
+   },
+   "files": {
+    "Leaking016C_1K-JPG_Roughness.jpg": {
+     "size": 363828,
+     "sha256": "7b6383cb6931e56509d8a74dacc6ee2f00116fbf6ef31927f46c9ceeeb25ecce"
+    }
+   }
+  },
+  {
+   "name": "chips",
+   "id": "PaintedMetal004",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=PaintedMetal004",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=PaintedMetal004_1K-JPG.zip",
+   "maps": {
+    "mask": "PaintedMetal004_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "PaintedMetal004_1K-JPG_Opacity.jpg": {
+     "size": 646780,
+     "sha256": "118a53f8d846c8079a7384d2dc9ef06a8591238fbd086cffb13158294563e4cf"
+    }
+   }
+  },
+  {
+   "name": "hands",
+   "id": "Fingerprints002",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Fingerprints002",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Fingerprints002_1K-JPG.zip",
+   "maps": {
+    "mask": "Fingerprints002_1K-JPG_Roughness.jpg"
+   },
+   "files": {
+    "Fingerprints002_1K-JPG_Roughness.jpg": {
+     "size": 594234,
+     "sha256": "d266aebb62c2f79b7ca6f033105153ecc2e362317fc051e93bb95bb5be6763b0"
+    }
+   }
+  },
+  {
+   "name": "scratches",
+   "id": "Scratches002",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Scratches002",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Scratches002_1K-JPG.zip",
+   "maps": {
+    "mask": "Scratches002_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "Scratches002_1K-JPG_Opacity.jpg": {
+     "size": 471417,
+     "sha256": "f682d6924431b5071cd4be5524ef0aad6fda066a9ecebb0e5261bf3dc6d9c18e"
+    }
+   }
+  },
+  {
+   "name": "flakes",
+   "id": "PaintedMetal012",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=PaintedMetal012",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=PaintedMetal012_1K-JPG.zip",
+   "maps": {
+    "mask": "PaintedMetal012_1K-JPG_Metalness.jpg"
+   },
+   "files": {
+    "PaintedMetal012_1K-JPG_Metalness.jpg": {
+     "size": 731292,
+     "sha256": "1999944e5624d062bd7020136e23afd6c16e2b9892ba4fa9a5d4d829e3f19e3c"
+    }
+   }
+  },
+  {
+   "name": "hair",
+   "id": "Scratches003",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Scratches003",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Scratches003_1K-JPG.zip",
+   "maps": {
+    "mask": "Scratches003_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "Scratches003_1K-JPG_Opacity.jpg": {
+     "size": 594273,
+     "sha256": "2a9ec8c50b9f9359d3453e28efa1a67f969a4eea37ac47fc764c459bd5aa7e61"
+    }
+   }
+  },
+  {
+   "name": "wiped",
+   "id": "Smear002",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=Smear002",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=Smear002_1K-JPG.zip",
+   "maps": {
+    "mask": "Smear002_1K-JPG_Roughness.jpg"
+   },
+   "files": {
+    "Smear002_1K-JPG_Roughness.jpg": {
+     "size": 505885,
+     "sha256": "e8659f3aadf73f84cb25b8fd2c3304d9c9468218864b8883a69104fe899a84ad"
+    }
+   }
+  },
+  {
+   "name": "debris",
+   "id": "SurfaceImperfections013",
+   "author": "Lennart Demes (ambientCG)",
+   "source": "https://ambientcg.com/view?id=SurfaceImperfections013",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://ambientcg.com/get?file=SurfaceImperfections013_1K-JPG.zip",
+   "maps": {
+    "mask": "SurfaceImperfections013_1K-JPG_Opacity.jpg"
+   },
+   "files": {
+    "SurfaceImperfections013_1K-JPG_Opacity.jpg": {
+     "size": 1100176,
+     "sha256": "de45661fa528ac38aeaeca2c06d1d43875a80eb0e1df1782f86a75259bee5973"
+    }
+   }
+  }
+ ]
+}

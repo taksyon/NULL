@@ -33,11 +33,12 @@ vec3 nmAfter(vec2 uv,vec3 shown){
             vec3 late=luck>.982?texture2D(riftOld,uv).rgb*vec3(.55,1.05,1.1):nmWorld(uv,shown);
             return mix(shown,late*(.7+.3*rows)+vec3(.0,.05,.05),power);
         }
-        // Lamps: their light falls apart into lines, and the colours into two.
+        // Lamps: their light falls apart into lines, and the colours into two. A wall right
+        // below a lamp is not bright enough for that.
         float lit=nmBright(shown);
-        if(luck<.45||lit<.42)return shown;
+        if(luck<.45||lit<.58)return shown;
         vec3 c=vec3(shown.r*1.05,shown.g*.72,shown.b*1.05)*(.22+.95*rows);
-        return mix(shown,c,power*smoothstep(.42,.60,lit));
+        return mix(shown,c,power*smoothstep(.58,.70,lit));
     }
     if(kind<1.5){
         // The sky is only a picture, too, and so are the towers in front of it. A few

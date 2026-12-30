@@ -6,13 +6,13 @@
 //! The order in `draw`, for whoever wants to add something:
 //!
 //! 1. Shadow maps: moon (light.rs), flashlights (beams.rs), then the road's mirror picture
-//!    (surface.rs) and the nearest mirror (looking_glass.rs).
+//!    (puddle.rs) and the nearest mirror (looking_glass.rs).
 //! 2. The world: walls (hall.rs), street, props, litter, blood, city, sky, neon signs.
 //! 3. Things, marks and rats, contact shadows, then people and the player's own body.
 //! 4. Glass and smoke, which one looks through.
 //! 5. The arms in front of the eyes, on a cleared depth and with a lens of their own.
 //! 6. `settle` averages this picture with the ones before (steady.rs). Whatever glows,
-//!    flickers or flies comes after it, in [`fast`], [`rain`] and [`muzzle`]: averaged, it
+//!    flickers or flies comes after it, in [`fast`], in the rain and in [`muzzle`]: averaged, it
 //!    would leave a trail. In LOW nothing is averaged, and they are drawn in between.
 //! 7. lens.frag: exposure, glow, haze, the pictures of the powers. Then edges and grain
 //!    (post.rs), and on top the display (hud.rs).
@@ -26,6 +26,8 @@ mod actor;
 mod nightmare;
 #[path = "gravity.rs"]
 mod gravity;
+#[path = "gore.rs"]
+mod gore;
 #[path = "armor.rs"]
 mod armor;
 // The player's blade and launcher.
@@ -43,17 +45,41 @@ mod fittings;
 mod sheetmetal;
 #[path = "outfit.rs"]
 mod outfit;
+// Housings, cables and glass of all lamps.
+#[path = "fixtures.rs"]
+mod fixtures;
+// The light of whatever glows without being a lamp.
+#[path = "gleam.rs"]
+mod gleam;
+// Rounded boards, cushions, turned legs, cables: tools for building furniture.
+#[path = "carpenter.rs"]
+mod carpenter;
+#[path = "prints.rs"]
+mod prints;
+#[path = "prints_map.rs"]
+mod prints_map;
+// What the rooms of the tower look like, one file per storey.
+#[path = "rooms/looks.rs"]
+mod looks;
 // The loads on cables of loads.rs.
 #[path = "rigging.rs"]
 mod rigging;
 // Shadows and bounced light, computed at start-up.
 #[path = "bake.rs"]
 mod bake;
+// Where people walk and what they touch.
+#[path = "traces.rs"]
+mod traces;
+// Sharp photographs of floors and walls, and the dirt on them.
+#[path = "skins.rs"]
+mod skins;
 #[path = "hall.rs"]
 mod hall;
 // Walls behind other walls are not painted.
 #[path = "hidden.rs"]
 mod hidden;
+#[path = "storeys.rs"]
+mod storeys;
 #[path = "lamps.rs"]
 mod lamps;
 #[path = "shades.rs"]
@@ -63,6 +89,9 @@ mod shades;
 mod contact;
 #[path = "light.rs"]
 mod light;
+// The haze around lamps.
+#[path = "murk.rs"]
+mod murk;
 // Measures how long the parts of a picture take.
 #[path = "meter.rs"]
 mod meter;
@@ -76,6 +105,8 @@ mod sights;
 // The hint on what Ghostwire could take.
 #[path = "glow.rs"]
 mod glow;
+#[path = "beacon.rs"]
+mod beacon;
 #[path = "portrait.rs"]
 mod portrait;
 #[path = "tour.rs"]
@@ -103,6 +134,8 @@ mod district;
 mod breeze;
 #[path = "stacks.rs"]
 mod stacks;
+#[path = "stencil.rs"]
+mod stencil;
 #[path = "tenement.rs"]
 mod tenement;
 #[path = "westfront.rs"]
@@ -111,17 +144,50 @@ mod westfront;
 mod eastfront;
 #[path = "midfront.rs"]
 mod midfront;
+// The city around the platform: towers, low roofs, and the light between them.
 #[path = "city.rs"]
 mod city;
+#[path = "skyline.rs"]
+mod skyline;
+#[path = "roofing.rs"]
+mod roofing;
+#[path = "rooftops.rs"]
+mod rooftops;
+#[path = "cityglow.rs"]
+mod cityglow;
+#[path = "halos.rs"]
+mod halos;
+#[path = "ledwall.rs"]
+mod ledwall;
+// Cars, trains, birds, warning lights and steam out there.
+#[path = "traffic.rs"]
+mod traffic;
+#[path = "downpour.rs"]
+mod downpour;
 #[path = "beams.rs"]
 mod beams;
-// Furniture, tools and rubbish.
+// Furniture, tools and rubbish, and what the walls hide of it.
 #[path = "litter.rs"]
 mod litter;
+#[path = "screens.rs"]
+mod screens;
 #[path = "splatter.rs"]
 mod splatter;
+// Broken glass.
+#[path = "splinters.rs"]
+mod splinters;
 #[path = "looking_glass.rs"]
 mod looking_glass;
+#[path = "frames.rs"]
+mod frames;
+#[path = "panes.rs"]
+mod panes;
+#[path = "outlook.rs"]
+mod outlook;
+#[path = "enamel.rs"]
+mod enamel;
+#[path = "mirrored.rs"]
+mod mirrored;
 #[path = "marker.rs"]
 mod marker;
 // The player during Blackout.
@@ -139,6 +205,8 @@ mod plumes;
 mod blasts;
 #[path = "arclight.rs"]
 pub(crate) mod arclight;
+#[path = "fixings.rs"]
+mod fixings;
 #[path = "wiring.rs"]
 mod wiring;
 // The pipes and ladders of pipes.rs.
@@ -157,11 +225,34 @@ mod steady;
 mod post;
 #[path = "props.rs"]
 mod props;
+// Which picture sits where on the graphics card.
+#[path = "slots.rs"]
+mod slots;
 #[path = "surface.rs"]
 mod surface;
+// What the wet streets mirror.
+#[path = "puddle.rs"]
+mod puddle;
+#[path = "paving.rs"]
+mod paving;
+#[path = "garage.rs"]
+mod garage;
+#[path = "backstreet.rs"]
+mod backstreet;
+#[path = "ironwork.rs"]
+mod ironwork;
+#[path = "slender.rs"]
+mod slender;
+#[path = "signwriter.rs"]
+mod signwriter;
+#[path = "freight.rs"]
+mod freight;
 #[path = "hud.rs"]
 mod hud;
 // Text of the overlay.
+// From the start of the program to its first picture.
+#[path = "loading.rs"]
+mod loading;
 #[path = "letters.rs"]
 mod letters;
 use letters::{measure, text};
@@ -275,15 +366,22 @@ fn lit(fragment: &str) -> String {
     fragment
         .replace("// SHARED_LIGHT", light)
         .replace("// SHARED_HAZE", concat!(include_str!("storm.glsl"), include_str!("haze.glsl")))
+        .replace("// CITY_AIR", include_str!("cityair.glsl"))
+        .replace("// LED_WALL", include_str!("ledwall.glsl"))
         .replace("// SHARED_TORCH", include_str!("torch.glsl"))
         .replace("// SHARED_SHADES", include_str!("shades.glsl"))
         .replace("// SHARED_VEIL", include_str!("veil.glsl"))
+        .replace("// SHARED_LAMPGLASS", include_str!("lampglass.glsl"))
         .replace("// SHARED_NIGHTMARE", include_str!("nightmare.glsl"))
         .replace("// SHARED_VISITORS", include_str!("visitors.glsl"))
         .replace("// SHARED_AFTERSHOCK", include_str!("aftershock.glsl"))
+        .replace("// SHARED_WATER", include_str!("water.glsl"))
         .replace("// SHARED_FEED", include_str!("feed.glsl"))
         .replace("// SHARED_SCAN", include_str!("scan.glsl"))
+        .replace("// SHARED_GASH", include_str!("gash.glsl"))
+        .replace("// SHARED_CRIMSON", include_str!("crimson.glsl"))
         .replace("// SHARED_GRAVITY", include_str!("gravity.glsl"))
+        .replace("// SHARED_GORE", include_str!("gore.glsl"))
 }
 /// Where a program keeps one of its settings. The driver compares names to find out, and
 /// many places ask in every picture, so the answers are remembered. Programs are made
@@ -298,27 +396,15 @@ unsafe fn glGetUniformLocation(id: u32, name: *const u8) -> i32 {
 unsafe fn shader(fragment: &str) -> u32 {
     compile(include_str!("world.vert"), &lit(fragment))
 }
-unsafe fn compile(vertex_src: &str, fragment: &str) -> u32 {
-    let id = glCreateProgram();
-    for (k, src) in [(35633, vertex_src), (35632, fragment)] {
-        let s = glCreateShader(k);
-        let c = CString::new(src).unwrap();
-        glShaderSource(s, 1, &c.as_ptr(), std::ptr::null());
-        glCompileShader(s);
-        let mut log = [0; 2048];
-        glGetShaderInfoLog(s, 2048, std::ptr::null_mut(), log.as_mut_ptr());
-        if log[0] != 0 {
-            eprintln!("{:?}", CStr::from_ptr(log.as_ptr()))
-        }
-        glAttachShader(id, s);
-    }
-    glLinkProgram(id);
-    let mut ok = 0;
-    glGetProgramiv(id, 35714, &mut ok);
-    let mut log = [0; 2048];
-    glGetProgramInfoLog(id, 2048, std::ptr::null_mut(), log.as_mut_ptr());
-    assert_eq!(ok, 1, "shader does not link: {:?}", CStr::from_ptr(log.as_ptr()));
-    id
+/// What does a part of a shader cost? To find out without building the game anew, start it with
+/// NULL_SHADER='text => other text', one exchange per line. Every shader with that text gets it.
+fn altered(src: &str) -> String {
+    let wishes = std::env::var("NULL_SHADER").unwrap_or_default();
+    let pairs = wishes.lines().filter_map(|l| l.split_once(" => "));
+    pairs.fold(src.to_string(), |src, (old, new)| src.replace(old, &new.replace("\\n", "\n")))
+}
+unsafe fn compile(vertex: &str, fragment: &str) -> u32 {
+    loading::program(vertex, fragment, &[])
 }
 unsafe fn color(c: u32, a: f32) {
     glColor4f(
@@ -524,6 +610,8 @@ struct Targets {
     photo: bool,
     /// Get used to the light at once instead of over a second, for single pictures.
     sharp_eyes: bool,
+    /// Average with the pictures before even so, as play does.
+    lively: bool,
     skip_shadows: bool,
     effects: geometry::Stream,
     passes: light::Passes,
@@ -532,21 +620,18 @@ struct Targets {
     /// The average of the last pictures, for calm edges.
     steady: steady::Steady,
     beams: beams::Beams,
-    reflection: (i32, i32),
+    /// What the wet streets mirror.
+    puddle: puddle::Puddle,
     /// The mirror in view.
     glass: looking_glass::LookingGlass,
+    /// What the most important window mirrors.
+    mirrored: mirrored::Mirrored,
     /// The electric arc in this picture.
     strokes: arclight::Strokes,
     /// The player during Blackout.
     veil: hologram::Hologram,
-}
-unsafe fn copy_frame(size: &mut (i32, i32), w: i32, h: i32) {
-    if *size != (w, h) {
-        glCopyTexImage2D(3553, 0, 6407, 0, 0, w, h, 0);
-        *size = (w, h);
-    } else {
-        glCopyTexSubImage2D(3553, 0, 0, 0, 0, 0, w, h);
-    }
+    /// Broken glass in this picture.
+    piles: splinters::Piles,
 }
 struct Scene {
     legacy: bool,
@@ -556,11 +641,10 @@ struct Scene {
     hall: hall::Hall,
     /// Lamp uniforms of the three older programs.
     road: lamps::Slots,
+    paving: paving::Road,
     metal: lamps::Slots,
     people: Option<lamps::Slots>,
-    /// Decoration of the vault door. It sinks together with the door.
-    vault: Mesh,
-    roofs: Roofs,
+    rain: downpour::Downpour,
     cargo: Mesh,
     pickups: pickups::Pickups,
     trinkets: pickups::Trinkets,
@@ -582,11 +666,15 @@ struct Scene {
     reflection: u32,
     /// Everything beyond the edge of the platform.
     outside: city::City,
+    /// The glass of all windows.
+    panes: panes::Panes,
     neon: neon::Neon,
     heaven: u32,
     props: Option<props::Props>,
     litter: litter::Litter,
+    garage: garage::Garage,
     splatter: splatter::Splatter,
+    splinters: splinters::Splinters,
     marker: marker::Marker,
     contact: contact::Contact,
     streak: streak::Streak,
@@ -603,31 +691,6 @@ fn foam(batch: &mut Batch, p: V, left: f32) {
         let r = (0.05 + 0.13 * at(2)) * (1.2 - 0.65 * far) * age;
         let shade = [0x8f8663, 0x7d7452, 0xa39a76][i as usize % 3];
         oval(batch, p + V(s * far, r * 0.25, c * far), V(r, r * 0.8, r), shade);
-    }
-}
-/// Height of the highest cover per square metre, to keep rain out of rooms.
-struct Roofs(HashMap<(i32, i32), f32>);
-impl Roofs {
-    fn new(l: &Level) -> Self {
-        let mut map = HashMap::new();
-        for b in l.w.iter().skip(1) {
-            // Thin things like rails and poles do not stop rain.
-            if b.h.0.min(b.h.2) < 0.4 || !b.kind.floor() {
-                continue;
-            }
-            let span = |p: f32, h: f32| (p - h).floor() as i32..(p + h).ceil() as i32;
-            for x in span(b.p.0, b.h.0) {
-                for z in span(b.p.2, b.h.2) {
-                    let top = map.entry((x, z)).or_insert(-99f32);
-                    *top = top.max(b.top());
-                }
-            }
-        }
-        Self(map)
-    }
-    fn height(&self, p: V) -> f32 {
-        let key = (p.0.floor() as i32, p.2.floor() as i32);
-        self.0.get(&key).copied().unwrap_or(-99.).max(0.)
     }
 }
 impl Scene {
@@ -659,6 +722,7 @@ impl Scene {
         let find = |name: &[u8]| glGetUniformLocation(self.heaven, name.as_ptr());
         glUniform3f(find(b"eye\0"), eye.0, eye.1, eye.2);
         glUniform3f(find(b"weather\0"), g.clock, plain as u8 as f32, 0.);
+        halos::Halos::frame(self.heaven, 1.);
         glDepthMask(0);
         let (f, r, up) = (camera.forward, camera.right, camera.up());
         let (u, v) = (r * (camera.wide * 490.), up * (camera.tall * 490.));
@@ -881,8 +945,9 @@ unsafe fn draw(
     let window = (w, h);
     let shrink = view.settings.scale.min(100);
     let (w, h) = ((w * shrink / 100).max(2), (h * shrink / 100).max(2));
-    // The view widens for an instant during a Glitch, like a gulp of air.
-    let slope = view.slope() * (1. + 0.22 * g.gulp());
+    // The view widens for an instant during a Glitch, like a gulp of air, and on the way
+    // down onto somebody.
+    let slope = view.slope() * (1. + 0.22 * g.gulp() + gore::gulp(g));
     // Half height of the picture on the near plane, 5 cm in front of the eye.
     let b = 0.05 * slope as f64;
     let a = aspect as f64 * b;
@@ -924,10 +989,11 @@ unsafe fn draw(
     };
     let (forward, right) = (camera.forward, camera.right);
     // Every picture is taken from a slightly different place within one pixel.
-    let single = targets.photo || targets.sharp_eyes;
+    let single = (targets.photo || targets.sharp_eyes) && !targets.lively;
     // Everybody's place, and as the last one the player's own.
     let places = targets.actors.iter().map(|a| a.p).chain([g.b.p]);
     let nudge = targets.steady.nudge(post != 0 && !single, places);
+    targets.echo.grain = targets.steady.grain();
     // The same shift as a part of the picture's half width and height.
     let nudge = (2. * nudge.0 as f64 / w as f64, 2. * nudge.1 as f64 / h as f64);
     let world = |nudge: (f64, f64)| {
@@ -952,8 +1018,11 @@ unsafe fn draw(
     meter::mark("flashlights");
     // Flashlights: draw their shadow maps, then tell everyone who shades surfaces.
     targets.beams.prepare(g, &camera, &mut targets.effects, scene.legacy);
-    for program in [Some(id), Some(model), Some(scene.hall.program()), Some(scene.litter.program), Some(scene.splatter.program)]
+    let lit = [scene.hall.program(), scene.litter.program, scene.splatter.program, scene.panes.program, scene.paving.program];
+    for program in [Some(id), Some(model)]
         .into_iter()
+        .chain(lit.map(Some))
+        .chain(scene.garage.programs().map(Some))
         .chain([scene.props.as_ref().map(|p| p.program), scene.cast.as_ref().map(|c| c.program())])
         .flatten()
     {
@@ -993,19 +1062,15 @@ unsafe fn draw(
     );
     glUseProgram(id);
     meter::mark("road mirror");
-    surface::reflect(
-        &mut targets.reflection,
-        id,
-        scene,
-        g,
-        &camera,
-        w,
-        h,
-        // Only worth it when the street can be in the picture.
-        post != 0 && pitch < 0.66 && e.1 > 0. && lamps::at(g, e).shelter < 0.5 && scene.hall.road_in_view(&camera),
-    );
+    // Only worth it when the street can be in the picture.
+    let wet = post != 0 && pitch < 0.66 && e.1 > 0. && lamps::at(g, e).shelter < 0.5 && scene.hall.road_in_view(&camera);
+    scene.splatter.pond(w, h, wet);
     light::configure(scene.outside.program(), post != 0, skip, focus);
     light::configure(scene.neon.program, post != 0, skip, focus);
+    light::configure(scene.paving.program, post != 0, skip, focus);
+    for program in scene.garage.programs() {
+        light::configure(program, post != 0, skip, focus);
+    }
     light::configure(scene.litter.program, post != 0, skip, focus);
     light::configure(scene.splatter.program, post != 0, skip, focus);
     if let Some(props) = &scene.props {
@@ -1015,6 +1080,7 @@ unsafe fn draw(
         light::configure(cast.program(), post != 0, skip, focus);
     }
     light::configure(scene.hall.program(), post != 0, skip, focus);
+    light::configure(scene.panes.program, post != 0, skip, focus);
     light::configure(model, post != 0, skip, focus);
     glUniform3f(
         glGetUniformLocation(model, b"cameraPos\0".as_ptr()),
@@ -1029,10 +1095,20 @@ unsafe fn draw(
         roll,
     );
     targets.echo.feed(scene.hall.program(), false);
+    targets.echo.feed(scene.splatter.program, post != 0);
+    if wet {
+        targets.puddle.reflect(scene, g, &targets.echo, &camera, (w, h));
+    }
     meter::mark("looking glass");
     // The room as the nearest mirror shows it, then on to the real one.
     targets.glass.look(scene, g, &camera, &targets.actors, &targets.figure, &mut targets.effects, model, &mut targets.veil);
     if post != 0 {
+        scene.garage.look_around(scene, g, &camera, &mut targets.effects);
+        meter::mark("window mirror");
+        let now = mirrored::Now { single, size: (w, h), metal: model, angles: V(yaw, pitch, roll), skip, focus };
+        meter::hold(true);
+        targets.mirrored.look(scene, g, &camera, now, &targets.actors, &targets.figure, &mut targets.effects, &mut targets.veil);
+        meter::hold(false);
         targets.passes.world();
         targets.echo.feed(scene.hall.program(), true);
     } else {
@@ -1047,32 +1123,29 @@ unsafe fn draw(
     meter::mark("streets");
     glUseProgram(id);
     if e.1 > -3. {
-        // The vault's face travels with the door behind it.
-        if let Some(d) = g.doors.iter().find(|d| d.shut.kind == Kind::Vault) {
-            let sunk = g.w[d.block].p - d.shut.p;
-            glPushMatrix();
-            glTranslatef(sunk.0, sunk.1, sunk.2);
-            scene.vault.draw();
-            glPopMatrix();
-        }
-        scene.hall.streets(g, &camera, &scene.road);
+        scene.paving.draw(g, &scene.hall, &camera, (w, h, wet));
+        glUseProgram(id);
         glTexCoord3f(0., 0., 0.);
     }
     meter::mark("props");
     props::draw(scene.props.as_ref(), g, &camera);
     meter::mark("litter");
     scene.litter.draw(g, &camera);
-    scene.splatter.draw(g, &camera);
+    scene.garage.draw(g, &camera, &scene.litter, post != 0);
+    meter::mark("blood");
+    scene.splatter.draw(g, &camera, post == 0);
     meter::mark("city");
-    scene.outside.draw(g, &camera, hall::Eye::Player);
+    if !camera.buried() {
+        scene.outside.draw(g, &camera, hall::Eye::Player);
+    }
     scene.heaven(g, &camera, post == 0);
     // After everything the signs hang on or stand in front of.
     scene.neon.draw(g, e, post != 0);
     meter::mark("things");
-    light::cargo(scene, g, Some(&scene.metal));
     scene.pickups.draw(g, &camera, &scene.metal);
     scene.trinkets.draw(g, &camera, &scene.metal);
     targets.glass.draw();
+    let modelled = scene.cast.as_ref().zip(scene.people.as_ref()).is_some_and(|(c, slots)| c.machines(g, &camera, slots));
     // Markers and pickups are lit like the place the camera is in.
     let here = lamps::at(g, e);
     scene.road.set(g, &here);
@@ -1083,7 +1156,7 @@ unsafe fn draw(
     let mut housings = Vec::new();
     for (i, cam) in g.cams.iter().enumerate() {
         let p = &cam.p;
-        if !camera.sees(*p, 1.2) {
+        if modelled || !camera.sees(*p, 1.2) {
             continue;
         }
         let live = g.cam_live(i);
@@ -1202,6 +1275,7 @@ unsafe fn draw(
         targets.lookout.look(g, e, &targets.actors);
         // Whoever lies on the player's shoulder disappears under the same veil.
         let taken = g.veil.any() && itself;
+        cast.weather(g.clock, 1.);
         for (i, a) in targets.actors.iter().enumerate().filter(|(_, a)| !a.hidden && !(taken && a.slung())) {
             let far = (a.p - e).len();
             // Whoever hangs over the shoulder is next to the eyes, not ahead of them.
@@ -1209,9 +1283,11 @@ unsafe fn draw(
                 slots.set(g, &lamps::at(g, a.p + Y * 1.1));
                 targets.steady.tag(post != 0);
                 cast.number(targets.steady.number(i));
+                cast.wounded(if splatter::shown() { a.wound } else { [0.; 4] });
                 cast.draw(a.look, &a.motion, a.p, a.facing, e, false);
             }
         }
+        cast.wounded([0.; 4]);
         if itself && !late {
             targets.steady.tag(post != 0);
             cast.number(targets.steady.number(targets.actors.len()));
@@ -1222,12 +1298,30 @@ unsafe fn draw(
     }
     sights::over(g, scene.cast.as_ref(), &camera, post == 0);
     glow::draw(g, &camera, post == 0);
+    if let Some(cast) = &scene.cast {
+        cast.halos(g, &camera, post == 0);
+    }
     if post == 0 {
-        rain(scene, g, e, view);
+        scene.rain.draw(g, &camera, h, true);
+        leaks(g, e, view);
     }
     glEnable(3042);
     meter::mark("glass, smoke");
-    scene.hall.blended(g, &camera, &mut targets.effects);
+    targets.piles.plan(&scene.splinters, g, &camera, h, post != 0, &scene.panes);
+    if targets.piles.any() {
+        for p in scene.splinters.programs() {
+            targets.beams.feed(p);
+            light::configure(p, post != 0, skip, focus);
+            targets.echo.feed(p, post != 0);
+        }
+        targets.piles.still(&scene.splinters, g, &camera);
+    }
+    scene.hall.pools(g, &camera, &mut targets.effects);
+    scene.panes.draw(g, &camera, &scene.hall, (w, h), &targets.mirrored, post == 0, &mut targets.effects);
+    scene.hall.steam(g, &camera, &mut targets.effects);
+    if post == 0 {
+        scene.hall.hazy(g, &camera, &mut targets.effects);
+    }
     // The electric arc and its sparks. In first person the part near the eye is drawn with
     // the hands. `slim` is their lens.
     let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none();
@@ -1256,7 +1350,7 @@ unsafe fn draw(
     // Hands on a victim have to go behind and into them, so for a drop assassination
     // the arms share the depth and, little by little, the lens of the world.
     // The same for hands on a rung or a ledge, or around a throat.
-    let clasp = if targets.photo { 0. } else { g.clasp().max(g.on_the_wall()).max((g.poise.grab - 0.02) / 0.98) };
+    let clasp = if targets.photo { 0. } else { g.clasp().max(g.slaughter()).max(g.on_the_wall()).max((g.poise.grab - 0.02) / 0.98) };
     if clasp > 0. {
     } else if post != 0 {
         targets.passes.hands();
@@ -1303,7 +1397,7 @@ unsafe fn draw(
     glLoadIdentity();
     meter::mark("brightness");
     if post != 0 {
-        targets.passes.settle(&mut targets.steady, &targets.beams, camera, here.shelter);
+        targets.passes.settle(g, &mut targets.steady, &targets.beams, camera, here.shelter);
         // Every drop is somewhere else in the next picture, so rain cannot be averaged.
         // The same goes for a hologram that flickers.
         meter::mark("rain, light, hologram");
@@ -1312,7 +1406,8 @@ unsafe fn draw(
         if itself && late {
             own_body(targets, scene, g, &frame);
         }
-        rain(scene, g, e, view);
+        scene.rain.draw(g, &camera, h, false);
+        leaks(g, e, view);
         fast(targets, scene, g, &frame, reach.as_ref());
         if armed {
             if clasp <= 0. {
@@ -1342,6 +1437,7 @@ unsafe fn draw(
         );
         nightmare::tell(post, g, (w, h), &camera, view.settings.flashes);
         gravity::tell(post, g, &camera, !view.settings.flashes);
+        gore::tell(post, g, &camera, view.settings.flashes);
         hud::feed::tell(post, g, !view.settings.flashes, aspect);
         glUniform3f(
             glGetUniformLocation(post, b"view\0".as_ptr()),
@@ -1374,6 +1470,7 @@ unsafe fn draw(
     glBlendFunc(770, 771);
     if post == 0 {
         nightmare::slices(g, window, width, view.settings.flashes);
+        gore::plain(g, &camera, window, width, view.settings.flashes);
     }
     // The display in the player's eye stumbles along with the picture.
     let jolt = nightmare::jolt(g, view.settings.flashes);
@@ -1448,7 +1545,7 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
         glPushMatrix();
         glMultMatrixf(targets.figure.blade.as_ptr());
         // The option BLOOD hides it here, too.
-        scene.streak.redden(if splatter::shown() { g.poise.cuts.red(g.poise.swing) } else { 0. });
+        scene.streak.redden(if splatter::shown() { g.poise.cuts.red(g.poise.swing).max(g.smear.blade()) } else { 0. });
         // Fresh in the hand, its parts are still sliding out.
         for (part, back) in scene.razor.iter().zip(targets.figure.folded()) {
             glTranslatef(0., -back, 0.);
@@ -1471,6 +1568,12 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
 /// Glitch would end.
 unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach: Option<&Reach>) {
     let camera = &f.camera;
+    meter::mark("spray");
+    scene.splatter.spray(g, camera, &mut targets.effects, f.plain);
+    targets.piles.flying(&scene.splinters, g, camera);
+    meter::mark("traffic");
+    scene.outside.life(g, camera, f.plain);
+    meter::mark("glowing");
     scene.hall.glowing(g, camera, &mut targets.effects);
     if f.seen {
         if g.grasped().is_some_and(|b| b.lit > 0.) {
@@ -1486,13 +1589,16 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
         scene.arc.draw(&targets.strokes, camera, (camera.wide, camera.tall), f.size, part, !f.plain, &mut targets.effects);
         glBlendFunc(1, 771);
     }
-    // Where the player was a moment ago, something is still standing.
+    // Where the player was a moment ago, something is still standing. And where the jump
+    // ends, somebody is there before the eye is.
     if let Some(cast) = &scene.cast {
-        scene.marker.echo(cast, g, camera, f.calm, f.plain);
+        scene.marker.echo(cast, g, f);
     }
+    scene.marker.solved(scene, g, f);
     // Over everything else, or steam and dust would swallow it.
     if let Some(r) = reach {
-        scene.marker.draw(&mut targets.effects, scene.legacy, scene.cast.as_ref(), g, r, camera.eye, f.calm, f.plain);
+        let behind = if f.plain { 0 } else { targets.steady.picture() };
+        scene.marker.draw(&mut targets.effects, scene, g, r, f, behind);
     }
 }
 /// What burns and flashes at the player's own hands: a bottle, the hot parts of the
@@ -1530,30 +1636,24 @@ unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
         glDisable(3042);
     }
 }
-/// Falling rain around the camera `e`: short lines, which nothing can hide behind.
-unsafe fn rain(scene: &Scene, g: &Game, e: V, view: &View) {
+/// Rain that comes in where glass is gone: short lines. All other rain is in downpour.rs.
+unsafe fn leaks(g: &Game, e: V, view: &View) {
+    let drops = splinters::leaks(g, e);
+    if drops.is_empty() {
+        return;
+    }
     glEnable(2929);
     glEnable(3042);
     glUseProgram(0);
     glBlendFunc(770, 771);
-    // Rain is translucent and must not occlude the street in the SSAO pass.
     glDepthMask(0);
     glBegin(1);
     // Lightning catches every drop.
     let flash = storm::Strike::latest(g.clock).map_or(0., |s| s.flash(g.clock, !view.settings.flashes));
-    color(0xb5dcff, 0.24 + 0.4 * flash);
-    for i in 0..if e.1 > -3. { 1700 } else { 0 } {
-        let p = e + V(
-            rand(i) * 34. - 17.,
-            (rand(i + 44) * 24. - g.clock * 16.).rem_euclid(24.) - 12.,
-            rand(i + 1) * 34. - 17.,
-        );
-        // Roofs keep the rain out.
-        if p.1 < scene.roofs.height(p) {
-            continue;
-        }
+    color(0xb5dcff, 0.18 + 0.4 * flash);
+    for p in drops {
         vertex(p);
-        vertex(p + V(0.04, 0.31, 0.));
+        vertex(p + V(0.02, 0.2, 0.));
     }
     glEnd();
     glDepthMask(1);
@@ -1688,8 +1788,15 @@ unsafe fn benchmark(win: Ptr, id: u32, model: u32, post: u32, scene: &Scene, qui
                 samples.push(start.elapsed().as_secs_f32() * 1000.)
             }
         }
+        // The three places of the walk, each for itself: the street seen with one's own eyes,
+        // from behind the body, and from a ledge above.
+        let of = |part: &[f32]| part.iter().sum::<f32>() / part.len().max(1) as f32;
+        let (eyes, body, ledge) = (of(&samples[..n / 2]), of(&samples[n / 2..n * 3 / 4]), of(&samples[n * 3 / 4..]));
         samples.sort_by(f32::total_cmp);
         meter::report(label);
+        if label != "ROOMS" && label != "TURN" {
+            println!("{label}  eyes {eyes:.2} ms, from behind {body:.2} ms, from above {ledge:.2} ms");
+        }
         println!(
             "{}  {w}x{h}  {n} frames  {:.1} FPS  median {:.2} ms  p95 {:.2} ms",
             label,
@@ -1759,7 +1866,7 @@ unsafe fn sound_check() {
         Cue::Step(Floor::Stone, 0.6),
         Cue::Step(Floor::Metal, 0.6),
         Cue::Bark(guard, Bark::Curious),
-        Cue::Glass(V(-3., 1., -4.)),
+        Cue::Glass(V(-3., 1., -4.), glazing::Make::Plain, 0.),
         Cue::Bark(guard, Bark::Spotted),
         Cue::Blast(V(-8., 0., -8.)),
         Cue::Objective,
@@ -1820,7 +1927,10 @@ pub fn run() {
         );
         assert!(!win.is_null(), "{}", err());
         assert!(!SDL_GL_CreateContext(win).is_null(), "{}", err());
-        SDL_GL_SetSwapInterval(if bench { 0 } else { 1 });
+        // The picture meanwhile must not wait for the screen.
+        SDL_GL_SetSwapInterval(0);
+        let offscreen = ["--benchmark", "--tour", "--cast", "--play", "--capture"].iter().any(|s| std::env::args().any(|a| a == *s));
+        loading::begin((!offscreen).then_some(win));
         let device = if !bench && !preview && SDL_InitSubSystem(16) == 0 {
             open_audio()
         } else {
@@ -1831,7 +1941,6 @@ pub fn run() {
             SDL_PauseAudioDevice(device, 0);
             audio::Speaker::new(device)
         });
-        let mut g = Game::new();
         let imported = !std::env::args().any(|s| s == "--procedural") && {
             let there = assets::complete();
             if !there {
@@ -1840,31 +1949,45 @@ pub fn run() {
             }
             there
         };
+        let low = std::env::args().any(|s| s == "--low");
+        loading::order(imported, !low);
+        let mut g = loading::part("game", Game::new);
         let legacy = std::env::args().any(|s| s == "--legacy-geometry");
+        // First whatever only keeps the processor busy, while the driver works on the shaders.
+        let mut hall = loading::part("walls", || hall::Hall::load(legacy, imported));
+        let mut signs = std::mem::take(&mut hall.signs);
+        let outside = loading::part("city", || city::City::load(legacy, &hall.looks, &mut signs));
+        nightmare::signs(&signs);
         let id = shader(include_str!("wet.frag"));
         // Uniforms can only be set while their program is current.
         glUseProgram(id);
         surface::sampler(id, "lightmap", hall::LIGHTMAP as i32);
         glUseProgram(0);
         let model = shader(include_str!("metal.frag"));
-        let cast = imported.then(|| actor::Cast::load());
-        let mut hall = hall::Hall::load(legacy, imported);
-        let mut signs = std::mem::take(&mut hall.signs);
-        let outside = city::City::load(legacy, imported, &hall.looks, &mut signs);
-        nightmare::signs(&signs);
+        let cast = imported.then(|| loading::part("people", || actor::Cast::load()));
+        let heaven = shader(include_str!("heaven.frag"));
+        outside.tell(heaven);
+        surface::sampler(heaven, "wear", 1);
+        let rain = downpour::Downpour::load(legacy);
+        outside.tell(rain.program());
+        glUseProgram(0);
         let scene = Scene {
             legacy,
             outside,
-            neon: neon::Neon::load(legacy, &signs),
+            heaven,
+            neon: loading::part("signs", || neon::Neon::load(legacy, &signs)),
+            panes: loading::part("glass", || panes::Panes::load(legacy, &signs, &hall)),
             hall,
-            litter: litter::Litter::load(legacy, imported),
-            splatter: splatter::Splatter::load(legacy),
+            litter: loading::part("furniture", || litter::Litter::load(legacy, imported)),
+            garage: loading::part("cars", || garage::Garage::load(legacy, imported && assets::has("extra-street.ncl"))),
+            splatter: loading::part("blood", || splatter::Splatter::load(legacy)),
+            splinters: loading::part("splinters", || splinters::Splinters::load()),
             road: lamps::Slots::find(id),
+            paving: loading::part("streets", || paving::Road::load(imported)),
             metal: lamps::Slots::find(model),
             people: cast.as_ref().map(|c| lamps::Slots::find(c.program())),
-            vault: Mesh::build(legacy, district::vault),
-            roofs: Roofs::new(level()),
-            props: imported.then(|| props::load(legacy)),
+            rain,
+            props: imported.then(|| loading::part("props", || props::load(legacy))),
             shadow: compile(
                 &include_str!("world.vert").replacen(
                     "#version 120",
@@ -1877,16 +2000,9 @@ pub fn run() {
                 "#version 120\nvoid main(){}",
             ),
             reflection: shader(include_str!("reflection.frag")),
-            heaven: {
-                let id = shader(include_str!("heaven.frag"));
-                glUseProgram(id);
-                surface::sampler(id, "wear", 1);
-                glUseProgram(0);
-                id
-            },
-            cargo: Mesh::build(legacy, district::cargo),
-            pickups: pickups::Pickups::load(legacy),
-            trinkets: pickups::Trinkets::load(legacy),
+            cargo: Mesh::build(legacy, freight::outline),
+            pickups: loading::part("loot", || pickups::Pickups::load(legacy)),
+            trinkets: loading::part("trinkets", || pickups::Trinkets::load(legacy)),
             blade: Mesh::build(legacy, blade),
             bracer: Mesh::build(legacy, bracer),
             launchers: ROUND_COLORS
@@ -1897,9 +2013,9 @@ pub fn run() {
             arms: std::array::from_fn(|i| {
                 Mesh::build(legacy, |b| arms(b, (i as f32 - 6.) * 0.028))
             }),
-            patrol: imported.then(|| skin::Patrol::load(legacy)),
+            patrol: imported.then(|| loading::part("own body", || skin::Patrol::load(legacy))),
             cast,
-            marker: marker::Marker::load(),
+            marker: loading::part("marker", || marker::Marker::load()),
             arc: arclight::ArcLight::new(),
             contact: contact::Contact::load(),
             streak: streak::Streak::load(model),
@@ -1908,11 +2024,9 @@ pub fn run() {
             boot: Mesh::build(legacy, boot),
         };
         surface::texture(id, model, imported);
-        let post = if std::env::args().any(|s| s == "--low") {
-            0
-        } else {
-            nightmare::load()
-        };
+        let post = if low { 0 } else { loading::part("effects", || nightmare::load()) };
+        loading::end();
+        SDL_GL_SetSwapInterval(if bench { 0 } else { 1 });
         glBindTexture(3553, 1);
         glTexParameteri(3553, 10241, 9729);
         glTexParameteri(3553, 10242, 33071);
@@ -2129,6 +2243,8 @@ pub fn run() {
                 let ear = g.eye();
                 let cues = std::mem::take(&mut g.sounds)
                     .into_iter()
+                    // Nobody hears drops fall that are not shown.
+                    .filter(|cue| view.settings.blood || !matches!(cue, audio::Cue::Spatter(..)))
                     .map(|cue| (cue, cue.at().map_or(0., |p| g.muffle(ear, p))))
                     .collect();
                 speaker.send(audio::Frame {

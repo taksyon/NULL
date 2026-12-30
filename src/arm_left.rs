@@ -214,7 +214,7 @@ impl Arms {
         pose.lay(&self.left(Play::Low).at(0.), LEFT, p.carry.max(d.hang * (1. - smooth(busy))));
         pose.lay(&self.left(Play::Choke).at(0.), LEFT, p.grab);
         // Fingers half closed, ready to hold on to somebody. clinch.rs moves the hand.
-        pose.lay(&self.left(Play::Choke).at(0.), LEFT, g.clasp());
+        pose.lay(&self.left(Play::Choke).at(0.), LEFT, g.clasp().max(g.slaughter()));
         pose
     }
 

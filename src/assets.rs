@@ -22,12 +22,32 @@ pub fn read(name: &str) -> Vec<u8> {
         )
     })
 }
+/// All files with furniture and litter: the first one, and those of clutter::EXTRAS that
+/// this copy of the game has.
+pub fn furniture() -> Vec<(String, Vec<u8>)> {
+    let extras = crate::clutter::EXTRAS.iter().map(|name| format!("extra-{name}.ncl"));
+    let there = extras.filter_map(|name| std::fs::read(root().join(&name)).ok().map(|bytes| (name, bytes)));
+    std::iter::once(("clutter.ncl".to_string(), read("clutter.ncl"))).chain(there).collect()
+}
 /// Are the big packed files there? They are too large for git, so a fresh copy of the
 /// project comes without them and starts in its plain look, as with --procedural.
 pub fn complete() -> bool {
-    ["clips.nac", "null.nac", "clutter.ncl", "facade_009.nfc", "concrete_panels.nmt"]
+    ["clips.nac", "null.nac", "clutter.ncl", "relief.ndh", "concrete_panels.nmt"]
         .iter()
         .all(|name| root().join(name).is_file())
+}
+/// Is this file there? Asked without reading it.
+pub fn has(name: &str) -> bool {
+    root().join(name).is_file()
+}
+/// Is there a model of this name in a file with furniture? Reads only the list at its start.
+pub fn lists(file: &str, item: &str) -> bool {
+    use std::io::Read;
+    let Ok(data) = std::fs::File::open(root().join(file)) else { return false };
+    let mut head = Vec::new();
+    // 16 bytes, then at most 256 entries of 56 bytes that begin with a name.
+    data.take(16 + 256 * 56).read_to_end(&mut head).is_ok()
+        && head.get(16..).is_some_and(|list| list.chunks(56).any(|e| e.starts_with(item.as_bytes()) && e.get(item.len()) == Some(&0)))
 }
 /// Like [`read`], for files the game can do without.
 pub fn find(name: &str) -> Option<Vec<u8>> {
@@ -66,42 +86,6 @@ pub fn relief(data: &[u8]) -> Result<(usize, Vec<&[u8]>), &'static str> {
         return Err("invalid relief dimensions or payload");
     }
     Ok((size, data[12..].chunks(size * size).collect()))
-}
-/// A photographed tower front (tools/pack_facades.py): two chains of mip levels
-/// in the block formats that graphics cards read directly.
-pub struct Front<'a> {
-    pub size: usize,
-    pub levels: usize,
-    /// DXT5: colour, and roughness in place of opacity.
-    pub colour: &'a [u8],
-    /// DXT1: light coming out of the windows.
-    pub light: &'a [u8],
-}
-pub fn front(data: &[u8]) -> Result<Front<'_>, &'static str> {
-    if !data.starts_with(b"NFC1") {
-        return Err("invalid front version");
-    }
-    let (size, levels) = (word(data, 4)?, word(data, 8)?);
-    if !size.is_power_of_two() || size > 4096 || levels != size.ilog2() as usize + 1 {
-        return Err("invalid front dimensions");
-    }
-    let blocks: usize = (0..levels).map(|i| (size >> i).max(1).div_ceil(4).pow(2)).sum();
-    if data.len() != 12 + blocks * 24 {
-        return Err("invalid front payload");
-    }
-    let (colour, light) = data[12..].split_at(blocks * 16);
-    Ok(Front { size, levels, colour, light })
-}
-/// A plain gray wall without lights, for `--procedural`.
-pub fn blank_front() -> Vec<u8> {
-    let mut data = b"NFC1".to_vec();
-    data.extend(4u32.to_le_bytes());
-    data.extend(3u32.to_le_bytes());
-    // Opacity 160 everywhere, then two equal shades of gray.
-    let colour = [160, 160, 0, 0, 0, 0, 0, 0, 0x8a, 0x52, 0x8a, 0x52, 0, 0, 0, 0];
-    data.extend(colour.repeat(3));
-    data.extend([0u8; 8 * 3]);
-    data
 }
 /// The furniture and litter of tools/pack_clutter.py, all in one file.
 pub struct Clutter<'a> {
@@ -217,26 +201,18 @@ mod tests {
     }
     #[test]
     #[cfg_attr(not(packed), ignore = "needs assets/packed")]
-    fn tower_fronts_are_complete() {
-        assert!(front(b"NFC1\x04\0\0\0\x03\0\0\0short").is_err());
-        assert_eq!(front(&blank_front()).unwrap().light.len(), 24);
-        for name in ["023B", "023C", "021C", "022B", "022C", "024C", "025C", "009"] {
-            let bytes = read(&format!("facade_{name}.nfc"));
-            let f = front(&bytes).unwrap();
-            assert_eq!((f.size, f.levels), (2048, 12));
-            assert!(f.light.iter().any(|b| *b != 0), "{name} has no lit windows");
-        }
-    }
-    #[test]
-    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
     fn clutter_matches_what_the_level_expects() {
-        let bytes = read("clutter.ncl");
-        let all = clutter(&bytes).unwrap();
-        assert!(clutter(&bytes[..bytes.len() - 1]).is_err());
-        assert!(clutter(&bytes[..200]).is_err());
-        assert_eq!(all.items.len(), crate::clutter::Piece::ALL.len());
+        let files = furniture();
+        assert!(clutter(&files[0].1[..files[0].1.len() - 1]).is_err());
+        assert!(clutter(&files[0].1[..200]).is_err());
+        let all: Vec<Item> = files.iter().flat_map(|(name, bytes)| clutter(bytes).expect(name).items).collect();
+        if files.len() == 1 + crate::clutter::EXTRAS.len() {
+            assert_eq!(all.len(), crate::clutter::Piece::ALL.len(), "a model without a line in the table, or twice");
+        }
         for piece in crate::clutter::Piece::ALL {
-            let i = all.items.iter().find(|i| i.name == piece.name()).expect(piece.name());
+            let found = all.iter().find(|i| i.name == piece.name());
+            // A copy of the game may lack the newer files. Then boxes stand in their places.
+            let Some(i) = found else { continue };
             // The level only knows sizes. They have to be true, up to a centimetre.
             let size = piece.size();
             for (k, side) in [size.0, size.1, size.2].into_iter().enumerate() {

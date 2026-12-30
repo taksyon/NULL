@@ -44,6 +44,8 @@ pub(super) struct Passes {
     drawn_for: Option<(V, Vec<bool>)>,
     /// Glow and edge smoothing.
     post: Option<post::Post>,
+    /// Light in the air around lamps.
+    murk: Option<murk::Murk>,
     /// Middle of the area covered by the sun's shadow map.
     pub(super) focus: V,
 }
@@ -158,6 +160,12 @@ impl Passes {
         glBindFramebuffer(0x8ca9, self.fb[0]);
         glBlitFramebuffer(0, 0, MAP, MAP, 0, 0, MAP, MAP, 256, 9728);
         glBindFramebuffer(FBO, self.fb[0]);
+        // Below the street nobody sees whose shadow falls on it.
+        if camera.buried() {
+            glBindFramebuffer(FBO, 0);
+            glBindTexture(3553, self.tex[0]);
+            return;
+        }
         meter::mark("sun movers");
         cargo(scene, g, None);
         for b in &g.guards {
@@ -233,10 +241,12 @@ impl Passes {
     }
     /// Gloom in corners and haze in the light, then the average with the pictures before.
     /// The result takes the place of the scene and can be drawn on.
-    pub(super) unsafe fn settle(&mut self, steady: &mut steady::Steady, beams: &beams::Beams, camera: hall::Camera, shelter: f32) {
+    pub(super) unsafe fn settle(&mut self, g: &Game, steady: &mut steady::Steady, beams: &beams::Beams, camera: hall::Camera, shelter: f32) {
         let post = self.post.get_or_insert_with(|| post::Post::load());
         meter::mark("corners");
         post.corners(self.tex[2], self.size.0, self.size.1, camera.tall);
+        meter::mark("haze");
+        self.murk.get_or_insert_with(|| murk::Murk::load()).draw(g, &camera, self.size);
         meter::mark("averaging");
         steady.settle(self.tex[1], self.tex[2], self.size, camera, beams, shelter);
         // Where the shaders of the world expect the grain of concrete and the shadows.

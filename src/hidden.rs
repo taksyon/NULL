@@ -52,12 +52,12 @@ const PAUSE: u32 = 8;
 
 /// Which colours are being written right now. In high quality the fourth channel belongs
 /// to steady.rs, so nothing here may simply switch all of them on.
-unsafe fn channels() -> [u8; 4] {
+pub(super) unsafe fn channels() -> [u8; 4] {
     let mut now = [1; 4];
     glGetBooleanv(0x0C23, now.as_mut_ptr());
     now
 }
-unsafe fn write([r, g, b, a]: [u8; 4]) {
+pub(super) unsafe fn write([r, g, b, a]: [u8; 4]) {
     glColorMask(r, g, b, a);
 }
 
@@ -101,6 +101,10 @@ impl Watch {
             ids
         };
         Self { state: vec![State::Seen; chunks], ids: std::array::from_fn(questions), about: Default::default(), round: 0, count: 0 }
+    }
+    /// Was this chunk out of sight in the newest picture that the card has told about?
+    pub fn hides(&self, chunk: usize) -> bool {
+        self.state[chunk] == State::Hidden
     }
     /// Take in the newest answers that have arrived.
     unsafe fn listen(&mut self) {
@@ -230,38 +234,41 @@ impl Hidden {
         watch.about[round] = asked.into_iter().chain(checked).collect();
         sorted
     }
-    /// For things far away: draw all chunks in `list` or none of them. That takes a single
-    /// question, and tells rooms without a window from places with a view.
-    pub unsafe fn all_or_none(&self, watch: &mut Watch, eye: V, list: &[usize], program: u32, chunks: &geometry::Depot) {
+    /// For things far away: `draw` all of them or nothing. That takes a single question, and
+    /// tells rooms without a window from places with a view. `ask`: the chunks whose boxes hold
+    /// everything that will be drawn.
+    pub unsafe fn all_or_none(&self, watch: &mut Watch, eye: V, ask: &[usize], draw: impl FnOnce()) {
         watch.listen();
         // From inside of a box only its far side can be seen, which says nothing about what
         // is in it.
         let inside = |i: usize| lamps::gap(eye, self.bounds[i].0, self.bounds[i].1) < INSIDE;
-        let known = list.iter().all(|i| watch.state[*i] == State::Hidden && !inside(*i));
+        let known = ask.iter().all(|i| watch.state[*i] == State::Hidden && !inside(*i));
+        // Whoever has a view keeps it for a while. The boxes of a whole city cover the picture
+        // dozens of times, so then it is enough to ask now and then.
+        watch.count = watch.count.wrapping_add(1);
         let round = watch.round;
-        watch.round = (round + 1) % ROUNDS;
         let id = watch.ids[round][0];
-        let paint = channels();
-        glUseProgram(self.program);
-        glColorMask(0, 0, 0, 0);
-        glDepthMask(0);
-        self.boxes.open(Form::Bare);
-        glBeginQuery(ANY, id);
-        self.boxes.draw_all(list);
-        glEndQuery(ANY);
-        glDepthMask(1);
-        write(paint);
-        watch.about[round] = vec![list.to_vec()];
-        glUseProgram(program);
-        chunks.open(Form::Full);
+        if known || watch.count % PAUSE == 0 {
+            watch.round = (round + 1) % ROUNDS;
+            let paint = channels();
+            glUseProgram(self.program);
+            glColorMask(0, 0, 0, 0);
+            glDepthMask(0);
+            self.boxes.open(Form::Bare);
+            glBeginQuery(ANY, id);
+            self.boxes.draw_all(ask);
+            glEndQuery(ANY);
+            glDepthMask(1);
+            write(paint);
+            watch.about[round] = vec![ask.to_vec()];
+        }
         if known {
             glBeginConditionalRender(id, WAIT);
         }
-        chunks.draw_all(list);
+        draw();
         if known {
             glEndConditionalRender();
         }
-        chunks.close();
     }
     /// First pass: fill in the distances of everything in `list` that can be seen.
     pub unsafe fn lay(&self, watch: &mut Watch, camera: &hall::Camera, cut: f32, list: &[usize], chunks: &geometry::Depot) -> Sorted {

@@ -25,15 +25,64 @@ pub(super) fn linear(c: u32) -> V {
     V(f(16), f(8), f(0))
 }
 
-/// Brightness of a lamp of power 1, right next to it.
+/// Brightness of a lamp of power 1, about a metre and a half from it.
 pub(super) const BRIGHT: f32 = 17.;
-/// How much of its brightness is left at a point: inverse square with a soft
-/// core, eased to zero at its reach. The same formula is in lighting.glsl.
+/// Light gets weaker with the square of the distance. `CORE` stands for the size of the
+/// lamp, without which it would be endlessly bright right next to it, and `FAR` is what
+/// makes a floor three metres below a lamp exactly as bright as it has always been. Both
+/// numbers are also in lighting.glsl.
+const CORE: f32 = 0.6;
+pub(super) const FAR: f32 = 2.49;
+/// How much of its brightness arrives at a point, eased to zero at its reach.
 pub(super) fn falloff(l: &level::Lamp, p: V) -> f32 {
     let d = l.p - p;
     let d2 = d.dot(d);
     let fade = (1. - d2 * d2 / l.reach.powi(4)).clamp(0., 1.);
-    fade * fade / (1. + 0.32 * d2) * l.towards(p)
+    fade * fade * FAR / (CORE + d2) * sends(l.form, d.1 / d.len().max(1e-3))
+}
+/// Share of its light that a lamp sends into a direction. `down` is 1 straight below it, 0 at
+/// its own height and -1 straight above. The same formula is in lighting.glsl.
+///
+/// A trough with a reflector is brightest right below and has no hard edge. That gives a room
+/// a pool of light under each of them and dark between them. White enamel inside of a hood
+/// sends down what would have gone up. Paper lanterns, signs and lamps of cloth also reach
+/// the ceiling, a little.
+fn sends(form: Form, down: f32) -> f32 {
+    let from = |a: f32, b: f32| {
+        let t = ((down - a) / (b - a)).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    match form {
+        Form::Bulb => 1.,
+        Form::Glow => 0.35 + 0.65 * from(-0.6, 0.2),
+        Form::Hood => 1.2 * from(-0.03, 0.20),
+        Form::Shade => from(0.10, 0.52),
+        Form::Tube => 1.35 * from(0.08, 0.98),
+    }
+}
+/// The lamps of the level the way light leaves them. To the rules a street lamp shines to all
+/// sides. In the picture there is a shade of sheet metal over it, and the wall above stays dark.
+pub(super) fn drawn() -> &'static [level::Lamp] {
+    static ALL: OnceLock<Vec<level::Lamp>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let l = level();
+        l.lamps.iter().map(|k| level::Lamp { form: if fixtures::hooded(l, k) { Form::Hood } else { k.form }, ..*k }).collect()
+    })
+}
+/// Light of a lamp at full strength. No two of one kind are quite alike: tubes from different
+/// years hang side by side, one a little pinker and one greener, and in some the glow has
+/// gone dull. That is for the eye only, the rules know nothing about it (world.rs).
+pub(super) fn light(l: &level::Lamp) -> V {
+    let c = linear(l.color) * (l.power * BRIGHT);
+    if l.flicker < 0. || matches!(l.form, Form::Glow) || fixtures::unseen(l) {
+        return c;
+    }
+    let dice = |k: f32| chance((l.p.0 * 31. + l.p.1 * 17. + l.p.2 * 53. + k * 977.) as i32 as u32);
+    // From green to pink, and from cold to warm.
+    let (tint, warm) = (dice(1.) - 0.5, dice(2.) - 0.5);
+    let old = l.form == Form::Tube && dice(3.) < 0.22;
+    let (tint, warm, power) = if old { (tint * 0.20, 0.34 + 0.2 * warm, 0.66) } else { (tint * 0.10, warm * 0.22, 0.94 + 0.20 * dice(4.)) };
+    V(c.0 * (1. + 0.5 * tint + 0.45 * warm), c.1 * (1. - 0.5 * tint), c.2 * (1. + 0.5 * tint - 0.8 * warm)) * power
 }
 /// Half the length of a tube lamp, along the longer side of the room. Round
 /// lamps return nothing.
@@ -41,6 +90,17 @@ pub(super) fn tube(l: &level::Lamp) -> Option<V> {
     let along = if l.max.0 - l.min.0 > l.max.2 - l.min.2 { X } else { Z };
     // The length is also in lighting.glsl.
     (l.form == Form::Tube).then(|| along * 0.7)
+}
+
+/// About the radius of whatever shines: a trough with its reflector, a shade, a sign, a bulb.
+/// The edges of shadows get as soft as that. The same numbers are in shades.glsl.
+pub(super) fn breadth(l: &level::Lamp) -> f32 {
+    match l.form {
+        Form::Tube => 0.16,
+        Form::Shade | Form::Hood => 0.20,
+        Form::Glow => 0.45,
+        Form::Bulb => 0.12,
+    }
 }
 
 /// Distance from a point to the closest point of a box.
@@ -104,7 +164,7 @@ impl Light {
 thread_local!(static BURNING: RefCell<(usize, u32, Vec<V>)> = const { RefCell::new((0, 0, Vec::new())) });
 /// Brightness of one lamp in linear light, black when it is off. For the game that is on
 /// the screen, `flash` has worked it out for all lamps of this picture.
-fn shine(g: &Game, i: usize) -> V {
+pub(super) fn shine(g: &Game, i: usize) -> V {
     BURNING.with_borrow(|(who, clock, all)| {
         let same = *who == g as *const Game as usize && *clock == g.clock.to_bits();
         all.get(i).filter(|_| same).copied().unwrap_or_else(|| burn(g, i))
@@ -116,13 +176,23 @@ fn burn(g: &Game, i: usize) -> V {
     }
     // Powers are slow, and this runs thousands of times per frame.
     static FULL: OnceLock<Vec<V>> = OnceLock::new();
-    let full = FULL.get_or_init(|| level().lamps.iter().map(|l| linear(l.color) * (l.power * BRIGHT)).collect());
-    full[i] * level().lamps[i].stutter(g.clock)
+    let full = FULL.get_or_init(|| level().lamps.iter().map(light).collect());
+    full[i] * now(&level().lamps[i], g.clock, calm())
+}
+/// Brightness of a lamp at this moment, 0..1. With the option SOFT a broken tube swells and
+/// fades slowly instead of stuttering (also in hall.frag).
+fn now(l: &level::Lamp, clock: f32, calm: bool) -> f32 {
+    if calm && l.flicker > 0. { 0.60 + 0.32 * (clock * 0.8 + l.flicker * 4.).sin() } else { l.stutter(clock) }
 }
 
 /// What is left when every lamp is off. Never quite black: eyes adapt, and the
 /// player has to see something. Also in lighting.glsl.
 const DIM: V = V(0.011, 0.014, 0.022);
+/// Next to a burning lamp eyes do not adapt, and shadows are as dark as they are. People
+/// keep a little more of it than walls do (lighting.glsl), or they would drown in them.
+fn dim(on: f32) -> V {
+    DIM * (1. - 0.35 * on / (on + 0.02))
+}
 
 /// Light bouncing off the walls around `at`, estimated from the lamps nearby.
 /// Only used while there is no baked light.
@@ -172,16 +242,19 @@ impl Spot {
             .collect();
         let strength = lamps
             .iter()
-            .map(|&i| falloff(&level().lamps[i], p) * level().lamps[i].power)
+            .map(|&i| falloff(&drawn()[i], p) * drawn()[i].power)
             .collect();
         let open = if air.tracer.buried(p) { free[0] } else { p };
         let (bounced, sky) = air.probes.at(&air.tracer, open);
         let shelter = 1. - level().zones.iter().find(|z| z.holds(p)).map_or(1., |z| z.open);
         Some(Self { lamps, seen, strength, bounced, sky, shelter, mid: p, wide: reach.len() })
     }
-    /// The light there at this moment.
-    pub(super) fn now(&self, g: &Game) -> Light {
-        // Bounced light was baked with all lamps on. Dim it by the share still lit.
+    /// How much of its light is on at this moment, from 0 to 1.
+    pub(super) fn alive(&self, g: &Game) -> f32 {
+        self.burning(g).1
+    }
+    /// How bright the burning lamps make it here, and which share of all of them that is.
+    fn burning(&self, g: &Game) -> (f32, f32) {
         let (mut on, mut all) = (0., 1e-4);
         // The signals of a car are not in it to begin with.
         let steady = |(&i, _): &(&usize, &f32)| level().lamps[i].flicker != level::SIGNAL;
@@ -189,9 +262,14 @@ impl Spot {
             all += strength;
             on += strength * g.lit(i) as u8 as f32;
         }
-        let alive = if self.lamps.is_empty() { 1. } else { on / all };
+        (on, if self.lamps.is_empty() { 1. } else { on / all })
+    }
+    /// The light there at this moment.
+    pub(super) fn now(&self, g: &Game) -> Light {
+        // Bounced light was baked with all lamps on. Dim it by the share still lit.
+        let (on, alive) = self.burning(g);
         Light {
-            glow: self.bounced * alive + DIM + V(0.065, 0.085, 0.125) * self.sky,
+            glow: self.bounced * alive + dim(on) + V(0.065, 0.085, 0.125) * self.sky,
             shelter: self.shelter,
             mid: self.mid,
             wide: self.wide,
@@ -236,7 +314,7 @@ pub(super) fn scatter(g: &Game, light: &Light, p: V) -> V {
     let mut sum = light.glow * 0.55;
     for (n, &i) in light.lamps.iter().enumerate() {
         let seen = light.seen.get(n).copied().unwrap_or(1.);
-        sum = sum + shine(g, i) * (falloff(&level().lamps[i], p) * seen * 0.10);
+        sum = sum + shine(g, i) * (falloff(&drawn()[i], p) * seen * 0.10);
     }
     sum
 }
@@ -318,14 +396,18 @@ fn fixed() -> &'static [Fixed] {
             // The last number tells the shader about the shape of the lamp.
             form: match (l.form, tube(l)) {
                 _ if l.flicker == level::SIGNAL => -1.,
-                (Form::Bulb | Form::Glow, _) => 0.,
+                // A sign, a screen, a ring of light: wide, so that shadows have soft edges.
+                (Form::Glow, _) => 0.3,
+                (Form::Bulb, _) if l.reach > 15. || fixtures::unseen(l) => 0.2,
+                (Form::Bulb, _) => 0.,
+                (Form::Hood, _) => 0.7,
                 (_, None) => 1.,
                 (_, Some(along)) => if along.0 > 0. { 2. } else { 3. },
             },
             low: [l.min.0, l.min.1, l.min.2],
             high: [l.max.0, l.max.1, l.max.2],
         };
-        level().lamps.iter().map(one).collect()
+        drawn().iter().map(one).collect()
     })
 }
 impl Slots {
@@ -440,6 +522,22 @@ mod tests {
             let l = &level().lamps[i];
             assert!(l.min.0 <= 1.4 && l.max.0 >= 0.6, "lamp of another room");
         }
+    }
+    #[test]
+    fn with_the_option_soft_no_lamp_changes_quickly() {
+        let step = 1. / 30.;
+        let jump = |calm: bool| {
+            let mut most = 0f32;
+            for l in &level().lamps {
+                for i in 0..600 {
+                    let t = i as f32 * step;
+                    most = most.max((now(l, t + step, calm) - now(l, t, calm)).abs());
+                }
+            }
+            most
+        };
+        assert!(jump(true) < 0.05, "a jump of {} from one moment to the next", jump(true));
+        assert!(jump(false) > 0.3, "nothing in the whole town flickers");
     }
     #[test]
     fn cutting_power_leaves_almost_no_light() {

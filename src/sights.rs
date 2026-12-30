@@ -191,6 +191,9 @@ pub(super) fn flutter(g: &Game, i: usize) -> f32 {
 }
 /// The front of a camera, where its ring of light is (see render.rs).
 pub(super) fn lens_of(c: &Cam) -> V {
+    if let Some(lens) = actor::machines::lens(c) {
+        return lens;
+    }
     let ahead = c.face.flat().unit();
     let tilt = -c.face.unit().1.asin() * 0.6 + 0.12;
     let along = ahead * tilt.cos() - Y * tilt.sin();
