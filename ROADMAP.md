@@ -26,7 +26,7 @@ The mission can be played from the street to the roof and back. The sixth playte
 - The way through the canteen and the west alley is safe: seven of seven scripted walks went unseen. Whether that is too easy is a question for the playtest.
 - The first guard cannot be seen from where you start. He stands behind the cargo of the crane on purpose, so that the first view stays calm.
 - One unlit room on the fourth floor (14, 21.6, -50) is nearly black. It is a place to hide.
-- A long message can cover the distance marker for as long as it stands there, and a subtitle the lowest part of the screen of MOTH.
+- A long message can cover the distance marker for as long as it stands there.
 - A body put onto the stair of the capsule hotel at (19, 4.25, -16) is pushed over its railing.
 - In LOW quality fewer pixels are only stretched. Small signs far away become hard to read below 100 %, so AUTO leaves LOW alone.
 

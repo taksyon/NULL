@@ -421,4 +421,7 @@ pub struct Ambience {
     /// The grand piano: `Some` when it is close enough to be played soon, true while the player
     /// sits at it. Then the score holds its breath.
     pub piano: Option<bool>,
+    /// How much a radio fills the place where the listener stands, 0..1. The score makes room for it,
+    /// unless there is danger.
+    pub tuned: f32,
 }

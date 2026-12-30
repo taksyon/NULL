@@ -105,7 +105,7 @@ F sits down, F or Esc stands up. The lowest row of letters and the one with Q ar
 
 **Radios**, fourteen of them, from the noodle kitchen to the terrace of the penthouse
 
-F turns the dial: four stations, then off. A radio you have touched is loud. Within six metres of it nobody hears your steps, and guards come to switch it off. An EMP round silences it.
+F turns the dial: four stations, then off. A radio you have touched is loud. Within six metres of it nobody hears your steps, and guards come to switch it off. An EMP round silences it. Close to one, the music of the city steps back.
 
 **MOTH**, an arcade machine in the covered arcade on Market Row
 
@@ -250,7 +250,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 809 tests, among them whole missions with real key presses. 27 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
+| `dev/test` | 810 tests, among them whole missions with real key presses. 27 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
 | `dev/play "alone, guard 2, V, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |

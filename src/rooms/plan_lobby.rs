@@ -342,7 +342,7 @@ fn security(l: &mut Level) {
 
 fn cafe(l: &mut Level) {
     put(l, Y0, &[
-        (Coffee, 10.5, -57.1, S), (Teaset, 16.45, -56.7, 95.), (Register, 16.4, -55.15, W), (Food, 16.45, -55.85, 80.), (Boombox, 16.5, -52.95, W),
+        (Coffee, 10.5, -57.1, S), (Teaset, 16.45, -56.7, 95.), (Register, 16.4, -55.15, W), (Food, 16.45, -55.85, 80.), (Boombox, 16.5, -53.1, W),
         (Crate, 17.5, -54.1, E), (Crate, 17.5, -54.1, 84.), (Crate, 17.5, -53.4, 95.), (Thermos, 12.25, -53.2, 70.), (Thermos, 15.3, -49.32, 0.),
         (Notebook, 11.85, -52.8, 100.), (Laptop, 15.0, -49.0, W), (Wetfloor, 13.6, -55.6, 70.),
         (SlimBin, 9.45, -48.3, E), (SlimBin, 9.45, -47.6, E), (OfficeTree, 17.3, -46.9, 200.), (ServiceCartB, 12.75, -57.3, 88.),

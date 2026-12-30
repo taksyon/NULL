@@ -50,7 +50,7 @@ void main(){
     }
     float size=at.z,seed=floor(how.x+.5),wide=floor(at.w+.5);
     vec2 cell=at.xy/size;
-    // It rises by whole squares, thirty times a second. The calm version glides.
+    // It rises by whole squares, sixty times a second. The calm version glides.
     float up=beat.x*how.y/size;
     if(beat.y<.5)up=floor(up);
     cell.y-=up;

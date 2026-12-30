@@ -110,6 +110,15 @@ impl Game {
     pub fn drowned(&self, p: V) -> bool {
         self.radios.iter().enumerate().any(|(i, r)| r.blares() && (heart(i) - p).len() < COVERS)
     }
+    /// How much the nearest radio fills the place around an ear, 0 to 1.
+    pub fn radio_fills(&self, ear: V) -> f32 {
+        let near = |(i, r): (usize, &Radio)| {
+            let far = (heart(i) - ear).len();
+            let reach = if r.loud { 9. } else { 4.5 };
+            if far > reach { 0. } else { r.volume().0.min(0.5) * 2. * ((reach - far) / (reach * 0.55)).min(1.) * (1. - 0.8 * self.muffle(ear, heart(i))) }
+        };
+        self.radios.iter().enumerate().map(near).fold(0., f32::max)
+    }
     /// An EMP round close by: silence.
     pub fn silence_radios(&mut self, p: V, reach: f32) {
         for i in 0..self.radios.len() {
@@ -270,6 +279,18 @@ mod tests {
             }
         }
         assert!(came >= 5, "only {came} were switched off");
+    }
+
+    #[test]
+    fn the_soundtrack_makes_room_only_close_to_a_radio_that_plays() {
+        let mut g = Game::new();
+        let i = sets().iter().position(|s| s.p.1 > 20.).unwrap();
+        g.radios[i] = Radio { station: Some(1), loud: true, since: 9., lull: 0., nags: 0, hand: 0. };
+        let ear = heart(i) + Y * 1.2;
+        assert!(g.radio_fills(ear) > 0.9);
+        assert_eq!(g.radio_fills(ear + Y * 30.), 0.);
+        g.radios[i].station = None;
+        assert_eq!(g.radio_fills(ear), 0.);
     }
 
     #[test]

@@ -14,7 +14,7 @@
 //! | midair               | is thin, and trickles away below: nothing will carry the feet   |
 //! | not enough Flux      | there is none, only the red X                                   |
 //!
-//! It moves like data and not like smoke: in whole squares, thirty times a second, in columns
+//! It moves like data and not like smoke: in whole squares, sixty times a second, in columns
 //! that each have a pace of their own. mist.frag decides which squares are lit. When the
 //! signal breaks through (cipher.rs), the mist surges and a [`filament`] as thin as a hair jumps from
 //! square to square, for a picture or three.
@@ -205,7 +205,7 @@ fn columns(bed: Bed, feet: V, side: V, size: f32, few: bool) -> Vec<Column> {
             let pink = 0.5 + 0.42 * (across * 1.8).clamp(-1., 1.);
             c.hue = if luck(91) < 0.05 { 1. } else if luck(92) < pink { 2. } else { 0. };
             // Most are quick, some are in a hurry.
-            c.pace = (if haze { 0.5 } else { 0.8 }) + 2.4 * luck(93).powf(1.6);
+            c.pace = (if haze { 0.6 } else { 1.0 }) + 3.0 * luck(93).powf(1.6);
             (c.seed, c.grain) = (seed + 1, if haze { HAZE } else if c.wide < 3 && luck(94) < 0.4 { DUST } else { 1. });
             all.push(c);
         }
@@ -312,8 +312,9 @@ impl Mist {
     unsafe fn begin(&self, m: &Mood) {
         glUseProgram(self.program);
         let at = |name: &[u8]| glGetUniformLocation(self.program, name.as_ptr());
-        // In whole steps, thirty a second.
-        let clock = if m.calm { m.clock * 0.09 } else { (m.clock * 30.).floor() / 30. };
+        // In whole steps, sixty a second. With thirty the quick ones skipped five squares at a time, and
+        // that looked like flickering rather than like rising.
+        let clock = if m.calm { m.clock * 0.09 } else { (m.clock * 60.).floor() / 60. };
         glUniform4f(at(b"beat\0"), clock, m.calm as u8 as f32, m.plain as u8 as f32, m.surge);
         glUniform2f(at(b"dot_\0"), 1. / m.size.0 as f32, 1. / m.size.1 as f32);
         bind(m.behind);

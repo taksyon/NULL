@@ -192,6 +192,7 @@ impl Game {
             hums,
             arc: (self.arc.on > 0. && !paused).then(|| (self.arc.on, self.arc.at, self.muffle(ear, self.arc.at))),
             piano: ((ear - piano::HEART).len() < 16. && ear.1 > piano::FOOT.1).then_some(self.piano.seated && !paused),
+            tuned: self.radio_fills(ear),
             rush: if paused { 0. } else { self.rush() },
             winch: if paused { None } else { self.winch_runs() },
             mist: if paused || self.energy < self.glitch_cost() { 0. } else { self.cipher.heard() },

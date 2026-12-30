@@ -216,7 +216,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `storeys.rs` 109: Leaves out furniture and walls on other floors of the tower, when the floor in between hides them
 - `screens.rs` 134: Which things stand behind the walls and floors of the tower, so that nobody has to draw them
 - `meter.rs` 136: A stopwatch for the parts of a picture, only used while measuring (--benchmark with --profile-passes, or --tour with --meter)
-- `hud.rs` 1141: Everything drawn flat on top of the 3D picture: status bars, markers, prompts, documents and menus
+- `hud.rs` 1145: Everything drawn flat on top of the 3D picture: status bars, markers, prompts, documents and menus
 - `concert.rs` 60: What the display shows at the grand piano: one quiet line of help, and on the keys the names of the computer's keys that play them
 - `callout.rs` 142: The words beside the crosshair while a Glitch is aimed: how far it goes, and what is special about the place where it ends
 - `letters.rs` 145: Text on the flat overlay, in a real typeface at any size
@@ -252,7 +252,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `nightmare.rs` 629: Glitch, as the whole screen sees it: the picture falls apart into data and is put together again at the other end
 - `marker.rs` 1001: The Glitch marker: what one has to know about the place where a jump would end
 - `cipher.rs` 367: Keeps time for the mist at the target of a Glitch: a signal that nobody can decrypt
-- `mist.rs` 717: The mist at the target of a Glitch: the player, already on the way there, and nobody can read them yet
+- `mist.rs` 718: The mist at the target of a Glitch: the player, already on the way there, and nobody can read them yet
 - `fault.rs` 168: What is broken about the Glitch marker right now: which parts are off their place, how far apart the colours are, and where the shards fly
 - `sights.rs` 285: Draws what hijacked cameras (scan.rs) and trackers show through walls: people as a scan with their bones inside, machines as a wire frame, a mark tow…
 - `feed.rs` 249: Words and numbers about cameras: the small count beside the status bars while hijacked cameras watch for the player, distances of people behind walls…
@@ -300,12 +300,12 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Sound
 
-- `audio.rs` 424: Everything the player hears
-- `listen.rs` 344: Describes the player's surroundings to the sound system, once per frame
+- `audio.rs` 427: Everything the player hears
+- `listen.rs` 345: Describes the player's surroundings to the sound system, once per frame
 - `audio/bank.rs` 144: The recordings, built into the executable
 - `audio/cues.rs` 336: What each game event sounds like
 - `audio/voice.rs` 195: One playing recording, and how it is placed around the listener
-- `audio/mixer.rs` 327: Brings every source together and shapes the final output
+- `audio/mixer.rs` 329: Brings every source together and shapes the final output
 - `audio/dsp.rs` 181: Small signal-processing parts shared by the rest of the audio code
 - `audio/reverb.rs` 105: Echoes of the space the player is standing in
 - `audio/beds.rs` 479: Continuous sound of the surroundings: weather, city, building and machines
@@ -356,7 +356,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `oculus.rs` 107: The picture of the lens in the mask: glass that swings in front of the eye, a ring of metal around it, and an iris that breathes when the wheel turns
 - `optic.rs` 373: The lens in the mask: hold USE and turn the wheel to look closer, up to eight times
 - `pace.rs` 254: How many pixels are drawn, so that the picture stays fluent: the options RESOLUTION and AUTO
-- `radio.rs` 289: The radios of the city: turning the dial, what a loud one covers up, and who comes to switch it off
+- `radio.rs` 310: The radios of the city: turning the dial, what a loud one covers up, and who comes to switch it off
 - `rooms/dial.rs` 56: The lit scale of a radio that is on, and the pointer that slides to the next station
 - `rooms/tube.rs` 109: What the two arcade machines show: the picture of MOTH, dot by dot, on a tube with a dark mask
 - `slots.rs` 157: Which picture sits where on the graphics card: the only place that gives out the numbers

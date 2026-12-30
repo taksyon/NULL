@@ -527,7 +527,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
             plate(x, 505., &set.keys.spell(&g.msg), 2., WHITE);
         }
         if set.subtitles {
-            subtitles(g, x);
+            subtitles(g, x, SPEECH);
         }
         feed::count(g);
         status(g);
@@ -552,10 +552,12 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
             plate(x, 676., &set.keys.spell(if g.cabinet.moth.running() { "[FORWARD] [LEFT] [BACK] [RIGHT]  /  FLY      [JUMP]  /  FOLD WINGS      [USE]  /  LET GO" } else { "[JUMP]  /  START      [USE]  /  LET GO" }), 1.5, 0xa9c6d4);
         }
         if g.timer > 0. {
-            plate(x, 640., &set.keys.spell(&g.msg), 2., WHITE);
+            // Up on the head of the machine, where it covers nothing of the flight.
+            plate(x, 40., &set.keys.spell(&g.msg), 2., WHITE);
         }
         if set.subtitles {
-            subtitles(g, x);
+            // Under the machine's own screen, just above the keys.
+            subtitles(g, x, 656.);
         }
         return;
     }
@@ -661,7 +663,7 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     }
     hints(g, lens);
     if set.subtitles {
-        subtitles(g, x);
+        subtitles(g, x, SPEECH);
     }
 
     briefing::card(g, set, width);
@@ -901,8 +903,11 @@ unsafe fn powers(g: &Game, set: &Settings, coming: Option<(i32, f32)>, middle: f
     }
 }
 
-/// What people nearby are saying. The newest line is at the bottom.
-unsafe fn subtitles(g: &Game, x: f32) {
+/// Where the subtitles end as a rule: above the names of the thumb buttons, see `powers`.
+pub const SPEECH: f32 = 628.;
+
+/// What people nearby are saying. The newest line is at the bottom, which is where `end` is.
+unsafe fn subtitles(g: &Game, x: f32, end: f32) {
     // The room between the status boxes in the corners.
     const WIDTH: f32 = 600.;
     const SIZE: f32 = 1.9;
@@ -927,8 +932,7 @@ unsafe fn subtitles(g: &Game, x: f32) {
         }
         rows.push((row, c));
     }
-    // Above the names of the thumb buttons, see `powers`.
-    let top = 628. - rows.len() as f32 * 23.;
+    let top = end - rows.len() as f32 * 23.;
     for (i, (row, c)) in rows.iter().enumerate() {
         let (row, y) = (row.trim_end(), top + i as f32 * 23.);
         let w = measure(row, SIZE);

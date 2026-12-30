@@ -55,6 +55,6 @@ pub(super) unsafe fn draw(g: &Game, set: &Settings, lens: &Lens) {
         rect(x - 60., 678., 120., 2., GOLD, 0.8);
     }
     if set.subtitles {
-        subtitles(g, x);
+        subtitles(g, x, SPEECH);
     }
 }

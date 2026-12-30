@@ -237,9 +237,11 @@ impl Mixer {
             self.piano.touch(Touch::Off);
         }
         self.effects.aim(effects.clamp(0., 1.), 0.04, frames);
+        // Two tunes at once are none. But whoever is being hunted has to hear that in the music.
+        let aside = 1. - 0.88 * scene.tuned.clamp(0., 1.) * (1. - scene.tension * 2.5).clamp(0., 1.);
         self.music.aim(
-            music.clamp(0., 1.) * if scene.paused { 0.55 } else { 1. } * if playing { 0.06 } else { 1. },
-            if playing { 0.5 } else { 0.15 },
+            music.clamp(0., 1.) * if scene.paused { 0.55 } else { 1. } * if playing { 0.06 } else { aside },
+            if playing || scene.tuned > 0. { 0.5 } else { 0.15 },
             frames,
         );
         self.duck
