@@ -19,7 +19,7 @@ The mission can be played from the street to the roof and back. The sixth playte
 - Guards may catch somebody who runs more often than before: 57 instead of 50 % in random walks. The comparison is not clean, because the guards walk other ways now, too.
 - Two of five falling claws catch something in a test all over the town, the others hang over a drop and come home. The sign says which it will be.
 - At the lens, everything that waits for USE to come up has a list in `waits` of `src/optic.rs`.
-- The strings of the piano do not visibly vibrate, and no hands are shown on its keys.
+- The strings of the piano do not visibly vibrate. Tried: from the seat the music stand and the dampers hide it even at twice the true width. No hands are shown on the keys.
 - Up close at eight times, raindrops near the eye are thick streaks.
 - The left hand is out of the picture for most of a cut.
 - A drop kill on somebody behind you turns the view by half a circle, up to 740 degrees a second.
