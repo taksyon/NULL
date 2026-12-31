@@ -34,11 +34,15 @@
 //!
 //! The flow of one frame: `render::run` collects input, calls `Game::advance`,
 //! which runs as many fixed 1/120 s `tick`s as needed, and then draws the result.
+// No black console window behind the game on Windows.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 use std::{collections::HashMap, time::Instant};
 
 // `data!` must be defined before the modules that use it.
 #[macro_use]
 mod store;
+#[cfg(windows)]
+mod windows;
 mod storm;
 use store::Store;
 mod math;
@@ -862,6 +866,8 @@ impl Store for Cue {
 }
 
 fn main() {
+    #[cfg(windows)]
+    windows::tell_about_crashes();
     render::run()
 }
 

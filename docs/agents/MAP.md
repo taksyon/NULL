@@ -5,11 +5,11 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Start here
 
-- `main.rs` 881: NULL
+- `main.rs` 887: NULL
 - `game.rs` 945: One simulation step, and everything the player's own body does
 - `store.rs` 272: Every simulation type declares its layout once through data!
 - `math.rs` 226: Vectors, axis-aligned solids and ray queries shared by every system
-- `settings.rs` 413: Player options and the files kept between sessions
+- `settings.rs` 418: Player options and the files kept between sessions
 - `keys.rs` 561: Which key does what
 - `tests.rs` 960: Rules of the game, checked without a window
 
@@ -191,11 +191,11 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `freight.rs` 281: The crates that Impulse throws about: planks on battens, iron on the corners, a rope to carry them by, and words sprayed on through a stencil
 - `slender.rs` 110: Thin things with as few corners as the eye needs: cables, rings, wires, rods
 - `neon.rs` 242: Neon signs: bent glass tubes, their glow on the wall behind, and lit letters
-- `assets.rs` 335: Offline asset formats produced by tools/pack_assets.py
+- `assets.rs` 339: Offline asset formats produced by tools/pack_assets.py
 
 ## Drawing a picture
 
-- `render.rs` 2598: The window, what the keys and the mouse do, and the order in which a picture is drawn
+- `render.rs` 2601: The window, what the keys and the mouse do, and the order in which a picture is drawn
 - `light.rs` 381: Full-quality scene targets
 - `hall.rs` 1381: Draws the headquarters, the streets around it and the undercity
 - `city.rs` 560: Puts the city around the platform together and draws it: towers, low roofs, bridges, struts, cables, and the motorways far below
@@ -378,7 +378,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `hideouts.rs` 127: Where a sleeper can be put away: a measurement of every storey of the tower
 - `honest.rs` 526: The mission played honestly by script: three ways from the street to Voss and out, and nobody is told to look away
 - `hooksign.rs` 154: The sign of the grapple beside the crosshair: does the claw reach that, and what comes of it?
-- `kept.rs` 344: The light worked out by bake.rs is kept on the disk, so that only the first start has to wait for it
+- `kept.rs` 348: The light worked out by bake.rs is kept on the disk, so that only the first start has to wait for it
 - `loading.rs` 259: From the start of the program to its first picture: the shaders go to the graphics driver all at once, and a quiet picture says how far everything is
 - `lowrift.rs` 131: Glitch in low quality: the picture falls apart into the same data as in FULL
 - `magnified.rs` 170: What the lens in the mask writes on the picture: the crosshair of the launcher in its middle, how many metres away that is, which round is loaded, ho…
@@ -411,6 +411,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `tread.rs` 823: How everybody walks: a manner of their own, feet that stay where they came down, hips that follow the head
 - `trigger.rs` 324: The trigger of the launcher is a fist: the arm is thrust at the target, and the round leaves at the moment the hand closes
 - `vigil.rs` 560: What makes guards more than walking eyes: they look up while they search, they cover each other's backs, and they wonder about things that were not b…
+- `windows.rs` 84: Windows: the drawing functions are fetched by name once the window is there, the better of two graphics cards is asked for, and a crash leaves a note…
 - `wrists.rs` 136: Where every part of the player's arms was a picture ago, so that they stay sharp in motion
 
 ## Shaders (GLSL 1.20)

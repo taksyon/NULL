@@ -14,6 +14,10 @@ fn root() -> PathBuf {
             return local;
         }
     }
+    // A build that is handed to others must not carry the folder it was made in.
+    #[cfg(windows)]
+    return PathBuf::from("assets/packed");
+    #[cfg(not(windows))]
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/packed")
 }
 type Fetched = Mutex<BTreeMap<String, JoinHandle<std::io::Result<Vec<u8>>>>>;

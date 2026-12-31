@@ -158,6 +158,10 @@ impl Kept {
 fn folder() -> Option<PathBuf> {
     // A path that is not absolute has to be ignored, says the standard.
     let of = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    #[cfg(windows)]
+    if let Some(p) = of("LOCALAPPDATA") {
+        return Some(p.join("NULL").join("cache"));
+    }
     of("XDG_CACHE_HOME").or_else(|| of("HOME").map(|h| h.join(".cache"))).map(|p| p.join("null"))
 }
 fn name(key: u64) -> String {

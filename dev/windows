@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# windows: build the game for Windows and put everything a player needs into one zip,
+# target/NULL-windows.zip. Unpack anywhere, start NULL.exe. About a minute plus the packing.
+#   dev/windows          program and zip
+#   dev/windows -n       only the program, target/NULL-windows/NULL.exe (to try with Wine)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$PWD/target/NULL-windows
+nix-shell shell-windows.nix --run "cargo build --release --offline --target x86_64-pc-windows-gnu --target-dir target/windows 2>&1 | grep -E '^(warning|error)|^ +-->|^ *= |Finished'" 2> >(grep -v 'evaluation warning' >&2)
+rm -rf "$out" "$out.zip"
+mkdir -p "$out/assets/packed"
+cp target/windows/x86_64-pc-windows-gnu/release/null.exe "$out/NULL.exe"
+cp assets/windows/SDL2.dll "$out/"
+cp -r assets/licenses "$out/licenses"
+cp assets/windows/README-SDL.txt "$out/licenses/"
+cat > "$out/README.txt" <<'T'
+NULL, a playtest build for Windows (64 bit)
+
+Start NULL.exe. Nothing is installed; delete the folder to get rid of it.
+Windows may warn about an unknown publisher: "More info", then "Run anyway".
+
+It needs a graphics card with a current driver (OpenGL 3 or newer). If the picture is slow,
+set QUALITY to LOW in the options (ESC). The keys are shown at the start and under ESC.
+
+If it stops, null-log.txt beside the program says why. Saves and options are kept in
+%APPDATA%\NULL.
+
+Source: https://github.com/taksyon/NULL   Credits for models, textures and fonts: licenses\
+T
+sed -i 's/$/\r/' "$out/README.txt"
+[ "${1:-}" = -n ] && { echo "$out/NULL.exe"; exit 0; }
+# Exactly the files of the published list, so nothing else that lies in the folder travels along.
+files=$(cut -c67- assets/packed.sha256)
+for f in $files; do cp -L "assets/packed/$f" "$out/assets/packed/"; done
+(cd "$out/assets/packed" && sha256sum --quiet -c "$OLDPWD/assets/packed.sha256")
+# Names, paths and addresses of whoever built it have no business in there.
+words=$(git rev-parse --path-format=absolute --git-common-dir)/private-words
+if [ -s "$words" ] && LC_ALL=C grep -a -i -l -E -f "$words" "$out/NULL.exe" "$out/README.txt"; then echo "STOP: private words in these files"; exit 1; fi
+(cd target && nix-shell ../shell-windows.nix --run "zip -q -r -6 NULL-windows.zip NULL-windows" 2> >(grep -v 'evaluation warning' >&2))
+echo "$out.zip: $(($(stat -c %s "$out.zip") / 1000000)) MB"

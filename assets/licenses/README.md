@@ -470,3 +470,7 @@ Asphalt, slabs, iron lids, grates, damage and leaves in `packed/street.ngd` (`to
 ## Goods in the shops
 
 Fruit, pots, radios, tools, tins, bins and paper on the counters and stalls (the `street_*` models in `assets/extras/street.json`) are arranged by `tools/goods.py`. The seventy things in these heaps are models from [Poly Haven](https://polyhaven.com), all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); their names stand in the script. Bowls, ladles, umbrellas, scales and everything printed are made by the script itself, with the typefaces of the neon signs, credited above. All names and texts are invented.
+
+## The window on Windows
+
+`assets/windows/SDL2.dll` is the official build of [SDL](https://libsdl.org) 2.32.10 for 64-bit Windows, by Sam Lantinga and the SDL contributors, under the [zlib licence](https://www.libsdl.org/license.php). It travels with the Windows build (`dev/windows`).

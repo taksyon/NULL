@@ -2111,6 +2111,9 @@ pub fn run() {
         );
         assert!(!win.is_null(), "{}", err());
         assert!(!SDL_GL_CreateContext(win).is_null(), "{}", err());
+        // Windows hands out most drawing functions only now (windows.rs).
+        #[cfg(windows)]
+        crate::windows::fetch();
         // The picture meanwhile must not wait for the screen.
         SDL_GL_SetSwapInterval(0);
         let offscreen = ["--benchmark", "--tour", "--cast", "--play", "--capture"].iter().any(|s| std::env::args().any(|a| a == *s));

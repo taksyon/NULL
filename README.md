@@ -41,6 +41,10 @@ The models and textures are too big for git. This fetches them from the [release
 
 Without these files the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how they are made from free sources.
 
+### Windows
+
+`dev/windows` builds the game for 64-bit Windows from Linux and packs the program, SDL2 and all models into `target/NULL-windows.zip` (about 920 MB). Unpack it anywhere and start `NULL.exe`. So far this build has only been run with Wine, not on a real Windows machine.
+
 ## Controls
 
 Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade screen also work with the mouse. FIELD OF VIEW is the first line of the options.

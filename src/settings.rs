@@ -262,6 +262,11 @@ fn folder() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("XDG_CONFIG_HOME").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p).join("null"));
     }
+    // Windows has a folder of its own for what programs remember.
+    #[cfg(windows)]
+    if let Some(p) = std::env::var_os("APPDATA").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(p).join("NULL"));
+    }
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join(".config/null"))
 }
