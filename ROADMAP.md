@@ -27,7 +27,6 @@ The mission can be played from the street to the roof and back. After the eighth
 - Flashes of shots cast shadows now, but only explosions and fires are bright enough for one to notice. LOW and LIGHTNING / SOFT have none.
 - A shot just above the helmet of a guard who aims still counts, because rounds are tested against an upright box.
 - Impulse on a ladder has no gesture.
-- Somebody startled and hit within a few hundredths of a second has arms that jump, because `Motion` can mix only two poses.
 - Guards who work together recognise fewer of the random walks through the building than in the eighth build and take less health in them, but a hunt costs a little more in the scripted fights. Whether fights feel harder or easier is a question for the playtest.
 - Two of five falling claws catch something in a test all over the town, the others hang over a drop and come home. The sign says which it will be.
 - The strings of the piano do not visibly vibrate. Tried: from the seat the music stand and the dampers hide it even at twice the true width.

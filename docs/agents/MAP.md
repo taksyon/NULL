@@ -262,7 +262,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## People on screen
 
-- `actor.rs` 2710: Draws animated people
+- `actor.rs` 2746: Draws animated people
 - `thin.rs` 188: Coarser meshes for people and machines far away, worked out while the game starts
 - `roots.rs` 134: Hair that grows out of a head: which colour the scalp has below every strand
 - `squad.rs` 216: The guards as they really look: photographed uniforms with modelled armour, all in one file
@@ -270,12 +270,12 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `soles.rs` 153: Feet that step: somebody who turns on the spot lifts one foot after the other
 - `telephone.rs` 122: The telephone somebody reads while waiting: a slab of glass in the right hand, whose display lights the face above it
 - `worklight.rs` 101: The flashlight of a technician: a small lamp with its head at a right angle, clipped to the left side of the chest
-- `motion.rs` 432: What a character is doing, as plain data the simulation owns
+- `motion.rs` 456: What a character is doing, as plain data the simulation owns
 - `gait.rs` 181: Visual pose derived from resolved fixed-step movement
 - `skin.rs` 291: The patrol uniform uses the lower part of the imported walking rig
 - `armor.rs` 850: Hard armour and weapons for security characters
 - `throes.rs` 68: What a person shows of their last second, beyond where the joints are: fists, eyes, the lights of the armour, and the weapon or umbrella that slips o…
-- `hero.rs` 1583: NULL, the player: one skinned body for the third person and the shadow, and a pair of arms for the first person
+- `hero.rs` 1587: NULL, the player: one skinned body for the third person and the shadow, and a pair of arms for the first person
 - `poise.rs` 432: What the player's own body is doing, beyond the legs
 - `ownbody.rs` 300: The player's own body, as seen when looking down in first person
 - `machines.rs` 293: Surveillance cameras, sentry guns and drones as they really look: housings with screws, seams, cables, glass and years of weather on them

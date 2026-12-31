@@ -217,6 +217,8 @@ pub struct Motion {
     pub last_time: f32,
     /// 0 shows `last` only, 1 shows `act` only.
     pub blend: f32,
+    /// What else could be seen when `act` interrupted a fade. Only for the picture, not saved.
+    pub echo: Echo,
     /// Net metres walked forwards, negative when backing up.
     pub travel: f32,
     /// Smoothed ground speed in m/s.
@@ -263,6 +265,22 @@ pub struct Motion {
     pub tread: tread::Tread,
 }
 
+/// The third pose of an interrupted fade: `last` is mixed with it as they were mixed at that
+/// moment, so nothing jumps. It fades out together with `last`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Echo {
+    pub act: Act,
+    pub time: f32,
+    pub mood: u16,
+    /// How much of `last` there is in the mixture, like `Motion::blend`. 1 is all of it.
+    pub blend: f32,
+}
+impl Default for Echo {
+    fn default() -> Self {
+        Self { act: Act::default(), time: 0., mood: 0, blend: 1. }
+    }
+}
+
 impl Motion {
     /// Switch to an act. Repeating the current act does nothing, so callers can
     /// set it every step.
@@ -270,13 +288,18 @@ impl Motion {
         if act == self.act {
             return;
         }
-        // Interrupting a fade: only two poses can be mixed, so keep whichever is
-        // more visible right now. That limits any jump to half a fade.
+        // Interrupting a fade: whichever of the two is more visible right now becomes the
+        // pose to start from, and the other one its echo.
+        let ease = |t: f32| t * t * (3. - 2. * t);
         let mood = &mut self.life.mood;
         if self.blend >= 0.5 {
+            self.echo = Echo { act: self.last, time: self.last_time, mood: mood[1], blend: self.blend };
             self.last = self.act;
             self.last_time = self.time;
             mood[1] = mood[0];
+        } else if ease(self.blend) > (1. - ease(self.echo.blend)) * (1. - ease(self.blend)) {
+            // Unless there is an echo already of which one sees more.
+            self.echo = Echo { act: self.act, time: self.time, mood: mood[0], blend: 1. - self.blend };
         }
         mood[0] = mood[0].wrapping_mul(25173).wrapping_add(13849);
         self.act = act;
@@ -289,6 +312,7 @@ impl Motion {
     pub fn advance(&mut self, displacement: V, facing: V, dt: f32) {
         self.time += dt;
         self.last_time += dt;
+        self.echo.time += dt;
         if self.blown < 0. && self.blown + dt >= 0. {
             self.drill.jolted(self.blow, facing.0.atan2(facing.2));
         }

@@ -571,7 +571,11 @@ impl Hero {
         let bones = &self.clips.parents;
         let mut pose = self.act(lib, m.act, m.time, g);
         if m.blend < 1. {
-            pose = self.act(lib, m.last, m.last_time, g).mix(&pose, smooth(m.blend));
+            let mut before = self.act(lib, m.last, m.last_time, g);
+            if m.echo.blend < 1. {
+                before = self.act(lib, m.echo.act, m.echo.time, g).mix(&before, smooth(m.echo.blend));
+            }
+            pose = before.mix(&pose, smooth(m.blend));
         }
         if m.act == Act::Fall {
             return pose;

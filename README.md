@@ -260,7 +260,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 906 tests, among them whole missions with real key presses. 37 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 69 are skipped |
+| `dev/test` | 907 tests, among them whole missions with real key presses. 37 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 69 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
 | `dev/play "alone, guard 2, X, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |

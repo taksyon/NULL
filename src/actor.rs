@@ -630,7 +630,10 @@ impl Library {
         if m.blend >= 1. && arms.is_none() {
             return now;
         }
-        let before = self.act(m.last, m.last_time, m, cast, m.life.mood[1]);
+        let mut before = self.act(m.last, m.last_time, m, cast, m.life.mood[1]);
+        if m.echo.blend < 1. {
+            before = self.act(m.echo.act, m.echo.time, m, cast, m.echo.mood).mix(&before, smooth(m.echo.blend));
+        }
         let mut pose = before.mix(&now, smooth(m.blend));
         if let Some(t) = arms {
             for i in Bone::L_ARM..Bone::L_LEG {
@@ -1657,7 +1660,7 @@ pub(super) struct Cast {
 }
 
 /// Who stands where, and how: while all of this is the same, the pose is the same.
-type Stand = (Look, [Act; 2], motion::Life, [u32; 15], [u32; 17], crate::drill::Drill);
+type Stand = (Look, [Act; 3], motion::Life, [u32; 17], [u32; 17], crate::drill::Drill);
 
 /// Texture unit where steady.rs leaves the average of the last pictures.
 const BEFORE: i32 = steady::PAST_UNIT as i32;
@@ -1931,11 +1934,11 @@ impl Cast {
     /// The bones of somebody in this picture.
     fn posed(&self, look: Look, role: &Role, m: &Motion, p: V, facing: V) -> Palette {
         let numbers = [m.time, m.last_time, m.blend, m.cycle, m.heading, m.speed, m.trail, m.umbrella, m.cramp, m.blown];
-        let mut place = [0; 15];
-        for (to, from) in place.iter_mut().zip(numbers.into_iter().chain([p.0, p.1, p.2, facing.0, facing.2])) {
+        let mut place = [0; 17];
+        for (to, from) in place.iter_mut().zip(numbers.into_iter().chain([p.0, p.1, p.2, facing.0, facing.2, m.echo.time, m.echo.blend])) {
             *to = from.to_bits();
         }
-        let stand = (look, [m.act, m.last], m.life, place, m.tread.numbers(), m.drill);
+        let stand = (look, [m.act, m.last, m.echo.act], m.life, place, m.tread.numbers(), m.drill);
         if let Some((_, palette)) = self.poses.borrow().iter().find(|(s, _)| *s == stand) {
             return *palette;
         }
@@ -2249,6 +2252,39 @@ mod tests {
 
     pub(super) fn library() -> Library {
         Library::read(&assets::read("clips.nac")).unwrap()
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn whoever_is_interrupted_twice_goes_on_from_the_pose_he_is_in() {
+        let lib = library();
+        let role = role(Look::Guard);
+        let acts = [Act::Idle, Act::Walk, Act::Stagger, Act::Aim, Act::Cower, Act::Talk, Act::Work, Act::Run];
+        let step = |m: &mut Motion, seconds: f32| (0..(seconds / DT) as i32).for_each(|_| m.advance(O, Z, DT));
+        let mut worst = (0f32, String::new());
+        for a in acts {
+            for b in acts {
+                for c in acts {
+                    for wait in [0.02, 0.05, 0.09, 0.14] {
+                        let mut m = Motion { act: a, last: a, blend: 1., ..Motion::default() };
+                        step(&mut m, 0.5);
+                        m.set(b);
+                        step(&mut m, wait);
+                        let was = lib.posture(&m, &role);
+                        m.set(c);
+                        let is = lib.posture(&m, &role);
+                        for i in 0..BONES {
+                            let (p, q) = (was.turn[i], is.turn[i]);
+                            let same = [X, Y, Z].map(|v| (p.rotate(v) - q.rotate(v)).len()).into_iter().fold(0., f32::max);
+                            if same > worst.0 {
+                                worst = (same, format!("{a:?} {b:?} {c:?} after {wait} s, bone {i}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(worst.0 < 0.01, "{worst:?}");
     }
 
     /// Run a test with each avatar's file loaded.
