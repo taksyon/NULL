@@ -189,7 +189,9 @@ impl Game {
             let d = l.edge + l.ahead * 0.20 - self.eye() - Y * off.1;
             let down = (-d.1).atan2(d.dot(l.ahead).max(0.25)) + self.pitch;
             let hands = soft(l.w[0].max(l.w[1]));
-            n.up -= (down - 0.45).clamp(0., 0.32) * hands * (1. - 0.3 * soft(l.over));
+            // While the body goes over them they are almost under the chin, and the head
+            // bows a little deeper to keep them in sight until they let go.
+            n.up -= (down - 0.45).clamp(0., 0.32 + 0.13 * soft(l.over / 0.5)) * hands;
             let over = soft((l.up - 0.2) / 0.5) * (1. - soft((l.over - 0.1) / 0.9));
             n.roll += 0.060 * hard * over * settle;
         }
@@ -402,7 +404,7 @@ mod tests {
                 down[224] = (case < 2 && i >= 260) as u8;
                 g.tick(DT, &down);
                 let n = g.nod();
-                assert!(n.up.abs() < 0.36 && n.turn == 0. && n.roll.abs() < 0.12 && n.shift.len() < 0.45, "{case} {i}: {n:?}");
+                assert!(n.up.abs() < 0.46 && n.turn == 0. && n.roll.abs() < 0.12 && n.shift.len() < 0.45, "{case} {i}: {n:?}");
                 let jump = (n.up - last.up).abs().max((n.roll - last.roll).abs());
                 assert!(jump < 0.035 && (n.shift - last.shift).len() < 0.05, "{case} {i}: {last:?} {n:?}");
                 last = n;

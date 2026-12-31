@@ -21,6 +21,9 @@ use crate::poise;
 mod shove;
 #[path = "hem.rs"]
 mod hem;
+/// Keeps the sliding body out of the crate beside it.
+#[path = "aside.rs"]
+mod aside;
 #[path = "gloves.rs"]
 mod gloves;
 
@@ -733,6 +736,13 @@ impl Hero {
             swing_at(&mut bones, way, w * shot_share(&g.poise), g.poise.fired);
         }
         towed::body(g, world, &mut bones);
+        if g.slide > 0. {
+            // Lying back on one arm takes more room than the rules give (aside.rs).
+            let base = g.b.p + Y * g.motion.trail;
+            let joints: Vec<V> = bones.iter().map(|b| world.at - base + world.turn.rotate(b.at)).collect();
+            // Seconds of slide left: getting up, the body goes back without a jerk.
+            world.at = world.at + aside::shift(&hem::around(g, base), &joints) * (g.slide / 0.12).min(1.);
+        }
         for (slot, bone) in bones.iter().enumerate() {
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
         }
@@ -1079,8 +1089,9 @@ impl Cast {
     /// Draw the body posed by [`Cast::pose_player`].
     pub(in super::super) unsafe fn draw_player(&self, figure: &Figure, eye: V, shadow: bool) {
         let Some(hero) = &self.hero else { return };
-        match hero.arms.as_ref().and_then(|a| a.hands.as_ref()).filter(|_| !shadow && !figure.gloves.is_empty()) {
+        match hero.arms.as_ref().and_then(|a| a.hands.as_ref()).filter(|_| !figure.gloves.is_empty()) {
             // The hands with five fingers, and the old gloves out of the way (gloves.rs).
+            // The shadow is thrown by the same pair, or a spread hand would have a fist for one.
             Some(hands) => {
                 let mut palette = figure.palette;
                 gloves::fold(&hero.body.body.bind, &mut palette);

@@ -406,7 +406,9 @@ impl Game {
         let needed = !busy[RIGHT] && (hangs || rides || l.on && !l.done(RIGHT));
         let s = &mut self.climber.stow;
         // Whoever strikes from a ladder needs it at once.
-        *s = if needed { (*s + dt / 0.24).min(1.) } else { (*s - dt / if busy[RIGHT] { 0.09 } else { 0.34 }).max(0.) };
+        // After a ledge it is back quickly too, so that the picture is not empty of arms
+        // between the hand that pushed off and the one that holds the blade.
+        *s = if needed { (*s + dt / 0.24).min(1.) } else { (*s - dt / if busy[RIGHT] { 0.09 } else if l.tall > 0. { 0.16 } else { 0.34 }).max(0.) };
         if l.tall <= 0. {
             return;
         }
@@ -430,7 +432,7 @@ impl Game {
         }
         // The hands: up at once, and off again one after the other.
         for i in [LEFT, RIGHT] {
-            let off = l.done(i) || busy[i] || !l.on && l.over < 0.5;
+            let off = l.done(i) || busy[i] || !l.on && l.soon <= 0.;
             let to = if off { -1. / 0.17 } else { 1. / if l.soon > 0. { 0.14 } else { 0.10 } };
             l.pace[i] += (to - l.pace[i]) * (dt * 60.).min(1.);
             let w = l.w[i] + l.pace[i] * dt;
@@ -615,7 +617,13 @@ impl Game {
         let far = if l.high() { 0.07 + 0.13 * over + 0.26 * soft(crawl) } else { 0.27 };
         let inside = far.min(l.deep * 0.4);
         let hop = Y * (0.07 * hump(crawl, 0., 1.) * (inside / far));
-        let at = l.edge + side * aside + l.ahead * (inside * press) + raised + hop;
+        // The body then goes over the hands, and they would end up under the chest where
+        // no eye can follow. So they push off and stay ahead of it, a little above the
+        // surface, until they let go.
+        let push = soft((l.over - 0.12) / 0.5);
+        let lead = (self.b.p - l.edge).dot(l.ahead) + 0.46;
+        let ahead = (inside * press).max(lead * push);
+        let at = l.edge + side * aside + l.ahead * ahead + raised + hop + Y * (0.20 * push);
         let hang = tip(l.ahead, Y, 1.40);
         let lean = tip(l.ahead, side * -1., 0.25 + 0.80 * over);
         let fingers = (hang * (1. - press) + lean * press).unit();
@@ -695,9 +703,9 @@ impl Ledge {
         if hand == RIGHT && !self.high() {
             return true;
         }
-        // The right hand has pushed as far as it can once the hips are over the edge. The
-        // left one lies farther in and stays until the body has caught up with it.
-        self.over > if hand == LEFT { 0.62 } else { 0.40 }
+        // Both press down until the body is nearly over: letting go earlier left a moment
+        // with no arms in the picture at all. The left one lies farther in and goes last.
+        self.over > if hand == LEFT { 0.90 } else { 0.72 }
     }
 }
 
@@ -830,7 +838,8 @@ mod tests {
                 time += DT;
                 // The old speeds: 5 m/s up, then 4 m/s across.
                 held = (goal.1 - from.1) / 5. + (goal - from).flat().len() / 4.;
-                for grip in [LEFT, RIGHT].into_iter().filter_map(|hand| g.grips(hand)[1]) {
+                // Once the body goes over them they have pushed off (the test below).
+                for grip in [LEFT, RIGHT].into_iter().filter_map(|hand| g.grips(hand)[1]).filter(|_| g.ledge.over < 0.12) {
                     let in_there = 24. - grip.at.2;
                     assert!((-0.02..0.08).contains(&(grip.at.1 - top)) && (-0.01..0.48).contains(&in_there), "{top}: {:?}", grip.at);
                 }
@@ -839,6 +848,34 @@ mod tests {
             assert!(time < held * 1.15 + 2. * DT, "{top}: {time} s instead of {held} s");
             assert_eq!(groans, (top - soles > 0.62) as usize, "{top}");
             assert!(g.ledge.tall == 0. && g.climber.stow == 0.);
+        }
+    }
+
+    #[test]
+    fn the_hands_stay_ahead_of_the_body_until_it_is_over_the_ledge() {
+        for (top, soles) in [(1.7, 0.1), (2.2, 0.5), (2.8, 1.)] {
+            let mut g = arena();
+            g.guards.truncate(1);
+            g.b = body(V(0., soles, 24.5));
+            (g.yaw, g.pitch) = (0., 0.);
+            g.w.push(Block::new(V(0., top * 0.5, 20.), V(4., top * 0.5, 4.)));
+            let mut seen = 0;
+            for _ in 0..240 {
+                tick(&mut g, if seen == 0 { &[W, SPACE] } else { &[] });
+                if g.mantle.is_none() {
+                    continue;
+                }
+                seen += 1;
+                // Not one moment of the climb without a hand that holds, and none with a
+                // hand under the chest or behind the back, where the eyes cannot follow.
+                let held: Vec<Grip> = [LEFT, RIGHT].into_iter().filter_map(|hand| g.grips(hand)[1]).filter(|grip| grip.w > 0.5).collect();
+                assert!(seen < 12 || !held.is_empty(), "{top}: no hand on it after {seen} steps");
+                for grip in held {
+                    let ahead = g.b.p.2 - grip.at.2;
+                    assert!(ahead > 0.2 && grip.at.1 - top < 0.21, "{top}: {:?} with the body at {:?}", grip.at, g.b.p);
+                }
+            }
+            assert!(seen > 20, "{top}: never climbed");
         }
     }
 

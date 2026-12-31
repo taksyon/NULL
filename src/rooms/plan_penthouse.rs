@@ -82,9 +82,26 @@ pub const SHELTER: (V, V) = (V(-10.2, 27.32, -65.65), V(-6.9, 27.38, -64.15));
 /// Red lamps that tell aircraft where the building ends.
 pub const BEACONS: [V; 4] = [V(-17.55, 26.32, -34.1), V(17.55, 26.32, -34.1), V(17.55, 26.32, -69.55), V(-11.55, 26.32, -69.55)];
 
+/// On top of the house (look_rooftop.rs): a cooling unit and the fan on it, a hatch, and a tray
+/// of cables from the unit to the mast, low enough to step over.
+pub const TOP_ROOF: [(V, V); 6] = [
+    (V(-7.4, 30., -55.6), V(-5.6, 31.12, -54.5)), (V(-7.35, 31.12, -55.5), V(-6.45, 31.29, -54.6)),
+    (V(4.6, 30., -50.9), V(5.6, 30.32, -49.9)),
+    (V(-6.2, 30., -58.45), V(8.1, 30.2, -58.15)), (V(-6.2, 30., -58.15), V(-5.9, 30.2, -55.6)), (V(7.8, 30., -60.3), V(8.1, 30.2, -58.45)),
+];
+/// The lamp on the short side of that unit.
+pub const TOP_LAMP: V = V(-5.5, 30.8, -55.05);
+
 /// Machines, shafts and poles: cover for whoever comes over the edge.
 fn roof(l: &mut Level) {
     use Kind::*;
+    for (low, high) in TOP_ROOF {
+        l.solid(Fitting, low, high);
+    }
+    // It lights the felt around the unit and nothing below the roof.
+    glow(l, TOP_LAMP + X * 0.08, 0xffc890, 4.2, 0.24, [-11.2, 11.2, -64.2, -41.8]);
+    let lamp = l.lamps.last_mut().unwrap();
+    (lamp.min.1, lamp.max.1) = (30., 32.5);
     for (low, high) in DUCTS {
         l.solid(Fitting, low, high);
         // The piece that comes out of the machine.

@@ -185,8 +185,9 @@ pub const STATION: &[(Kind, V, V)] = {
         (Concrete, V(EDGE - 0.3, -2.4, 0.7), V(-19., -2., TUNNEL.1)),
         (Concrete, V(EDGE - 0.3, TRACKBED, TUNNEL.1), V(-19., -2., TUNNEL.1 + 0.4)),
         (Concrete, V(BORE.0, TRACKBED, 9.7), V(BORE.1, y - 0.3, TUNNEL.1)),
-        // Plates of the vault lie on the upper half. Nobody gets below them.
-        (Concrete, V(BORE.0, TRACKBED, 10.6), V(BORE.1, -2., TUNNEL.1)),
+        // Plates of the vault lie on the upper half. Nobody gets below them, and nobody gets close
+        // enough to have the eyes in the plates, lumps and bent rails that stick out of the slope.
+        (Concrete, V(BORE.0, TRACKBED, 9.95), V(BORE.1, -2., TUNNEL.1)),
         // It carries the end of the girder along the platform, over the foot of the stairs.
         (Beam, YOKE.0, YOKE.1),
         // Two ticket machines and the kiosk.

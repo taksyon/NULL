@@ -839,7 +839,7 @@ impl Hall {
             let mut row = (Vec::new(), 0.);
             for i in list.into_iter().rev() {
                 let (low, high) = self.chunks[i].bounds;
-                let pale = farlines::opacity(lamps::gap(camera.eye, low, high));
+                let pale = farlines::opacity(lamps::gap(camera.eye, low, high), self.chunks[i].reach);
                 if pale > 0.02 {
                     glBlendColor(0., 0., 0., pale);
                     self.chunk(g, Some(i), &mut row);

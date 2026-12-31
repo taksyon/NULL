@@ -45,6 +45,9 @@ data! {
         broken: bool,
         /// How often the way to bind somebody has been explained.
         told: i32,
+        /// For the page after the mission: how many were ever bound, and how many woke by themselves.
+        tied: i32,
+        woke: i32,
     }
 }
 
@@ -85,6 +88,10 @@ impl Game {
     fn died(&self) -> bool {
         self.tally.kills + self.tally.civilians > 0
     }
+    /// What mercy has paid so far: credits and shards.
+    pub fn mercy_pay(&self) -> (i32, i32) {
+        STEPS.iter().take(self.mercy.paid).fold((0, 0), |a, s| (a.0 + s.1, a.1 + s.2))
+    }
     /// How much of its usual time the sleeper hold takes.
     pub fn mercy_grip(&self) -> f32 {
         if self.mercy.paid >= 2 && !self.died() { GRIP } else { 1. }
@@ -94,11 +101,14 @@ impl Game {
         let Some(n) = self.mercy.dozing.iter().position(|d| d.who == i) else { return };
         let way = self.guards[i].b.p - self.mercy.dozing[n].fell;
         if way.flat().len() < AWAY && way.1.abs() < 2. {
-            self.say(&format!("TOO CLOSE TO WHERE HE FELL   /   {AWAY} M AWAY HE CAN BE BOUND"));
+            // Nobody carries a tape measure: say how much is missing, not only how much it takes.
+            let more = (AWAY - way.flat().len()).ceil();
+            self.say(&format!("TOO CLOSE TO WHERE HE FELL   /   {more} M FARTHER AND HE CAN BE BOUND"));
             return;
         }
         self.mercy.dozing.remove(n);
         self.mercy.bound.push(i);
+        self.mercy.tied += 1;
         self.say("BOUND   /   HE STAYS DOWN UNTIL SOMEBODY FINDS HIM");
     }
     /// Once per step: doses wear off.
@@ -143,6 +153,7 @@ impl Game {
                 continue;
             }
             self.wake_up(j, here);
+            self.mercy.woke += 1;
             // He does not know who it was or where they went. He knows that it happened.
             if !self.guards[j].found {
                 self.tally.found += 1;
@@ -184,6 +195,7 @@ mod tests {
         assert!(!g.guards[1].sleep && g.guards[1].up(), "he sleeps on");
         assert_eq!((g.tally.alarms, g.tally.found, g.tally.spotted), (1, 1, 0));
         assert!(g.msg.contains("WOKE UP"), "{}", g.msg);
+        assert_eq!((g.mercy.woke, g.mercy.tied), (1, 0), "the page after the mission counts him");
     }
 
     #[test]
@@ -195,6 +207,7 @@ mod tests {
         assert!(g.msg.starts_with("BOUND"), "{}", g.msg);
         run(&mut g, DOSE + 5.);
         assert!(g.guards[1].sleep && g.tally.alarms == 0);
+        assert_eq!((g.mercy.woke, g.mercy.tied), (0, 1));
     }
 
     #[test]
@@ -203,7 +216,7 @@ mod tests {
         g.subdue(1);
         g.guards[1].b.p = V(2., 0., 0.);
         g.bind(1);
-        assert!(g.msg.starts_with("TOO CLOSE"), "{}", g.msg);
+        assert!(g.msg.starts_with("TOO CLOSE") && g.msg.contains("6 M FARTHER"), "{}", g.msg);
         run(&mut g, DOSE + 1.);
         assert!(!g.guards[1].sleep);
     }
@@ -265,6 +278,7 @@ mod tests {
             g.subdue(i);
         }
         assert_eq!((g.credits - before.0, g.shards - before.1), (225, 1));
+        assert_eq!(g.mercy_pay(), (225, 1));
         // Nothing after the last step.
         g.subdue(11);
         assert_eq!(g.credits - before.0, 225);

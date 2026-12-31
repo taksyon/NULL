@@ -19,7 +19,8 @@ const FIRST: f32 = 6.;
 pub const TIPS: [&str; 6] = [
     "STAFF DOOR   /   [GHOSTWIRE] OPENS IT WITHOUT A CARD",
     "CAMERA AHEAD   /   STAY OUT OF ITS VIEW, OR LOOK AT IT AND PRESS [GHOSTWIRE]",
-    "BEHIND SOMEBODY   /   [SUBDUE] PUTS TO SLEEP, [BLADE] KILLS",
+    // The prompt names the two keys already. This is what it does not say.
+    "BEHIND SOMEBODY   /   ASLEEP HE WAKES UNLESS CARRIED OFF. DEAD HE STAYS DEAD. ONLY MERCY PAYS",
     "TOO HIGH TO CLIMB   /   HOLD [AIM GLITCH], LOOK AT THE EDGE, LET GO",
     "A BODY IN THE OPEN GETS FOUND   /   [USE] LIFTS IT, [FIRE] THROWS IT",
     "ARMED GUARD AHEAD   /   HE SHOOTS STRANGERS. [CROUCH] AND GO ROUND, OR COME FROM BEHIND",
@@ -45,6 +46,11 @@ data! {
         quiet: f32,
         /// Seconds the player has stood in front of a wall that is too high.
         wall: f32,
+        /// The first camera of the mission that noticed the player: 0 none yet, its number plus one
+        /// while it makes up its mind, -1 once that is over.
+        lens: i32,
+        /// Whether the line about it has been on the display.
+        lens_told: bool,
     }
 }
 
@@ -55,7 +61,36 @@ impl Tips {
     }
 }
 
+/// The first camera that notices the player in a mission takes so many times longer to be sure.
+/// It looks at the street a few steps from where everybody starts, and two seconds are no warning
+/// for somebody who does not know yet what a camera does. Every later look is as quick as ever.
+pub const PATIENCE: f32 = 3.;
+
 impl Game {
+    /// How quickly camera `i` recognises the player, as a share of its usual speed (world.rs).
+    /// The first one says that it has noticed something, aloud and on the display.
+    pub fn first_lens(&mut self, i: usize, seen: bool) -> f32 {
+        let mark = i as i32 + 1;
+        if self.tips.lens == 0 && seen {
+            self.tips.lens = mark;
+            self.sounds.push(Cue::Chirp(self.cams[i].p));
+        }
+        if self.tips.lens != mark {
+            return 1.;
+        }
+        // The line waits for whatever the display is saying just now. The sound does not.
+        if !self.tips.lens_told && self.timer <= 0. {
+            self.tips.lens_told = true;
+            self.say("A CAMERA HAS NOTICED YOU   /   OUT OF ITS VIEW BEFORE IT IS SURE");
+        }
+        // Got away, or caught: either way the lesson is over.
+        let see = self.cams[i].see;
+        if see >= 1. || !seen && see <= 0. {
+            self.tips.lens = -1;
+            return 1.;
+        }
+        1. / PATIENCE
+    }
     /// Is anybody after the player, or about to be? Then nobody reads.
     fn pressed_hard(&self) -> bool {
         self.alarm > 0.
@@ -129,6 +164,48 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Seconds until the camera over the street rings the alarm for somebody who stands in its view.
+    fn caught(g: &mut Game) -> f32 {
+        let from = g.clock;
+        g.b = body(V(0., 0.02, 14.));
+        while g.alarm <= 0. && g.clock - from < 30. {
+            crate::tests::run(g, 0.05);
+        }
+        g.clock - from
+    }
+    #[test]
+    fn the_first_camera_of_a_mission_warns_and_takes_its_time_and_the_second_look_is_as_quick_as_ever() {
+        let mut g = Game::new();
+        g.menu = false;
+        // Only the camera: the guards at the gate have a say of their own.
+        g.guards.truncate(1);
+        crate::tests::run(&mut g, 0.05);
+        g.b = body(V(0., 0.02, 14.));
+        crate::tests::run(&mut g, 0.1);
+        assert!(g.msg.starts_with("A CAMERA HAS NOTICED YOU"), "{}", g.msg);
+        let first = caught(&mut g);
+        // Away until it has forgotten, and into its view again.
+        g.b = body(V(0., 0.02, 40.));
+        g.alarm = 0.;
+        crate::tests::run(&mut g, 4.);
+        let second = caught(&mut g);
+        println!("first {first:.2} s, later {second:.2} s");
+        assert!(second > 1. && second < 2.5, "later {second}");
+        assert!((first / second - PATIENCE).abs() < 0.4, "first {first}, later {second}");
+    }
+    #[test]
+    fn whoever_steps_out_of_the_first_cameras_view_in_time_hears_no_alarm_and_has_used_up_the_warning() {
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        g.b = body(V(0., 0.02, 14.));
+        crate::tests::run(&mut g, 3.);
+        assert!(g.alarm <= 0. && g.tips.lens > 0, "three seconds were not enough: {}", g.msg);
+        g.b = body(V(0., 0.02, 40.));
+        crate::tests::run(&mut g, 8.);
+        assert_eq!((g.tips.lens, g.tally.alarms), (-1, 0));
+    }
     use crate::tests::{arena, run};
 
     /// A quiet plain late enough in the mission, with the player far from the sentry.

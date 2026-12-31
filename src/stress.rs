@@ -368,6 +368,27 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             plan.extend([(0.1, vec![LMB]), (long, vec![]), (long, one), (long, two), (0.8, vec![])]);
             format!("line: {words}")
         }
+        32..=35 => {
+            // Somebody asleep at the player's feet whose dose is nearly over (mercy.rs), or who is bound
+            // already. Picked up, carried, thrown or left alone: he may wake at any moment of that.
+            let Some(i) = close(g, &|b| b.up() && b.hostile() && !b.boss && b.role != Role::Hunter) else { return "nobody".into() };
+            let f = g.dir().flat().unit();
+            let there = [f, f * -1., g.right(), g.right() * -1.].map(|d| here + d * 1.1).into_iter().find(|p| free(*p));
+            let Some(there) = there.filter(|_| g.carry.is_none() && g.grab.is_none() && g.finish.is_none() && g.b.ground) else { return "no room".into() };
+            g.guards[i].b.p = there;
+            g.subdue(i);
+            look_at(g, there + Y * 0.1);
+            let bound = what >= 34;
+            if bound {
+                g.mercy.dozing.retain(|d| d.who != i);
+                g.mercy.bound.push(i);
+            } else if let Some(d) = g.mercy.dozing.iter_mut().find(|d| d.who == i) {
+                d.left = 0.2 + luck.share() * 4.;
+            }
+            let then = [key('F'), key('F'), LMB, BLADE, SPACE][luck.next(5)];
+            plan.extend([(long * 2., vec![]), (0.1, vec![key('F')]), (long, vec![]), (long * 2., vec![key('W')]), (0.1, vec![then]), (1.5, vec![])]);
+            format!("{} {i}", if bound { "bound" } else { "waking" })
+        }
         30 | 31 => {
             // A few guards who know of each other and of the player (teamwork.rs), and one of them falls.
             let mut all: Vec<usize> = (1..g.guards.len()).filter(|&i| g.teams_up(i)).collect();
@@ -483,7 +504,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 held.retain(|k| !(*k == LMB || *k == RMB || *k == MMB));
             }
             let mut said = String::new();
-            match luck.next(72) {
+            match luck.next(76) {
                 k @ 40.. => {
                     held.clear();
                     said = prepare(&mut r.g, k - 40, &mut luck, &mut plan);
@@ -697,7 +718,7 @@ fn saves_in_the_middle_of_everything() {
                     }
                     let mut now = busy(g);
                     now.extend(g.limps.iter().filter(|l| !l.still || l.rise > 0.).map(|l| if l.rise > 0. { "getting up".to_string() } else { "limp".to_string() }).take(1));
-                    for (on, what) in [(g.cabinet.held, "at the machine"), (g.breaks.iter().any(|b| g.clock - b.when < 3.), "falling glass"), (g.plunge.armed.is_some(), "blade raised"), (g.climber.on.is_some(), "climbing"), (g.cloak > 0., "veil"), (g.slow > 0., "overclock"), (g.carry.is_some(), "carry"), (g.held.is_some(), "bottle"), (g.remote.is_some(), "camera"), (g.arc.on > 0., "arc on"), (g.plunge.cut > 0. && g.plunge.cut < 1., "falling cut")] {
+                    for (on, what) in [(g.cabinet.held, "at the machine"), (g.breaks.iter().any(|b| g.clock - b.when < 3.), "falling glass"), (g.plunge.armed.is_some(), "blade raised"), (g.climber.on.is_some(), "climbing"), (g.cloak > 0., "veil"), (g.slow > 0., "overclock"), (g.carry.is_some(), "carry"), (g.held.is_some(), "bottle"), (g.remote.is_some(), "camera"), (g.arc.on > 0., "arc on"), (g.plunge.cut > 0. && g.plunge.cut < 1., "falling cut"), (g.mercy.dozing.iter().any(|d| d.left < 5.), "sleeper waking"), (!g.mercy.bound.is_empty(), "sleeper bound")] {
                         if on {
                             now.push(what.into());
                         }

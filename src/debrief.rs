@@ -15,6 +15,8 @@ use std::time::Instant;
 const SWIFT: f32 = 15. * 60.;
 /// One line after the other appears, so many seconds apart.
 const PACE: f32 = 0.09;
+/// From one line of numbers to the next. Ten of them have to fit above the keys.
+const STEP: f32 = 24.;
 
 /// Something one can be good at, or something there is to find.
 struct Mark {
@@ -140,7 +142,7 @@ fn marks() -> impl Iterator<Item = &'static Mark> {
 
 /// The room of the tower that was entered first, the power that was used most, and what became
 /// of the man on top.
-fn ways(g: &Game) -> [(&'static str, String); 3] {
+fn ways(g: &Game) -> [(&'static str, String); 4] {
     let first = g.tally.entry.and_then(|i| level().zones.get(i)).map_or("NOT AT ALL", |z| z.name);
     let names = ["GLITCH", "OVERCLOCK", "GHOSTWIRE", "IMPULSE", "BLACKOUT", "GRAPPLE"];
     let most = names.iter().zip(g.tally.casts).filter(|(_, n)| *n > 0).max_by_key(|(_, n)| *n);
@@ -149,7 +151,32 @@ fn ways(g: &Game) -> [(&'static str, String); 3] {
         Fate::Killed => "KILLED",
         Fate::Severed => "SEVERED",
     };
-    [("WAY INTO THE TOWER", first.into()), ("MOST USED", most.map_or("YOUR OWN HANDS".into(), |(name, n)| format!("{name}   {n} X"))), ("DIRECTOR VOSS", voss.into())]
+    [
+        ("WAY INTO THE TOWER", first.into()),
+        ("MOST USED", most.map_or("YOUR OWN HANDS".into(), |(name, n)| format!("{name}   {n} X"))),
+        ("MERCY PAID", paid(g.mercy_pay())),
+        ("DIRECTOR VOSS", voss.into()),
+    ]
+}
+
+/// What sparing people has earned, in words.
+fn paid((credits, shards): (i32, i32)) -> String {
+    match (credits, shards) {
+        (0, 0) => "NOTHING".into(),
+        (c, 0) => format!("{c} CREDITS"),
+        (c, n) => format!("{c} CREDITS   +{n} SHARD"),
+    }
+}
+
+/// Beside the number of people put to sleep: what became of them. Nothing when nothing did.
+fn sleepers(g: &Game) -> String {
+    let (tied, woke) = (g.mercy.tied, g.mercy.woke);
+    match (tied > 0, woke > 0) {
+        (true, true) => format!("{tied} BOUND   {woke} WOKE"),
+        (true, false) => format!("{tied} BOUND"),
+        (false, true) => format!("{woke} WOKE"),
+        (false, false) => String::new(),
+    }
 }
 
 /// What the verdict means, below it.
@@ -187,11 +214,15 @@ pub(super) unsafe fn draw(g: &Game, records: &Records, width: f32) {
         right(560., top - 18., "BEST", 1.3, DIM, 1.);
     }
     for (i, (key, name, count)) in COUNTS.iter().enumerate() {
-        let (y, a) = (top + i as f32 * 27., shown(i));
+        let (y, a) = (top + i as f32 * STEP, shown(i));
         let read = |n: i32| if *key == "time" { clock(n) } else { n.to_string() };
         faint(57., y, name, 1.9, WHITE, a);
         let fresh = records.fresh.contains(key);
         faint(330., y, &read(count(g)), 1.9, if fresh { ICE } else { GOLD }, a);
+        if *key == ASLEEP {
+            // This line has no best. Its room tells what became of the sleepers.
+            right(560., y + 2., &sleepers(g), 1.5, if g.mercy.woke > 0 { RED } else { ICE }, a);
+        }
         if !g.won || records.missions < 2 || *key == ASLEEP {
             continue;
         }
@@ -201,14 +232,14 @@ pub(super) unsafe fn draw(g: &Game, records: &Records, width: f32) {
             right(560., y, &read(b), 1.9, DIM, a);
         }
     }
-    let below = top + COUNTS.len() as f32 * 27. + 8.;
+    let below = top + COUNTS.len() as f32 * STEP + 8.;
     for (i, (name, value)) in ways(g).iter().enumerate() {
-        let (y, a) = (below + i as f32 * 27., shown(COUNTS.len() + i));
+        let (y, a) = (below + i as f32 * STEP, shown(COUNTS.len() + i));
         faint(57., y, name, 1.9, WHITE, a);
         faint(330., y, value, 1.9, GOLD, a);
     }
     if g.tally.tested {
-        text(57., below + 88., "A TEST FUNCTION WAS ON. THIS ONE DOES NOT COUNT.", 1.5, RED);
+        text(57., below + 4. * STEP + 2., "A TEST FUNCTION WAS ON. THIS ONE DOES NOT COUNT.", 1.5, RED);
     }
     text(56., 672., "R   /   REPLAY        F8   /   LOAD QUICKSAVE", 2., GOLD);
     if !g.won {
@@ -226,7 +257,7 @@ pub(super) unsafe fn draw(g: &Game, records: &Records, width: f32) {
         right(x + wide, y, &format!("{count} / {}", list.len()), 2.2, ICE, 1.);
         rect(x, y + 24., wide, 2., ICE, 0.35);
         for (i, m) in list.iter().enumerate() {
-            let (y, a) = (y + 44. + i as f32 * 40., shown(COUNTS.len() + 2 + k * list.len() + i));
+            let (y, a) = (y + 44. + i as f32 * 40., shown(COUNTS.len() + 3 + k * list.len() + i));
             let (now, before) = ((m.got)(g), records.earned.iter().any(|e| e == m.key));
             let fresh = records.fresh.contains(&m.key);
             // A bright one has just been earned, a hollow one belongs to an earlier night.
@@ -331,6 +362,19 @@ mod tests {
         g.won = true;
         r.follow(&g);
         assert!(r.fresh.contains(&"time") && settings::kept("records").unwrap().contains("missions 2\ntime 700\n"));
+    }
+    #[test]
+    fn the_page_tells_what_became_of_the_sleepers_and_what_mercy_paid() {
+        let mut g = won();
+        assert_eq!((sleepers(&g), ways(&g)[2].1.as_str()), (String::new(), "NOTHING"));
+        (g.mercy.tied, g.mercy.woke) = (4, 1);
+        assert_eq!(sleepers(&g), "4 BOUND   1 WOKE");
+        g.mercy.woke = 0;
+        assert_eq!(sleepers(&g), "4 BOUND");
+        assert_eq!(paid((125, 0)), "125 CREDITS");
+        assert_eq!(paid((225, 1)), "225 CREDITS   +1 SHARD");
+        // Ten lines of numbers end above the line with the keys, also on the page without a verdict.
+        assert!(394. + 8. + (COUNTS.len() + ways(&g).len()) as f32 * STEP + 2. < 672. - 16.);
     }
     #[test]
     fn the_way_into_the_tower_is_the_first_room_of_it() {

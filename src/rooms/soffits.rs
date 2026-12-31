@@ -33,6 +33,9 @@ pub const CONDUIT: (f32, f32) = (0.06, 0.055);
 /// Lamps and grilles in the tiles of the offices stand out this far below them.
 const TROFFER: f32 = 0.17;
 
+/// The plate on top of a lamp of the offices (`grille` in fixtures.rs): half its length and
+/// width with a hand's breadth added, and how far above the tubes it lies.
+const GRILLE: (f32, f32, f32) = (0.74 + 0.12, 0.155 + 0.12, 0.056);
 /// Shorter beams across, which keep the long ones from bending.
 pub const ACROSS: [f32; 5] = [-38., -42., -49.8, -53.4, -66.6];
 
@@ -116,6 +119,10 @@ pub fn build(l: &mut Level) {
     for (z0, z1) in [(TUNNEL.0, north), (south, TUNNEL.1)] {
         vault(l, V(BORE.0, spring, z0), Z * (z1 - z0), X * (BORE.1 - BORE.0), rise, 14, -2.4);
     }
+    // The tarpaulin over the bed of the camp (`tarpaulin` in look_camp.rs) sags to head height
+    // over the outer half of the pallets. Cloth gives way, a picture of cloth does not, so
+    // whoever climbs on the bed stays bent under it.
+    lid(l, [-36.8, -35.3, -11.3, -7.1], UNDER + 1.86, UNDER + 1.96);
     // Long pipes below the ceiling of the generator hall, on hangers.
     lid(l, [-17.7, 11.7, -52.45, -51.68], -0.95, -0.1);
     lid(l, [-17.7, 11.7, -44.84, -43.78], -1.02, -0.1);
@@ -136,6 +143,24 @@ pub fn build(l: &mut Level) {
         lid(l, r, TILES - 0.01, FLOOR[2] - 0.4);
         // Whoever jumps on a cable tray would get the eyes into a lamp between the tiles otherwise.
         lid(l, r, TILES - TROFFER, TILES - 0.01);
+    }
+    // The lamps of the offices hang three metres above the floor, and the cloth walls between the
+    // desks are high enough to stand on with the eyes in a housing. The plate that closes each
+    // housing at the top is solid, and a little wider than drawn, so a head stays below it or
+    // beside it. The tubes hang below the plate and shine as before.
+    let plates: Vec<(V, V)> = l
+        .lamps
+        .iter()
+        .chain(&l.dead)
+        .filter(|lamp| lamp.circuit == Circuit::Offices && lamp.form == level::Form::Tube && lamp.p.1 < TILES - 1.)
+        .map(|lamp| {
+            let along = lamp.max.0 - lamp.min.0 > lamp.max.2 - lamp.min.2;
+            let half = if along { V(GRILLE.0, 0., GRILLE.1) } else { V(GRILLE.1, 0., GRILLE.0) };
+            (lamp.p + Y * GRILLE.2 - half, lamp.p + Y * (GRILLE.2 + 0.03) + half)
+        })
+        .collect();
+    for (low, high) in plates {
+        l.solid(Kind::Fitting, low, high);
     }
     // Beams on the third floor, and stronger ones around the hole in the middle of the tower.
     for (a, z) in beams(l) {

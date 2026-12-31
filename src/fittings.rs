@@ -98,6 +98,8 @@ pub(super) struct Builder {
     pub tiny: bool,
     /// It is the thick shape of a thin rod, for low quality (farlines.rs).
     pub far: bool,
+    /// And that rod is no thicker than a wire, whose shape is finer and shows earlier.
+    pub hair: bool,
     /// Where people walk, once scraps.rs has worked it out.
     pub traces: Option<traces::Traces>,
     /// Drinking glasses, which are drawn after everything solid (rooms/stemware.rs).
@@ -110,7 +112,7 @@ pub(super) const FINE: i32 = 300;
 pub(super) const FAR: i32 = 4 * FINE;
 /// The storey of a chunk, and how far away it is still drawn: for ever, or only from nearby.
 pub(super) fn reach(key: i32) -> (i32, f32) {
-    ((key + 1).rem_euclid(FINE) - 1, [f32::INFINITY, 24., 9., 24., farlines::REACH][((key + 1) / FINE) as usize])
+    ((key + 1).rem_euclid(FINE) - 1, [f32::INFINITY, 24., 9., 24., farlines::REACH, farlines::HAIR_REACH][((key + 1) / FINE) as usize])
 }
 
 /// Number of the storey a height belongs to: -1 undercity, 0 street level...
@@ -164,7 +166,7 @@ impl Builder {
     pub fn cell(&mut self, at: V, low: V, high: V) -> &mut Cell {
         let key = (
             (at.0 / CHUNK).floor() as i32,
-            storey(at.1) + if self.far { FAR } else if self.tiny { FINE * 2 } else if self.fine { FINE } else { 0 },
+            storey(at.1) + if self.far { FAR + if self.hair { FINE } else { 0 } } else if self.tiny { FINE * 2 } else if self.fine { FINE } else { 0 },
             (at.2 / CHUNK).floor() as i32,
         );
         let c = self.cells.entry(key).or_insert_with(|| Cell {

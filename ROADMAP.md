@@ -19,14 +19,16 @@ The tenth build went through the list of what was left: mercy that pays and cost
 
 - Somebody put to sleep wakes after 150 s and rings the alarm unless he was carried 8 m away and laid down. Nobody has played with these numbers, nor with the pay for every third sleeper.
 - In LOW thin rods far away get a pale thicker twin, which costs about 70 draw calls in the street. Cables that are not rods, such as the string of lights at the start, are still dashed.
-- Seen from outside, the shadow of the player still has the old hands.
+- The first camera of a mission that notices the player chirps, says so and takes three times as long. Nobody has heard whether the chirp is loud enough.
+- On the fourth floor there is hardly a place to bind a sleeper except the stairs, and nothing shows the distance while carrying him.
+- The lamp on the cooling unit of the top roof mirrors as a bright spot in the wet felt.
 - Judged by numbers and pictures only: how the claw falls and sounds, the shimmer of the mist (`LEVEL` in `src/audio/shimmer.rs`), the stations of the radios, how hard MOTH is, whether guards are too hard to see from afar now (`src/beacon.rs`), and the steps of AUTO on a real display.
 - How hard a cut throws the view: 2.5 to 4 times as much as in the seventh build. HEAD MOVEMENT in the options scales it (`src/headwork.rs`).
 - A cut decides at the press of the key, and the victim is hit 0.05 s later, when the edge arrives. The word on the display comes at the press.
 - The round leaves the launcher 0.067 s after the press, because the arm has to come up first (`REACH` in `src/trigger.rs`). Through the lens it leaves at once.
 - The roll after a high fall takes about 1.5 s, at least half a second longer than a drop assassination, and only happens where there is level floor for it. Otherwise it is the blow of before.
 - The director's book, pen, bottle and glass have places of their own, but throw no shadow there. His round takes about 100 s longer than in the eighth build.
-- Low ceilings, girders, conduits and shelves are solid. A search of the whole mission (`src/blindspots.rs`) still finds about 107 places where somebody who stands still can get an eye into something wide, mostly hanger rods beside the ducts of the laboratories and cloth below the tower.
+- Low ceilings, girders, conduits and shelves are solid. A search of the whole mission (`src/blindspots.rs`) still finds 67 places where somebody who stands still can get an eye into something wide, mostly hanger rods beside the ducts of the laboratories.
 - Patrols are about 4 % slower than in the seventh build, because people slow down before they stop.
 - Calm people set off, stop and turn with recorded movements. Turns below 50 degrees, sudden stops and everybody in a hurry still have steps made by code (`src/footwork.rs`).
 - Flashes of shots cast shadows now, but only explosions and fires are bright enough for one to notice. LOW and LIGHTNING / SOFT have none.

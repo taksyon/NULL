@@ -289,10 +289,10 @@ fn eyes_stay_out_of_ceilings_and_out_of_everything_wide() {
     }
     let list = |all: &[&(V, V, &str, u32)]| all.iter().step_by(all.len() / 12 + 1).map(|f| format!("{} at {:?}, eyes at {:?}, in {:?}\n", f.2, f.0, f.1, seen.corners[f.3 as usize])).collect::<String>();
     // Of some hundred thousand places. What is left are hoses, conduits and the rods that ducts hang
-    // on, lamps over the desks of the offices, straps and a tarpaulin to brush against.
+    // on, straps and a wire to brush against.
     println!("{} on girders and ducts, {} elsewhere", up_there.len(), standing.len());
-    assert!(up_there.len() < 50, "{} places on girders and ducts:\n{}", up_there.len(), list(&up_there));
-    assert!(standing.len() < 90, "{} places to stand:\n{}", standing.len(), list(&standing));
+    assert!(up_there.len() < 36, "{} places on girders and ducts:\n{}", up_there.len(), list(&up_there));
+    assert!(standing.len() < 36, "{} places to stand:\n{}", standing.len(), list(&standing));
 }
 
 /// Every place that the test above counts, one line each, sorted so that neighbours follow each other.

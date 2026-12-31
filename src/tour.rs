@@ -1155,6 +1155,8 @@ fn stops() -> Vec<Stop> {
                 (g.won, g.fate, g.exposed, g.forgiven) = (true, Fate::Severed, true, true);
                 g.tally = Tally { time: 1274., subdued: 7, found: 1, casts: [22, 3, 9, 4, 2, 31], entry: level().zones.iter().position(|z| z.name == "GENERATOR HALL"), ..Tally::default() };
                 g.notes.push(NOTE_NULL);
+                // Seven asleep and nobody dead: two steps of mercy paid, one sleeper got up again.
+                g.mercy = mercy::Mercy { tied: 4, woke: 1, paid: 2, ..Default::default() };
             },
         },
         Stop {

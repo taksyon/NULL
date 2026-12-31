@@ -354,10 +354,12 @@ impl Game {
                 && self.cam_dir(i).dot(to.unit()) > 0.74
                 && visible(scene, self.cams[i].p, eye)
                 && !self.fogged(self.cams[i].p, eye);
+            // The very first camera of a mission is slow to make up its mind (tips.rs).
+            let patient = self.first_lens(i, seen);
             let c = &mut self.cams[i];
             let before = c.see;
             // Recognition takes about one second up close and three far away.
-            let rate = 1.2 - 0.85 * to.len() / reach;
+            let rate = (1.2 - 0.85 * to.len() / reach) * patient;
             c.see = (c.see + if seen { dt * rate } else { -dt * 0.4 }).clamp(0., 1.);
             if c.see >= 1. && before < 1. {
                 let p = c.p;

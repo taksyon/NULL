@@ -577,6 +577,8 @@ mod tests {
         g.doors.clear();
         g.lifts.clear();
         g.slings.clear();
+        // The walls are gone, so the camera of the street would see all of this and say so.
+        g.cams.clear();
         g.guards.retain(|b| b.role == Role::Guard);
         g.guards.truncate(2);
         for (b, x) in g.guards.iter_mut().zip([0., 20.]) {

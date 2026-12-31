@@ -7,7 +7,7 @@
 //! are folded into the wrist where nobody sees them. The fingers do what they do in the first
 //! person at this moment: around the blade, open for a power, closed on a rung.
 //!
-//! Shadows are still thrown by the old hands, which are the same size.
+//! Shadows are thrown by the same hands that are drawn.
 use super::*;
 use arms::{arm_bones, Arms, ArmPose, JOINTS, LEFT, RIGHT};
 

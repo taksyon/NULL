@@ -249,3 +249,52 @@ fn the_loud_way_through_the_front_doors() {
     a.meet_voss(BLADE);
     a.leave();
 }
+
+/// The peaceful way through the west of the storey at 20 m, and nobody is told to look away: up
+/// behind the guard there, crouched, the hold until he sleeps, over the shoulder, through the door
+/// and half a flight up the stairs, down again, and on. The rooms to the east are no place for him:
+/// the people at the desks there see him at once, and the west room alone is a metre too small.
+#[test]
+fn a_guard_is_put_to_sleep_carried_off_and_bound_and_a_minute_later_nobody_knows() {
+    const CROUCH: i32 = 224;
+    let mut a = Agent::new();
+    let who = 59;
+    let post = a.0.g.guards[who].b.p;
+    assert!((post - V(-10., 20., -60.)).len() < 1., "the guard of this test has moved to {post:?}");
+    a.0.g.b = body(V(-17., 20.03, -60.));
+    for _ in 0..600 {
+        let p = a.0.g.guards[who].b.p;
+        if (p - a.0.g.b.p).len() < 1.3 {
+            break;
+        }
+        a.look(p + Y * 1.3);
+        a.hold(&[W, CROUCH], 1. / 60.);
+    }
+    let p = a.0.g.guards[who].b.p;
+    a.look(p + Y * 1.3);
+    a.hold(&[SUBDUE], 3.);
+    let g = &a.0.g;
+    assert!(g.guards[who].sleep, "he is {:?} at {:?}, the player at {:?}: {}", g.guards[who].mind, g.guards[who].b.p, g.b.p, g.msg);
+    assert_eq!(g.mercy.dozing.len(), 1, "his dose has no clock");
+    a.hold(&[], 1.5);
+    let p = a.0.g.guards[who].b.p;
+    a.look(p + Y * 0.2);
+    a.hold(&[USE], 0.05);
+    a.hold(&[], 0.8);
+    assert_eq!(a.0.g.carry, Some(who), "not on the shoulder: {}", a.0.g.msg);
+    // Half a storey up or down counts like eight metres.
+    a.walk(V(-16.3, 22.5, -66.2));
+    a.hold(&[USE], 0.05);
+    a.hold(&[], 2.);
+    let g = &a.0.g;
+    assert!(g.carry.is_none() && g.mercy.bound == [who], "laid down {:.1} m away and not bound: {}", (g.guards[who].b.p - post).len(), g.msg);
+    assert!(a.1.iter().any(|t| t.starts_with("BOUND")), "nobody said so: {:?}", a.1);
+    // On, back to his post, and a minute of the night goes by. (After a minute and a half the patrol
+    // from the storey above comes down these stairs and finds him: bound is not the same as hidden.)
+    a.walk(V(-14., 20., -60.));
+    a.hold(&[CROUCH], 60.);
+    let g = &a.0.g;
+    assert!(g.guards[who].sleep && g.hp == 100., "he got up, or it hurt: hp {} {}", g.hp, g.msg);
+    assert_eq!((g.tally.spotted, g.tally.alarms, g.tally.found, g.tally.kills, g.tally.tested), (0, 0, 0, 0, false), "{}", g.msg);
+    assert_eq!((g.tally.subdued, g.mercy.tied, g.mercy.woke), (1, 1, 0));
+}

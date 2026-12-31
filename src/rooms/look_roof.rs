@@ -11,6 +11,9 @@ use joinery::*;
 use level::plans::penthouse::{BEACONS, HOODS_OUTSIDE, PALLET, POSTS, REEL, SHELTER};
 use std::f32::consts::{PI, TAU};
 
+#[path = "look_rooftop.rs"]
+mod rooftop;
+
 const Y5: f32 = 25.;
 /// The roof of the house and that of the stairs.
 const UP: f32 = 30.;
@@ -45,6 +48,7 @@ pub fn draws(b: &mut Builder, _l: &Level, s: &Block) -> bool {
         Kind::Fitting if is(s, PALLET) => pallet(b),
         Kind::Fitting if is(s, REEL) => reel(b),
         Kind::Fitting if is(s, SHELTER) => shelter_for_smokers(b),
+        Kind::Fitting if rooftop::owns(s) => {}
         Kind::Fitting if s.h.0 < 0.07 => {} // the poles, below
         Kind::Fitting => {
             if let Some((p, wide, tall)) = HOODS_OUTSIDE.into_iter().find(|(p, ..)| (*p - s.p).flat().len() < 0.1) {
@@ -74,6 +78,7 @@ pub fn build(b: &mut Builder, _l: &Level) {
         beacon(b, p, i == 0 || i == 2);
     }
     skylight(b);
+    rooftop::build(b);
     runs(b);
     stair_head(b);
     // Masts and dishes, where they have a free view of the city.
