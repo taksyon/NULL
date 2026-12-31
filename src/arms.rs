@@ -119,6 +119,8 @@ impl Deeds {
 pub(super) struct Arms {
     /// The mesh. Its skeleton is the part everybody has, for drawing.
     pub(super) model: Model,
+    /// Only its hands, for the body seen from outside (gloves.rs).
+    pub(super) hands: Option<Model>,
     /// The whole skeleton.
     pub(super) body: BodyOf<JOINTS>,
     /// Clips of the right arm, the left arm, and both when climbing. The first one also
@@ -150,13 +152,20 @@ impl Arms {
             (clips("null_right.nac", &right::NAMES)?, clips("null_left.nac", &left::NAMES)?, clips("null_climb.nac", &climb::NAMES)?);
         let maps = upload_maps(&avatar, FIRST_MAP + 42);
         let vao = upload_mesh(&avatar.vertices, &avatar.indices);
-        Some(Self::new(avatar, right, left, climb, vao, maps))
+        let hands = hero::gloves::faces(&avatar.vertices, &avatar.indices);
+        let cut = (upload_mesh(&avatar.vertices, &hands), hands.len() as i32);
+        let mut arms = Self::new(avatar, right, left, climb, vao, maps);
+        let b = &arms.model.body;
+        let body = Body { bind: b.bind, offset: b.offset, hip: b.hip, lift: b.lift };
+        arms.hands = (cut.1 > 0).then_some(Model { vao: cut.0, count: cut.1, maps, clothes: hero::SUIT, lantern: None, body });
+        Some(arms)
     }
     fn new(avatar: AvatarOf<JOINTS>, right: ArmClips, left: ArmClips, climb: ArmClips, vao: u32, maps: [u32; 2]) -> Arms {
         let AvatarOf { bind, offset, hip, lift, .. } = avatar;
         let everybody = Body { bind: std::array::from_fn(|i| bind[i]), offset: std::array::from_fn(|i| offset[i]), hip, lift };
         Arms {
             model: Model { vao, count: avatar.indices.len() as i32, maps, clothes: hero::SUIT, lantern: None, body: everybody },
+            hands: None,
             body: BodyOf { bind, offset, hip, lift },
             right,
             left,

@@ -64,6 +64,8 @@ mod tackle;
 // Bodies without strength, and throwing them.
 mod ragdoll;
 mod heave;
+// How tall and how wide somebody is for a round, by posture.
+mod stature;
 // How the head moves by itself during a swing, a shot, a climb.
 mod headwork;
 mod cuts;
@@ -117,6 +119,8 @@ use abilities::*;
 mod ai;
 mod teamwork;
 mod vigil;
+mod mercy;
+mod tips;
 mod assets;
 mod audio;
 use audio::{Bark, Cue, Floor};
@@ -686,6 +690,10 @@ data! {
         /// Voss has been found, by sight or by intel.
         located: bool,
         tally: Tally,
+        /// Who sleeps for how long, and what sparing them has earned (mercy.rs).
+        mercy: mercy::Mercy,
+        /// Help by situation, and which of it has been shown (tips.rs).
+        tips: tips::Tips,
         /// Test functions that are on (cheats.rs). All off in a normal game.
         cheats: Cheats,
         /// Regular update counter for work that need not happen every tick.
@@ -850,6 +858,10 @@ fn main() {
 
 #[cfg(test)]
 mod duel;
+#[cfg(test)]
+mod alleyway;
+#[cfg(test)]
+mod runner;
 #[cfg(test)]
 mod incidents;
 #[cfg(test)]

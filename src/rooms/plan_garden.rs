@@ -37,6 +37,8 @@ const BOARDROOM: Rect = [-17.9, -9.05, -58.1, -45.9];
 const BAR: Rect = [9.05, 17.9, -58.1, -45.9];
 const GARDEN: Rect = [-17.9, 17.9, -46.1, -34.05];
 
+/// Where the light of the hall falls into the dark end of the bar.
+pub const SPILL: V = V(9.7, Y4 + 2.35, -50.8);
 /// The lamps above the counter: the middle of the opening of each bell.
 pub const BELLS: [V; 3] = [V(15.72, 22.30, -53.9), V(15.72, 22.30, -52.), V(15.72, 22.30, -50.1)];
 /// The long lamp above the table of the board.
@@ -99,6 +101,9 @@ pub fn change(l: &mut Level) {
         glow(l, V(17.02, Y4 + 1.62, z), 0xff9a4a, 4.2, 0.42, BAR);
     }
     shade(l, V(9.95, Y4 + 1.28, -57.1), 0xffb878, 7., 0.52, BAR);
+    // Its far end is where one hides. A trace of the cold light of the hall comes in through the
+    // opening there: enough to tell the wall from the floor, too little for a guard to see by.
+    glow(l, SPILL, 0xa9c4cf, 7.5, 0.14, BAR);
     // Somebody in the guest room cannot sleep in the dark.
     shade(l, V(-6.6, Y4 + 1.06, -69.55), 0xffb878, 5., 0.42, [-12., -4., -70., -62.]);
     // The garden: low lamps between the leaves.
@@ -160,5 +165,24 @@ pub fn furnish(l: &mut Level) {
         (Mossstone, 14.6, -42.1, 0.10, 10.), (Mossstone, 11.9, -37.8, 0.13, 70.), (Mossstone, -6.1, -41.2, 0.08, 95.),
     ] {
         l.things.push(Thing { item, p: V(x, Y4 + 0.52 - sink, z), turn: f32::to_radians(degrees), fit: Fit::Planted });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The west end of the bar was black on the screen. It got a trace of light, and has to stay
+    /// what it was for the rules: the darkest place of the storey, far below the counter.
+    #[test]
+    fn the_dark_end_of_the_bar_is_dim_but_not_black() {
+        let g = crate::Game::new();
+        let l = crate::level::level();
+        let spill = l.lamps.iter().find(|lamp| lamp.p == SPILL).expect("the spill of light is gone");
+        assert!(spill.power < 0.15, "that is a lamp, not a trace");
+        let (hide, counter) = (g.lamplight(V(11., Y4 + 1., -48.5), &g.w), g.lamplight(V(14.5, Y4 + 1., -52.), &g.w));
+        println!("where one hides {hide:.2}, at the counter {counter:.2}");
+        assert!(hide > 0.06 && hide < 0.16, "{hide}");
+        assert!(counter > 3. * hide, "{counter} at the counter, {hide} in the dark");
     }
 }

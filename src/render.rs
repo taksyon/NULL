@@ -41,6 +41,9 @@ mod launcher;
 mod geometry;
 #[path = "fittings.rs"]
 mod fittings;
+// Thin rods once more, thicker and paler, for low quality.
+#[path = "farlines.rs"]
+mod farlines;
 // Searches for places where the eyes are inside of what is drawn.
 #[cfg(test)]
 #[path = "blindspots.rs"]
@@ -85,6 +88,9 @@ mod hall;
 // Walls behind other walls are not painted.
 #[path = "hidden.rs"]
 mod hidden;
+// Nor is anything asked about what stands behind a blank wall.
+#[path = "behind.rs"]
+mod behind;
 #[path = "storeys.rs"]
 mod storeys;
 #[path = "lamps.rs"]
@@ -1337,12 +1343,12 @@ unsafe fn draw(
         }
         targets.own.wear(cast.program(), None);
         cast.wounded([0.; 4]);
-        if let Some(at) = cast.drinks(e).filter(|at| actor_visible(*at - e, forward, right, aspect, slope)) {
+        for at in cast.drinks(e).into_iter().filter(|at| actor_visible(*at - e, forward, right, aspect, slope)) {
             slots.set(g, &lamps::at(g, at));
             targets.steady.tag(post != 0);
             cast.number(1.);
             let director = targets.actors.iter().find(|a| a.look == motion::Look::Voss);
-            cast.draw_drinks(director.map(|a| &a.motion), e);
+            cast.draw_drinks(director.map(|a| &a.motion), e, at);
         }
         if itself && !late {
             targets.steady.tag(post != 0);

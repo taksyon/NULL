@@ -530,6 +530,9 @@ impl Rehearsal<'_> {
         if g.timer > 0. && !g.msg.is_empty() {
             line += &format!("  \"{}\"", self.view.settings.keys.spell(&g.msg));
         }
+        if let Some(tip) = g.tips.line() {
+            line += &format!("  hint \"{}\"", self.view.settings.keys.spell(tip));
+        }
         if !heard.is_empty() {
             line += &format!("  heard {}", heard.join(", "));
         }

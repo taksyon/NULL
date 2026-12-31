@@ -35,6 +35,17 @@ pub struct Nav {
     columns: HashMap<(i32, i32), Vec<u32>>,
     /// Static solids by map square.
     solids: HashMap<(i32, i32), Vec<Block>>,
+    /// The same once more by height, for questions about one storey: in a tower a square
+    /// holds the walls of all storeys, and a way is asked about one of them.
+    layers: HashMap<(i32, i32, i32), Vec<Block>>,
+}
+/// Height of a layer, and how far above and below it a solid still belongs to it. That is
+/// more than a body is tall, so whoever asks about a height finds everything that can touch
+/// somebody standing there.
+const LAYER: f32 = 3.;
+const BEYOND: f32 = 2.6;
+fn layer(y: f32) -> i32 {
+    (y / LAYER).floor() as i32
 }
 
 fn square(x: f32) -> i32 {
@@ -55,6 +66,9 @@ impl Nav {
             for i in square(b.p.0 - b.h.0 - 0.5)..=square(b.p.0 + b.h.0 + 0.5) {
                 for j in square(b.p.2 - b.h.2 - 0.5)..=square(b.p.2 + b.h.2 + 0.5) {
                     nav.solids.entry((i, j)).or_default().push(*b);
+                    for k in layer(b.p.1 - b.h.1 - BEYOND)..=layer(b.top() + BEYOND) {
+                        nav.layers.entry((i, j, k)).or_default().push(*b);
+                    }
                 }
             }
         }
@@ -129,6 +143,11 @@ impl Nav {
             .map_or(&[], |v| v.as_slice())
     }
 
+    /// The solids around a place that reach to within `BEYOND` of its height, in the order of `around`.
+    fn near(&self, p: V) -> &[Block] {
+        self.layers.get(&(square(p.0), square(p.2), layer(p.1))).map_or(&[], |v| v.as_slice())
+    }
+
     /// Heights of every walkable surface under the point (x, z). The small margin
     /// matters: a point exactly on the seam between two tiles belongs to both.
     fn floors(&self, x: f32, z: f32) -> Vec<f32> {
@@ -151,6 +170,51 @@ impl Nav {
         out.sort_by(f32::total_cmp);
         out.dedup_by(|a, b| (*a - *b).abs() < 0.02);
         out
+    }
+
+    /// The highest of [`Nav::floors`] within one step of the height `y`. The same answer, but
+    /// without a list that has to be made, sorted and thrown away: a long way through the
+    /// tower asks this twenty thousand times, and that was a millisecond and a half in one
+    /// step of the game whenever a single guard set out from the bridge to the lobby.
+    fn next_floor(&self, x: f32, z: f32, y: f32) -> Option<f32> {
+        let careful = || self.floors(x, z).into_iter().filter(|f| (*f - y).abs() <= RISE).max_by(f32::total_cmp);
+        // Everything that stands at this spot, at any height. More than there is room for here
+        // is not found anywhere in this town: then the careful way answers.
+        let mut here = [(0f32, 0f32, false); 24];
+        let mut m = 0;
+        for b in self.near(V(x, y, z)) {
+            if (x - b.p.0).abs() < b.h.0 + 0.01 && (z - b.p.2).abs() < b.h.2 + 0.01 {
+                if m == here.len() {
+                    return careful();
+                }
+                here[m] = (b.p.1 - b.h.1, b.top(), b.kind.floor());
+                m += 1;
+            }
+        }
+        let here = &here[..m];
+        let mut tops = [0f32; 24];
+        let mut n = 0;
+        for &(_, top, floor) in here {
+            // The top of a wall that ends inside the slab above is no floor.
+            if floor && !here.iter().any(|c| c.0 < top + 0.05 && c.1 > top + 0.05) {
+                tops[n] = top;
+                n += 1;
+            }
+        }
+        let tops = &mut tops[..n];
+        tops.sort_unstable_by(f32::total_cmp);
+        // Tops within two centimetres are one floor, the lowest of them, as in `floors`.
+        let (mut best, mut kept) = (None, f32::NAN);
+        for (k, top) in tops.iter().enumerate() {
+            if k > 0 && (*top - kept).abs() < 0.02 {
+                continue;
+            }
+            kept = *top;
+            if (kept - y).abs() <= RISE {
+                best = Some(kept);
+            }
+        }
+        best
     }
 
     /// Height of the floor under the point `p`, if there is one within reach of a
@@ -192,7 +256,7 @@ impl Nav {
             h: V(GIRTH, 0.62, GIRTH),
             kind: Kind::Body,
         };
-        !self.around(p.0, p.2).iter().any(|b| b.overlaps(body))
+        !self.near(p).iter().any(|b| b.overlaps(body))
     }
 
     /// Can someone walk in a straight line from `a` and end up at `b`?
@@ -203,12 +267,7 @@ impl Nav {
         for i in 1..=n {
             let q = a + flat * (i as f32 / n as f32);
             // Follow the ground: the highest surface within one step of the feet.
-            let Some(next) = self
-                .floors(q.0, q.2)
-                .into_iter()
-                .filter(|f| (*f - y).abs() <= RISE)
-                .max_by(f32::total_cmp)
-            else {
+            let Some(next) = self.next_floor(q.0, q.2, y) else {
                 return false;
             };
             y = next;
@@ -228,7 +287,7 @@ impl Nav {
         (0..=n).any(|i| {
             let p = a + (b - a) * (i as f32 / n as f32);
             let shins = Block { p: p + Y * (CLIMB + 0.5) * 0.5, h: V(HUMAN.0, (0.5 - CLIMB) * 0.5, HUMAN.2), kind: Kind::Body };
-            self.around(p.0, p.2).iter().any(|b| !b.kind.floor() && b.overlaps(shins))
+            self.near(p).iter().any(|b| !b.kind.floor() && b.overlaps(shins))
         })
     }
 
@@ -448,6 +507,58 @@ impl Nav {
 #[cfg(test)]
 mod tests {
     use super::*;
+    impl Nav {
+        /// `walkable` and `stubbed` as they were before the layers: every question goes to
+        /// all solids of the square and makes a sorted list of the floors.
+        fn walkable_slowly(&self, a: V, b: V) -> bool {
+            let flat = (b - a).flat();
+            let n = (flat.len() / 0.2).ceil().max(1.) as i32;
+            let mut y = a.1;
+            for i in 1..=n {
+                let q = a + flat * (i as f32 / n as f32);
+                let Some(next) = self.floors(q.0, q.2).into_iter().filter(|f| (*f - y).abs() <= RISE).max_by(f32::total_cmp) else {
+                    return false;
+                };
+                y = next;
+                let body = Block { p: V(q.0, y, q.2) + Y * 1.12, h: V(GIRTH, 0.62, GIRTH), kind: Kind::Body };
+                if self.around(q.0, q.2).iter().any(|b| b.overlaps(body)) {
+                    return false;
+                }
+            }
+            (y - b.1).abs() < 0.3
+        }
+        fn stubbed_slowly(&self, a: V, b: V) -> bool {
+            let n = ((b - a).flat().len() / 0.25).ceil().max(1.) as i32;
+            (0..=n).any(|i| {
+                let p = a + (b - a) * (i as f32 / n as f32);
+                let shins = Block { p: p + Y * (CLIMB + 0.5) * 0.5, h: V(HUMAN.0, (0.5 - CLIMB) * 0.5, HUMAN.2), kind: Kind::Body };
+                self.around(p.0, p.2).iter().any(|b| !b.kind.floor() && b.overlaps(shins))
+            })
+        }
+    }
+    #[test]
+    fn the_quick_look_at_one_storey_walks_exactly_where_the_look_at_all_of_them_did() {
+        let nav = &level().nav;
+        let (mut yes, mut no) = (0, 0);
+        // Every neighbour, and from every seventh place eleven more at random up to 14 m away,
+        // as `smooth` asks. Most of those are not walkable, and both have to say so.
+        for (i, a) in nav.nodes.iter().enumerate() {
+            let mut others: Vec<V> = nav.links[i].iter().map(|j| nav.nodes[*j as usize]).collect();
+            if i % 7 == 0 {
+                others.extend((0..11).map(|k| {
+                    let turn = (i * 13 + k * 29) as f32;
+                    *a + V(turn.sin(), 0., turn.cos()) * (1. + (k as f32) * 1.2) + Y * [0., 0., 0.3, -0.3, 1.][k % 5]
+                }));
+            }
+            for b in others {
+                let walks = nav.walkable(*a, b);
+                assert_eq!(walks, nav.walkable_slowly(*a, b), "{a:?} to {b:?}");
+                assert_eq!(nav.stubbed(*a, b), nav.stubbed_slowly(*a, b), "{a:?} to {b:?}");
+                if walks { yes += 1 } else { no += 1 }
+            }
+        }
+        assert!(yes > 20000 && no > 5000, "{yes} ways that can be walked and {no} that cannot");
+    }
     #[test]
     fn every_patrol_can_be_walked() {
         let l = level();

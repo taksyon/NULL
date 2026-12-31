@@ -1,3 +1,22 @@
+# After the ninth build: fewer walls for nothing, 2026-12-30
+
+Measured with `--tour NAME. --large --stare=120 --meter --best`, old and new program in turns, four rounds, lowest value of each part, while other work ran on the machine (load 5 to 35). RTX 4090. Draw calls are exact, milliseconds of the processor are good to about 0.1.
+
+| View | Walls: calls | Walls: processor ms | Whole picture: calls | Whole picture: processor ms |
+| --- | ---: | ---: | ---: | ---: |
+| spawn | 631 + 287 → 510 + 253 | 0.96 + 0.08 → 0.78 + 0.06 | 1852 → 1697 | 4.42 → 4.06 |
+| market | 634 + 256 → 511 + 222 | 0.85 + 0.08 → 0.73 + 0.06 | 1721 → 1564 | 3.87 → 3.73 |
+| alley | 522 + 246 → 366 + 191 | 0.74 + 0.06 → 0.50 + 0.04 | 1479 → 1268 | 3.34 → 3.00 |
+| lobby | 211 → 205 | 0.32 → 0.34 | 737 → 727 | 3.28 → 3.24 |
+
+Where the calls came from: of 620 chunks in the picture of the start only 179 are in view. The other 441 are rooms that the card called hidden, and each was still handed over with its lamps on condition that it is hidden again. Chunks that lie wholly behind the walls of one plane are now left out by geometry (`src/behind.rs`), chunks in a row with the very same light go in one call, and uniforms that have not changed are not sent. 1520 views are the same to the last bit, one differs by 0.0004 in the far city when all are taken in one go and by nothing alone.
+
+What limits it: 435 of the 606 chunks in that picture have a list of lamps of their own, so no order of drawing brings them together. Most of the hidden ones stand behind several walls with gaps (the fronts of the houses, the gate), which one plane cannot prove. The next step would be lamps in a texture instead of uniforms, so that all chunks of a picture are one call.
+
+**Longest step of the rules** (`dev/test -v longest_step`, load 3 to 10): everybody hunts 6.0 → 2.4 ms at the speed of the test and 1.4 at the speed of the clock, everybody searches 2.5 → 1.5. The six milliseconds were glass: a pane broke next to one that lay in pieces, and the fall of the old one was worked out anew inside the step. One long way through the tower took 1.3 ms and takes 0.54.
+
+**Thin rods in LOW** (`src/farlines.rs`): thick, pale shapes for cables and railings from 12 m on cost 70 to 75 calls, 0.10 ms of the processor and 0.07 to 0.09 ms of the card in the street (2560×1440, spawn and market).
+
 # Ninth playtest build, 2026-12-30
 
 2560×1600, no visible window, 240 pictures per mode, eighth build and this one in turns, three rounds, load 2 to 3. RTX 4090.

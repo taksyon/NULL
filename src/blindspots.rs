@@ -288,11 +288,33 @@ fn eyes_stay_out_of_ceilings_and_out_of_everything_wide() {
         }
     }
     let list = |all: &[&(V, V, &str, u32)]| all.iter().step_by(all.len() / 12 + 1).map(|f| format!("{} at {:?}, eyes at {:?}, in {:?}\n", f.2, f.0, f.1, seen.corners[f.3 as usize])).collect::<String>();
-    // Of some hundred thousand places. What is left are hoses, conduits, one tile that hangs down,
-    // straps and a tarpaulin to brush against.
+    // Of some hundred thousand places. What is left are hoses, conduits and the rods that ducts hang
+    // on, lamps over the desks of the offices, straps and a tarpaulin to brush against.
     println!("{} on girders and ducts, {} elsewhere", up_there.len(), standing.len());
-    assert!(up_there.len() < 110, "{} places on girders and ducts:\n{}", up_there.len(), list(&up_there));
-    assert!(standing.len() < 110, "{} places to stand:\n{}", standing.len(), list(&standing));
+    assert!(up_there.len() < 50, "{} places on girders and ducts:\n{}", up_there.len(), list(&up_there));
+    assert!(standing.len() < 90, "{} places to stand:\n{}", standing.len(), list(&standing));
+}
+
+/// Every place that the test above counts, one line each, sorted so that neighbours follow each other.
+#[test]
+#[ignore = "a list to read, not a judgement"]
+fn which_places_count() {
+    let (seen, air) = (Seen::new(), Air::new());
+    let ways: Vec<&Block> = air.solids.iter().filter(|b| footing::overhead(b)).collect();
+    let mut lines = vec![];
+    for f in blind_places(&seen, &air).iter().filter(|f| seen.wide(f.1, 0.35)) {
+        let below = |b: &&&Block| (b.p - f.0).abs().0 < b.h.0 + LOW.0 && (b.p - f.0).abs().2 < b.h.2 + LOW.2;
+        let onto = ways.iter().filter(below).find(|b| (0. ..1.4).contains(&(f.0.1 - b.top() + 0.01)));
+        if onto.is_none() && !matches!(f.2, "standing" | "crouched") {
+            continue;
+        }
+        let t = seen.corners[f.3 as usize];
+        let (a, z) = (lowest(t), highest(t));
+        let on = onto.map_or(String::new(), |b| format!("on {:?} top {:.2} at {:.1?} half {:.2?}", b.kind, b.top(), b.p, b.h));
+        lines.push(format!("{} {:>6.1} {:>6.1} {:>6.2} {:8} eye {:.2} {:.2} {:.2} in {:.2?}..{:.2?} {on}", fittings::storey(f.1.1), f.0.0, f.0.2, f.0.1, f.2, f.1.0, f.1.1, f.1.2, a, z));
+    }
+    lines.sort();
+    println!("{}", lines.join("\n"));
 }
 
 /// How far what is drawn hangs below the solid ceiling, in steps of 5 cm, as a map in letters:

@@ -396,6 +396,18 @@ pub(super) struct Slots {
     told: Cell<u32>,
     /// The lamps it knows the places of, and whether that includes their rooms.
     known: RefCell<(Vec<usize>, bool)>,
+    /// What it was told last about everything else, so that nothing is said twice.
+    sent: RefCell<Option<Sent>>,
+}
+/// The light of one hand-over, as the program got it.
+#[derive(PartialEq)]
+struct Sent {
+    count: i32,
+    color: [[f32; 4]; LAMPS],
+    crowd: [[f32; 4]; shades::CROWD],
+    busy: [f32; LAMPS],
+    out: bool,
+    room: [f32; 4],
 }
 /// What never changes about a lamp, in the form the shader wants.
 struct Fixed {
@@ -446,6 +458,7 @@ impl Slots {
             solid: [find(b"glareSolid\0"), find(b"glareFrom\0")],
             told: Cell::new(0),
             known: RefCell::default(),
+            sent: RefCell::default(),
             glare: [find(b"glareAt\0"), find(b"glareColor\0"), find(b"glareLow\0"), find(b"glareHigh\0"), find(b"glareLine\0")],
         }
     }
@@ -454,21 +467,30 @@ impl Slots {
     }
     /// Make this program current and light everything drawn next.
     pub(super) unsafe fn set(&self, g: &Game, light: &Light) {
-        self.hand_over(g, light, &light.lamps, true);
+        self.hand_over(g, light, &light.lamps, true, &mut || ());
+    }
+    /// The same, but it tells as `set_baked` does.
+    pub(super) unsafe fn set_after(&self, g: &Game, light: &Light, first: &mut dyn FnMut()) -> bool {
+        self.hand_over(g, light, &light.lamps, true, first)
     }
     /// The same for a chunk of baked scenery with its own list of lamps. It does not need
     /// to know which rooms they are in.
-    pub(super) unsafe fn set_baked(&self, g: &Game, light: &Light, lamps: &[usize]) {
-        self.hand_over(g, light, lamps, false);
+    /// Says whether anything had to be sent: if not, the chunk can go to the card together
+    /// with the one before. `first` runs before the first change, to draw what was waiting.
+    pub(super) unsafe fn set_baked(&self, g: &Game, light: &Light, lamps: &[usize], first: &mut dyn FnMut()) -> bool {
+        self.hand_over(g, light, lamps, false, first)
     }
     /// This runs hundreds of times per picture, so nothing is sent that the program knows.
-    unsafe fn hand_over(&self, g: &Game, light: &Light, lamps: &[usize], rooms: bool) {
+    unsafe fn hand_over(&self, g: &Game, light: &Light, lamps: &[usize], rooms: bool, first: &mut dyn FnMut()) -> bool {
         glUseProgram(self.program);
         let lamps = &lamps[..lamps.len().min(LAMPS)];
         // The shader stops at the first entry without reach, so one more than there are.
         let count = (lamps.len() + 1).min(LAMPS) as i32;
         let mut known = self.known.borrow_mut();
+        let mut news = false;
         if known.0 != lamps || (rooms && !known.1) {
+            news = true;
+            first();
             let mut at = [[0f32; 4]; LAMPS];
             let mut low = [[0f32; 3]; LAMPS];
             let mut high = [[0f32; 3]; LAMPS];
@@ -496,20 +518,47 @@ impl Slots {
             // shader counts a lamp as dark below the same brightness.
             out |= c.0 + c.1 + c.2 < 1e-4 && fixed()[i].form >= 0.;
         }
-        glUniform4fv(self.color, count, color.as_ptr());
         let shining = |n: usize| color[n][..3] != [0.; 3];
         let (crowd, busy) = shades::near(EYE.get(), light, lamps, shining);
-        // As with the lamps, the first empty place ends the list.
-        let bodies = crowd.iter().position(|c| c[3] == 0.).map_or(shades::CROWD, |n| n + 1);
-        glUniform4fv(self.crowd, bodies as i32, crowd.as_ptr());
-        glUniform1fv(self.busy, count, busy.as_ptr());
-        glUniform1f(self.out, out as u8 as f32);
         // Flashes and marks are the same for everything in a picture.
         if self.told.replace(PICTURE.get()) != PICTURE.get() {
+            if !news {
+                first();
+            }
             self.tell();
+            news = true;
         }
         let glow = light.glow;
-        glUniform4f(self.room, glow.0, glow.1, glow.2, light.shelter);
+        let now = Sent { count, color, crowd, busy, out, room: [glow.0, glow.1, glow.2, light.shelter] };
+        let mut sent = self.sent.borrow_mut();
+        // Hundreds of chunks in a row have no lamp or the same ones, and nobody near them.
+        if sent.as_ref() == Some(&now) {
+            return news;
+        }
+        if !news {
+            first();
+        }
+        let before = sent.as_ref();
+        let differs = |same: fn(&Sent, &Sent) -> bool| before.is_none_or(|b| b.count != count || !same(b, &now));
+        if differs(|a, b| a.color == b.color) {
+            glUniform4fv(self.color, count, now.color.as_ptr());
+        }
+        if differs(|a, b| a.crowd == b.crowd) {
+            // As with the lamps, the first empty place ends the list.
+            let bodies = now.crowd.iter().position(|c| c[3] == 0.).map_or(shades::CROWD, |n| n + 1);
+            glUniform4fv(self.crowd, bodies as i32, now.crowd.as_ptr());
+        }
+        if differs(|a, b| a.busy == b.busy) {
+            glUniform1fv(self.busy, count, now.busy.as_ptr());
+        }
+        if differs(|a, b| a.out == b.out) {
+            glUniform1f(self.out, out as u8 as f32);
+        }
+        if differs(|a, b| a.room == b.room) {
+            glUniform4f(self.room, now.room[0], now.room[1], now.room[2], now.room[3]);
+        }
+        *sent = Some(now);
+        true
     }
     unsafe fn tell(&self) {
         let f = GLARE.get();

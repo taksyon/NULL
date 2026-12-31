@@ -93,7 +93,7 @@ const RISE: f32 = 1.9;
 /// The part of that until they are on one knee, and how much of it can still be undone by
 /// just letting go.
 const KNEEL: f32 = 1.0;
-const MELT: f32 = 0.45;
+pub(crate) const MELT: f32 = 0.45;
 
 impl Poise {
     /// How far the body leans back to throw somebody, and how far it has gone into the

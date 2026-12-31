@@ -19,6 +19,10 @@ use crate::cuts::Stroke;
 use crate::poise;
 #[path = "shove.rs"]
 mod shove;
+#[path = "hem.rs"]
+mod hem;
+#[path = "gloves.rs"]
+mod gloves;
 
 /// The same body, seen by its owner looking down.
 #[path = "ownbody.rs"]
@@ -232,7 +236,7 @@ impl Coat {
 
     /// Move the cloth on by `dt` seconds. `rest` is where it would hang on a body
     /// standing still, `legs` the capsules it must stay out of.
-    fn hang(&mut self, rest: &Chains, legs: &[(V, V, f32)], speed: V, clock: f32, dt: f32) {
+    fn hang(&mut self, rest: &Chains, legs: &[(V, V, f32)], walls: &[Block], speed: V, clock: f32, dt: f32) {
         let mut steps = (dt / Self::STEP).round() as usize;
         if !self.ready || dt > 0.3 {
             // Start from the resting shape and let it settle into the wind.
@@ -242,11 +246,11 @@ impl Coat {
             steps = 90;
         }
         for i in 0..steps.min(90) {
-            self.step(rest, legs, speed, clock + i as f32 * Self::STEP);
+            self.step(rest, legs, walls, speed, clock + i as f32 * Self::STEP);
         }
     }
 
-    fn step(&mut self, rest: &Chains, legs: &[(V, V, f32)], speed: V, clock: f32) {
+    fn step(&mut self, rest: &Chains, legs: &[(V, V, f32)], walls: &[Block], speed: V, clock: f32) {
         const H: f32 = Coat::STEP;
         let mut wind = speed * (-(speed.len().min(6.5)) / speed.len().max(0.01));
         // In a fall the tails should float, not fly over the player's head.
@@ -296,6 +300,11 @@ impl Coat {
                     let long = (rest[c][l] - rest[c][l - 1]).len();
                     let d = (self.at[c][l] - self.at[c][l - 1]).unit();
                     self.at[c][l] = self.at[c][l - 1] + d * long;
+                    // Not into a wall or a desk (hem.rs): along it instead, at the same length.
+                    for _ in 0..if walls.is_empty() { 0 } else { 2 } {
+                        let free = hem::outside(walls, self.at[c][0], self.at[c][l]);
+                        self.at[c][l] = self.at[c][l - 1] + (free - self.at[c][l - 1]).unit() * long;
+                    }
                 }
             }
         }
@@ -358,6 +367,9 @@ pub(in super::super) struct Figure {
     /// What throws the player's shadow in lamp light.
     rods: Vec<shades::Rod>,
     palette: [[f32; 4]; HERO_SLOTS * 3],
+    /// The matrices of the hands with five fingers, for the view from outside (gloves.rs).
+    /// Empty without the arms.
+    gloves: Vec<[f32; 4]>,
     coat: Coat,
     clock: f32,
     sway: Sway,
@@ -404,6 +416,7 @@ impl Default for Figure {
         Self {
             rods: Vec::new(),
             palette: [[0.; 4]; HERO_SLOTS * 3],
+            gloves: Vec::new(),
             coat: Coat::default(),
             clock: -1.,
             sway: Sway::default(),
@@ -818,7 +831,8 @@ impl Hero {
         let dt = g.poise.clock - out.clock;
         out.clock = g.poise.clock;
         let dt = if dt < 0. { 9. } else { dt };
-        out.coat.hang(&rest, &legs, g.poise.velocity, g.poise.clock, dt);
+        let walls = hem::around(g, g.b.p + Y * g.motion.trail);
+        out.coat.hang(&rest, &legs, &walls, g.poise.velocity, g.poise.clock, dt);
         for c in 0..CHAINS {
             for l in 0..LINKS {
                 let joint = self.chains[c][l];
@@ -1017,6 +1031,10 @@ impl Cast {
             figure.throat = self.throat(g);
             figure.held = self.held(g);
             hero.stand(&self.library, g, figure);
+            figure.gloves = match hero.arms.as_ref().filter(|a| a.hands.is_some()) {
+                Some(arms) => gloves::wear(arms, &arms.pose(g, None).pose, &hero.body.body.bind, &figure.palette),
+                None => Vec::new(),
+            };
         }
     }
     /// Find out where the launcher is in this picture, before the arms are drawn.
@@ -1060,8 +1078,16 @@ impl Cast {
     }
     /// Draw the body posed by [`Cast::pose_player`].
     pub(in super::super) unsafe fn draw_player(&self, figure: &Figure, eye: V, shadow: bool) {
-        if let Some(hero) = &self.hero {
-            self.submit(&hero.body, &figure.palette, DYE, eye, shadow, [0.; 3], [0.; 4]);
+        let Some(hero) = &self.hero else { return };
+        match hero.arms.as_ref().and_then(|a| a.hands.as_ref()).filter(|_| !shadow && !figure.gloves.is_empty()) {
+            // The hands with five fingers, and the old gloves out of the way (gloves.rs).
+            Some(hands) => {
+                let mut palette = figure.palette;
+                gloves::fold(&hero.body.body.bind, &mut palette);
+                self.submit(&hero.body, &palette, DYE, eye, shadow, [0.; 3], [0.; 4]);
+                self.submit(hands, &figure.gloves, DYE, eye, shadow, [0.; 3], [0.; 4]);
+            }
+            None => self.submit(&hero.body, &figure.palette, DYE, eye, shadow, [0.; 3], [0.; 4]),
         }
     }
     /// Whether the arms in front of the camera were found.

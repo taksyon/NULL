@@ -146,3 +146,9 @@ pub(super) fn trunk(b: &mut Builder, low: V, high: V) {
 pub(super) fn branches(b: &mut Builder) {
     tree::branches(b);
 }
+
+/// Where a book lies that is laid on top of a row of the director's library, see
+/// `on_the_row` in look_penthouse.rs.
+pub fn book_on_the_row(at: V, wide: f32, thick: f32, long: f32) -> Option<V> {
+    penthouse::on_the_row(at, wide, thick, long)
+}

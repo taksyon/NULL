@@ -267,7 +267,7 @@ impl Game {
             if self.guards[i].dormant || self.carry == Some(i) {
                 continue;
             }
-            let t = self.figure(i).ray(e, d);
+            let t = self.struck(i, e, d);
             if t < far {
                 (far, who) = (t, Some(i));
             }
@@ -560,7 +560,7 @@ impl Game {
         let solid = ahead.filter(|s| s.0 <= reach);
         let person = (0..self.guards.len())
             .filter(|&i| !self.guards[i].dormant && self.carry != Some(i))
-            .map(|i| (self.figure(i).ray(tip, way), i))
+            .map(|i| (self.struck(i, tip, way), i))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|p| p.0 <= reach && solid.is_none_or(|s| p.0 < s.0));
         // Small things: close enough, or right behind the bars that stopped it.

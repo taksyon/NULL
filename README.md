@@ -162,6 +162,8 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - SHOCK rounds or the ARC and water, also under a sprinkler. A bottle held into a flame.
 - Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises. The red lamps on helmets are plain close by and nearly gone from fifteen metres on: from afar a guard is a shape in the dark.
 - Guards who search. They comb the rafters with their flashlights, take turns when there are two of them, wake a sleeping colleague while the other keeps watch, notice when somebody no longer answers, and wonder about broken panes, grilles and lamps.
+- Mercy, which is the harder way. Whoever is put to sleep wakes up after two and a half minutes and rings the alarm, unless you carry him eight metres from where he fell and lay him down: then he is bound until a colleague finds him. As long as nobody has died, the third, the sixth and the tenth guard asleep are paid for, and from the sixth on your hold closes faster.
+- Hints. The first staff door, camera, armed guard ahead, guard seen from behind, wall too high to climb and body in the open each bring one quiet line, once, and never while anybody is alarmed. HINTS in the options switches them off.
 - The sheet of music on the piano, and THE LAST PIANO on 93.4.
 - Glitch itself. Jump many times in a row and it begins to notice you. Rest calms it.
 - Blood. Killing leaves marks on walls and floors, putting people to sleep does not. Rain washes it off. BLOOD in the options hides it.
@@ -260,7 +262,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 907 tests, among them whole missions with real key presses. 37 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 69 are skipped |
+| `dev/test` | 951 tests, among them whole missions with real key presses. 41 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 77 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
 | `dev/play "alone, guard 2, X, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |

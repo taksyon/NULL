@@ -183,7 +183,7 @@ impl Ui {
         // Same places as in `menu` below.
         let (top, step, rows) = match self.page {
             Page::Main => (270., MAIN_STEP, MAIN.len()),
-            Page::Options => (251., 23., LINES),
+            Page::Options => (251., 22., LINES),
             Page::Controls => {
                 let column = ((x - GRID.0 + 12.) / GRID.1).floor();
                 let row = ((y - GRID.2 + 6.) / GRID.3).floor();
@@ -366,7 +366,7 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
         Page::Options => {
             for i in 0..LINES {
                 let (name, value) = set.line(i);
-                let y = 256. + i as f32 * 23.;
+                let y = 256. + i as f32 * 22.;
                 let on = i == ui.cursor;
                 text(57., y, name, 2., if on { ICE } else { WHITE });
                 text(400., y, &value, 2., if on { ICE } else { GOLD });
@@ -660,6 +660,10 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     if told {
         let words = set.keys.spell(&g.msg);
         plate(x, message(goal, x, measure(&words, 2.)), &words, 2., WHITE);
+    } else if let Some(tip) = g.tips.line().filter(|_| set.hints && !g.engrossed()) {
+        // Help by situation (tips.rs): smaller and paler than a message, and out of the marker's way like one.
+        let words = set.keys.spell(tip);
+        plate(x, message(goal, x, measure(&words, 1.5)) + 4., &words, 1.5, 0xa9c6d4);
     }
     hints(g, lens);
     if set.subtitles {

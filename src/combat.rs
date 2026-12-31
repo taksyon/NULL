@@ -94,6 +94,7 @@ impl Game {
             (true, false) => "VOSS ASLEEP   /   EVIDENCE NOT YET BROADCAST",
             _ => "SUBDUED",
         });
+        self.spare(i);
         // Close enough to touch: catch their last thought.
         if (at - self.b.p).len() < 4. {
             self.recall(i);
@@ -245,7 +246,7 @@ impl Game {
                 // A reflected bolt may hit its own shooter; a puppet's may not.
                 (i != b.owner || g.turned <= 0.)
                     && g.up()
-                    && self.figure(i).ray(b.p, d) < reach
+                    && self.struck(i, b.p, d) < reach
             });
             if let Some(i) = hit {
                 self.strike(i, 2, d * 3. + Y, false);
@@ -400,7 +401,7 @@ impl Game {
                 continue;
             }
             let v = g.b.p + Y * g.size().1 - e;
-            let mut s = self.figure(i).ray(e, d);
+            let mut s = self.struck(i, e, d);
             // Whoever sits is half inside the solid of their chair, and that covers nobody.
             let sits = seats::sits(g.motion.act) && (v.len() < 3.5 || s < 80.);
             let chair = |b: &Block| b.overlaps(bounds(g.b.p, HUMAN)) && b.h.0.max(b.h.2) < 0.9;
@@ -755,7 +756,7 @@ impl Game {
             }
             Some(i) => {
                 let heavy = matches!(self.guards[i].role, Role::Enforcer | Role::Warden | Role::Protector);
-                self.grab = Some((i, if heavy { 2.4 } else { 1.5 }));
+                self.grab = Some((i, if heavy { 2.4 } else { 1.5 } * self.mercy_grip()));
                 self.guards[i].path.clear();
                 self.sounds.push(Cue::Seize);
             }

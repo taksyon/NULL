@@ -42,6 +42,9 @@ mod gaits;
 mod bearing;
 #[path = "evening.rs"]
 mod evening;
+#[cfg(test)]
+#[path = "silhouette.rs"]
+mod silhouette;
 #[path = "roots.rs"]
 mod roots;
 #[path = "telephone.rs"]
@@ -2064,18 +2067,39 @@ impl Cast {
         self.table.get_or_init(|| {
             let role = role(Look::Voss);
             let model = &self.models[role.model];
-            Self::kitchen().map_or(Vec::new(), |(p, face)| {
-                model.body.table(p.1, |m| model.body.place(&self.library, m, &role, p, face, Some(&level().nav)))
-            })
+            let role = &role;
+            let stand = |p: V, face: V| move |m: &Motion| model.body.place(&self.library, m, role, p, face, Some(&level().nav));
+            let mut all = Self::kitchen().map_or(Vec::new(), |(p, face)| model.body.table(p.1, stand(p, face)));
+            // The book in the shelf and the pen on the desk.
+            for act in [Act::Browse, Act::Write] {
+                let Some(post) = level().cast.first().and_then(|c| c.route.iter().find(|p| p.act == act)) else { continue };
+                let (p, face) = level().seats.iter().find(|q| q.post == post.p).map_or((post.p, post.face), |q| (q.p, q.face));
+                // The top of the desk is the highest thing in front of his chest.
+                let on = p + face.flat().unit() * 0.45;
+                let tops = level().w.iter().filter(|b| (b.p.0 - on.0).abs() < b.h.0 && (b.p.2 - on.2).abs() < b.h.2).map(|b| b.top());
+                let desk = tops.filter(|y| (0.55..1.0).contains(&(y - p.1))).fold(p.1 + 0.78, f32::max);
+                all.extend(model.body.rests(act, face, desk, super::looks::book_on_the_row, stand(p, face)));
+            }
+            all
         })
     }
-    /// Where to look for the light on his bottle and his glass, if `eye` is near enough to see them.
-    pub(super) fn drinks(&self, eye: V) -> Option<V> {
-        let at = Self::kitchen()?.0 + Y * evening::TABLE;
-        ((at - eye).len() < 25. && !self.table().is_empty()).then_some(at)
+    /// Where his things are when nobody holds them: bottle and glass, the book, the pen. For the
+    /// light on them, and only the places that are near enough to `eye` to be seen.
+    pub(super) fn drinks(&self, eye: V) -> Vec<V> {
+        let mut all: Vec<V> = Vec::new();
+        for (_, rows) in self.table() {
+            let at = V(rows[0][3], rows[1][3], rows[2][3]);
+            if (at - eye).len() < 25. && all.iter().all(|p| (*p - at).len() > Self::APART) {
+                all.push(at);
+            }
+        }
+        all
     }
-    /// Bottle and glass on the kitchen island, unless the director has them in his hands.
-    pub(super) unsafe fn draw_drinks(&self, director: Option<&Motion>, eye: V) {
+    /// Things that are closer together than this are in the same place and share their light.
+    const APART: f32 = 1.5;
+    /// Whatever of the director's things is at `place` and not in his hands: bottle and glass on
+    /// the kitchen island, the book in its row, the pen on the desk.
+    pub(super) unsafe fn draw_drinks(&self, director: Option<&Motion>, eye: V, place: V) {
         let role = role(Look::Voss);
         let model = &self.models[role.model];
         let Some((p, face)) = Self::kitchen() else { return };
@@ -2083,7 +2107,8 @@ impl Cast {
         let still = Motion::default();
         let palette = self.posed(Look::Voss, &role, &still, p, face);
         let held = director.map_or(Vec::new(), |m| model.body.holds(m, &palette, &[]));
-        let free: Vec<_> = self.table().iter().copied().filter(|t| held.iter().all(|h| h.0 != t.0)).collect();
+        let here = |t: &(evening::Prop, evening::Rows)| (V(t.1[0][3], t.1[1][3], t.1[2][3]) - place).len() <= Self::APART;
+        let free: Vec<_> = self.table().iter().copied().filter(|t| here(t) && held.iter().all(|h| h.0 != t.0)).collect();
         if free.is_empty() {
             return;
         }
@@ -2304,7 +2329,7 @@ mod tests {
     }
 
     /// The vertex shader's arithmetic, on the CPU.
-    fn skin(palette: &Palette, v: &Vertex) -> V {
+    pub(super) fn skin(palette: &Palette, v: &Vertex) -> V {
         let [x, y, z] = v.position;
         let row = |r: usize| {
             (0..4)

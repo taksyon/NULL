@@ -928,15 +928,52 @@ fn telescope(b: &mut Builder) {
 
 // --- The study ---
 
+/// The library has this many bays side by side, and boards at these heights above the floor.
+const BAYS: i32 = 8;
+const BOARDS: [f32; 8] = [0.80, 1.16, 1.50, 1.86, 2.20, 2.56, 2.90, 3.24];
+/// The opening of bay `i` above board `j` of the library between `low` and `high`, and the
+/// number that decides what stands in it.
+fn opening(low: V, high: V, i: i32, j: usize) -> (Face, f32) {
+    let (each, tall) = ((high.0 - low.0) / BAYS as f32, high.1 - low.1);
+    let h = BOARDS[j];
+    let above = BOARDS.get(j + 1).map_or(tall - 0.13, |q| q - 0.026);
+    let p = V(low.0 + i as f32 * each + 0.020, low.1 + h, high.2 - 0.03);
+    (Face { p, right: X, out: Z, wide: each - 0.040, tall: above - h }, dice(i * 31 + j as i32 * 7 + 1200))
+}
+/// How much of a row is filled with books.
+fn filled(r: f32) -> f32 {
+    if r > 0.62 { 0.55 + r * 0.35 } else { 1. }
+}
+/// A book of this width and thickness that lies on top of the row in front of `at`, a point
+/// before the library at the height of a row: the middle of the book, or nothing if the row is
+/// too high there, or no row. It lies a little behind the spines.
+pub fn on_the_row(at: V, wide: f32, thick: f32, long: f32) -> Option<V> {
+    let (low, high) = SHELVES;
+    let each = (high.0 - low.0) / BAYS as f32;
+    let i = ((at.0 - low.0) / each).floor() as i32;
+    let j = BOARDS.iter().rposition(|h| low.1 + h <= at.1)?;
+    if !(0..BAYS).contains(&i) {
+        return None;
+    }
+    let (f, r) = opening(low, high, i, j);
+    if r > 0.90 {
+        return None;
+    }
+    // Not over the upright between two bays.
+    let x = (at.0 - f.p.0).clamp(wide * 0.5 + 0.01, f.wide - wide * 0.5 - 0.01);
+    let under = spines(&f, filled(r)).into_iter().filter(|s| s.x < x + wide * 0.5 && s.x + s.w > x - wide * 0.5);
+    let top = under.map(|s| s.tall).fold(0., f32::max);
+    (top > 0. && top + thick + 0.004 < f.tall).then(|| V(f.p.0 + x, f.p.1 + top + thick * 0.5 + 0.001, f.p.2 - 0.06 - long * 0.5))
+}
 /// Books up to the ceiling, with cupboards below and a ladder on a rail.
 fn library(b: &mut Builder, s: &Block) {
     let (low, high) = (s.p - s.h, s.p + s.h);
     let (wide, tall, deep) = (s.h.0 * 2., s.h.1 * 2., s.h.2 * 2.);
     let wood = Paint(WOOD, 0x31251b, 0.62);
     b.solids_for_light.push(bake::Solid::new(low, high - Z * 0.24, Paint(WOOD, 0x241a13, 1.)));
-    let n = 8;
+    let n = BAYS;
     let each = wide / n as f32;
-    let shelves = [0.80, 1.16, 1.50, 1.86, 2.20, 2.56, 2.90, 3.24];
+    let shelves = BOARDS;
     let mut k = Bench::new(b, V(s.p.0, low.1, high.2), 0.);
     k.slip(V(0., tall * 0.5, -deep + 0.01), V(wide, tall, 0.02), Paint(WOOD, 0x17110d, 0.9));
     k.board(V(0., 0.05, -deep * 0.5 + 0.02), V(wide, 0.10, deep), 0.004, NERO);
@@ -961,16 +998,13 @@ fn library(b: &mut Builder, s: &Block) {
         k.rod(V(-wide * 0.5 + 0.03, h, 0.055), V(wide * 0.5 - 0.03, h, 0.055), if h > 2.73 { 0.004 } else { 0.011 }, BRASS);
     }
     for i in 0..n {
-        for (j, h) in shelves.iter().enumerate() {
-            let above = shelves.get(j + 1).map_or(tall - 0.13, |q| q - 0.026);
-            let p = V(low.0 + i as f32 * each + 0.020, low.1 + h, high.2 - 0.03);
-            let f = Face { p, right: X, out: Z, wide: each - 0.040, tall: above - h };
-            let r = dice(i * 31 + j as i32 * 7 + 1200);
+        for j in 0..shelves.len() {
+            let (f, r) = opening(low, high, i, j);
             if r > 0.90 {
                 // Not books: small boxes with a number each. They are warm to the touch.
                 cassettes(b, &f, i * 31 + j as i32);
             } else {
-                books(b, &f, deep - 0.05, if r > 0.62 { 0.55 + r * 0.35 } else { 1. });
+                books(b, &f, deep - 0.05, filled(r));
             }
         }
     }

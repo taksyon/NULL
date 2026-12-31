@@ -96,6 +96,8 @@ pub(super) struct Builder {
     pub fine: bool,
     /// It is even thinner than a finger: screws, wires, leaves on the ground.
     pub tiny: bool,
+    /// It is the thick shape of a thin rod, for low quality (farlines.rs).
+    pub far: bool,
     /// Where people walk, once scraps.rs has worked it out.
     pub traces: Option<traces::Traces>,
     /// Drinking glasses, which are drawn after everything solid (rooms/stemware.rs).
@@ -104,9 +106,11 @@ pub(super) struct Builder {
 /// Added to the storey of a chunk that holds such small things, twice for the tiny ones, and three
 /// times for what is blended over the rest (prints.rs).
 pub(super) const FINE: i32 = 300;
+/// And four times for the thick shapes of thin rods, which only low quality draws (farlines.rs).
+pub(super) const FAR: i32 = 4 * FINE;
 /// The storey of a chunk, and how far away it is still drawn: for ever, or only from nearby.
 pub(super) fn reach(key: i32) -> (i32, f32) {
-    ((key + 1).rem_euclid(FINE) - 1, [f32::INFINITY, 24., 9., 24.][((key + 1) / FINE) as usize])
+    ((key + 1).rem_euclid(FINE) - 1, [f32::INFINITY, 24., 9., 24., farlines::REACH][((key + 1) / FINE) as usize])
 }
 
 /// Number of the storey a height belongs to: -1 undercity, 0 street level...
@@ -160,7 +164,7 @@ impl Builder {
     pub fn cell(&mut self, at: V, low: V, high: V) -> &mut Cell {
         let key = (
             (at.0 / CHUNK).floor() as i32,
-            storey(at.1) + if self.tiny { FINE * 2 } else if self.fine { FINE } else { 0 },
+            storey(at.1) + if self.far { FAR } else if self.tiny { FINE * 2 } else if self.fine { FINE } else { 0 },
             (at.2 / CHUNK).floor() as i32,
         );
         let c = self.cells.entry(key).or_insert_with(|| Cell {
@@ -293,6 +297,7 @@ impl Builder {
     pub fn rod(&mut self, a: V, b: V, r: f32, skin: f32, tint: u32) {
         let size = (b - a).abs() + V(r, r, r) * 2.;
         self.round((a + b) * 0.5, size, skin, |batch| carpenter::bar(batch, (a, b), (r, r), Paint(skin, tint, 1.), 12, true));
+        farlines::add(self, a, b, r, skin, tint);
     }
     /// Lit letters from their upper left corner. `right` is the reading direction, and
     /// `size` a seventh of the height. Signs that tools/draw_signs.py knows become real

@@ -290,15 +290,18 @@ fn nearest(camera: &hall::Camera, low: V, high: V) -> f32 {
 }
 impl Sorted {
     /// Paint the chunks, except for those that turned out to be hidden.
-    pub unsafe fn paint(&self, mut paint: impl FnMut(usize)) {
+    /// `paint` may keep chunks back to send several at once: `None` tells it to let go of them.
+    pub unsafe fn paint(&self, mut paint: impl FnMut(Option<usize>)) {
         for (id, chunks) in &self.asked {
             glBeginConditionalRender(*id, WAIT);
-            chunks.iter().for_each(|i| paint(*i));
+            chunks.iter().for_each(|i| paint(Some(*i)));
+            paint(None);
             glEndConditionalRender();
         }
         // From far to near. Where two walls share a place, the nearer chunk wins. All that
         // is in view gets here after four pictures at most, so the winner stays the same.
-        self.sure.iter().rev().for_each(|i| paint(*i));
+        self.sure.iter().rev().for_each(|i| paint(Some(*i)));
+        paint(None);
     }
 }
 

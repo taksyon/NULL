@@ -238,10 +238,12 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         // In the world. Reach follows how far each would carry in a quiet street.
         Cue::Guard(_) => one(shot("guard", 0.85, 16.).send(0.8)),
         Cue::Lure(_) => one(shot("lure", 0.55, 10.5)),
+        // Loud enough to be heard four metres away beside a fan, and six metres away in the rain:
+        // balance.rs weighs them. They were 2 dB quieter, and a guard came round a machine unheard.
         Cue::GuardStep(_, floor) => two(
-            shot("boot", 0.42, 5.).vary(0.07),
+            shot("boot", 0.50, 6.).vary(0.07),
             // A hint of the surface, so a guard on glass or in water stands out.
-            shot(step(floor), 0.16, 5.).pitch(0.88),
+            shot(step(floor), 0.19, 6.).pitch(0.88),
         ),
         Cue::Crash(_, strength) => {
             let strength = strength.clamp(0., 1.);
@@ -362,7 +364,10 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Bark(_, line) => {
             let loud = match line {
                 Bark::Spotted | Bark::BodyFound | Bark::Scream | Bark::Alone => 1.15,
-                Bark::Report | Bark::Curious | Bark::Here | Bark::Call => 0.7,
+                Bark::Report | Bark::Curious => 0.7,
+                // Two who search call to each other. That tells where they are, so it has to
+                // come through a room full of machines (balance.rs).
+                Bark::Here | Bark::Call => 0.8,
                 _ => 0.9,
             };
             one(shot(bark(line), loud, 10.).send(0.6).vary(0.015))

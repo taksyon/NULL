@@ -461,6 +461,11 @@ fn outside() -> Vec<Shot> {
         shot("hero-ladder", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 12, 0.4, 0.1, &[W], 0.4)),
         shot("hero-ladder-rest", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 12, 1.2, 0.1, &[], 1.5)),
         shot("hero-ladder-down", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 12, 2.4, 0.1, &[S], 0.2)),
+        shot("hero-ladder-impulse", from(125., 2.6, 1.5, 1.1), |s| {
+            hanging(s, 12, 1.2, 0.1, &[], 1.5);
+            s.g.power(3);
+            s.hold(&[], 0.)
+        }),
         shot("hero-scale", from(125., 2.6, 1.5, 1.1), |s| hanging(s, 0, 3., 0.1, &[W], 0.6)),
         shot("hero-top", from(100., 3.2, 2.2, 1.4), |s| hanging(s, 0, 9.2, 0.1, &[W], 0.5)),
         shot("hero-ledge-10", from(100., 3.0, 1.5, 0.9), |s| ledge(s, 1.0, 0.)),
@@ -504,6 +509,23 @@ fn outside() -> Vec<Shot> {
         shot("hero-slide", from(75., 3.3, 1., 0.5), |s| {
             s.g.b.p = RUN_UP;
             s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.3)
+        }),
+        // The hands from close by: five fingers, as in the first person (gloves.rs).
+        shot("hero-hands-right", from(-50., 1.0, 1.0, 0.95), stand),
+        shot("hero-hands-left", from(50., 1.0, 1.0, 0.95), stand),
+        shot("hero-hands-back", from(180., 1.2, 1.1, 0.9), stand),
+        shot("hero-hands-push", from(60., 1.3, 1.5, 1.3), |s| impulse(s, 0.14, false)),
+        // Along a row of crates: the coat lies against them (hem.rs).
+        shot("hero-slide-crates", from(150., 2.4, 0.9, 0.4), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            let way = s.g.dir().flat().unit();
+            let side = V(-way.2, 0., way.0);
+            for k in 0..s.g.boxes.len().min(3) {
+                s.g.boxes[k].p = s.g.b.p + side * 0.88 + way * (0.9 + 1.1 * k as f32) + Y * 0.55;
+                s.g.boxes[k].v = O;
+            }
             s.hold(&[W, SHIFT, CTRL], 0.3)
         }),
         shot("hero-jump", from(75., 3.3, 1.2, 0.9), |s| {
@@ -803,6 +825,11 @@ fn inside() -> Vec<Shot> {
         shot("climb-shoot", |s| {
             hanging(s, 1, 3., 0.1, &[], 1.);
             s.g.fire();
+            s.hold(&[], 0.)
+        }),
+        shot("climb-impulse", |s| {
+            hanging(s, 1, 3., 0.1, &[], 1.);
+            s.g.power(3);
             s.hold(&[], 0.)
         }),
         shot("climb-ledge-10", |s| ledge(s, 1.0, 0.)),

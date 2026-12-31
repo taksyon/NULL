@@ -624,33 +624,11 @@ const BINDINGS: [u32; 12] = [
 /// A row of books on a board. `f` is the opening of the shelf: its lower left corner, how wide
 /// and how high it is. `deep` is how far the back is behind it.
 pub fn books(b: &mut Builder, f: &Face, deep: f32, full: f32) {
-    let start = seed(f.p) * 7;
     let (at, size) = (f.at(f.wide * 0.5, f.tall * 0.5, 0.1), f.right.abs() * f.wide + Y * f.tall + f.out.abs() * deep);
-    let mut x = 0.004;
-    let mut k = 0;
     b.round(at, size, LEATHER, |batch| {
-        // In sets now and then: the same colour and height for a while.
-        let (mut same, mut tint, mut tall) = (0, 0, 0.);
-        while x < f.wide - 0.02 {
-            let one = start + k * 19;
+        for Spine { x, w, tall, tint, one } in spines(f, full) {
             let r = |j: i32| dice(one + j);
-            k += 1;
-            if k > 220 {
-                break;
-            }
-            if same == 0 {
-                same = if r(0) > 0.72 { 3 + (r(1) * 9.) as i32 } else { 1 };
-                tint = toned(BINDINGS[(r(2) * 11.99) as usize], 0.75 + 0.5 * r(3));
-                tall = f.tall * (0.60 + 0.33 * r(4));
-            }
-            same -= 1;
-            let thick = 0.018 + 0.034 * r(5) * r(5);
-            // Somebody took one out, or a few have fallen over.
-            if r(6) > 0.965 || x > f.wide * full {
-                x += 0.05 + 0.10 * r(7);
-                continue;
-            }
-            let (w, d) = (thick.min(f.wide - x), 0.020 + 0.035 * r(8));
+            let d = 0.020 + 0.035 * r(8);
             let lean = if r(9) > 0.93 { 0.10 } else { (r(10) - 0.5) * 0.02 };
             let up = (Y + f.right * lean).unit();
             let foot = f.at(x, 0.001, -d);
@@ -685,9 +663,52 @@ pub fn books(b: &mut Builder, f: &Face, deep: f32, full: f32) {
                     batch.quad(foot + bulge * 1.12 + right * (w * 0.14) + up * (tall * h), right * (w * 0.72), up * size);
                 }
             }
-            x += w + 0.0012;
         }
     });
+}
+
+/// One book of a row: where it begins, counted from the left, how thick and how tall it is, its
+/// colour, and its number for the dice.
+pub struct Spine {
+    pub x: f32,
+    pub w: f32,
+    pub tall: f32,
+    pub tint: u32,
+    pub one: i32,
+}
+/// The books of the row in the opening `f`, of which `full` is filled. By itself, so that
+/// whoever lays something on top of a row can ask how high it is there.
+pub fn spines(f: &Face, full: f32) -> Vec<Spine> {
+    let start = seed(f.p) * 7;
+    let mut x = 0.004;
+    let mut k = 0;
+    // In sets now and then: the same colour and height for a while.
+    let (mut same, mut tint, mut tall) = (0, 0, 0.);
+    let mut all = Vec::new();
+    while x < f.wide - 0.02 {
+        let one = start + k * 19;
+        let r = |j: i32| dice(one + j);
+        k += 1;
+        if k > 220 {
+            break;
+        }
+        if same == 0 {
+            same = if r(0) > 0.72 { 3 + (r(1) * 9.) as i32 } else { 1 };
+            tint = toned(BINDINGS[(r(2) * 11.99) as usize], 0.75 + 0.5 * r(3));
+            tall = f.tall * (0.60 + 0.33 * r(4));
+        }
+        same -= 1;
+        let thick = 0.018 + 0.034 * r(5) * r(5);
+        // Somebody took one out, or a few have fallen over.
+        if r(6) > 0.965 || x > f.wide * full {
+            x += 0.05 + 0.10 * r(7);
+            continue;
+        }
+        let w = thick.min(f.wide - x);
+        all.push(Spine { x, w, tall, tint, one });
+        x += w + 0.0012;
+    }
+    all
 }
 
 /// A bottle on its foot: `sort` picks the shape, the colour and the label. It has a front, towards

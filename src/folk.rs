@@ -79,6 +79,18 @@ fn at_home(s: &mut Scenery, stop: usize, eye: V) {
     s.g.b.p = eye - to.flat().unit() * 2.4 - Y * 0.7;
     s.targets.lens = Some((eye, to.0.atan2(-to.2), to.1.atan2(to.flat().len())));
 }
+/// The same from close by, `from` seconds into it: the eye is `off` from his soles (to his left,
+/// up, ahead) and looks at what is `at` from them.
+fn at_hand(s: &mut Scenery, stop: usize, from: f32, off: V, at: V) {
+    at_home(s, stop, O);
+    let a = &mut s.targets.actors[0];
+    (a.motion.time, a.motion.last_time, a.motion.blend) = (from, from, 1.);
+    let ahead = a.facing.flat().unit();
+    let seen = |v: V| a.p + V(ahead.2, 0., -ahead.0) * v.0 + Y * v.1 + ahead * v.2;
+    let (eye, to) = (seen(off), seen(at) - seen(off));
+    s.g.b.p = eye - to.flat().unit() * 2.4 - Y * 0.7;
+    s.targets.lens = Some((eye, to.0.atan2(-to.2), to.1.atan2(to.flat().len())));
+}
 /// Two people with a telephone, after `time` seconds of waiting, from up close.
 fn callers(s: &mut Scenery, looks: [Look; 2], time: f32) {
     row(s, &looks.map(|l| (l, Act::Idle)), 0.75, 1, X * -1.);
@@ -252,6 +264,10 @@ pub(super) fn shots() -> Vec<Shot> {
         shot("evening-desk", |s| at_home(s, 0, V(-0.62, 26.5, -62.45))),
         shot("evening-desk-back", |s| at_home(s, 0, V(2.3, 26.65, -59.9))),
         shot("evening-shelf", |s| at_home(s, 1, V(0.15, 26.75, -61.9))),
+        shot("evening-pen-down", |s| at_hand(s, 0, 17.7, V(0.55, 1.25, 0.95), V(-0.1, 0.8, 0.45))),
+        shot("evening-pen-up", |s| at_hand(s, 0, 35.1, V(0.55, 1.25, 0.95), V(-0.1, 0.8, 0.45))),
+        shot("evening-book-out", |s| at_hand(s, 1, 1.5, V(0.75, 1.5, -0.15), V(0.05, 1.3, 0.5))),
+        shot("evening-book-in", |s| at_hand(s, 1, 11.9, V(0.75, 1.5, -0.15), V(0.05, 1.3, 0.5))),
         shot("evening-drink", |s| at_home(s, 2, V(7.75, 26.75, -44.7))),
         shot("evening-window", |s| at_home(s, 3, V(-8.9, 26.7, -49.6))),
         shot("folk-phone-men", |s| callers(s, [Civilian(0), Executive(0)], 9.)),

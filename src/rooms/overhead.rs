@@ -7,7 +7,7 @@
 //! nozzles of sprinkle.rs, which hang 3.6 m apart, are always in the middle between two of them.
 use super::parts::*;
 use super::*;
-use level::plans::soffits::{beams, APART, DEEP, FIRST, TOP};
+use level::plans::soffits::{beams, APART, CONDUITS, DEEP, FIRST, TOP};
 use mesh::cross;
 
 /// The undersides of the beams.
@@ -31,7 +31,7 @@ pub fn build(b: &mut Builder, l: &Level) {
     hall(&mut k);
     // Along the corridor, past the room of the core, and in front of the network.
     let (grey, dull) = (metal(0x71787c, 0.55), plain(0x4a3320, 0.6));
-    pipes(&mut k, (-17.8, 13.8), -58.72, &[(0.0125, grey), (0.016, grey), (0.0125, dull)]);
+    pipes(&mut k, CONDUITS[1].0, CONDUITS[1].1, &[(0.0125, grey), (0.016, grey), (0.0125, dull)]);
     pipes(&mut k, (9.15, 17.8), -47.2, &[(0.0125, grey), (0.0125, grey)]);
     pipes(&mut k, (-17.8, -9.15), -48.2, &[(0.016, grey), (0.0125, dull), (0.0125, grey)]);
     festoon(&mut k, (-16.1, 13.9), -59.32, 0.011, 0x16181a, 40);
@@ -61,7 +61,7 @@ const STAINS: &[Mark] = &[
 /// The large room with the servers.
 fn hall(k: &mut Bench) {
     let (grey, dull) = (metal(0x71787c, 0.55), plain(0x4a3320, 0.6));
-    pipes(k, (-17.8, 17.8), -37.35, &[(0.0125, grey), (0.016, grey), (0.0125, grey), (0.010, dull), (0.016, grey)]);
+    pipes(k, CONDUITS[0].0, CONDUITS[0].1, &[(0.0125, grey), (0.016, grey), (0.0125, grey), (0.010, dull), (0.016, grey)]);
     // To each row of cabinets one of them turns down, out of a box.
     for (i, x) in [-15.05, -11.4, -8.1, 7.95, 11.6, 14.95].into_iter().enumerate() {
         let (y, z) = (LOW - 0.055, -37.29 - 0.03 * (i % 3) as f32);

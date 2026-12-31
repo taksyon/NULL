@@ -62,8 +62,8 @@ fn hands(act: Act) -> [&'static [Grip]; 2] {
     const WRITE_R: [Grip; 9] = [
         grip(0., 1., PAPER, PEN.0, PEN.1, 0.75),
         grip(13., 1., PAPER, PEN.0, PEN.1, 0.75),
-        grip(14.2, 1., V(-0.15, 0.85, 0.44), PEN.0, V(0.75, 0.62, 0.05), 0.65),
-        grip(18., 1., V(-0.15, 0.85, 0.44), PEN.0, V(0.75, 0.62, 0.05), 0.65),
+        grip(14.2, 1., V(-0.31, 0.85, 0.43), PEN.0, V(0.75, 0.62, 0.05), 0.65),
+        grip(18., 1., V(-0.31, 0.85, 0.43), PEN.0, V(0.75, 0.62, 0.05), 0.65),
         grip(19.6, 0.5, LAP, PEN.0, PEN.1, 0.35),
         at_face(21.2, BRIDGE, UP.0, UP.1, 0.45),
         at_face(24.6, BRIDGE, UP.0, UP.1, 0.45),
@@ -76,7 +76,8 @@ fn hands(act: Act) -> [&'static [Grip]; 2] {
         grip(20., 0., V(0.16, 0.70, 0.36), FLAT.0, FLAT.1, 0.25),
         grip(33., 0., V(0.16, 0.70, 0.36), FLAT.0, FLAT.1, 0.25),
     ];
-    const SHELF: V = V(0.06, 1.33, 0.40);
+    // Under the end of the book that lies on the row in front of him.
+    const SHELF: V = V(0.05, 1.385, 0.47);
     const READ: V = V(0.045, 1.13, 0.255);
     const EDGE: V = V(-0.215, 1.10, 0.25);
     const SIDE: (V, V) = (V(0.32, 0.45, 0.84), V(-0.95, 0.10, 0.28));
@@ -155,6 +156,17 @@ const FOOT: [f32; 2] = [0.105, 0.045];
 /// The moments at which they are in a hand.
 const BOTTLE_HELD: (f32, f32) = (1.85, 6.55);
 const GLASS_HELD: (f32, f32) = (2.05, 14.9);
+/// The closed book: from the back to the open side, from end to end, and how thick.
+const BOOK: (f32, f32, f32) = (0.150, 0.216, 0.033);
+/// The book has left its row between these two.
+const BOOK_HELD: (f32, f32) = (2.0, 12.5);
+/// The pen is on the desk from the first to the second, while he leans back.
+const PEN_DOWN: f32 = 18.35;
+const PEN_UP: f32 = 35.6;
+/// Seconds in which a thing leaves its place for the hand, or the hand for the place.
+const TAKE: f32 = 0.35;
+/// Where the pen is put down, beside the paper: the fourth moment of the right hand.
+const BESIDE: usize = 3;
 
 /// How far the back leans forwards, and the head hangs down and turns to the left, in degrees.
 fn carriage(act: Act, t: f32) -> V {
@@ -225,10 +237,13 @@ fn both(act: Act, time: f32, skull: V) -> [Option<Grip>; 2] {
     let [mut right, mut left] = hands(act).map(|keys| now(keys, t, skull));
     if act == Act::Write {
         if t > 33. {
-            // Back to the pen.
-            let begin = hands(act).map(|k| k[0]);
-            let s = smooth((t - 33.) / 2.6);
-            (right, left) = (Some(Grip { much: s, ..begin[0] }), Some(Grip { much: s, ..begin[1] }));
+            // Back to the pen, which lies where he put it down, and with it to the paper.
+            let keys = hands(act);
+            let (pen, begin) = (keys[0][BESIDE], keys.map(|k| k[0]));
+            let s = smooth((t - 33.) / (PEN_UP - 33.));
+            let on = smooth((t - PEN_UP - TAKE) / 1.3);
+            let hand = Grip { much: s, at: pen.at.mix(begin[0].at, on), thumb: pen.thumb.mix(begin[0].thumb, on), fist: pen.fist + (begin[0].fist - pen.fist) * on, ..begin[0] };
+            (right, left) = (Some(hand), Some(Grip { much: s, ..begin[1] }));
         }
         if let Some(r) = &mut right {
             r.at = r.at + strokes(t);
@@ -321,6 +336,42 @@ impl super::Body {
         }
         all
     }
+    /// Where the book is in the shelf and the pen lies on the desk while nobody holds them: again
+    /// where his hand lets go. `act` is Browse or Write, `pose` bends the body as he is there,
+    /// looking towards `face`. `desk` is how high the top of the desk is in the world. `lie` says
+    /// where the middle of a book of this width, thickness and length comes to lie on the row
+    /// of books in front of a place: his is the one that is not upright among the others.
+    pub(super) fn rests(&self, act: Act, face: V, desk: f32, lie: impl Fn(V, f32, f32, f32) -> Option<V>, pose: impl Fn(&Motion) -> Palette) -> Vec<(Prop, Rows)> {
+        let time = if act == Act::Write { PEN_DOWN - TAKE } else { BOOK_HELD.1 - 0.01 };
+        let m = Motion { act, last: act, time, last_time: time, blend: 1., ..Motion::default() };
+        let mut all = self.holds(&m, &pose(&m), &[]);
+        if let [(Prop::Half, lower), (Prop::Half, upper)] = &mut all[..] {
+            let hand = V(lower[0][3], lower[1][3], lower[2][3]);
+            // Flat, the long side into the shelf, and the back to the same side as in his hand.
+            let (along, up) = (face.flat().unit(), Y);
+            let across = cross(along, up);
+            if let Some(middle) = lie(hand, BOOK.0, BOOK.2, BOOK.1) {
+                let from = middle - across * (BOOK.0 * 0.5) - up * (BOOK.2 * 0.5 - 0.002);
+                for (rows, turn, from) in [(lower, 1., from), (upper, -1., from + up * 0.029)] {
+                    for (r, row) in rows.iter_mut().enumerate() {
+                        let part = |v: V| [v.0, v.1, v.2][r];
+                        *row = [part(across), part(along) * turn, part(up) * turn, part(from)];
+                    }
+                }
+            }
+        }
+        for (_, rows) in all.iter_mut().filter(|h| h.0 == Prop::Pen) {
+            // It lies flat, and points where it pointed in the hand.
+            let along = V(rows[0][1], 0., rows[2][1]).unit();
+            let across = cross(along, Y);
+            for (r, row) in rows.iter_mut().enumerate() {
+                let part = |v: V| [v.0, v.1, v.2][r];
+                *row = [part(across), part(along), part(Y), row[3]];
+            }
+            rows[1][3] = desk + 0.0055;
+        }
+        all
+    }
     /// What he holds: which thing, and three rows that take it to its place in the world.
     /// `palette` is the posed body. `table` is where bottle and glass come from and go to:
     /// he never stands on the same millimetre twice, so they slide that bit into his hand.
@@ -348,13 +399,13 @@ impl super::Body {
         let whole = V(1., 1., 1.);
         let upright = |x: f32| Frame { turn: Quat::about(Z, x * std::f32::consts::FRAC_PI_2), at: O };
         match m.act {
-            Act::Write if (0. ..18.6).contains(&t) || t > 35.6 => {
+            Act::Write if t < PEN_DOWN || t > PEN_UP => {
                 let turn = Quat::arc(Y, V(0.50, -0.60, -0.45).unit());
                 hold(Prop::Pen, Bone::R_ARM, Frame { turn, at: V(0.045, 0.030, 0.030) }, whole);
             }
-            Act::Browse if (2.0..12.5).contains(&t) => {
+            Act::Browse if (BOOK_HELD.0..BOOK_HELD.1).contains(&t) => {
                 // It slides out of the row and back into it.
-                let out = 0.11 * (1. - smooth((t - 2.) / 0.5) + smooth((t - 12.) / 0.5));
+                let out = 0.11 * (1. - smooth((t - BOOK_HELD.0) / 0.5) + smooth((t - BOOK_HELD.1 + 0.5) / 0.5));
                 let open = smooth((t - 3.) / 0.9) * (1. - smooth((t - 10.6) / 0.9));
                 let at = V(0., 0.02 + out, 0.004);
                 let tilt = 0.16 * open;
@@ -381,15 +432,31 @@ impl super::Body {
             }
             _ => {}
         }
+        let between = |(from, to): (f32, f32)| smooth((t - from) / TAKE) * smooth((to - t) / TAKE);
+        // The two halves of the book are the same thing twice, each with a place of its own.
+        let mut nth = [0; PROPS.len()];
         for (prop, rows) in &mut all {
-            let (from, to) = if *prop == Prop::Bottle { BOTTLE_HELD } else { GLASS_HELD };
-            let own = if *prop == Prop::Drink { Prop::Glass } else { *prop };
-            let Some((_, stand)) = table.iter().find(|s| s.0 == own && *prop != Prop::Drink) else { continue };
-            let s = smooth((t - from) / 0.35) * smooth((to - t) / 0.35);
+            let s = match prop {
+                Prop::Bottle => between(BOTTLE_HELD),
+                Prop::Glass => between(GLASS_HELD),
+                Prop::Half => between(BOOK_HELD),
+                Prop::Pen => smooth((PEN_DOWN - t) / TAKE).max(smooth((t - PEN_UP) / TAKE)),
+                Prop::Drink => continue,
+            };
+            let which = nth[*prop as usize];
+            nth[*prop as usize] += 1;
+            let Some((_, stand)) = table.iter().filter(|s| s.0 == *prop).nth(which) else { continue };
+            let long = |rows: &Rows, k: usize| V(rows[0][k], rows[1][k], rows[2][k]).len();
+            let size: [f32; 3] = std::array::from_fn(|k| long(stand, k) + (long(rows, k) - long(stand, k)) * s);
             for (row, still) in rows.iter_mut().zip(stand) {
                 for (x, y) in row.iter_mut().zip(still) {
                     *x = y + (*x - y) * s;
                 }
+            }
+            // A pen that turns from lying to written with must not get shorter on the way.
+            for (k, size) in size.into_iter().enumerate() {
+                let is = long(rows, k).max(1e-6);
+                rows.iter_mut().for_each(|row| row[k] *= size / is);
             }
         }
         all
@@ -397,8 +464,6 @@ impl super::Body {
 }
 /// Three rows that take a thing to its place in the world.
 pub(super) type Rows = [[f32; 4]; 3];
-/// The middle of the bottle above the floor, for whoever wants to know what light falls on it.
-pub(super) const TABLE: f32 = 1.05;
 
 /// The shape of a thing, for the slot of the weapon.
 pub(super) fn mesh(prop: Prop) -> (Vec<Vertex>, Vec<u32>) {
@@ -541,6 +606,48 @@ mod tests {
                     assert!(speed < 2.2, "{prop:?} at {time}: {speed} m/s");
                     last[n].1 = now;
                 }
+            }
+        });
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn book_and_pen_leave_their_places_and_come_back_without_a_jump() {
+        let mut lib = library();
+        lib.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
+        each(|look, role, _, body| {
+            if look != Look::Voss {
+                return;
+            }
+            let pose = |m: &Motion, p: V| body.place(&lib, m, role, p, X * -1., None);
+            for (act, things) in [(Act::Browse, 2), (Act::Write, 1)] {
+                // A row of books a little ahead of the hand and below it, and a desk.
+                let table = body.rests(act, X * -1., 0.80, |at, _, _, _| Some(at + V(-0.12, -0.03, 0.)), |m| pose(m, O));
+                assert_eq!(table.len(), things, "{act:?}");
+                let at = |rows: &Rows| V(rows[0][3], rows[1][3], rows[2][3]);
+                let mut last = table.clone();
+                let mut away: f32 = 0.;
+                // Writing goes round: twice, to see the pen come back.
+                for i in 0..(act.span().unwrap_or(2. * WRITE) * 120.) as i32 {
+                    let time = i as f32 / 120.;
+                    let m = Motion { act, last: act, time, last_time: time, blend: 1., ..Motion::default() };
+                    let held = body.holds(&m, &pose(&m, V(0.03, 0., 0.04)), &table);
+                    assert!(held.len() == things || held.is_empty(), "{act:?} at {time}");
+                    for (n, (prop, still)) in table.iter().enumerate() {
+                        let now = held.get(n).map_or(*still, |h| h.1);
+                        let speed = (at(&now) - at(&last[n].1)).len() * 120.;
+                        // He sits there writing when it begins.
+                        assert!(speed < 2.2 || i == 0, "{prop:?} at {time}: {speed} m/s");
+                        // Never bent out of shape on the way.
+                        for k in 0..3 {
+                            let (long, was) = (V(now[0][k], now[1][k], now[2][k]).len(), V(still[0][k], still[1][k], still[2][k]).len());
+                            assert!((long - was).abs() < 0.01, "{prop:?} at {time}: {long} long, not {was}");
+                        }
+                        away = away.max((at(&now) - at(still)).len());
+                        last[n].1 = now;
+                    }
+                }
+                assert!(away > 0.15, "{act:?}: it never left its place");
             }
         });
     }

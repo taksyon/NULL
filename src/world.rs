@@ -671,6 +671,7 @@ impl Game {
                 self.put_down();
                 if let Some(i) = self.carry.take() {
                     self.lay_down(i);
+                    self.bind(i);
                     self.sounds.push(Cue::Body(self.guards[i].b.p));
                     self.noise.push((self.b.p, 4.));
                 }

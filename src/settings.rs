@@ -32,6 +32,8 @@ pub struct Settings {
     pub subtitles: bool,
     /// Hard lightning. Off: a slow, gentle glow instead.
     pub flashes: bool,
+    /// Help by situation (tips.rs).
+    pub hints: bool,
     /// Blood on walls and floors.
     pub blood: bool,
     /// Off: no shadows, reflections or glow, for slower machines.
@@ -57,6 +59,7 @@ impl Default for Settings {
             marker: true,
             subtitles: true,
             flashes: true,
+            hints: true,
             blood: true,
             quality: true,
             detail: Detail::Auto,
@@ -101,7 +104,7 @@ impl Detail {
     }
 }
 /// Number of lines in the options screen.
-pub const LINES: usize = 16;
+pub const LINES: usize = 17;
 
 /// The horizontal field of view, in degrees, that a vertical one gives on a screen
 /// of 16 to 9. Wider screens show more at the sides, narrower ones less.
@@ -135,6 +138,7 @@ impl Settings {
             12 => ("BLOOD", switch(self.blood)),
             13 => ("HEAD MOVEMENT", format!("{} %", self.nodding)),
             14 => ("HIGH QUALITY", switch(self.quality)),
+            16 => ("HINTS", switch(self.hints)),
             _ => ("RESOLUTION", match self.detail {
                 Detail::Auto => "AUTO".to_string(),
                 d => format!("{}, {} %", d.name(), d.share()),
@@ -175,12 +179,13 @@ impl Settings {
             12 => self.blood = !self.blood,
             13 => self.nodding = (self.nodding + by * 10).clamp(0, 100),
             14 => self.quality = !self.quality,
+            16 => self.hints = !self.hints,
             _ => self.detail = self.detail.step(by),
         }
     }
     fn write(&self) -> String {
         format!(
-            "mouse {}\ninvert {}\nfov {}\nhands {}\nnodding {}\ndistance {}\ndetail {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nblood {}\nquality {}\n{}",
+            "mouse {}\ninvert {}\nfov {}\nhands {}\nnodding {}\ndistance {}\ndetail {}\neffects {}\nvoices {}\nmusic {}\nwren {}\nmarker {}\nsubtitles {}\nflashes {}\nhints {}\nblood {}\nquality {}\n{}",
             self.mouse,
             self.invert,
             self.fov,
@@ -195,6 +200,7 @@ impl Settings {
             self.marker,
             self.subtitles,
             self.flashes,
+            self.hints,
             self.blood,
             self.quality,
             self.keys.write()
@@ -227,6 +233,7 @@ impl Settings {
                 ("marker", _) => s.marker = on,
                 ("subtitles", _) => s.subtitles = on,
                 ("flashes", _) => s.flashes = on,
+                ("hints", _) => s.hints = on,
                 ("blood", _) => s.blood = on,
                 ("quality", _) => s.quality = on,
                 _ => {}

@@ -250,6 +250,8 @@ impl Game {
             forgiven: false,
             located: false,
             tally: Tally { tested: rich > 0, ..Tally::default() },
+            mercy: Default::default(),
+            tips: Default::default(),
             cheats: Cheats::default(),
             beat: 0,
         }
@@ -370,6 +372,8 @@ impl Game {
         self.close_fist(dt);
         let delta = dt * self.world_rate();
         self.clock += delta;
+        self.doze(delta);
+        self.tips(dt);
         self.energy = (self.energy + dt * 9.).min(100.);
 
         let mut w = self.scene();

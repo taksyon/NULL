@@ -5,11 +5,11 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Start here
 
-- `main.rs` 858: NULL
-- `game.rs` 929: One simulation step, and everything the player's own body does
+- `main.rs` 870: NULL
+- `game.rs` 933: One simulation step, and everything the player's own body does
 - `store.rs` 272: Every simulation type declares its layout once through data!
 - `math.rs` 226: Vectors, axis-aligned solids and ray queries shared by every system
-- `settings.rs` 406: Player options and the files kept between sessions
+- `settings.rs` 413: Player options and the files kept between sessions
 - `keys.rs` 561: Which key does what
 - `tests.rs` 960: Rules of the game, checked without a window
 
@@ -17,7 +17,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 - `abilities.rs` 468: The five cybernetic powers and every upgrade
 - `glitch.rs` 581: Glitch: finding out where a teleport ends up, and doing it
-- `combat.rs` 827: Blade, launcher, enemy fire and everything that hurts
+- `combat.rs` 828: Blade, launcher, enemy fire and everything that hurts
 - `cuts.rs` 764: The cuts with the blade: which one comes next, what it met, and how the eyes go along
 - `rounds.rs` 218: The launcher's unusual rounds
 - `arc.rs` 992: ARC: a tool of the wrist launcher
@@ -53,7 +53,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 ## Characters
 
 - `ai.rs` 1473: Characters: what they notice, what they conclude and what they do about it
-- `nav.rs` 549: Navigation graph, generated from the solids so it always matches the level
+- `nav.rs` 660: Navigation graph, generated from the solids so it always matches the level
 - `crowd.rs` 266: Ordinary people: where they are, when they open an umbrella, and how to hide among them
 - `seats.rs` 224: People on chairs
 - `hunter.rs` 274: The Retriever: Voss Neural's answer to somebody who keeps getting away
@@ -108,7 +108,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 ## The rooms of the tower
 
 - `rooms/plans.rs` 52: What stands where in the rooms of the tower and below it, one file per storey
-- `rooms/looks.rs` 148: What the rooms of the tower and below it look like, one file per storey
+- `rooms/looks.rs` 154: What the rooms of the tower and below it look like, one file per storey
 - `rooms/plan_lobby.rs` 449: The ground floor: lobby, security office, cafe, stairs and the corridor behind them: what stands where
 - `rooms/look_lobby.rs` 1237: The ground floor: lobby, security office, cafe, stairs and the corridor behind them: what it looks like
 - `rooms/plan_offices.rs` 306: The first floor: open-plan office, records and the meeting room: what stands where
@@ -121,13 +121,13 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `rooms/look_labs.rs` 242: The second floor: laboratories, cells, the consent room and Project NULL: what it looks like
 - `rooms/plan_archive.rs` 97: The third floor: archive, network room and the core: what stands where
 - `rooms/look_archive.rs` 62: The third floor: archive, network room and the core: what it looks like
-- `rooms/plan_garden.rs` 164: The fourth floor: garden, boardroom, bar, bridge and vault: what stands where
+- `rooms/plan_garden.rs` 188: The fourth floor: garden, boardroom, bar, bridge and vault: what stands where
 - `rooms/look_garden.rs` 1065: The fourth floor: garden, boardroom, bar, bridge and vault: what it looks like
-- `rooms/plan_penthouse.rs` 276: The fifth floor: where Voss lives, and the roof around it: what stands where
-- `rooms/look_penthouse.rs` 1274: The fifth floor: where Voss lives: what it looks like
+- `rooms/plan_penthouse.rs` 279: The fifth floor: where Voss lives, and the roof around it: what stands where
+- `rooms/look_penthouse.rs` 1308: The fifth floor: where Voss lives: what it looks like
 - `rooms/look_roof.rs` 1166: The roof of the tower: machines, masts, felt and puddles
 - `rooms/look_vault.rs` 646: The terrace in front of the tower, and the vault: where people sell what they remember, and where a few of them come back to look for it
-- `rooms/joinery.rs` 931: Fine joinery: floors of single planks and slabs, panelled walls, books, bottles, lampshades
+- `rooms/joinery.rs` 952: Fine joinery: floors of single planks and slabs, panelled walls, books, bottles, lampshades
 - `rooms/stemware.rs` 117: Drinking glasses that one can see through: tumblers and glasses on a stem, full or empty
 - `rooms/plan_under.rs` 575: Below the street: station, maintenance, generator hall, sump and kennel: what stands where
 - `rooms/look_under.rs` 63: Below the street: station, maintenance, generator hall, sump and kennel: what it looks like
@@ -144,7 +144,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Things that react
 
-- `world.rs` 915: The machinery of the district: power, doors, lifts, cameras, glass, fuel, fire and water, plus everything the player can do with the USE key
+- `world.rs` 916: The machinery of the district: power, doors, lifts, cameras, glass, fuel, fire and water, plus everything the player can do with the USE key
 - `latch.rs` 526: The way out: every locked door opens from the inside, whoever closed it, and a lift without power lets itself down to the next storey
 - `piano.rs` 560: Playing the grand piano in the penthouse: sitting down, which key is which note, and who listens
 - `pianist.rs` 212: Which finger strikes which key while the player sits at the grand piano
@@ -163,12 +163,12 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Turning boxes into architecture
 
-- `geometry.rs` 912: Batch collects corners, four per face, Mesh is a batch on the graphics card, and Stream one that changes in every picture
+- `geometry.rs` 904: Batch collects corners, four per face, Mesh is a batch on the graphics card, and Stream one that changes in every picture
 - `distant.rs` 645: What scenery looks like from afar: the same shapes with far fewer corners
 - `mesh.rs` 963: Shapes for the older, simple people and their gear, and tools the newer code still uses: tube, oval, milled for a block with bevelled edges, cross an…
 - `surface.rs` 124: Pictures on surfaces: loads the procedural and the photographed textures into their units
 - `paving.rs` 825: What the streets are paved with: asphalt of three ages, gutters, slabs, iron lids, worn paint, cracks, and where the rain stays standing
-- `fittings.rs` 1205: Turns the plain boxes of the level into architecture and furniture
+- `fittings.rs` 1210: Turns the plain boxes of the level into architecture and furniture
 - `carpenter.rs` 349: A carpenter's tools: boards with rounded edges, turned legs, cushions, cables that sag
 - `outfit.rs` 743: What the furniture of backrooms.rs looks like
 - `stacks.rs` 741: The buildings between the street and the headquarters: cooling stacks, hanging decks, the terrace, and the sealed gates at the edge of the platform
@@ -193,13 +193,13 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Drawing a picture
 
-- `render.rs` 2558: The window, what the keys and the mouse do, and the order in which a picture is drawn
+- `render.rs` 2564: The window, what the keys and the mouse do, and the order in which a picture is drawn
 - `light.rs` 381: Full-quality scene targets
-- `hall.rs` 1320: Draws the headquarters, the streets around it and the undercity
+- `hall.rs` 1385: Draws the headquarters, the streets around it and the undercity
 - `city.rs` 519: Puts the city around the platform together and draws it: towers, low roofs, bridges, struts, cables, and the motorways far below
 - `post.rs` 254: The last steps before a picture reaches the screen: eyes that get used to the dark, a glow around bright things, colours for the display (lens.frag),…
 - `steady.rs` 349: Calm edges: thin cables, fences and railings no longer crawl when the camera moves
-- `lamps.rs` 575: Chooses which lamps shine on what
+- `lamps.rs` 624: Chooses which lamps shine on what
 - `beacon.rs` 221: The status lights on guards and machines: the soft halo around a small, bright lamp
 - `cityglow.rs` 268: The light of the city: what shines between the towers, what it falls on, and how it fills the air
 - `fixtures.rs` 1004: Every lamp as something one could buy: troughs with tubes, enamelled shades, bulkhead lamps in a cage, lamps on a wire across the street
@@ -213,11 +213,11 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `beams.rs` 263: Draws the flashlights of torch.rs
 - `echo.rs` 109: Reflections on floors, puddles and polished walls indoors
 - `puddle.rs` 189: What the wet streets mirror
-- `hidden.rs` 344: Saves the graphics card from painting walls nobody can see
+- `hidden.rs` 347: Saves the graphics card from painting walls nobody can see
 - `storeys.rs` 109: Leaves out furniture and walls on other floors of the tower, when the floor in between hides them
 - `screens.rs` 134: Which things stand behind the walls and floors of the tower, so that nobody has to draw them
 - `meter.rs` 136: A stopwatch for the parts of a picture, only used while measuring (--benchmark with --profile-passes, or --tour with --meter)
-- `hud.rs` 1169: Everything drawn flat on top of the 3D picture: status bars, markers, prompts, documents and menus
+- `hud.rs` 1173: Everything drawn flat on top of the 3D picture: status bars, markers, prompts, documents and menus
 - `concert.rs` 60: What the display shows at the grand piano: one quiet line of help, and on the keys the names of the computer's keys that play them
 - `callout.rs` 142: The words beside the crosshair while a Glitch is aimed: how far it goes, and what is special about the place where it ends
 - `letters.rs` 145: Text on the flat overlay, in a real typeface at any size
@@ -242,7 +242,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `breeze.rs` 82: Wind for small things that hang: washing on its lines, paper lanterns, the cloths in the doors of Market Row
 - `splatter.rs` 241: Draws the blood of stains.rs: the marks on floors and walls, and the drops on their way there
 - `gore.rs` 195: A drop kill through the player's own eyes: on the way down everything but the victim streaks past, and when the blade goes in, some blood gets into t…
-- `shards.rs` 2505: Broken glass: what a blow does to a pane, the way of every piece to the floor, and the litter that crunches under a boot
+- `shards.rs` 2517: Broken glass: what a blow does to a pane, the way of every piece to the floor, and the litter that crunches under a boot
 - `splinters.rs` 1205: Draws broken glass: the pieces of shards.rs in the air, on the floor and in the frame
 - `cracks.rs` 463: Where the cracks run when a pane breaks: how each of the three kinds of glass comes apart, as flat outlines on the sheet
 - `wade.rs` 295: Somebody goes through glass while it breaks: a body that is thrown, a guard, the player
@@ -262,7 +262,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## People on screen
 
-- `actor.rs` 2746: Draws animated people
+- `actor.rs` 2771: Draws animated people
 - `thin.rs` 188: Coarser meshes for people and machines far away, worked out while the game starts
 - `roots.rs` 134: Hair that grows out of a head: which colour the scalp has below every strand
 - `squad.rs` 216: The guards as they really look: photographed uniforms with modelled armour, all in one file
@@ -275,15 +275,15 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `skin.rs` 291: The patrol uniform uses the lower part of the imported walking rig
 - `armor.rs` 850: Hard armour and weapons for security characters
 - `throes.rs` 68: What a person shows of their last second, beyond where the joints are: fists, eyes, the lights of the armour, and the weapon or umbrella that slips o…
-- `hero.rs` 1587: NULL, the player: one skinned body for the third person and the shadow, and a pair of arms for the first person
+- `hero.rs` 1613: NULL, the player: one skinned body for the third person and the shadow, and a pair of arms for the first person
 - `poise.rs` 432: What the player's own body is doing, beyond the legs
 - `ownbody.rs` 300: The player's own body, as seen when looking down in first person
 - `machines.rs` 293: Surveillance cameras, sentry guns and drones as they really look: housings with screws, seams, cables, glass and years of weather on them
 
 ## The player's arms
 
-- `arms.rs` 313: The player's arms in front of the camera: a skeleton of their own with five real fingers per hand
-- `arm_left.rs` 467: The left arm in front of the camera: at rest, the launcher, and the powers
+- `arms.rs` 322: The player's arms in front of the camera: a skeleton of their own with five real fingers per hand
+- `arm_left.rs` 501: The left arm in front of the camera: at rest, the launcher, and the powers
 - `arm_right.rs` 202: The right arm in front of the camera: the blade, bottles and cans
 - `arm_climb.rs` 52: Both arms in front of the camera while climbing: ladders, pipes, chains, ropes, ledges
 - `lefthand.rs` 208: What the left hand is up to, and since when
@@ -302,15 +302,15 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Sound
 
-- `audio.rs` 448: Everything the player hears
+- `audio.rs` 451: Everything the player hears
 - `listen.rs` 345: Describes the player's surroundings to the sound system, once per frame
 - `audio/bank.rs` 144: The recordings, built into the executable
-- `audio/cues.rs` 376: What each game event sounds like
+- `audio/cues.rs` 381: What each game event sounds like
 - `audio/voice.rs` 195: One playing recording, and how it is placed around the listener
 - `audio/mixer.rs` 329: Brings every source together and shapes the final output
 - `audio/dsp.rs` 181: Small signal-processing parts shared by the rest of the audio code
 - `audio/reverb.rs` 105: Echoes of the space the player is standing in
-- `audio/beds.rs` 479: Continuous sound of the surroundings: weather, city, building and machines
+- `audio/beds.rs` 505: Continuous sound of the surroundings: weather, city, building and machines
 - `audio/far.rs` 309: The rest of the city: what happens many streets away
 - `audio/arcing.rs` 145: The ARC while it burns: from the launcher on the wrist, and from whoever it holds
 - `audio/rush.rs` 72: Wind in the ears of somebody who falls, or rides down a rope
@@ -324,14 +324,14 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 - `tour.rs` 1830: --tour: photographs the whole mission for visual checks
 - `footage.rs` 144: Films of the places in tour.rs, and how much light the Glitch marker gives off in every picture of such a film
-- `portrait.rs` 2046: Portraits of the player, for visual checks
-- `folk.rs` 300: Films of people who are only there: waiting, talking, walking, turning
+- `portrait.rs` 2073: Portraits of the player, for visual checks
+- `folk.rs` 316: Films of people who are only there: waiting, talking, walking, turning
 - `arcshots.rs` 170: Portrait shots of the electric arc (arc.rs, arclight.rs)
 - `breakage.rs` 201: Breaking glass: films and pictures of what shards.rs and splinters.rs make of it
 - `ambush.rs` 171: Films of the assassinations from behind, through the player's eyes and from outside
 - `duet.rs` 139: Both hands at once: films of what happens when one hand is still busy and the other one begins
 - `together.rs` 342: Tests for both hands at once
-- `rehearsal.rs` 689: --play: the game played by a script, to find out what happens without a hand on the mouse and without compiling anything
+- `rehearsal.rs` 692: --play: the game played by a script, to find out what happens without a hand on the mouse and without compiling anything
 - `missions.rs` 251: The whole mission from the first step to the landing pad, with real keys: three ways into the tower, both endings, and everybody at their posts
 - `stress.rs` 932: Somebody without a plan plays for hours: random keys from everywhere, with everything the player can own, and saves in between
 - `stage.rs` 470: --cast: photographs the characters for visual checks
@@ -340,12 +340,16 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Not sorted yet (add them to AREAS in dev/peek)
 
+- `alleyway.rs` 100: A measurement: how often somebody who walks through the canteen and up the west alley is noticed
+- `audio/balance.rs` 135: Weighs the sounds that decide a fight against rain, machines and a shot: steps of a guard, calls of a team, cuts, the launcher, a radio
+- `audio/drift.rs` 257: Machines and water that never sound the same twice: fans, servers, steam, showers, pipes and fire out of a few seconds of recording each, without a l…
 - `audio/shimmer.rs` 211: The faint electric shimmer of the mist at the target of a Glitch, for as long as one aims
 - `audio/stations.rs` 320: What the radios of the city play (radio.rs): four stations, one recorded and three calculated
 - `audio/winch.rs` 214: The winch of the grapple on the left wrist, for as long as its line runs
 - `bearing.rs` 518: Hands on the weapon, and what mood does to a back: drill.rs laid over the recordings
+- `behind.rs` 254: Which pieces of scenery lie wholly behind one flat wall, so that not even a question about them is needed
 - `between.rs` 355: Smooth movement on fast displays: pictures between two steps of the simulation
-- `blindspots.rs` 335: Eyes in the ceiling: searches the whole mission for places where the eyes of the player would be inside something that is drawn: a vault that hangs l…
+- `blindspots.rs` 357: Eyes in the ceiling: searches the whole mission for places where the eyes of the player would be inside something that is drawn: a vault that hangs l…
 - `cabinet.rs` 286: The arcade machine in the Lantern Arcade: stepping up to it, playing MOTH, and letting go of it
 - `claw.rs` 146: The claw of the grapple: a model of three folding fingers around a steel point
 - `closer.rs` 40: How near things look through the lens in the mask, for everything that saves work far away
@@ -354,18 +358,22 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `drill.rs` 604: How guards and frightened people carry themselves: how far the weapon is up, where head, chest and muzzle point, and how heavy all of it is
 - `drillshots.rs` 205: Films of guards at work: on patrol, startled, searching, firing, striking, being hit, and of people who are afraid
 - `duel.rs` 245: The player against one, two, three or five guards, hundreds of times: a measurement
-- `evening.rs` 559: What the director does in his own rooms: he writes, leans back and rubs his eyes, takes a book from the shelf and reads in it, pours himself a drink,…
+- `evening.rs` 666: What the director does in his own rooms: he writes, leans back and rubs his eyes, takes a book from the shelf and reads in it, pours himself a drink,…
+- `farlines.rs` 82: Keeps cables and railings in one piece from afar in low quality, where nothing averages the pictures
 - `flashshade.rs` 219: Shadows of the one flash at a time: a shot, the arc, an explosion, a burning puddle
 - `footwork.rs` 541: Setting off, stopping and turning round on the spot, as people really did it in front of a camera
 - `gaits.rs` 563: The recordings of people who walk and run, laid over whatever else they do
 - `gearshots.rs` 263: Portrait shots of the grapple (grapple.rs, tether.rs) and of the lens in the mask (optic.rs, oculus.rs)
+- `gloves.rs` 116: The hands of the player seen from outside: the ones with five fingers that the first person has in front of the camera, in place of the old mittens o…
 - `grapple.rs` 1543: The line of the launcher, round GRAPPLE: a claw that flies, bites, and pulls
 - `headroom.rs` 122: Keeps the eyes out of the ceiling
+- `hem.rs` 144: Keeps the tails of the player's coat out of walls and furniture
 - `hooksign.rs` 154: The sign of the grapple beside the crosshair: does the claw reach that, and what comes of it?
 - `kept.rs` 344: The light worked out by bake.rs is kept on the disk, so that only the first start has to wait for it
 - `loading.rs` 259: From the start of the program to its first picture: the shaders go to the graphics driver all at once, and a quiet picture says how far everything is
 - `magnified.rs` 170: What the lens in the mask writes on the picture: the crosshair of the launcher in its middle, how many metres away that is, which round is loaded, ho…
 - `meetings.rs` 249: Tests for two keys that meet: one pressed within a tenth of a second of the other, in every position a body can be in, with the real key table
+- `mercy.rs` 316: Mercy: what it earns to put guards to sleep instead of killing them, and why that is the harder way
 - `moth.rs` 807: MOTH, the game inside the arcade machine: a moth, eight lamps a night, and bats
 - `oculus.rs` 150: The picture of the lens in the mask: glass that swings in front of the eye, a ring of metal around it, and an iris that breathes when the wheel turns
 - `optic.rs` 353: The lens in the mask: hold SPRINT and turn the wheel to look closer, up to eight times
@@ -373,13 +381,17 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `pace.rs` 254: How many pixels are drawn, so that the picture stays fluent: the options RESOLUTION and AUTO
 - `radio.rs` 310: The radios of the city: turning the dial, what a loud one covers up, and who comes to switch it off
 - `rooms/dial.rs` 56: The lit scale of a radio that is on, and the pointer that slides to the next station
-- `rooms/soffits.rs` 183: Ceilings that hang lower than the slab above them: vaults, tunnels, tiles, slats and beams
+- `rooms/soffits.rs` 204: Ceilings that hang lower than the slab above them: vaults, tunnels, tiles, slats and beams
 - `rooms/tube.rs` 109: What the two arcade machines show: the picture of MOTH, dot by dot, on a tube with a dark mask
+- `runner.rs` 159: A measurement: how often and how fast guards catch somebody who runs through the tower, with teams and without
+- `silhouette.rs` 165: Measures how well the box that rounds are tested against (stature.rs) fits the body that is drawn
 - `slots.rs` 159: Which picture sits where on the graphics card: the only place that gives out the numbers
+- `stature.rs` 186: How much room a person takes up for a round: as tall as the posture they are in, with a head that is narrower than the shoulders
 - `stray.rs` 981: What becomes of a claw of the grapple that has missed: it falls, and holds on to what it lands on
 - `tackle.rs` 787: The quiet end of a high fall: crash into somebody, roll over with them once, get up
 - `teamwork.rs` 1225: Guards as a team: one holds the player's last place under his aim, one comes round by another way, one waits at the door that the player would leave…
 - `tether.rs` 352: Draws the grapple in the world: the braided line from the launcher to the claw, the claw on its end, and the marks that it leaves
+- `tips.rs` 275: Help for new players, by situation: one quiet line the first time a power or a tool would be useful
 - `towed.rs` 47: What the line of the grapple does to the left arm: it points at the claw, gives way when the line snaps tight, and trembles under the motor
 - `tread.rs` 823: How everybody walks: a manner of their own, feet that stay where they came down, hips that follow the head
 - `trigger.rs` 324: The trigger of the launcher is a fist: the arm is thrust at the target, and the round leaves at the moment the hand closes

@@ -36,9 +36,12 @@ use super::{glazing::Make, grapple::Stuff, loads::Load, V};
 
 // The parts described above. Only the mixer and the speaker are visible outside.
 mod arcing;
+#[cfg(test)]
+mod balance;
 mod bank;
 mod beds;
 mod cues;
+mod drift;
 mod dsp;
 mod far;
 mod grand;

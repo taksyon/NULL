@@ -2,7 +2,8 @@
 //!
 //! Recorded loops give natural detail, and filtered noise fills in underneath.
 //! Noise never repeats, so it hides the moment a loop comes round again. The rain
-//! is too loud to be hidden, so it never comes round: see [`Wander`]. Each
+//! is too loud to be hidden, so it never comes round: see [`Wander`]. Fans, servers, water,
+//! steam and fire do the same in two layers that also change level and colour (drift.rs). Each
 //! layer has a volume that follows [`Ambience`], and most have two versions: the
 //! full sound, and a low-passed one for when there is a wall or roof in between.
 //! Walking indoors slides from the first to the second, so rain drops from a hiss
@@ -11,6 +12,8 @@ use super::bank::{bank, Clip};
 use super::cues::Shot;
 use super::dsp::{cutoff, smoothstep, Dice, Glide, OnePole, Svf, Tune, BLOCK, RATE};
 use super::voice::{hear, Placement};
+use super::drift::Drift;
+use crate::V;
 use super::{stations, Ambience, Hum, Listener};
 use std::f32::consts::TAU;
 
@@ -53,8 +56,11 @@ const CHANGE: f32 = 0.35;
 /// Whoever has noticed that once hears nothing else for the rest of the evening. So the
 /// playhead moves to another place every second or two, and the old place fades out while
 /// the new one fades in.
-struct Wander {
+pub struct Wander {
     heads: [Looper; 2],
+    /// How long it stays, at least and at most, and how long a change takes.
+    stay: (f32, f32),
+    slow: f32,
     /// Seconds until the next change, and how far the present one has come, 0..1.
     wait: f32,
     change: f32,
@@ -62,11 +68,15 @@ struct Wander {
 
 impl Wander {
     fn new(name: &str, phase: f32) -> Self {
-        Self { heads: [0.; 2].map(|_| Looper::new(name, phase)), wait: STAY.0, change: 0. }
+        Self::slow(name, phase, STAY, CHANGE)
+    }
+    /// The same with times of its own: machines change more slowly than rain (drift.rs).
+    pub fn slow(name: &str, phase: f32, stay: (f32, f32), slow: f32) -> Self {
+        Self { heads: [0.; 2].map(|_| Looper::new(name, phase)), stay, slow, wait: stay.0, change: 0. }
     }
     /// The next sample, like [`Looper::next`].
     #[inline]
-    fn next(&mut self, speed: f32, dice: &mut Dice) -> f32 {
+    pub fn next(&mut self, speed: f32, dice: &mut Dice) -> f32 {
         if self.wait > 0. {
             self.wait -= 1. / RATE;
             return self.heads[0].next(speed);
@@ -76,13 +86,13 @@ impl Wander {
             let length = self.heads[0].clip.data.len() as f32 - 1.;
             self.heads[1].position = (self.heads[0].position + length * dice.range(0.2, 0.8)) % length;
         }
-        self.change += 1. / (CHANGE * RATE);
+        self.change += 1. / (self.slow * RATE);
         let (from, to) = (self.heads[0].next(speed), self.heads[1].next(speed));
         // Two kinds of noise add up by their power. With these shares it stays the same.
         let sample = from * (1. - self.change).max(0.).sqrt() + to * self.change.min(1.).sqrt();
         if self.change >= 1. {
             self.heads.swap(0, 1);
-            (self.wait, self.change) = (dice.range(STAY.0, STAY.1), 0.);
+            (self.wait, self.change) = (dice.range(self.stay.0, self.stay.1), 0.);
         }
         sample
     }
@@ -126,18 +136,18 @@ pub struct Beds {
     dice: Dice,
     rain: [Wander; 2],
     traffic: Looper,
-    vent: Looper,
-    fan: Looper,
-    servers: Looper,
-    water: Looper,
-    steam: Looper,
-    fire: Looper,
+    vent: Drift,
+    fan: Drift,
+    servers: Drift,
+    water: Drift,
+    steam: Drift,
+    fire: Drift,
     /// Frames that the radio stations have been on the air. They do not wait for listeners.
     air: f64,
     crackle: stations::Crackle,
     alarm: Looper,
     bell: Looper,
-    shower: Looper,
+    shower: Drift,
     /// The hum of coils, once for transformers and once for lamps, and the
     /// sizzle of old lamps.
     mains: Looper,
@@ -190,17 +200,17 @@ impl Default for Beds {
             dice: Dice::new(0x5ea51de),
             rain: [Wander::new("loop_rain", 0.), Wander::new("loop_rain", 0.47)],
             traffic: Looper::new("loop_traffic", 0.3),
-            vent: Looper::new("loop_fan", 0.5),
-            fan: Looper::new("loop_fan", 0.),
-            servers: Looper::new("loop_servers", 0.),
-            water: Looper::new("loop_water", 0.),
-            steam: Looper::new("loop_steam", 0.),
-            fire: Looper::new("loop_fire", 0.),
+            vent: Drift::new("loop_fan", 1),
+            fan: Drift::new("loop_fan", 2),
+            servers: Drift::new("loop_servers", 3),
+            water: Drift::new("loop_water", 4),
+            steam: Drift::new("loop_steam", 5),
+            fire: Drift::new("loop_fire", 6),
             air: 0.,
             crackle: stations::Crackle::default(),
             alarm: Looper::new("alarm", 0.),
             bell: Looper::new("loop_bell", 0.),
-            shower: Looper::new("loop_shower", 0.),
+            shower: Drift::new("loop_shower", 7),
             mains: Looper::new("loop_mains", 0.),
             tubes: Looper::new("loop_tubes", 0.4),
             sizzle: Looper::new("loop_sizzle", 0.),
@@ -353,6 +363,8 @@ impl Beds {
             Tune::new(210. + 330. * gust, 1.5),
             Tune::new(250. + 380. * gust, 1.7),
         ];
+        // The air of every storey comes from a plant of its own.
+        self.vent.stands(V(0., (scene.ear.1 / 5.).floor() * 5., 0.), frames);
         let drip_on = below > 0.01 && self.drip.0 < 0.3;
 
         for (frame, echo) in out.iter_mut().zip(echo.iter_mut()) {
@@ -419,6 +431,7 @@ impl Beds {
             // Add up what every machine of this kind contributes at each ear.
             let mut clear = [0f32; 2];
             let mut dull = [0f32; 2];
+            let mut best = (0f32, V(0., 0., 0.));
             for &(at, hum, gain, muffle) in &scene.hums {
                 if hum != *kind {
                     continue;
@@ -431,6 +444,9 @@ impl Beds {
                     muffle: muffle.clamp(0., 1.),
                 };
                 let heard = hear(&place, &listener);
+                if heard.gain[0] + heard.gain[1] > best.0 {
+                    best = (heard.gain[0] + heard.gain[1], at);
+                }
                 for i in 0..2 {
                     // 1 when bright, 0 when most of the treble has been lost.
                     let bright = smoothstep(500., 9000., heard.tone[i]);
@@ -445,6 +461,16 @@ impl Beds {
             }
             if bus.clear.iter().chain(&bus.dull).all(Glide::silent) {
                 continue;
+            }
+            // The one that is heard best says what this place sounds like (drift.rs).
+            match kind {
+                Hum::Fan => self.fan.stands(best.1, frames),
+                Hum::Servers => self.servers.stands(best.1, frames),
+                Hum::Water => self.water.stands(best.1, frames),
+                Hum::Steam => self.steam.stands(best.1, frames),
+                Hum::Fire => self.fire.stands(best.1, frames),
+                Hum::Shower => self.shower.stands(best.1, frames),
+                _ => {}
             }
             let tone = cutoff(420.);
             let program = if let Hum::Radio(k) = kind { stations::clip(*k) } else { None };

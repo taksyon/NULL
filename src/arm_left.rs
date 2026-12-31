@@ -215,7 +215,9 @@ impl Arms {
         let aside = p.cuts.opened(p.swing) * Self::left_spare(g);
         self.sway(g, d, &mut pose, (1. - deed) * (1. - 0.8 * aside));
 
-        let busy = p.aim.max(cast).max(shot).max(p.guard);
+        // Impulse counts as well: without it the arm that has let go of the rung hangs below
+        // the picture for the whole push, and the power seems to come from nowhere.
+        let busy = p.aim.max(cast).max(shot).max(d.shove).max(p.guard);
         pose.lay(&self.left(Play::Low).at(0.), LEFT, p.carry.max(d.hang * (1. - smooth(busy))));
         pose.lay(&self.left(Play::Choke).at(0.), LEFT, p.grab);
         // Fingers half closed, ready to hold on to somebody. clinch.rs moves the hand.
@@ -463,5 +465,37 @@ mod tests {
         // From the index to the little finger, each one is bent more than the one before.
         let bend: Vec<f32> = f[1..].iter().map(|k| (b[k[1]].at - b[k[0]].at).unit().dot((b[k[0]].at - b[HAND].at).unit())).collect();
         assert!(bend.windows(2).all(|w| w[0] > w[1] + 0.005), "{bend:?}");
+    }
+
+    /// On a ladder the left hand lets go for a power. With Impulse it used to drop below
+    /// the picture until the push was over.
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn impulse_on_a_ladder_pushes_with_the_open_palm_in_front_of_the_eyes() {
+        let (arms, _) = arms::tests::arms();
+        for route in [0, 1, 8] {
+            let r = &pipes::ROUTES[route];
+            let mut g = street();
+            g.b.p = r.hang(r.foot.1 + 3.) + r.out * 0.1;
+            g.b.ground = false;
+            (g.yaw, g.pitch) = ((-r.out.0).atan2(r.out.2), 0.1);
+            hold(&mut g, &[26], 0.35, |_| {});
+            hold(&mut g, &[], 1., |_| {});
+            assert!(g.holding(), "route {route}");
+            g.poise.casts(3, false);
+            let mut last = bones(&arms, &g)[HAND];
+            let mut farthest = last;
+            for i in 0..90 {
+                hold(&mut g, &[], DT, |_| {});
+                let now = bones(&arms, &g)[HAND];
+                assert!((now.at - last.at).len() < 0.085, "route {route}, step {i}: {} m", (now.at - last.at).len());
+                if now.at.2 > farthest.at.2 {
+                    farthest = now;
+                }
+                last = now;
+            }
+            // The wrist of the push: 0.48 m ahead and a hand's width below the eyes.
+            assert!(farthest.at.2 > 0.42 && farthest.at.1 > -0.16, "route {route}: the push went to {:?}", farthest.at);
+        }
     }
 }

@@ -1708,11 +1708,14 @@ struct Known {
     /// What was known until somebody came through, and up to which moment that is enough.
     /// Both are the same up to now, so nobody has to wait for the new one.
     old: Option<(Shared<Fall>, f32)>,
+    /// The old one is of no use for the new one: a neighbour broke, so other sides hold the
+    /// pane now, and even its cracks may run another way.
+    anew: bool,
 }
 impl Known {
     /// Waits if another thread is just working on it.
     fn fall(&self) -> Shared<Fall> {
-        let bare = self.old.as_ref().map(|o| o.0.bare.clone());
+        let bare = self.old.as_ref().filter(|_| !self.anew).map(|o| o.0.bare.clone());
         self.fall.get_or_init(|| Shared::new(fall(&self.of, self.held, &self.ground, bare))).clone()
     }
     /// The same for the rules. When they begin to ask for the new one does not depend on how
@@ -1876,7 +1879,9 @@ impl Game {
                 // Somebody has come through since then.
                 if line(&k.of) != line(b) {
                     let old = k.fall.get().cloned().or_else(|| k.old.as_ref().map(|o| o.0.clone()));
-                    known[i] = Known { of: b.clone(), fall: Shared::default(), old: old.map(|f| (f, self.clock + ENOUGH)), ..k.clone() };
+                    // Its cracks are the old ones, unless those are older than the last break next to it.
+                    let anew = k.anew && k.fall.get().is_none();
+                    known[i] = Known { of: b.clone(), fall: Shared::default(), old: old.map(|f| (f, self.clock + ENOUGH)), anew, ..k.clone() };
                 }
                 let k = &known[i];
                 // A pane that broke since then may have carried some of it.
@@ -1887,7 +1892,14 @@ impl Game {
                     continue;
                 }
             }
-            let new = Known { of: b.clone(), seen: all, ground: Shared::new(self.ground(b)), held: self.held(b), fall: Shared::default(), old: None };
+            // What fell from this pane before its neighbour broke is the same up to now, as it
+            // is when somebody comes through. Without it the rules had to work out the new
+            // fall on the spot, five milliseconds in a single step, and the picture had no
+            // pieces at all for a moment.
+            // That holds for a moment after the neighbour broke, whenever somebody asks.
+            let since = self.breaks.iter().filter(|o| o.when > b.when).map(|o| o.when).fold(b.when, f32::max);
+            let old = known.get(i).filter(|k| same(k, b)).and_then(|k| k.fall.get().cloned().or_else(|| k.old.as_ref().map(|o| o.0.clone())));
+            let new = Known { of: b.clone(), seen: all, ground: Shared::new(self.ground(b)), held: self.held(b), fall: Shared::default(), old: old.map(|f| (f, since + ENOUGH)), anew: true };
             if i < known.len() { known[i] = new } else { known.push(new) }
         }
         known

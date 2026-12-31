@@ -728,14 +728,6 @@ impl Depot {
     pub(super) unsafe fn close(&self) {
         glBindVertexArray(0);
     }
-    pub(super) unsafe fn draw(&self, i: usize) {
-        if self.legacy {
-            return self.lists[i].draw();
-        }
-        let (first, count) = self.part(i);
-        meter::drew(1, count);
-        glDrawElements(4, count, 0x1405, (first * 4) as *const c_void);
-    }
     /// Several pieces that need nothing set in between.
     pub(super) unsafe fn draw_all(&self, list: &[usize]) {
         if self.legacy {

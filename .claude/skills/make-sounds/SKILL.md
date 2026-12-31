@@ -19,6 +19,9 @@ What lasts (rain, hum, the ARC, wind while falling) is not a cue. `Game::ambienc
 describes the surroundings once per picture, and `beds.rs`, `far.rs`, `arcing.rs`, `winch.rs` or `rush.rs` follow it.
 `dev/peek -i audio` has the whole way as a drawing.
 
+A recording that lasts must not be heard coming round: rain goes through `Wander` (`beds.rs`), machines, water
+and fire through `Drift` (`src/audio/drift.rs`), whose tests show how to prove by numbers that nothing repeats.
+
 ## Add an effect
 
 1. A new `Cue` in `src/audio.rs`. With a place in the world it also belongs in `Cue::at`.

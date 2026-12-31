@@ -61,9 +61,12 @@ pub const DUCTS: [(V, V); 2] =
     [(V(-13.85, 27.4, -44.95), V(-11.15, 27.9, -44.25)), (V(11.15, 27.4, -46.85), V(13.85, 27.9, -46.15))];
 /// Hoods over shafts that let out the air of the kitchens and the bathrooms: the middle of the
 /// foot, and how wide and high.
-pub const HOODS_OUTSIDE: [(V, f32, f32); 5] = [
+pub const HOODS_OUTSIDE: [(V, f32, f32); 8] = [
     (V(-7.4, Y5, -35.8), 0.8, 1.05), (V(-5.9, Y5, -35.5), 0.56, 0.80), (V(12.9, Y5, -36.1), 0.9, 1.15),
     (V(-16.7, Y5, -50.6), 0.66, 0.95), (V(-16.7, Y5, -52.2), 0.66, 0.90),
+    // On top of the house itself: where the pipe of the kitchen hood comes out, and two for the
+    // rooms in the north. The roof up there was a bare field, and they are something to crouch behind.
+    (V(10.55, Y5 + 5., -44.45), 0.56, 0.90), (V(-1.6, Y5 + 5., -62.6), 0.7, 1.0), (V(0.1, Y5 + 5., -63.1), 0.5, 0.74),
 ];
 /// Rolls of roofing felt on a pallet. They have been waiting for dry weather since spring.
 pub const PALLET: (V, V) = (V(3.9, Y5, -36.4), V(5.1, Y5 + 1.16, -35.6));

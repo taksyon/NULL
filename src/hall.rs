@@ -24,6 +24,7 @@ extern "C" {
     fn glUniform2fv(loc: i32, count: i32, data: *const [f32; 2]);
     fn glUniform4f(loc: i32, x: f32, y: f32, z: f32, w: f32);
     fn glBlendFuncSeparate(a: u32, b: u32, c: u32, d: u32);
+    fn glBlendColor(r: f32, g: f32, b: f32, a: f32);
 }
 const ARRAY: u32 = 0x8c1a;
 pub(super) const PAINTS: u32 = slots::PAINTS.unit;
@@ -135,6 +136,8 @@ struct Chunk {
     reach: f32,
     /// See-through things that are blended over the rest (prints.rs).
     over: bool,
+    /// Thick shapes of thin rods, which only low quality draws (farlines.rs).
+    far: bool,
 }
 /// Paved ground outside the original street, drawn by the wet road shader.
 struct Pavement {
@@ -179,6 +182,8 @@ pub(super) struct Hall {
     /// The shapes of the chunks, in the same order.
     depot: geometry::Depot,
     hidden: hidden::Hidden,
+    /// Which wall hid which chunk from the player the last time (behind.rs).
+    behind: behind::Behind,
     /// What was hidden the last time, for each of the three cameras.
     watches: [RefCell<hidden::Watch>; 3],
     pavement: Vec<Pavement>,
@@ -267,7 +272,8 @@ impl Hall {
                 pavement.push(Pavement { mesh: Mesh::build(legacy, |b| *b = ground), lids, mid, radius, lamps });
                 continue;
             }
-            let over = key.1 >= prints::OVER - 1;
+            let far = key.1 >= fittings::FAR - 1;
+            let over = key.1 >= prints::OVER - 1 && !far;
             let (storey, reach) = fittings::reach(key.1);
             key.1 = storey;
             let shelter = 1. - l.zones.iter().find(|z| z.holds(mid)).map_or(1., |z| z.open);
@@ -280,7 +286,7 @@ impl Hall {
             } else {
                 depot.add_large(cell.batch, cell.patches);
             }
-            chunks.push(Chunk { bounds, mid, radius, lamps, baked, circuit, storey: key.1, fine: reach < 1e9, reach, over });
+            chunks.push(Chunk { bounds, mid, radius, lamps, baked, circuit, storey: key.1, fine: reach < 1e9, reach, over, far });
         }
         loading::part("shapes", || depot.finish());
         // The driver has had all this time for the shaders.
@@ -318,6 +324,7 @@ impl Hall {
             place: find(b"place\0"),
             program,
             watches: std::array::from_fn(|_| RefCell::new(hidden::Watch::new(chunks.len()))),
+            behind: behind::Behind::default(),
             hidden: hidden::Hidden::load(legacy, include_str!("hall.vert"), around),
             chunks,
             pavement,
@@ -418,18 +425,41 @@ impl Hall {
         self.begin(g, &light, c);
     }
 
-    /// One chunk, with its light.
-    unsafe fn chunk(&self, g: &Game, i: usize) {
+    /// One chunk, with its light. Chunks in a row that need the very same light wait in `row`
+    /// and go to the card in one call: that is every chunk without a lamp, and there are many.
+    /// `None` sends what waits.
+    unsafe fn chunk(&self, g: &Game, i: Option<usize>, row: &mut (Vec<usize>, f32)) {
+        let Some(i) = i else {
+            if !row.0.is_empty() {
+                self.depot.draw_all(&row.0);
+            }
+            return row.0.clear();
+        };
         let c = &self.chunks[i];
         let mut light = Light { glow: lamps::glow(g, c.mid, &c.lamps), mid: c.mid, wide: c.radius, block: Some(c.bounds), ..Light::default() };
+        let power = g.live(c.circuit) as u8 as f32;
+        let (depot, mut waiting) = (&self.depot, std::mem::take(&mut row.0));
+        // Whatever waits has to be drawn before the light changes.
+        let mut first = || {
+            if !waiting.is_empty() {
+                depot.draw_all(&waiting);
+                waiting.clear();
+            }
+        };
+        if power != row.1 {
+            first();
+        }
         if c.baked {
-            self.slots.set_baked(g, &light, &c.lamps);
+            self.slots.set_baked(g, &light, &c.lamps, &mut first);
         } else {
             light.lamps = c.lamps.clone();
-            self.slots.set(g, &light);
+            self.slots.set_after(g, &light, &mut first);
         }
-        glUniform3f(self.power, g.live(c.circuit) as u8 as f32, 0., 0.);
-        self.depot.draw(i);
+        if power != row.1 || waiting.is_empty() {
+            glUniform3f(self.power, power, 0., 0.);
+        }
+        waiting.push(i);
+        *row = (waiting, power);
     }
     /// Is this chunk out of sight for `who`, as far as is known? The answer is a picture or two
     /// old, so it is only good enough for things that nobody misses for so long.
@@ -452,9 +482,11 @@ impl Hall {
         glUniform4f(self.place, 0., 0., 0., 0.);
         self.depot.look(camera.eye, 0.);
         self.depot.open(geometry::Form::Full);
+        let mut row = (Vec::new(), 0.);
         for i in list {
-            self.chunk(g, i);
+            self.chunk(g, Some(i), &mut row);
         }
+        self.chunk(g, None, &mut row);
         self.depot.close();
         self.moving(g, camera, far, stream);
         self.machines(g, camera);
@@ -466,13 +498,19 @@ impl Hall {
     pub unsafe fn draw(&self, g: &Game, camera: &Camera, who: Eye, stream: &mut geometry::Stream) {
         // Nearest first, so that as much as possible is hidden behind what is there.
         let below = camera.eye.1 < -1.;
-        let list = self.sorted(camera, |c| {
+        let mut list = self.sorted(camera, |c| {
             let far = camera.away(c.mid);
             // The ground hides one world from the other, except near stairs.
             let (low, high) = c.bounds;
-            !c.over && far < c.reach + c.radius && ((c.storey < 0) == below || (c.mid - camera.eye).len() < 22.)
+            !c.over && !c.far && far < c.reach + c.radius && ((c.storey < 0) == below || (c.mid - camera.eye).len() < 22.)
                 && !storeys::hides(camera.eye, (low + high) * 0.5, (high - low) * 0.5)
         });
+        // Rooms behind a blank wall need no question at all (behind.rs). Only what the card
+        // has called hidden before is tried, and a mirror cuts its own wall open.
+        if let Eye::Player = who {
+            let watch = self.watches[who.number()].borrow();
+            self.behind.sift(camera.eye, &mut list, |i| self.chunks[i].bounds, |i| watch.hides(i));
+        }
         meter::mark("walls, distance");
         self.depot.look(camera.eye, camera.wide);
         let cut = if let Eye::Glass(away) = who { away } else { 0. };
@@ -484,7 +522,8 @@ impl Hall {
         glUniform4f(self.place, 0., 0., 0., 0.);
         prints::pace(self.program);
         self.depot.open(geometry::Form::Full);
-        sorted.paint(|i| self.chunk(g, i));
+        let mut row = (Vec::new(), 0.);
+        sorted.paint(|i| self.chunk(g, i, &mut row));
         self.depot.close();
         self.hidden.done();
         meter::mark("walls, moving");
@@ -727,7 +766,9 @@ impl Hall {
         let over = self.sorted(camera, |c| c.over && camera.away(c.mid) < c.reach + c.radius);
         if !over.is_empty() {
             self.depot.open(geometry::Form::Full);
-            over.iter().rev().for_each(|i| self.chunk(g, *i));
+            let mut row = (Vec::new(), 0.);
+            over.iter().rev().for_each(|i| self.chunk(g, Some(*i), &mut row));
+            self.chunk(g, None, &mut row);
             self.depot.close();
         }
         self.begin(g, &lamps::at(g, camera.eye), Circuit::Street);
@@ -787,6 +828,26 @@ impl Hall {
         self.begin(g, &lamps::at(g, camera.eye), Circuit::Street);
         halos(g, camera, &mut stream.batch);
         stream.flush(self.legacy);
+        // Cables and railings far away: thicker and paler, so that they do not fall apart
+        // into dashes (farlines.rs). The paleness is the same for a whole chunk.
+        let list = self.sorted(camera, |c| c.far && camera.away(c.mid) < c.reach + c.radius);
+        if !list.is_empty() {
+            glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
+            glUniform4f(self.place, 0., 0., 0., 0.);
+            glBlendFunc(0x8003, 0x8004);
+            self.depot.open(geometry::Form::Full);
+            let mut row = (Vec::new(), 0.);
+            for i in list.into_iter().rev() {
+                let (low, high) = self.chunks[i].bounds;
+                let pale = farlines::opacity(lamps::gap(camera.eye, low, high));
+                if pale > 0.02 {
+                    glBlendColor(0., 0., 0., pale);
+                    self.chunk(g, Some(i), &mut row);
+                    self.chunk(g, None, &mut row);
+                }
+            }
+            self.depot.close();
+        }
         glBlendFunc(1, 771);
         glDepthMask(1);
         glUseProgram(0);
@@ -1311,10 +1372,14 @@ mod tests {
     fn scenery_is_complete_and_inside_the_level() {
         let cells = fittings::scenery(level()).cells;
         assert!(cells.len() > 100, "only {} chunks", cells.len());
-        for (_, c) in cells.iter().filter(|(k, _)| k.1 != fittings::STREET) {
+        for (_, c) in cells.iter().filter(|(k, _)| k.1 != fittings::STREET && k.1 < fittings::FAR - 1) {
             assert!(c.low.0 > -45. && c.high.0 < 66. && c.low.1 > -9. && c.high.1 < 40.);
             // Chunks must stay small, or the ten lamps would not be enough.
             assert!((c.high - c.low).flat().len() < 40., "{:?} {:?}", c.low, c.high);
+        }
+        // The pale lines of low quality are larger on purpose (farlines.rs), but not without end.
+        for (k, c) in cells.iter().filter(|(k, _)| k.1 >= fittings::FAR - 1) {
+            assert!((c.high - c.low).flat().len() < 75., "{k:?} {:?} {:?}", c.low, c.high);
         }
     }
 }

@@ -25,6 +25,14 @@ pub const DEEP: f32 = 0.26;
 /// Distance between two beams, and where the first one is.
 pub const APART: f32 = 1.2;
 pub const FIRST: f32 = -17.3;
+/// Pipes with wires in them, screwed below the beams of the third floor: from where to where,
+/// along which line, and how many lie side by side. overhead.rs draws them from these numbers.
+pub const CONDUITS: [((f32, f32), f32, usize); 2] = [((-17.8, 17.8), -37.35, 5), ((-17.8, 13.8), -58.72, 3)];
+/// How far the thickest of them reaches below a beam, and how much room each takes sideways.
+pub const CONDUIT: (f32, f32) = (0.06, 0.055);
+/// Lamps and grilles in the tiles of the offices stand out this far below them.
+const TROFFER: f32 = 0.17;
+
 /// Shorter beams across, which keep the long ones from bending.
 pub const ACROSS: [f32; 5] = [-38., -42., -49.8, -53.4, -66.6];
 
@@ -126,6 +134,8 @@ pub fn build(l: &mut Level) {
     // Loose tiles in the offices. Where one is gone the hole is as deep as an arm, not as a body.
     for r in [[-17.85, 17.85, -45.88, -34.18], [9.12, 17.85, -57.85, -46.12], [-17.85, -9.12, -57.85, -46.12]] {
         lid(l, r, TILES - 0.01, FLOOR[2] - 0.4);
+        // Whoever jumps on a cable tray would get the eyes into a lamp between the tiles otherwise.
+        lid(l, r, TILES - TROFFER, TILES - 0.01);
     }
     // Beams on the third floor, and stronger ones around the hole in the middle of the tower.
     for (a, z) in beams(l) {
@@ -138,6 +148,17 @@ pub fn build(l: &mut Level) {
     for z in [-45.88, -58.12] {
         lid(l, [-6.24, 6.24, z - 0.12, z + 0.12], TOP - 0.31, TOP);
     }
+    // The pipes below those beams can be reached from the trays, so a jump ends below them too.
+    for ((from, to), z, n) in CONDUITS {
+        let half = CONDUIT.1 * n as f32 * 0.5 + 0.03;
+        lid(l, [from, to, z - half, z + half], TOP - DEEP - CONDUIT.0, TOP - DEEP);
+    }
+    // The shelves and the hood above the counter of the kitchen: nobody crouches on the counter with
+    // the head in the plates. Numbers as in kitchen_wall of look_penthouse.rs.
+    let (low, high) = plans::penthouse::COUNTER;
+    let (mid, floor) = ((low.2 + high.2) * 0.5, low.1);
+    l.solid(Kind::Fitting, V(high.0 - 0.3, floor + 1.57, low.2 + 0.06), V(high.0, floor + 2.02, high.2 - 0.06));
+    l.solid(Kind::Fitting, V(high.0 - 0.52, floor + 1.75, mid - 0.46), V(high.0, floor + 2., mid + 0.46));
     // Slats below the ceilings of the garden and the bar, coffers in the boardroom.
     let top = FLOOR[5] - 0.4;
     lid(l, [-17.85, 17.85, -45.9, -34.15], top - 0.14, top);
