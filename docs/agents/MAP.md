@@ -170,7 +170,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `paving.rs` 825: What the streets are paved with: asphalt of three ages, gutters, slabs, iron lids, worn paint, cracks, and where the rain stays standing
 - `fittings.rs` 1205: Turns the plain boxes of the level into architecture and furniture
 - `carpenter.rs` 349: A carpenter's tools: boards with rounded edges, turned legs, cushions, cables that sag
-- `outfit.rs` 710: What the furniture of backrooms.rs looks like
+- `outfit.rs` 743: What the furniture of backrooms.rs looks like
 - `stacks.rs` 741: The buildings between the street and the headquarters: cooling stacks, hanging decks, the terrace, and the sealed gates at the edge of the platform
 - `tenement.rs` 570: Lethe House and the crane, in detail
 - `rigging.rs` 621: What the loads of loads.rs look like: the rope or chain, what hangs on it, and the pieces that are left when it has come down

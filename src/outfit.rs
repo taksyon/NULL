@@ -333,6 +333,58 @@ fn roller(k: &mut Bench) {
     looks::shelf_end(k.b, k.unit.at + right * u, right.0.atan2(right.2).to_degrees(), s.2);
 }
 
+/// A young plant: a stem that leans a little, pairs of leaves crosswise one above the other, and
+/// at the tip two that have only just opened. `luck` is how far the leaves hang.
+fn seedling(batch: &mut Batch, foot: V, high: f32, lean: V, turn: f32, tint: u32, luck: f32) {
+    let stem = |t: f32| foot + Y * (high * 0.86 * t) + lean * (t * t);
+    let quad = |batch: &mut Batch, corners: [(V, V); 4]| {
+        for (p, n) in corners {
+            batch.normal(n.0, n.1, n.2);
+            batch.vertex(p);
+        }
+    };
+    batch.color(0x5a6b34, 1.);
+    let round = |i: i32| {
+        let (s, c) = (i as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
+        V(c, 0., s)
+    };
+    for k in 0..3 {
+        let (a, b) = (k as f32 / 3., (k + 1) as f32 / 3.);
+        let thick = |t: f32| (0.0012 + high * 0.014) * (1. - 0.6 * t);
+        for i in 0..4 {
+            let (n, m) = (round(i), round(i + 1));
+            quad(batch, [(stem(a) + n * thick(a), n), (stem(b) + n * thick(b), n), (stem(b) + m * thick(b), m), (stem(a) + m * thick(a), m)]);
+        }
+    }
+    batch.color(tint, 1.);
+    for pair in 0..4 {
+        let t = 0.30 + 0.233 * pair as f32;
+        // The second pair from below is the largest.
+        let long = high * [0.42, 0.50, 0.38, 0.17][pair];
+        for side in 0..2 {
+            let a = turn + pair as f32 * 1.45 + side as f32 * 3.05;
+            let (out, across) = (V(a.cos(), 0., a.sin()), V(-a.sin(), 0., a.cos()));
+            // Up first and then over, the old ones further than the young ones.
+            let (rise, hang) = ([0.45, 0.55, 0.75, 1.3][pair], [1.0, 0.85, 0.6, 0.3][pair] * (0.7 + 0.6 * luck));
+            let rib = |x: f32| stem(t) + out * (long * x) + Y * (long * (rise * x - hang * x * x));
+            // Narrow where it begins, widest before the middle, pointed.
+            let wide = |x: f32| if x < 0.18 { 0.012 } else { let u = (x - 0.18) / 0.82; (u * (1. - u)).max(0.).sqrt() * (1. - 0.45 * u) * 0.62 } * long;
+            const PARTS: usize = 6;
+            for k in 0..PARTS {
+                let at = |k: usize| [0., 0.18, 0.28, 0.45, 0.64, 0.84, 1.][k];
+                let (x, y) = (at(k), at(k + 1));
+                let up = |x: f32| (Y - out * (rise - 2. * hang * x)).unit();
+                for s in [1., -1.] {
+                    // Both halves stand up a little from the rib.
+                    let edge = |x: f32| rib(x) + across * (wide(x) * s) + up(x) * (wide(x) * 0.28);
+                    let n = |x: f32| (up(x) - across * (0.28 * s)).unit();
+                    quad(batch, [(rib(x), n(x)), (rib(y), n(y)), (edge(y), n(y)), (edge(x), n(x))]);
+                }
+            }
+        }
+    }
+}
+
 /// Four boards of seedlings, each under its own violet tubes.
 fn grow(k: &mut Bench) {
     let luck = k.dice();
@@ -364,27 +416,8 @@ fn grow(k: &mut Bench) {
             let (foot, high) = (k.at(x, h + 0.09, z), tall * (0.6 + 0.6 * r(2)));
             let tint = [0x4d7a34, 0x5f8a3a, 0x3f6b3a, 0x6b7a34][(r(3) * 3.99) as usize];
             let turn = r(4) * 6.28;
-            k.b.round(foot + Y * high * 0.5, V(high, high, high), LEAF, |batch| {
-                batch.color(tint, 1.);
-                // Five leaves in a rosette, each bent once.
-                for j in 0..5 {
-                    let a = turn + j as f32 * 1.257;
-                    let out = V(a.cos(), 0., a.sin());
-                    let side = V(-a.sin(), 0., a.cos()) * (high * 0.16);
-                    let stem = foot + Y * (high * (0.35 + 0.13 * j as f32));
-                    let elbow = stem + out * (high * 0.24) + Y * (high * 0.16);
-                    let tip = stem + out * (high * 0.5) + Y * (high * 0.05);
-                    let n = cross(side, elbow - stem).unit();
-                    let n = if n.1 < 0. { n * -1. } else { n };
-                    batch.normal(n.0, n.1, n.2);
-                    for q in [stem - side * 0.2, stem + side * 0.2, elbow + side, elbow - side] {
-                        batch.vertex(q);
-                    }
-                    for q in [elbow - side, elbow + side, tip + side * 0.1, tip - side * 0.1] {
-                        batch.vertex(q);
-                    }
-                }
-            });
+            let lean = V(r(5) - 0.5, 0., r(6) - 0.5) * (high * 0.3);
+            k.b.round(foot + Y * high * 0.5, V(high, high, high), LEAF, |batch| seedling(batch, foot, high, lean, turn, tint, r(7)));
         }
     }
     // Hose to the trays.
