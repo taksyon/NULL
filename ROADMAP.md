@@ -20,7 +20,7 @@ The tenth build went through the list of what was left: mercy that pays and cost
 - Somebody put to sleep wakes after 150 s and rings the alarm unless he was carried 8 m away and laid down. Nobody has played with these numbers, nor with the pay for every third sleeper.
 - In LOW thin rods far away get a pale thicker twin, which costs about 70 draw calls in the street. Cables that are not rods, such as the string of lights at the start, are still dashed.
 - The first camera of a mission that notices the player chirps, says so and takes three times as long. Nobody has heard whether the chirp is loud enough.
-- On the fourth floor there is hardly a place to bind a sleeper except the stairs, and nothing shows the distance while carrying him.
+- On the fourth floor there is hardly a place to bind a sleeper except the stairs.
 - The lamp on the cooling unit of the top roof mirrors as a bright spot in the wet felt.
 - Judged by numbers and pictures only: how the claw falls and sounds, the shimmer of the mist (`LEVEL` in `src/audio/shimmer.rs`), the stations of the radios, how hard MOTH is, whether guards are too hard to see from afar now (`src/beacon.rs`), and the steps of AUTO on a real display.
 - How hard a cut throws the view: 2.5 to 4 times as much as in the seventh build. HEAD MOVEMENT in the options scales it (`src/headwork.rs`).

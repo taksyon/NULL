@@ -654,7 +654,13 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
                 _ if g.carry.is_some() => "[FIRE]  /  THROW      ",
                 _ => "",
             };
-            plate(x, 435., &set.keys.spell(&format!("{throw}[USE]  /  {}", g.use_label(what))), 2., GOLD);
+            // A sleeper on the shoulder: how far it still is until he can be bound (mercy.rs).
+            let bind = match g.binding() {
+                Some(0) => "      FAR ENOUGH TO BIND HIM".to_string(),
+                Some(n) => format!("      {n} M MORE TO BIND HIM"),
+                None => String::new(),
+            };
+            plate(x, 435., &set.keys.spell(&format!("{throw}[USE]  /  {}{bind}", g.use_label(what))), 2., GOLD);
         }
     }
     if told {

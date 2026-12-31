@@ -96,6 +96,13 @@ impl Game {
     pub fn mercy_grip(&self) -> f32 {
         if self.mercy.paid >= 2 && !self.died() { GRIP } else { 1. }
     }
+    /// For the display while a sleeper is carried whose dose still runs: how many metres are
+    /// missing before he can be bound, 0 when it is far enough. Nothing for anybody else.
+    pub fn binding(&self) -> Option<u32> {
+        let d = self.mercy.dozing.iter().find(|d| Some(d.who) == self.carry)?;
+        let way = self.b.p - d.fell;
+        Some(if way.1.abs() >= 2. { 0 } else { (AWAY - way.flat().len()).max(0.).ceil() as u32 })
+    }
     /// Somebody was laid down by hand (world.rs). Far enough from where he fell, he is bound.
     pub fn bind(&mut self, i: usize) {
         let Some(n) = self.mercy.dozing.iter().position(|d| d.who == i) else { return };
@@ -208,6 +215,24 @@ mod tests {
         run(&mut g, DOSE + 5.);
         assert!(g.guards[1].sleep && g.tally.alarms == 0);
         assert_eq!((g.mercy.woke, g.mercy.tied), (0, 1));
+    }
+
+    #[test]
+    fn whoever_carries_a_sleeper_is_told_how_far_it_still_is() {
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(2);
+        g.b.p = g.guards[1].b.p;
+        assert_eq!(g.binding(), None);
+        g.spare(1);
+        g.carry = Some(1);
+        assert_eq!(g.binding(), Some(AWAY as u32));
+        g.b.p = g.b.p + X * 5.5;
+        assert_eq!(g.binding(), Some(3));
+        g.b.p = g.b.p + X * 3.;
+        assert_eq!(g.binding(), Some(0));
+        g.carry = None;
+        assert_eq!(g.binding(), None);
     }
 
     #[test]
