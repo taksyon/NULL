@@ -4,7 +4,7 @@
 //! CPU geometry is independent of GL. Upload once per mesh, then reuse it
 //! across placements, views and passes. GL objects belong to the render thread.
 use super::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::mem::{align_of, offset_of, size_of, size_of_val};
 use std::sync::Mutex;
 
@@ -733,11 +733,20 @@ impl Depot {
         if self.legacy {
             return list.iter().for_each(|i| self.lists[*i].draw());
         }
-        let parts = || list.iter().map(|i| self.part(*i));
-        let first: Vec<*const c_void> = parts().map(|p| (p.0 * 4) as *const c_void).collect();
-        let count: Vec<i32> = parts().map(|p| p.1).collect();
-        meter::drew(1, count.iter().sum());
-        glMultiDrawElements(4, count.as_ptr(), 0x1405, first.as_ptr(), list.len() as i32);
+        // Hundreds of calls a picture: the two lists are kept, not made anew each time.
+        thread_local! {
+            static LISTS: RefCell<(Vec<*const c_void>, Vec<i32>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+        }
+        LISTS.with_borrow_mut(|(first, count)| {
+            first.clear();
+            count.clear();
+            for part in list.iter().map(|i| self.part(*i)) {
+                first.push((part.0 * 4) as *const c_void);
+                count.push(part.1);
+            }
+            meter::drew(1, count.iter().sum());
+            glMultiDrawElements(4, count.as_ptr(), 0x1405, first.as_ptr(), list.len() as i32);
+        });
     }
 }
 

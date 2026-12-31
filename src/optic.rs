@@ -76,6 +76,10 @@ impl Game {
         if self.cheats.fly {
             return self.change_speed(up);
         }
+        if self.spyglass.on() {
+            // Any key takes the eye off the spyglass, and so does this one. The round stays.
+            return self.spy_key();
+        }
         if !self.oculus.down || self.at_play() {
             return self.cycle(-up);
         }
@@ -126,7 +130,11 @@ impl Game {
     pub fn look_closer(&mut self, dt: f32, keys: &[u8]) {
         self.oculus.down = keys[225] != 0;
         self.oculus.spent &= self.oculus.down;
-        if !self.oculus.down || !self.eye_is_free() {
+        if self.spyglass.on() {
+            // The spyglass borrows the lens (spyglass.rs).
+            self.oculus.step = spyglass::STEP;
+        } else if !self.oculus.down || !self.eye_is_free() || self.spyglass.leaves() {
+            // The spyglass gives the lens back folded, also to somebody who holds SPRINT.
             self.fold();
         }
         let o = &mut self.oculus;

@@ -7,10 +7,18 @@
 //! four sides and no ends. It lives in chunks of its own, which only LOW draws, only from far
 //! away and only faintly: wider and paler, which is what the eye makes of a thin line anyway.
 //! The shader, the lamps and the fog are those of the rod itself.
+//!
+//! Wires that are built another way come here by themselves: the strings of bulbs over Fish Lane
+//! (eastfront.rs) call [`add`], and the cables between the towers of the city get their shapes
+//! in `Mason::cable` (skyline.rs), which `City::wires` draws with the same paleness.
+//!
+//! The thin rod itself is still drawn below its shape, so a little of its dashes shows through:
+//! a fifth for wires, under half for cables. It lies in one chunk with walls and furniture, and
+//! taking it out would mean chunks of its own, which cost more calls than the dashes are worth.
 use super::*;
 
 /// Rods up to this radius get one, in metres. Thicker ones fill their pixels far enough.
-const THIN: f32 = 0.03;
+pub(super) const THIN: f32 = 0.03;
 /// Shorter ones are bolts and hooks, which nobody misses from afar.
 const LONG: f32 = 0.5;
 /// Edge length of their chunks, in metres: three times that of the scenery.
@@ -27,7 +35,7 @@ const HAIR: f32 = 0.0095;
 pub(super) const HAIR_REACH: f32 = 120.;
 
 /// The radius of the thick shape. At forty metres three centimetres are a pixel and a half.
-fn radius(r: f32) -> f32 {
+pub(super) fn radius(r: f32) -> f32 {
     if r <= HAIR {
         // Three and a half centimetres across: a pixel at twenty metres on a small screen.
         return 0.017;

@@ -172,7 +172,8 @@ impl Game {
         // A hologram left by Glitch is as convincing as the real thing.
         let (eye, real) = match self.decoy {
             Some((p, _)) if visible(scene, head, p + Y * 1.4) => (p + Y * 1.4, false),
-            _ => (self.eye(), true),
+            // The head, not the far end of a spyglass (spyglass.rs).
+            _ => (self.ear(), true),
         };
         // Customers come and go at all hours.
         if real && self.waved_through(i) {
@@ -328,7 +329,13 @@ impl Game {
         // Hearing. Walls muffle, and Blackout does not hide sounds.
         let head = g.head();
         if !g.sees && g.alert < 0.5 && !g.machine() {
+            // A house with visitors is full of steps. Whoever lets the customer pass does not turn
+            // round for the sound of his walking. Running, sneaking or anything louder is another matter.
+            let guest = self.standing() == guest::Standing::Guest && self.waved_through(i);
             for &(at, radius) in noise {
+                if guest && radius < 8. && (at - self.b.p).len() < 0.1 {
+                    continue;
+                }
                 // Close by one hears it through any wall, far away not at all. Only in between it
                 // matters whether something is in the way, and that is slow to find out.
                 let far = (at - head).len();

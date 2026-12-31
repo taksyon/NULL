@@ -79,6 +79,9 @@ Two switches need an answer for every effect:
 
 - **LOW** (`dev/shot` with `MODE=--low`): no lens.frag, no glow, no averaging. A simple version is
   enough, nothing at all is not.
+  The one exception is Glitch: while a jump is on, `src/lowrift.rs` runs the Glitch part of
+  lens.frag (`NM_LOW`) over the finished picture. What Glitch reads of the scene goes through
+  `lensFrame`, because LOW hands over colours and FULL light.
 - **LIGHTNING / SOFT**, `settings.flashes == false`: no flashes, no fast flicker. People choose it
   because flashes hurt them. `dev/play "calm, ..."` shows it.
 

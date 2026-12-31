@@ -289,7 +289,10 @@ pub(super) unsafe fn draw(
     let (ui, set) = (&view.ui, &view.settings);
     letters::begin();
     glBegin(7);
-    if g.won || g.hp <= 0. {
+    if g.won && !g.away() {
+        // The way out (departure.rs): nothing but the picture, and the dark that closes over it.
+        rect(0., 0., width, 720., 0, g.leaving_dark());
+    } else if g.won || g.hp <= 0. {
         debrief::draw(g, &view.debrief, width);
     } else if g.menu {
         menu(g, ui, set, width);
@@ -665,7 +668,9 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     }
     if told {
         let words = set.keys.spell(&g.msg);
-        plate(x, message(goal, x, measure(&words, 2.)), &words, 2., WHITE);
+        // At the spyglass the sentence stands above the view: lower down it covered the lens's own numbers.
+        let high = if g.spyglass.on() { 70. } else { message(goal, x, measure(&words, 2.)) };
+        plate(x, high, &words, 2., WHITE);
     } else if let Some(tip) = g.tips.line().filter(|_| set.hints && !g.engrossed()) {
         // Help by situation (tips.rs): smaller and paler than a message, and out of the marker's way like one.
         let words = set.keys.spell(tip);

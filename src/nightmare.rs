@@ -7,8 +7,9 @@
 //! All of that is a lot for a graphics card to carry around, so there are two versions
 //! of lens.frag. The one with Glitch in it is used only while there is something to see.
 //!
-//! Low quality has no lens.frag. There, `slices` cuts up the finished picture
-//! instead: a simpler version of the same four beats.
+//! Low quality has no lens.frag. There the part of it that is Glitch runs over the
+//! finished picture by itself (lowrift.rs). `slices` cuts that picture up instead, a much
+//! simpler version of the same four beats, and is only left for a card without that program.
 use super::*;
 use rift::{who, Slip};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -100,6 +101,11 @@ fn wanted(g: &Game, flashes: bool) -> u32 {
     }
 }
 
+/// No jump is on: the next one has to keep its own old picture, even with the same seed.
+/// Low quality says so, because it only comes to `tell` during a jump.
+pub(super) fn forget() {
+    KEPT.store(0, Relaxed);
+}
 /// Keep what is in the current target as the old picture.
 pub(super) unsafe fn keep(w: i32, h: i32) {
     glBindTexture(3553, OLD);
@@ -159,7 +165,8 @@ pub(super) unsafe fn tell(post: u32, g: &Game, size: (i32, i32), camera: &hall::
     surface::sampler(post, "riftOld", OLD_UNIT as i32);
     surface::sampler(post, "riftLetters", LETTERS_UNIT as i32);
     // Nothing stays torn behind a menu, where time stands still.
-    let on = wanted(g, flashes) != 0;
+    // In low quality there is no such version of the lens, but a program of its own.
+    let on = wanted(g, flashes) != 0 || lowrift::on(g);
     let calm = !flashes as u8 as f32;
     four(b"rift\0", [if on { r.age } else { -1. }, chance(r.seed), calm, r.visitor as f32]);
     if r.age > rift::QUIET + 1. {

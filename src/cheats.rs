@@ -90,7 +90,7 @@ impl Cheats {
 pub struct Place(pub &'static str, pub V, pub V);
 /// The places on the page TESTING: first the districts from the bottom to the top,
 /// then the ways into and around the tower.
-pub const PLACES: [Place; 35] = [
+pub const PLACES: [Place; 36] = [
     Place("THE START", START, V(0., 4., 0.)),
     Place("PUMP HALL", V(-9., 0., 5.4), V(-17., 2.6, 5.)),
     Place("CANTEEN", V(-8.6, 0., 12.4), V(-14., 1.4, 15.)),
@@ -125,6 +125,7 @@ pub const PLACES: [Place; 35] = [
     Place("THE CRANE", V(30., 26., -36.1), V(20., 25., -37.)),
     Place("MEMORY TREE", V(0., 3.2, -50.3), V(0., 7., -53.)),
     Place("EXIT, LANDING PAD", EXIT, V(12., 17., 0.)),
+    Place("TOP ROOF", V(4., 30., -44.), EXIT),
     Place("LANTERN ARCADE, MOTH", V(16.9, 0., 6.2), V(16.9, 1.3, 7.26)),
 ];
 

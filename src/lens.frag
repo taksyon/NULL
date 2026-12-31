@@ -16,6 +16,13 @@ vec3 positionAt(vec2 uv){
 uniform vec3 eyeAt,eyeRight,eyeUp,eyeAhead;
 // How far red is shifted against the other colours, on top of the lens itself.
 float fringe=0.;
+// The scene as light, for Glitch, which looks for edges and bright places in it. In low quality
+// the picture is finished colours: this is roughly the light they were made of.
+#ifdef NM_LOW
+vec4 lensFrame(vec2 uv){vec4 c=texture2D(frame,uv);return vec4(pow(c.rgb,vec3(2.2))*.25,c.a);}
+#else
+vec4 lensFrame(vec2 uv){return texture2D(frame,uv);}
+#endif
 // SHARED_NIGHTMARE
 // SHARED_GRAVITY
 // SHARED_GORE
@@ -52,6 +59,16 @@ vec3 develop(vec3 c){
     c*=mix(vec3(.965,1.,1.06),vec3(1.),smoothstep(0.,.07,l));
     return pow(clamp(c,0.,1.),vec3(1./2.2));
 }
+#ifdef NM_LOW
+// Low quality has no lens. While a Glitch is on, this runs over its finished picture
+// (lowrift.rs): the colours are those of the display already, so nothing but Glitch touches them.
+void main(){
+    vec2 uv=nightmareBend(gl_FragCoord.xy/lens.xy);
+    vec3 rgb=texture2D(frame,uv).rgb;
+    rgb.r=texture2D(frame,uv+vec2(fringe,0.)).r;
+    gl_FragColor=vec4(nightmareInk(uv,rgb),1.);
+}
+#else
 void main(){
     vec2 uv=gl_FragCoord.xy/lens.xy;
     vec2 off=(uv-.5)*vec2(lens.x/lens.y,1.);
@@ -106,3 +123,4 @@ void main(){
     // What Glitch prints over the finished picture.
     gl_FragColor=vec4(feedInk(nightmareInk(uv,develop(rgb))),texture2D(frame,uv).a);
 }
+#endif

@@ -40,6 +40,8 @@ pub enum Use {
     /// Cut the unconscious Voss off from his network. The nonlethal ending.
     Sever,
     Extract,
+    /// Put an eye to the spyglass in the penthouse (spyglass.rs).
+    Spy,
     /// Pry off the grille of a crawlspace.
     Vent(usize),
     /// Put a shoulder to a crate that stands in the way (latch.rs).
@@ -307,8 +309,12 @@ impl Game {
         if door.open > 0.5 {
             self.doors[i].hold = 0.;
         } else if allowed || door.hold > 0. {
-            (self.doors[i].hold, self.doors[i].ours) = (4., true);
-            self.noise.push((self.doors[i].shut.p, 4.));
+            // A customer who comes in through an open door is what that door is for.
+            let odd = door.lock != Lock::Free || self.standing() != guest::Standing::Guest;
+            (self.doors[i].hold, self.doors[i].ours) = (4., odd);
+            if odd {
+                self.noise.push((self.doors[i].shut.p, 4.));
+            }
         } else {
             let reason = match door.lock {
                 Lock::Staff => "LOCKED   /   STAFF CARD, HACK OR POWER CUT",
@@ -511,6 +517,9 @@ impl Game {
                 offer(Use::Ring(n), things[i].bounds().p, 1.8, 0.93);
             }
         }
+        if self.can_spy() {
+            offer(Use::Spy, Game::spyglass_at(), 1.7, 0.8);
+        }
         if self.playable() {
             offer(Use::Play, piano::FOOT + V(-0.1, piano::HEIGHT, 0.), 1.9, 0.72);
         }
@@ -627,6 +636,7 @@ impl Game {
             Use::Vent(_) => "PRY OPEN".into(),
             Use::Shove(_) => "SHOVE".into(),
             Use::Play => "PLAY THE PIANO".into(),
+            Use::Spy => "LOOK THROUGH THE SPYGLASS".into(),
             Use::Arcade => "PLAY MOTH".into(),
             Use::Tune(i) => self.dial_hint(i).into(),
         }
@@ -685,12 +695,13 @@ impl Game {
                 self.say("VOSS SEVERED   /   REACH EXTRACTION");
             }
             Use::Extract => {
-                self.won = true;
+                self.board();
                 self.sounds.push(Cue::Objective);
             }
             Use::Vent(i) => self.shatter(i, shards::Blow::new(self.w[i].p, O, 0.)),
             Use::Shove(i) => self.shove(i),
             Use::Play => self.sit_down(),
+            Use::Spy => self.spy(),
             Use::Arcade => self.step_up(),
             Use::Tune(i) => self.turn_dial(i),
         }

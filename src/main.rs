@@ -102,6 +102,8 @@ mod alphabet;
 mod latch;
 // The grand piano in the penthouse, for whoever wants to play.
 mod piano;
+mod departure;
+mod spyglass;
 mod pianist;
 mod moth;
 mod cabinet;
@@ -121,6 +123,7 @@ mod teamwork;
 mod vigil;
 mod mercy;
 mod tips;
+mod button;
 mod assets;
 mod audio;
 use audio::{Bark, Cue, Floor};
@@ -182,7 +185,9 @@ mod wade;
 mod shock;
 // Steam from grates and valves.
 mod steam;
+mod errands;
 mod hearth;
+mod leftovers;
 mod blaze;
 mod sprinkle;
 // Blood on floors and walls.
@@ -604,6 +609,8 @@ data! {
         remote: Option<usize>,
         /// At the grand piano (piano.rs).
         piano: piano::Piano,
+        /// At the spyglass in the penthouse (spyglass.rs).
+        spyglass: spyglass::Spyglass,
         cabinet: cabinet::Cabinet,
         /// Holding the blade up, and seconds left to parry perfectly.
         block: bool,
@@ -647,6 +654,8 @@ data! {
         menu: bool,
         shop: bool,
         won: bool,
+        /// Seconds left of the way out, between USE on the pad and the page (departure.rs).
+        leaving: f32,
         aim: bool,
         /// Highlighted line in the upgrade screen.
         cursor: usize,
@@ -868,3 +877,5 @@ mod incidents;
 mod moves;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod hideouts;

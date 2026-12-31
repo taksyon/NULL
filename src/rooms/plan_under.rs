@@ -84,6 +84,8 @@ pub const BOXES: &[(Kind, V, V)] = {
         // Unit 1 runs. From north to south: high pressure, low pressure, bearing, generator, exciter.
         around(one, (-1.8, 1.8), (UNDER, BED), (-4., 4.), Concrete),
         around(one, (-1., 1.), (BED, h + 0.9), (-3.6, -0.95), Machine),
+        // The front bearing: whoever crouched beside it on the bed had the eyes in its lid.
+        around(one, (-0.4, 0.4), (BED, BED + 0.94), (-3.93, -3.6), Machine),
         around(one, (-1.35, 1.35), (BED, h + 1.36), (-0.95, 1.3), Machine),
         around(one, (-0.45, 0.45), (BED, h + 0.4), (1.3, 1.8), Machine),
         around(one, (-1.05, 1.05), (BED, h + 1.05), (1.8, 3.5), Machine),
@@ -257,6 +259,9 @@ fn station(l: &mut Level) {
     const HEAD: f32 = 2.14;
     l.solid(Steel, low, V(high.0, floor, high.2));
     l.solid(Steel, V(low.0, roof, low.2), high);
+    // The plate over the coupler at its open end (rear in look_carriage.rs), which one can step on.
+    // Without it, eyes in the water of the track were inside of the plate.
+    l.solid(Fitting, V(RAIL - 0.5, low.1, low.2 - 0.58), V(RAIL + 0.5, floor - 0.015, low.2));
     for x in [low.0 + 0.05, high.0 - 0.05] {
         l.wall(Steel, Z, x, (low.2, high.2), (floor, roof), 0.1, c, &[gap(-18., 1.6, HEAD), gap(-10., 1.6, HEAD), window(-14., 4., 0.9, 1.1)]);
     }

@@ -119,7 +119,7 @@ impl Records {
     }
     /// Once per picture. The moment the mission is won its results are compared and stored.
     pub fn follow(&mut self, g: &Game) {
-        if !g.won {
+        if !g.away() {
             self.since = None;
         } else if self.since.is_none() {
             *self = settings::kept("records").map_or_else(Self::default, |t| Self::read(&t));

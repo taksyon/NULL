@@ -13,6 +13,7 @@ use std::cell::RefCell;
 extern "C" {
     fn glUniform4fv(loc: i32, count: i32, data: *const [f32; 4]);
     fn glFrontFace(mode: u32);
+    fn glBlendColor(r: f32, g: f32, b: f32, a: f32);
 }
 
 pub(super) struct City {
@@ -25,6 +26,8 @@ pub(super) struct City {
     /// From how far away each block is drawn. Railings and washing are left out earlier than
     /// the walls they hang on.
     reach: Vec<f32>,
+    /// Which pieces are the thick shapes of cables, which only low quality draws (`wires`).
+    twin: Vec<bool>,
     hidden: hidden::Hidden,
     watches: [RefCell<hidden::Watch>; 2],
     glow: Glow,
@@ -74,12 +77,16 @@ impl City {
 
         let mut depot = geometry::Depot::new(legacy, false);
         let (mut bounds, mut reach) = (Vec::new(), Vec::new());
-        for (mut batch, side, far) in [(built.coarse, BLOCK, f32::INFINITY), (built.slim, BLOCK, SLIM), (built.fine, 20., FINE), (built.thin, 20., THIN)] {
+        let [far_twins, near_twins] = built.twins;
+        let mut twin = Vec::new();
+        let all = [(built.coarse, BLOCK, f32::INFINITY), (built.slim, BLOCK, SLIM), (built.fine, 20., FINE), (built.thin, 20., THIN), (far_twins, BLOCK, SLIM), (near_twins, 20., THIN)];
+        for (n, (mut batch, side, far)) in all.into_iter().enumerate() {
             // A tower that reaches into Lethe House must not show up in the rooms.
             batch.clear_out(|p| crate::homes::inside(p) && p.1 > -0.5 && p.1 < 19.7);
             for part in batch.split(side) {
                 bounds.push(part.bounds());
                 reach.push(far);
+                twin.push(n >= 4);
                 depot.add(part);
             }
         }
@@ -96,6 +103,7 @@ impl City {
             hidden: hidden::Hidden::load(legacy, include_str!("hall.vert"), bounds.clone()),
             bounds,
             reach,
+            twin,
             halos: halos::Halos::load(&built.glow),
             glow: built.glow,
             traffic,
@@ -124,7 +132,7 @@ impl City {
         glUniform3f(self.weather, g.clock, 0., 0.);
         let mut list: Vec<(f32, usize)> = (self.bounds.iter().enumerate())
             .map(|(i, (low, high))| ((*low + *high) * 0.5, (*high - *low).len() * 0.5, i))
-            .filter(|(mid, radius, _)| camera.sees(*mid, *radius))
+            .filter(|(mid, radius, i)| !self.twin[*i] && camera.sees(*mid, *radius))
             .map(|(mid, radius, i)| (closer::looks(((mid - eye).len() - radius).max(0.)), i))
             // In a puddle nobody makes out a railing on the other side of the gap.
             .filter(|(far, i)| *far < if mirror { self.reach[*i] * 0.2 } else { self.reach[*i] })
@@ -148,13 +156,46 @@ impl City {
             glFrontFace(0x0901);
         });
     }
+    /// Low quality only, after `draw`: cables far away get their thick, pale shapes over
+    /// them, so that they do not fall apart into dashes (farlines.rs). Nothing averages the
+    /// pictures there. How pale is the same for a whole piece.
+    pub unsafe fn wires(&self, g: &Game, camera: &hall::Camera) {
+        let eye = camera.eye;
+        let mut begun = false;
+        for i in (0..self.bounds.len()).filter(|i| self.twin[*i]) {
+            let (low, high) = self.bounds[i];
+            let far = closer::looks(lamps::gap(eye, low, high));
+            let pale = farlines::opacity(far, farlines::REACH);
+            if pale <= 0.02 || far >= self.reach[i] || !camera.sees((low + high) * 0.5, (high - low).len() * 0.5) {
+                continue;
+            }
+            if !begun {
+                begun = true;
+                glUseProgram(self.program);
+                glUniform3f(self.eye, eye.0, eye.1, eye.2);
+                glUniform3f(self.weather, g.clock, 0., 0.);
+                glEnable(3042);
+                glBlendFunc(0x8003, 0x8004);
+                glDepthMask(0);
+                self.still.open(geometry::Form::Full);
+            }
+            glBlendColor(0., 0., 0., pale);
+            self.still.draw_all(&[i]);
+        }
+        if begun {
+            self.still.close();
+            glDepthMask(1);
+            glDisable(3042);
+            glBlendFunc(1, 771);
+        }
+    }
     /// The same as a window mirrors it. That it is in view is known already (outlook.rs).
     pub unsafe fn pale(&self, g: &Game, camera: &hall::Camera) {
         glUseProgram(self.program);
         glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
         glUniform3f(self.weather, g.clock, 0., 0.);
         let seen = |(low, high): &(V, V)| camera.sees((*low + *high) * 0.5, (*high - *low).len() * 0.5);
-        let list: Vec<usize> = (0..self.bounds.len()).filter(|i| seen(&self.bounds[*i])).collect();
+        let list: Vec<usize> = (0..self.bounds.len()).filter(|i| !self.twin[*i] && seen(&self.bounds[*i])).collect();
         self.still.open(geometry::Form::Full);
         self.still.draw_all(&list);
         self.still.close();

@@ -8,7 +8,7 @@ use super::*;
 use carpenter::{metal, plain, Bench};
 use fittings::{skin::*, structure, Paint};
 use joinery::*;
-use level::plans::penthouse::{BEACONS, HOODS_OUTSIDE, PALLET, POSTS, REEL, SHELTER};
+use level::plans::penthouse::{TOP_DISHES, BEACONS, HOODS_OUTSIDE, PALLET, POSTS, REEL, SHELTER};
 use std::f32::consts::{PI, TAU};
 
 #[path = "look_rooftop.rs"]
@@ -84,9 +84,9 @@ pub fn build(b: &mut Builder, _l: &Level) {
     // Masts and dishes, where they have a free view of the city.
     mast(b, V(8.4, UP, -60.6), 6.6, &[V(10.9, UP, -63.8), V(10.9, UP, -56.8), V(3.6, UP, -61.4)], 1);
     mast(b, V(-15.6, HEAD, -67.4), 4.8, &[V(-12.2, HEAD, -69.7), V(-12.3, HEAD, -64.4), V(-17.8, HEAD, -64.2)], 2);
-    dish(b, V(-9.7, UP, -43.3), 0.95, -150., 32.);
-    dish(b, V(-7.5, UP, -43.0), 0.60, -128., 40.);
-    dish(b, V(9.9, UP, -43.4), 0.75, 118., 36.);
+    for (foot, r, turn, up) in TOP_DISHES {
+        dish(b, foot, r, turn, up);
+    }
     dish(b, V(-13.2, HEAD, -63.0), 0.45, 30., 38.);
 }
 

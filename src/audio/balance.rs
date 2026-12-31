@@ -81,7 +81,11 @@ fn the_mix_as_a_table() {
     for far in [3., 8., 15.] {
         row(format!("shot of a guard, {far} m"), Cue::Guard(X * far));
     }
-    row("round of the launcher (Whoosh)".into(), Cue::Whoosh);
+    row("shot of the launcher".into(), Cue::Vector);
+    row("a throw, a sleeve (Whoosh)".into(), Cue::Whoosh);
+    for far in [8.5, 11.5] {
+        row(format!("warning of a camera, {far} m"), Cue::Chirp(X * far));
+    }
     row("blast, 8 m".into(), Cue::Blast(X * 8.));
     row("fist of the launcher".into(), Cue::Fist);
     for s in STROKES {
@@ -125,6 +129,16 @@ fn steps_and_calls_come_through_rain_and_machines_and_nothing_beats_a_shot() {
         assert!(far.0 > machines + 1.5 && far.0 > rain + 8., "{line:?} is lost 10 m away: {:.1} dB", far.0);
         assert!(near.1 - near.0 < 2.5, "the voices of {line:?} are {:.1} dB apart", near.1 - near.0);
         assert!(near.1 < shot - 2., "{line:?} is as loud as a shot");
+    }
+    // The launcher is the player's gun: far above his own step, so that a round is felt, and not
+    // above the rifle that answers it. (The table once listed the sleeve of a throw as its shot,
+    // 12 dB too quiet. The shot was never that.)
+    let (round, own) = (weigh(Cue::Vector).0, weigh(Cue::Step(Floor::Stone, 0.6)).0);
+    assert!(round > own + 6. && round < shot + 0.5, "the launcher is {round:.1} dB, a step {own:.1}, a rifle {shot:.1}");
+    // The first camera says that it has noticed something (tips.rs), from as far as it can see.
+    for far in [8.5, 11.5] {
+        let chirp = weigh(Cue::Chirp(X * far)).0;
+        assert!(chirp > rain + 6., "the warning of a camera {far} m away is only {:.1} dB above the rain", chirp - rain);
     }
     let hand = STROKES.map(Cue::Cut).into_iter().chain([Cue::Struck(false), Cue::Struck(true), Cue::Fist]);
     for cue in hand {

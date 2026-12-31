@@ -178,6 +178,9 @@ pub fn build(l: &mut Level) {
         let half = CONDUIT.1 * n as f32 * 0.5 + 0.03;
         lid(l, [from, to, z - half, z + half], TOP - DEEP - CONDUIT.0, TOP - DEEP);
     }
+    // The trunk of cables above the wall of plugs in the network room (serverware.rs): its underside
+    // is 70 cm above the cabinets, and nobody crouches on those with the head in the cables.
+    lid(l, [-14.6, -10.85, -47.3, -46.25], 18.0, TOP);
     // The shelves and the hood above the counter of the kitchen: nobody crouches on the counter with
     // the head in the plates. Numbers as in kitchen_wall of look_penthouse.rs.
     let (low, high) = plans::penthouse::COUNTER;

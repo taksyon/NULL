@@ -107,6 +107,8 @@ struct Piece {
     tag: [f32; 4],
     /// Too small to be made out from the other side of the platform.
     fine: bool,
+    /// The thick, pale shape of a cable, which only low quality draws (farlines.rs).
+    twin: bool,
 }
 struct Front {
     plot: Plot,
@@ -130,6 +132,8 @@ pub(super) struct Mason {
     pub wet: Vec<Mirrored>,
     pub signs: Vec<neon::Hung>,
     pub fine: bool,
+    /// What is built now is the thick shape of a cable for low quality.
+    twin: bool,
     /// What lies on level faces from now on. Below 1: that much pigeon mess. Above it: sheets
     /// of roofing felt, and the mess on them.
     pub top: f32,
@@ -148,6 +152,8 @@ pub(super) struct Built {
     pub slim: Batch,
     pub fine: Batch,
     pub thin: Batch,
+    /// The thick shapes of cables for low quality: those seen from afar, and the fine ones.
+    pub twins: [Batch; 2],
     pub glow: Glow,
     pub map: Map,
     pub wet: Vec<Mirrored>,
@@ -156,7 +162,7 @@ pub(super) struct Built {
 
 impl Mason {
     pub fn new(eyes: (V, V)) -> Self {
-        Self { pieces: Vec::new(), fronts: Vec::new(), shines: Vec::new(), wet: Vec::new(), signs: Vec::new(), fine: false, top: 0., long: 4.5, keep: Vec::new(), eyes }
+        Self { pieces: Vec::new(), fronts: Vec::new(), shines: Vec::new(), wet: Vec::new(), signs: Vec::new(), fine: false, twin: false, top: 0., long: 4.5, keep: Vec::new(), eyes }
     }
     /// Can anybody ever see a surface here that faces `n`?
     fn seen(&self, p: V, n: V) -> bool {
@@ -174,7 +180,7 @@ impl Mason {
             // faces away, and leaves it out (city.rs).
             let away = cross(at[2] - at[0], at[3] - at[1]).dot(n[0] + n[2]) < 0.;
             let turn = |c: [V; 4]| if away { [c[0], c[3], c[2], c[1]] } else { c };
-            self.pieces.push(Piece { at: turn(at), n: turn(n), tint, tag, fine: self.fine });
+            self.pieces.push(Piece { at: turn(at), n: turn(n), tint, tag, fine: self.fine, twin: self.twin });
         }
     }
     /// A flat piece. Long ones are cut up, so that the light on them can change on the way.
@@ -303,6 +309,13 @@ impl Mason {
         for i in 0..n {
             let (p, q) = (at(i as f32 / n as f32), at((i + 1) as f32 / n as f32));
             self.pipe(p, q, r, r, 4, Skin(PLATE, 0x17191d, 0.));
+            // Far away it is thinner than a dot of the screen: low quality gets a thicker one.
+            if r <= farlines::THIN {
+                let wide = farlines::radius(r);
+                self.twin = true;
+                self.pipe(p, q, wide, wide, 4, Skin(PLATE, 0x17191d, 0.));
+                self.twin = false;
+            }
         }
     }
     /// A round thing seen from the front, like a fan behind its grille.
@@ -363,10 +376,12 @@ impl Mason {
         }
         let mut light = glow.many(&wanted).into_iter();
         let (mut slim, mut fine, mut thin) = (Batch::default(), Batch::default(), Batch::default());
+        let mut twins = [Batch::default(), Batch::default()];
         for p in &self.pieces {
             let side = |i: usize| (p.at[(i + 1) % 4] - p.at[i]).len();
             let across = side(0).max(side(2)).min(side(1).max(side(3)));
             let b = match p.fine {
+                fine if p.twin => &mut twins[fine as usize],
                 true if across < 0.05 => &mut thin,
                 true => &mut fine,
                 false if across < 0.3 => &mut slim,
@@ -384,7 +399,7 @@ impl Mason {
                 b.rims(lit);
             }
         }
-        Built { coarse, slim, fine, thin, glow, map, wet: self.wet, signs: self.signs }
+        Built { coarse, slim, fine, thin, twins, glow, map, wet: self.wet, signs: self.signs }
     }
 }
 /// Two colours over each other, as if both were glass.
@@ -1354,6 +1369,21 @@ mod tests {
         // The far side is missing, all others can be seen from some corner.
         assert_eq!(m.pieces.len(), 5);
         assert!(m.pieces.iter().all(|p| p.n[0].0 < 0.5));
+    }
+    #[test]
+    fn a_thin_cable_of_the_city_gets_a_thick_shape_for_low_quality_and_a_thick_one_does_not() {
+        let mut m = Mason::new((V(-50., -50., -50.), V(50., 50., 50.)));
+        m.cable(V(0., 60., 0.), V(8., 60., 0.), 0.4, 0.012);
+        let twins = m.pieces.iter().filter(|p| p.twin).count();
+        assert!(twins > 0 && twins == m.pieces.len() - twins, "one thick side for every side of the cable");
+        // Wider than the cable, or it would fall apart into dashes just the same.
+        let across = |p: &Piece| (p.at[1] - p.at[0]).len();
+        let widest = |twin: bool| m.pieces.iter().filter(|p| p.twin == twin).map(across).fold(0., f32::max);
+        assert!(widest(true) > widest(false) * 2.);
+        let before = m.pieces.len();
+        m.cable(V(0., 62., 0.), V(8., 62., 0.), 0.4, 0.05);
+        assert!(m.pieces[before..].iter().all(|p| !p.twin), "a thick one fills its dots");
+        assert!(!m.twin);
     }
     #[test]
     fn the_corners_of_every_side_go_round_the_same_way() {

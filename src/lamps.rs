@@ -469,16 +469,12 @@ impl Slots {
     pub(super) unsafe fn set(&self, g: &Game, light: &Light) {
         self.hand_over(g, light, &light.lamps, true, &mut || ());
     }
-    /// The same, but it tells as `set_baked` does.
-    pub(super) unsafe fn set_after(&self, g: &Game, light: &Light, first: &mut dyn FnMut()) -> bool {
-        self.hand_over(g, light, &light.lamps, true, first)
-    }
-    /// The same for a chunk of baked scenery with its own list of lamps. It does not need
-    /// to know which rooms they are in.
+    /// The same for a chunk of scenery with its own list of lamps. `rooms`: it has parts
+    /// without a place on the lightmap, which need to know the rooms of the lamps.
     /// Says whether anything had to be sent: if not, the chunk can go to the card together
     /// with the one before. `first` runs before the first change, to draw what was waiting.
-    pub(super) unsafe fn set_baked(&self, g: &Game, light: &Light, lamps: &[usize], first: &mut dyn FnMut()) -> bool {
-        self.hand_over(g, light, lamps, false, first)
+    pub(super) unsafe fn set_chunk(&self, g: &Game, light: &Light, lamps: &[usize], rooms: bool, first: &mut dyn FnMut()) -> bool {
+        self.hand_over(g, light, lamps, rooms, first)
     }
     /// This runs hundreds of times per picture, so nothing is sent that the program knows.
     unsafe fn hand_over(&self, g: &Game, light: &Light, lamps: &[usize], rooms: bool, first: &mut dyn FnMut()) -> bool {

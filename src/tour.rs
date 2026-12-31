@@ -1657,6 +1657,10 @@ fn east() -> Vec<Stop> {
         stop("east-colonnade", V(6.2, 1.62, 9.4), V(7.2, 1.9, -6.)),
         // The roofs.
         stop("east-pad", V(17., 17.62, -9.6), V(10., 16.6, -8.)),
+        // The way out as whoever arrives sees it: from the pad to the car, and from the tower's roof to the pad's mast.
+        stop("east-pad-car", V(9., 17.62, -9.6), V(11., 16.6, -6.)),
+        stop("top-roof", V(-9., 31.62, -62.), V(11., 30., -42.)),
+        stop("top-roof-way-out", V(5., 31.62, -42.6), V(10., 16., -9.)),
         stop("east-walkway", V(19.2, 9.62, -10.2), V(19., 8.6, 6.)),
         stop("east-tank-roof", V(17.4, 13.62, 2.4), V(9., 12., -1.)),
         stop("east-garden", V(8.2, 9.62, 3.9), V(17., 8.8, 6.2)),

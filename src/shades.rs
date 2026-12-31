@@ -208,11 +208,17 @@ pub(super) fn near(eye: V, light: &lamps::Light, lamps: &[usize], shining: impl 
         return (out, busy);
     }
     // A lamp is as wide as in `pastCrowd`, and a tube is longer.
-    let lit: Vec<(usize, &level::Lamp, f32)> = (0..lamps.len())
-        .filter(|n| shining(*n))
-        .map(|n| (n, &level().lamps[lamps[n]]))
-        .map(|(n, l)| (n, l, 0.2 + lamps::tube(l).map_or(0., |t| t.len())))
-        .collect();
+    // Most places have nobody near them, so the list is only made for the first who is.
+    let lit = std::cell::OnceCell::new();
+    let lit = || {
+        lit.get_or_init(|| {
+            (0..lamps.len())
+                .filter(|n| shining(*n))
+                .map(|n| (n, &level().lamps[lamps[n]]))
+                .map(|(n, l)| (n, l, 0.2 + lamps::tube(l).map_or(0., |t| t.len())))
+                .collect::<Vec<(usize, &level::Lamp, f32)>>()
+        })
+    };
     CASTERS.with_borrow(|list| {
         let mut found: Vec<(f32, &Caster, u32)> = list
             .iter()
@@ -227,7 +233,7 @@ pub(super) fn near(eye: V, light: &lamps::Light, lamps: &[usize], shining: impl 
                 }
                 // Which lamps does it stand in front of?
                 let mut ways = 0u32;
-                for &(n, l, wide) in &lit {
+                for &(n, l, wide) in lit() {
                     ways |= (shaded(l.p, l.reach + wide, c.mid, c.ball + wide, |p| light.gap(p)) as u32) << n;
                 }
                 // Without any it still darkens what it touches (`besideCrowd`).

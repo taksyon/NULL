@@ -436,7 +436,7 @@ impl Hall {
             return row.0.clear();
         };
         let c = &self.chunks[i];
-        let mut light = Light { glow: lamps::glow(g, c.mid, &c.lamps), mid: c.mid, wide: c.radius, block: Some(c.bounds), ..Light::default() };
+        let light = Light { glow: lamps::glow(g, c.mid, &c.lamps), mid: c.mid, wide: c.radius, block: Some(c.bounds), ..Light::default() };
         let power = g.live(c.circuit) as u8 as f32;
         let (depot, mut waiting) = (&self.depot, std::mem::take(&mut row.0));
         // Whatever waits has to be drawn before the light changes.
@@ -449,12 +449,8 @@ impl Hall {
         if power != row.1 {
             first();
         }
-        if c.baked {
-            self.slots.set_baked(g, &light, &c.lamps, &mut first);
-        } else {
-            light.lamps = c.lamps.clone();
-            self.slots.set_after(g, &light, &mut first);
-        }
+        // Nearly five hundred times a picture, so the list of lamps is lent and not copied.
+        self.slots.set_chunk(g, &light, &c.lamps, !c.baked, &mut first);
         if power != row.1 || waiting.is_empty() {
             glUniform3f(self.power, power, 0., 0.);
         }

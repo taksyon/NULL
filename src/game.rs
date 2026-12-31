@@ -199,6 +199,7 @@ impl Game {
             glimmer: glimmer::Glimmer::default(),
             remote: None,
             piano: piano::Piano::default(),
+            spyglass: Default::default(),
             cabinet: cabinet::Cabinet::default(),
             block: false,
             parry: 0.,
@@ -226,6 +227,7 @@ impl Game {
             menu: true,
             shop: false,
             won: false,
+            leaving: 0.,
             aim: false,
             cursor: 0,
             reading: None,
@@ -271,6 +273,10 @@ impl Game {
         V(self.yaw.cos(), 0., self.yaw.sin())
     }
     pub fn eye(&self) -> V {
+        self.leaving_eye(self.spy_eye(self.ear()))
+    }
+    /// Where the head is. The eyes can be elsewhere for a while (spyglass.rs), the ears never are.
+    pub fn ear(&self) -> V {
         // On stairs the eyes rise evenly although the body jumps from tread to tread.
         let height = 1.62 - 0.62 * self.low + self.motion.trail;
         let usual = self.unbowed(height) - Y * self.duck;
@@ -319,17 +325,19 @@ impl Game {
     }
     /// True while a screen covers the game and time stands still.
     pub fn frozen(&self) -> bool {
-        self.menu || self.shop || self.won || self.hp <= 0. || self.reading.is_some()
+        self.menu || self.shop || self.away() || self.hp <= 0. || self.reading.is_some()
     }
     /// Advance the whole game by `dt` seconds. `keys` holds one byte per
     /// keyboard key (SDL scancode), non-zero while it is held.
     pub fn tick(&mut self, dt: f32, keys: &[u8]) {
-        if self.frozen() {
+        // After USE on the pad only the way out goes on (departure.rs). Nobody can spoil it any more.
+        if self.frozen() || self.depart(dt) {
             return;
         }
         self.beat = self.beat.wrapping_add(1);
         // Whoever plays the piano has no hands left for anything else (piano.rs).
         self.recital(dt);
+        self.spying(dt);
         // Nor does whoever stands at the arcade machine (cabinet.rs).
         self.at_the_machine(dt, keys);
         let still = [0; 512];
@@ -411,6 +419,7 @@ impl Game {
         self.scent();
         self.release();
         self.minds(delta, &w);
+        self.panic_button(delta);
         self.finishing(dt);
         self.slaying(dt);
         self.torches(delta);
@@ -850,6 +859,9 @@ impl Game {
                 self.stale = k == 44;
             }
             return;
+        }
+        if self.spyglass.on() && !self.menu {
+            return self.spy_key();
         }
         if self.piano.seated && !self.menu {
             return self.piano_key(k);

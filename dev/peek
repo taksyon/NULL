@@ -38,7 +38,7 @@ AREAS = [
     ("Characters", "ai nav crowd seats hunter protector vermin chatter scan torch"),
     ("The city around it, the sky, the rain", "skyline rooftops roofing halos ledwall traffic downpour stencil"),
     ("Laboratories and archive", "rooms/gear rooms/parts rooms/labware rooms/serverware rooms/custody rooms/passages rooms/stores rooms/tree rooms/airy rooms/overhead prints prints_map"),
-    ("The place", "level district homes westside westfront eastside eastfront midway midfront backrooms clutter outskirts mission"),
+    ("The place", "level district homes westside westfront eastside eastfront midway midfront backrooms clutter leftovers snapped errands outskirts mission"),
     ("The rooms of the tower", "rooms/plans rooms/looks rooms/plan_lobby rooms/look_lobby rooms/plan_offices rooms/look_offices rooms/office_kit rooms/doorways rooms/release rooms/grand rooms/plan_labs rooms/look_labs rooms/plan_archive rooms/look_archive rooms/plan_garden rooms/look_garden rooms/plan_penthouse rooms/look_penthouse rooms/look_roof rooms/look_vault rooms/joinery rooms/stemware rooms/plan_under rooms/look_under rooms/look_hall rooms/look_sump rooms/look_station rooms/look_carriage rooms/look_camp rooms/plan_works rooms/look_works rooms/look_service rooms/look_plant rooms/ironwork"),
     ("Things that react", "world latch piano pianist alphabet blaze sprinkle steam hearth loads vending motor storm incidents stains glimmer"),
     ("Turning boxes into architecture", "geometry distant mesh surface paving fittings carpenter outfit stacks tenement rigging wiring fixings scraps rungs sheetmetal props pickups litter garage backstreet ironwork signwriter freight slender neon assets"),

@@ -24,10 +24,14 @@ pub mod garden;
 pub mod penthouse;
 #[path = "plan_under.rs"]
 pub mod under;
+#[path = "plan_upper.rs"]
+pub mod upper;
 #[path = "gear.rs"]
 pub mod gear;
 #[path = "soffits.rs"]
 pub mod soffits;
+#[path = "snapped.rs"]
+pub mod snapped;
 
 /// Solid things and lamps.
 pub fn change(l: &mut Level) {
@@ -38,6 +42,7 @@ pub fn change(l: &mut Level) {
     garden::change(l);
     penthouse::change(l);
     under::change(l);
+    upper::change(l);
 }
 
 /// Things people have left behind.
@@ -49,4 +54,5 @@ pub fn furnish(l: &mut Level) {
     garden::furnish(l);
     penthouse::furnish(l);
     under::furnish(l);
+    upper::furnish(l);
 }

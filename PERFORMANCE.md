@@ -1,3 +1,30 @@
+# After the tenth build: where the walls' processor time goes, 2026-12-31
+
+Measured as in the section below (`--tour spawn. --large --stare=120 --meter --best`, programs in turns, five rounds, lowest value), load 6 to 25. RTX 4090. A whole picture of the start takes 4.1 to 4.3 ms of the processor, its walls 0.78 with 500 calls.
+
+The question was whether lamps in a texture instead of uniforms are worth it, so that the chunks of a picture become one call. Three trial programs that draw a wrong picture on purpose gave the bounds:
+
+| Trial | Walls: calls | Walls: processor ms | Whole picture: processor ms |
+| --- | ---: | ---: | ---: |
+| as it is | 500 | 0.78 to 0.82 | 4.04 to 4.29 |
+| chunks on the lightmap get no lamps sent and go together | 388 | 0.74 | 4.08 |
+| no chunk gets any light, only the groups of the hidden ones stay apart | 111 | 0.24 | 3.46 |
+| nobody is looked for who could throw a shadow | 500 | 0.73 | |
+| no bounced light is added up | 496 | 0.76 | |
+
+What follows from it:
+
+- Only a third of the chunks in the picture lie wholly on the lightmap (about 157 of 470). The others contain something without a place on it and are handed over with the rooms of their lamps as well. The note of the ninth build counted lists of lamps, not this.
+- Everything a texture could save is the difference between the first and the third row: 0.55 ms, 13 % of the picture's processor time. Of that about 0.1 is our own sums for each chunk, which a texture needs as well, and the table has to be sent in every picture and for every mirror. What is left is about 0.3 ms or 7 %, and only where the processor is the limit.
+- The price is paid by the card in every pixel of a wall: the shader would read 20 to 45 more texels (place, colour, room and business of ten lamps, the bodies nearby) in the most expensive shader there is, where the laptop cards are the limit and not the processor. That could not be measured here.
+- It needs a number for every corner of 1.6 million triangles, a second version of the largest program for things that move, and the same answer to the last bit on both kinds of card. That did not fit into this round and was not begun, so nothing half-done is in the build.
+
+Done instead, with the same picture to the last bit in 69 views and in LOW: the list of lamps of a chunk is lent to the hand-over and not copied, the lists of a call to the card are kept between calls, and the lamps somebody could stand in front of are only listed once somebody is near. Together below 0.05 ms, which is within the noise of this machine.
+
+**Glitch in LOW** (`src/lowrift.rs`): low quality now shows the same data, letters and visitors as FULL while a jump is on, by one pass over its finished picture, instead of slices of that picture. Whole picture in LOW at 2560×1440, old and new program in turns, lowest of four rounds, load 17: `glitch-hall-2` 2.21 → 2.15 ms, `glitch-join-1` 2.86 → 2.97, `glitch-echo-1` 1.38 → 1.47. So about 0.1 ms on this card, and only for the 0.42 s of a jump. Not measured on a laptop card. The mist at the target is brighter in LOW for nothing: a few sums more in each of its pixels.
+
+**More wires in one piece in LOW** (the bulbs over Fish Lane, the cables of the city): 19 to 20 calls more in LOW (`spawn` 1747 → 1768, `east-lane` 628 → 648), the city 0.053 → 0.059 ms of the processor and nothing one could measure on the card. FULL does not draw them.
+
 # After the ninth build: fewer walls for nothing, 2026-12-30
 
 Measured with `--tour NAME. --large --stare=120 --meter --best`, old and new program in turns, four rounds, lowest value of each part, while other work ran on the machine (load 5 to 35). RTX 4090. Draw calls are exact, milliseconds of the processor are good to about 0.1.

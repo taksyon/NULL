@@ -330,6 +330,7 @@ pub fn level() -> &'static Level {
         clutter::furnish(&mut l);
         backrooms::stock(&mut l);
         hearth::furnish(&mut l);
+        leftovers::furnish(&mut l);
         l.seats = seats::assign(&l);
         // Whatever can be picked up lies on the highest thing below it.
         let supports: Vec<Block> = l.w.iter().copied().chain(l.things.iter().map(|t| t.bounds())).collect();
@@ -347,6 +348,7 @@ pub fn level() -> &'static Level {
         }
         l.soffits = l.w.len();
         plans::soffits::build(&mut l);
+        plans::snapped::build(&mut l);
         l.nav = nav::Nav::build(&l.w);
         l
     })
@@ -1701,10 +1703,29 @@ fn people(l: &mut Level) {
         (-15., 16., -7., -13., -7.),
         (0., 20., -12., -3., -12.),
     ] {
-        add(Guard, Look::Guard, vec![
+        let mut round = vec![
             post(x, y, z, 0.2, 1., 5., Idle),
             post(x2, y, z2, -0.4, 1., 4., Alert),
-        ]);
+        ];
+        // The first armed man a newcomer meets begins his round in the gap between the two fan
+        // housings, where he can be seen from the start of the street. Below the cargo the
+        // western housing hid him until one was five steps from his rifle. He looks across the
+        // street there, not down it: seen in profile from far, and slow to notice who comes up it.
+        if (x, z) == (-3.4, 2.5) {
+            round.insert(0, post(-1.8, y, z, 1., -0.2, 6., Idle));
+        }
+        // The man in the middle of the catwalk at 12 m looked down the street at both ends of his
+        // round, into the face of whoever comes up over the roofs. At its eastern end he now looks
+        // along the catwalk for six seconds: the opening for somebody who comes up behind him.
+        if (x, y) == (0., 12.) {
+            round[1] = post(6., y, z2, 1., -0.3, 6., Alert);
+        }
+        // The same on the terrace of the vault, where the way over the roofs comes up: at the
+        // western end of his round he is out of earshot of a Glitch and looks at the vault.
+        if (x, y) == (0., 20.) {
+            round[1] = post(-5., y, -13., -1., -0.3, 10., Alert);
+        }
+        add(Guard, Look::Guard, round);
     }
     add(Marksman, Look::Marksman, vec![
         post(10., 20., -14., -0.3, 1., 7., Alert),
@@ -1879,6 +1900,7 @@ fn people(l: &mut Level) {
         post(-8., pent, -66., 0., -1., 6., Idle),
     ]);
     crowd::populate(l);
+    errands::populate(l);
 }
 
 #[cfg(test)]

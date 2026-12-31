@@ -919,11 +919,21 @@ fn hangers(b: &mut Builder, low: V, high: V, every: f32) {
     let long = (high - low).dot(along);
     let n = (long / every).ceil().max(1.) as i32;
     let mid = (low + high) * 0.5;
+    let walls = hangs::walls(low, high);
     for i in 0..n {
         let p = mid + along * (long * ((i as f32 + 0.5) / n as f32 - 0.5));
         for s in [-1., 1.] {
             let q = p + across * (s * ((high - low).dot(across) * 0.5 - 0.03));
-            b.rod(V(q.0, low.1, q.2), V(q.0, top, q.2), 0.009, PLATE, 0x3b4149);
+            // Close beside a wall there is no rod: see hangs.rs. Where the box goes through a
+            // wall, the wall carries it.
+            let foot = V(q.0, high.1, q.2);
+            if [-1., 1.].iter().any(|d| hangs::beside(&walls, foot, along * *d).is_some()) {
+                continue;
+            }
+            match hangs::beside(&walls, foot, across * s) {
+                None => b.rod(V(q.0, low.1, q.2), V(q.0, top, q.2), 0.009, PLATE, 0x3b4149),
+                Some(wall) => hangs::bracket(b, V(q.0, low.1, q.2), across * s, wall, Paint(PLATE, 0x3b4149, 1.)),
+            }
         }
     }
 }

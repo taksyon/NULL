@@ -4,7 +4,9 @@
 //! these lines waits for its moment: the first armed guard ahead, the first locked door, the first camera, the first guard
 //! seen from behind, the first wall that is too high, the first body in the open. Each one comes
 //! once in a mission, never while anybody is alarmed, never while the display says something
-//! else, and never two in a quarter of a minute. The option HINTS switches the writing off
+//! else, and never two in a quarter of a minute. Two are different: the opening line that names
+//! the two ways comes in the first second, and the armed guard ahead is a danger, so he may take
+//! the place of a line that has been read. The option HINTS switches the writing off
 //! (hud.rs draws it, smaller and paler than a message). The rules here do not know about the
 //! option, so a game plays the same with and without.
 use super::*;
@@ -16,7 +18,7 @@ const APART: f32 = 15.;
 /// from where everybody starts, and its alarm should not be the first thing a new player learns.
 const FIRST: f32 = 6.;
 /// What is said. `[NAME]` becomes the player's own key.
-pub const TIPS: [&str; 6] = [
+pub const TIPS: [&str; 7] = [
     "STAFF DOOR   /   [GHOSTWIRE] OPENS IT WITHOUT A CARD",
     "CAMERA AHEAD   /   STAY OUT OF ITS VIEW, OR LOOK AT IT AND PRESS [GHOSTWIRE]",
     // The prompt names the two keys already. This is what it does not say.
@@ -24,6 +26,8 @@ pub const TIPS: [&str; 6] = [
     "TOO HIGH TO CLIMB   /   HOLD [AIM GLITCH], LOOK AT THE EDGE, LET GO",
     "A BODY IN THE OPEN GETS FOUND   /   [USE] LIFTS IT, [FIRE] THROWS IT",
     "ARMED GUARD AHEAD   /   HE SHOOTS STRANGERS. [CROUCH] AND GO ROUND, OR COME FROM BEHIND",
+    // The two ways through the mission, in the first second of it. No key: those come with their moment.
+    "STAY LOW AND UNSEEN   /   OR CUT YOUR WAY IN",
 ];
 const DOOR: usize = 0;
 const CAMERA: usize = 1;
@@ -31,6 +35,13 @@ const BEHIND: usize = 2;
 const LEDGE: usize = 3;
 const BODY: usize = 4;
 const GUARD: usize = 5;
+const START: usize = 6;
+/// The opening line comes this many seconds into a mission, and not at all once this much later
+/// (somebody who was in a fight by then has found the second way already).
+const OPENING: (f32, f32) = (0.2, 20.);
+/// So long a line has to have been on the display before a danger may take its place, and before
+/// the first camera says its sentence over the opening line: time to read six words.
+const READ: f32 = 2.5;
 /// From how far away an armed guard is pointed out, in metres. Far enough to turn round in time.
 const AHEAD: f32 = 24.;
 
@@ -64,7 +75,11 @@ impl Tips {
 /// The first camera that notices the player in a mission takes so many times longer to be sure.
 /// It looks at the street a few steps from where everybody starts, and two seconds are no warning
 /// for somebody who does not know yet what a camera does. Every later look is as quick as ever.
-pub const PATIENCE: f32 = 3.;
+///
+/// Measured with somebody who stops where the warning comes, 5 m into the street: the line is read
+/// in about 6 s, and 2 s of walking back are out of its view. At 3 the alarm rang after 5.2 s, in
+/// the middle of the sentence. At 6 it takes 10.8 s there, and 5 s right below the lens.
+pub const PATIENCE: f32 = 6.;
 
 impl Game {
     /// How quickly camera `i` recognises the player, as a share of its usual speed (world.rs).
@@ -79,7 +94,10 @@ impl Game {
             return 1.;
         }
         // The line waits for whatever the display is saying just now. The sound does not.
-        if !self.tips.lens_told && self.timer <= 0. {
+        // And for the opening line, which has only just come up when somebody walks straight on.
+        // The camera sees the street from the second step on, so it would always be first.
+        let opening = self.clock < OPENING.0 + READ;
+        if !self.tips.lens_told && self.timer <= 0. && !opening {
             self.tips.lens_told = true;
             self.say("A CAMERA HAS NOTICED YOU   /   OUT OF ITS VIEW BEFORE IT IS SURE");
         }
@@ -119,10 +137,29 @@ impl Game {
         let high = self.wall_too_high();
         let t = &mut self.tips;
         t.wall = if high { t.wall + step } else { 0. };
-        if t.left > 0. || t.quiet < APART && t.seen != 0 || self.timer > 0. || self.clock < FIRST || t.seen == (1 << TIPS.len()) - 1 {
+        // The opening line: once, at the very start, and nothing else has to wait for it.
+        if self.clock < OPENING.0 {
             return;
         }
-        if self.remote.is_some() || self.carry.is_some() || self.grab.is_some() || self.at_piano() || self.at_cabinet() {
+        if t.seen & 1 << START == 0 {
+            t.seen |= 1 << START;
+            if self.clock < OPENING.1 && self.timer <= 0. {
+                (t.now, t.left) = (START, STAYS);
+                return;
+            }
+        }
+        // A man with a gun ahead does not wait for a quiet moment. He takes the place of an older
+        // line as soon as that one has been read, and comes right behind whatever was said before.
+        if t.seen & 1 << GUARD == 0 && t.left < STAYS - READ && self.armed_ahead() {
+            let t = &mut self.tips;
+            t.seen |= 1 << GUARD;
+            (t.now, t.left) = (GUARD, STAYS);
+            return;
+        }
+        // The opening line does not count as one that the next has to keep its distance from.
+        let t = &mut self.tips;
+        let said = t.seen & !(1 << START) != 0;
+        if t.left > 0. || t.quiet < APART && said || self.timer > 0. || self.clock < FIRST || t.seen == (1 << TIPS.len()) - 1 {
             return;
         }
         let fresh = |n: usize| self.tips.seen & 1 << n == 0;
@@ -135,8 +172,6 @@ impl Game {
             BODY
         } else if fresh(CAMERA) && self.cams.iter().any(|c| !c.dead && c.off <= 0. && c.mine <= 0. && (c.p - eye).len() < 16. && (c.p - eye).unit().dot(dir) > 0.8 && visible(&self.w, eye, c.p - (c.p - eye).unit() * 0.4)) {
             CAMERA
-        } else if fresh(GUARD) && self.guards.iter().any(|b| b.up() && b.hostile() && !b.machine() && b.turned <= 0. && (b.b.p - at).len() < AHEAD && (b.b.p - at).len() > 6. && (b.b.p + Y * 1.2 - eye).unit().dot(dir) > 0.7 && visible(&self.w, eye, b.head())) {
-            GUARD
         } else if fresh(LEDGE) && self.tips.wall > 1.2 {
             LEDGE
         } else {
@@ -145,6 +180,11 @@ impl Game {
         let t = &mut self.tips;
         t.seen |= 1 << what;
         (t.now, t.left) = (what, STAYS);
+    }
+    /// Is an armed guard in front of the player, in sight, near enough to matter and far enough to turn round?
+    fn armed_ahead(&self) -> bool {
+        let (at, eye, dir) = (self.b.p, self.eye(), self.dir());
+        self.guards.iter().any(|b| b.up() && b.hostile() && !b.machine() && b.turned <= 0. && (b.b.p - at).len() < AHEAD && (b.b.p - at).len() > 6. && (b.b.p + Y * 1.2 - eye).unit().dot(dir) > 0.7 && visible(&self.w, eye, b.head()))
     }
     /// On the ground, face to a wall whose top is above what hands can reach and within
     /// what a Glitch can.
@@ -182,6 +222,10 @@ mod tests {
         g.guards.truncate(1);
         crate::tests::run(&mut g, 0.05);
         g.b = body(V(0., 0.02, 14.));
+        // The chirp at once, the sentence when the opening line has been read.
+        crate::tests::run(&mut g, 0.1);
+        assert!(g.tips.lens > 0 && g.msg.is_empty(), "{}", g.msg);
+        g.clock = OPENING.0 + READ;
         crate::tests::run(&mut g, 0.1);
         assert!(g.msg.starts_with("A CAMERA HAS NOTICED YOU"), "{}", g.msg);
         let first = caught(&mut g);
@@ -192,7 +236,8 @@ mod tests {
         let second = caught(&mut g);
         println!("first {first:.2} s, later {second:.2} s");
         assert!(second > 1. && second < 2.5, "later {second}");
-        assert!((first / second - PATIENCE).abs() < 0.4, "first {first}, later {second}");
+        // The lens sweeps, so neither time is exact.
+        assert!((first / second - PATIENCE).abs() < 1.2, "first {first}, later {second}");
     }
     #[test]
     fn whoever_steps_out_of_the_first_cameras_view_in_time_hears_no_alarm_and_has_used_up_the_warning() {
@@ -340,6 +385,27 @@ mod tests {
     }
 
     #[test]
+    fn the_two_ways_are_named_in_the_first_second_and_an_armed_guard_ahead_takes_the_place_of_a_line_that_was_read() {
+        let mut g = arena();
+        g.b.p = V(0., 0., 20.);
+        (g.yaw, g.pitch) = (std::f32::consts::PI, 0.);
+        run(&mut g, 0.3);
+        assert_eq!(g.tips.line(), Some(TIPS[START]));
+        // The sentry comes into view at once, and waits until the line has been read.
+        g.yaw = 0.;
+        run(&mut g, READ - 0.5);
+        assert_eq!(g.tips.line(), Some(TIPS[START]));
+        run(&mut g, 0.8);
+        assert_eq!(g.tips.line(), Some(TIPS[GUARD]));
+        // Whoever starts late into a mission (a test, a loaded game from before) is not told.
+        let mut g = arena();
+        g.clock = OPENING.1 + 1.;
+        g.b.p = V(0., 0., 40.);
+        run(&mut g, 0.5);
+        assert_eq!((g.tips.line(), g.tips.seen), (None, 1 << START));
+    }
+
+    #[test]
     fn what_was_shown_is_saved() {
         let mut g = quiet();
         behind(&mut g);
@@ -347,6 +413,6 @@ mod tests {
         // As a quicksave does it: without the sounds of this moment.
         g.sounds.clear();
         let h: Game = store::decode(&store::encode(&g)).expect("the save does not load");
-        assert_eq!((h.tips.seen, h.tips.line()), (1 << BEHIND | 1 << GUARD, Some(TIPS[BEHIND])));
+        assert_eq!((h.tips.seen, h.tips.line()), (1 << BEHIND | 1 << GUARD | 1 << START, Some(TIPS[BEHIND])));
     }
 }

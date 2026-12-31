@@ -95,6 +95,15 @@ void main(){
     // What is behind it can be seen through every single square.
     float veil=min(on*light*.56,.65);
     vec3 c=ink*level*min(on*light*.60,.8);
-    if(beat.z>.5)c=pow(c/max(veil,.01)*.8,vec3(1./2.2))*veil;
+    if(beat.z>.5){
+        // LOW has no later step that lifts faint light the way an eye does. The pale blocks stay
+        // a breath. A square gets the brightness that step would give it and keeps its hue: as
+        // a share of its veil it was half as bright as in FULL, and grey where it was faint.
+        if(kind>.5)c=pow(c/max(veil,.01)*.8,vec3(1./2.2))*veil;
+        else{
+            float most=max(c.r,max(c.g,c.b));
+            c*=pow(most,1./2.2)/max(most,1.e-4)*.9;
+        }
+    }
     gl_FragColor=vec4(c,veil);
 }

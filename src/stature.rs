@@ -27,6 +27,10 @@ const SNEAKS: f32 = 1.49;
 const WARY: f32 = 1.735;
 /// The cheek on the stock.
 const AIMS: f32 = 1.70;
+/// Somebody who cowers, as two boxes: how far ahead of the heels the middle is, half the width, and
+/// the height where the low one ends and the upper one begins. All in metres.
+const KNEES: (f32, f32, f32) = (0.15, 0.28, 0.70);
+const BACK: (f32, f32, f32) = (0.25, 0.26, 0.60);
 /// Seconds until a body has arrived in a lower posture.
 const DOWN: f32 = 0.47;
 
@@ -103,8 +107,15 @@ impl Game {
         let neck = (top - 0.30).max(0.5);
         let trunk = Block { p: g.b.p + Y * (neck * 0.5), h: V(HUMAN.0, neck * 0.5, HUMAN.2), kind: Kind::Body };
         if top < 1.3 {
-            // Rolled up on the floor: the head is somewhere between knees and arms.
-            return [Block { p: g.b.p + Y * (top * 0.5), h: V(HUMAN.0, top * 0.5, HUMAN.2), kind: Kind::Body }; 2];
+            // Kneeling with the hands over the head: bent forward, so hardly anything is over the
+            // heels. One box for knees, shins and elbows, a narrower one farther ahead for the back
+            // and the head. Measured against the body as drawn (silhouette.rs): one box around the
+            // heels let 10 % of the rounds on the body through and called 79 % air a hit, these two
+            // 3 % and 55 %.
+            let ahead = g.face.flat().unit();
+            let low = Block { p: g.b.p + ahead * KNEES.0 + Y * (KNEES.2 * 0.5), h: V(KNEES.1, KNEES.2 * 0.5, KNEES.1), kind: Kind::Body };
+            let back = Block { p: g.b.p + ahead * BACK.0 + Y * ((top + BACK.2) * 0.5), h: V(BACK.1, (top - BACK.2) * 0.5, BACK.1), kind: Kind::Body };
+            return [low, back];
         }
         let m = &g.motion;
         if m.act == Act::Stagger || m.last == Act::Stagger && m.time < DOWN {

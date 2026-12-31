@@ -73,6 +73,8 @@ enum Step {
     Guard(f32, bool),
     Round(usize),
     Rich,
+    /// The man on top is dealt with: the way out is open.
+    Sever,
     God,
     Unseen,
     Endless,
@@ -133,6 +135,7 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
                 Step::Round(AMMO.iter().position(|a| *a == name).ok_or_else(|| format!("no round {name}. There are: {}", AMMO.join(" ")))?)
             }
             "rich" => Step::Rich,
+            "sever" => Step::Sever,
             "god" => Step::God,
             "unseen" => Step::Unseen,
             "endless" => Step::Endless,
@@ -431,6 +434,7 @@ impl Rehearsal<'_> {
                 self.g.guards.push(b);
             }
             Step::Round(i) => self.g.round = *i,
+            Step::Sever => self.g.fate = Fate::Severed,
             Step::Rich => {
                 if self.g.owned.iter().any(|o| !o) {
                     self.g.all_upgrades();

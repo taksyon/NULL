@@ -72,6 +72,8 @@ struct Ride {
     motor: Option<usize>,
     dye: V,
     round: Option<usize>,
+    /// The car for the way out (departure.rs): in the air, engine running, nothing to bump into.
+    waits: bool,
 }
 /// The program for one kind of surface, and where its numbers go.
 struct Paint {
@@ -215,7 +217,7 @@ impl Garage {
         surface::sampler(program, "bigColour", slots::LITTER.unit as i32);
         let bare = (program, [NAMES[1], NAMES[2], NAMES[3]].map(|name| glGetUniformLocation(program, name.as_ptr())));
         let mut rounds: Vec<Round> = Vec::new();
-        let rides = (level().things.iter())
+        let mut rides: Vec<Ride> = (level().things.iter())
             .filter(|t| t.item.rides())
             .map(|t| {
                 let size = t.item.size();
@@ -253,9 +255,32 @@ impl Garage {
                     motor,
                     dye: motor.map_or_else(|| weathered(t.item), motor::dye),
                     round,
+                    waits: false,
                 }
             })
             .collect();
+        // The car that waits beside the landing pad. It is no thing of the level, so nobody collides
+        // with it, and it mirrors the open sky above the roofs instead of a street.
+        {
+            let (item, p) = (Piece::Saloon, departure::HOVER);
+            let size = item.size();
+            let mid = p + Y * (size.1 * 0.5);
+            let heart = p + Y * 0.95;
+            rounds.push(Round { heart, low: heart - V(16., 1.3, 16.), high: heart + V(16., 9., 16.), ready: Cell::new(0), next: Cell::new(0) });
+            rides.push(Ride {
+                item,
+                p,
+                turn: departure::BONNET,
+                shape: Piece::ALL.iter().position(|p| *p == item).unwrap(),
+                mid,
+                radius: size.len() * 0.5,
+                spot: None,
+                motor: None,
+                dye: V(0.30, 0.36, 0.45),
+                round: Some(rounds.len() - 1),
+                waits: true,
+            });
+        }
         let plain = (!whole).then(|| {
             let all = Piece::ALL.iter().filter(|p| p.rides());
             all.map(|p| (*p, Mesh::build(legacy, |b| stand_in(b, *p)))).collect()
@@ -380,7 +405,9 @@ impl Garage {
         seen.sort_by(|a, b| a.0.total_cmp(&b.0));
         let three = |to: i32, v: V| glUniform3f(to, v.0, v.1, v.2);
         let put = |r: &Ride, [place, stretch, roll]: [i32; 3]| {
-            glUniform4f(place, r.p.0, r.p.1, r.p.2, r.turn);
+            // The one in the air rises and sinks with the glow beneath it (traffic.rs).
+            let p = if r.waits { r.p + traffic::bob(g.clock) } else { r.p };
+            glUniform4f(place, p.0, p.1, p.2, r.turn);
             three(stretch, V(1., 1., 1.));
             glUniform1f(roll, lean(r.item));
         };
@@ -399,7 +426,8 @@ impl Garage {
             paint.slots.set(g, &light);
             put(r, [place, stretch, roll]);
             three(dye, r.dye);
-            glUniform1f(blink, r.motor.is_some_and(|i| g.motors[i].flash()) as u8 as f32);
+            // 2: lamps and cabin light are on, somebody is waiting in it.
+            glUniform1f(blink, if r.waits { 2. } else { r.motor.is_some_and(|i| g.motors[i].flash()) as u8 as f32 });
             glUniform2f(rain, 1. - light.shelter * 0.8, g.clock);
             let (mid, half) = if self.plain.is_some() { (O, O) } else { cabin(r.item) };
             three(cabin_at, mid);
@@ -432,7 +460,7 @@ impl Garage {
         glBlendFunc(770, 771);
         glUniform1f(layer, 2.);
         glUniform1f(roll, 0.);
-        for (_, r) in seen.iter().filter(|(d, _)| *d < 60.) {
+        for (_, r) in seen.iter().filter(|(d, r)| *d < 60. && !r.waits) {
             let size = r.item.size();
             let slim = size.0 < 0.8;
             let wide = if slim { 0.34 } else if r.item == Piece::Minivan { 1.9 } else { size.0.min(1.8) };

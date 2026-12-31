@@ -159,6 +159,9 @@ fn near_misses_miss_and_hits_still_hit() {
         // No body let through that was hit before. Less air is hit, except around the tallest
         // guard, whose box ended in the middle of his helmet.
         assert!(n[4] <= n[3] + n[0] / 500 && (n[2] < n[1] || look == Look::Enforcer), "{look:?} {what}");
+        // Whoever kneels bends forward over the knees. One box around the heels let every tenth
+        // round through beside it, and called more air a hit than the two that are there now.
+        assert!(what != "cowers" || n[4] * 100 <= n[0] * 4 && n[2] * 100 < n[0] * 70, "{look:?} {what}: {n:?}");
     }
     // Fewer wrong hits, and not more hits lost than before.
     assert!(sum[2] * 10 < sum[1] * 8 && sum[4] <= sum[3], "{sum:?}");

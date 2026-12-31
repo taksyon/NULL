@@ -268,7 +268,7 @@ impl Game {
         if self.alarm > 0. {
             return None;
         }
-        let ear = self.eye();
+        let ear = self.ear();
         let near: Vec<usize> = (0..self.guards.len())
             .filter(|&i| {
                 let to = self.guards[i].head() - ear;

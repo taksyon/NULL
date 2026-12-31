@@ -103,7 +103,7 @@ fn sources() -> &'static [Source] {
 impl Game {
     /// Everything the mixer wants to know about this moment.
     pub fn ambience(&self, paused: bool) -> Ambience {
-        let ear = self.eye();
+        let ear = self.ear();
         // Outside of every named zone counts as open air.
         let (open, echo) = self.zone_at(ear).map_or((1., 0.1), |z| (z.open, z.echo));
         let open = open.max(self.draught(ear));

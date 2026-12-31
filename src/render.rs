@@ -25,6 +25,8 @@ use super::*;
 mod actor;
 #[path = "nightmare.rs"]
 mod nightmare;
+#[path = "lowrift.rs"]
+mod lowrift;
 #[path = "gravity.rs"]
 mod gravity;
 #[path = "gore.rs"]
@@ -41,6 +43,8 @@ mod launcher;
 mod geometry;
 #[path = "fittings.rs"]
 mod fittings;
+#[path = "hangs.rs"]
+mod hangs;
 // Thin rods once more, thicker and paler, for low quality.
 #[path = "farlines.rs"]
 mod farlines;
@@ -145,6 +149,15 @@ mod stress;
 #[cfg(test)]
 #[path = "missions.rs"]
 mod missions;
+#[cfg(test)]
+#[path = "honest.rs"]
+mod honest;
+#[cfg(test)]
+#[path = "doubts.rs"]
+mod doubts;
+#[cfg(test)]
+#[path = "newcomer.rs"]
+mod newcomer;
 #[path = "title.rs"]
 mod title;
 use geometry::{Batch, Mesh};
@@ -648,6 +661,8 @@ struct Targets {
     sharp_eyes: bool,
     /// Average with the pictures before even so, as play does.
     lively: bool,
+    /// Low quality showed a Glitch with the data of the world in this picture (lowrift.rs).
+    torn: bool,
     skip_shadows: bool,
     effects: geometry::Stream,
     passes: light::Passes,
@@ -777,6 +792,7 @@ impl Scene {
 /// `live` is false while a menu or a document is open.
 fn press(g: &mut Game, code: i32, live: bool) {
     match code {
+        keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if live && g.spyglass.on() => g.spy_key(),
         keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if !live || g.remote.is_some() || g.at_play() => {}
         keys::FIRE => g.fire(),
         keys::AIM => g.aim = true,
@@ -1102,6 +1118,9 @@ unsafe fn draw(
     glViewport(0, 0, w, h);
     glClearColor(0.03, 0.02, 0.03, 1.);
     glClear(16640);
+    if post == 0 {
+        lowrift::world(g);
+    }
     world(nudge);
     glEnable(2929);
     glDisable(3042);
@@ -1197,6 +1216,9 @@ unsafe fn draw(
     meter::mark("city");
     if !camera.buried() {
         scene.outside.draw(g, &camera, hall::Eye::Player);
+        if post == 0 {
+            scene.outside.wires(g, &camera);
+        }
     }
     scene.heaven(g, &camera, post == 0);
     // After everything the signs hang on or stand in front of.
@@ -1418,7 +1440,7 @@ unsafe fn draw(
     if clasp > 0. {
     } else if post != 0 {
         targets.passes.hands();
-    } else {
+    } else if !lowrift::hands(g) {
         glClear(256);
     }
     glLoadIdentity();
@@ -1528,9 +1550,14 @@ unsafe fn draw(
         meter::mark("echo, edges");
         targets.passes.keep(&mut targets.echo, camera);
         targets.passes.finish(window, g.clock);
-    } else if shrink < 100 {
-        glUseProgram(0);
-        targets.passes.stretch(window, g.clock);
+    } else {
+        // A Glitch in LOW: the data of the world, over the picture as it is.
+        let torn = lowrift::draw(g, large, &camera, slope, view.settings.flashes);
+        targets.torn = torn;
+        if shrink < 100 {
+            glUseProgram(0);
+            targets.passes.stretch(window, g.clock);
+        }
     }
     if targets.photo {
         return;
@@ -1545,7 +1572,9 @@ unsafe fn draw(
     glEnable(3042);
     glBlendFunc(770, 771);
     if post == 0 {
-        nightmare::slices(g, window, width, view.settings.flashes);
+        if !targets.torn {
+            nightmare::slices(g, window, width, view.settings.flashes);
+        }
         gore::plain(g, &camera, window, width, view.settings.flashes);
     }
     // The display in the player's eye stumbles along with the picture.
@@ -2184,7 +2213,12 @@ pub fn run() {
             boot: Mesh::build(legacy, boot),
         };
         surface::texture(id, model, imported);
-        let post = if low { 0 } else { loading::part("effects", || nightmare::load()) };
+        let post = if low {
+            loading::part("effects", || lowrift::load());
+            0
+        } else {
+            loading::part("effects", || nightmare::load())
+        };
         assets::enough();
         loading::end();
         SDL_GL_SetSwapInterval(if bench { 0 } else { 1 });
@@ -2408,7 +2442,7 @@ pub fn run() {
             let since = (now - last).as_secs_f64();
             last = now;
             if let Some(speaker) = &speaker {
-                let ear = g.eye();
+                let ear = g.ear();
                 let cues = std::mem::take(&mut g.sounds)
                     .into_iter()
                     // Nobody hears drops fall that are not shown.

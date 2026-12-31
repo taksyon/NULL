@@ -36,6 +36,11 @@ enum Who {
     Train,
     Drone,
     Birds,
+    /// The landing pad's own fittings, and the car that waits beside it. Neither moves.
+    Pad,
+    Lift,
+    /// Somebody at a lit window across the west alley, for whoever looks through the spyglass.
+    Neighbour,
 }
 struct Lane {
     from: V,
@@ -50,7 +55,7 @@ struct Lane {
     count: i32,
     who: Who,
 }
-const MOST: usize = 32;
+const MOST: usize = 34;
 
 fn lanes() -> Vec<Lane> {
     let mut all = Vec::new();
@@ -99,9 +104,29 @@ fn lanes() -> Vec<Lane> {
     all.extend([drone(V(-42., 17.5, -120.), Z, 4.2), drone(V(140., 17., 27.), west, 5.0)]);
     // Something startles the pigeons every four minutes.
     all.push(Lane { from: V(-300., 23., 34.), way: V(0.96, 0., -0.28), bend: None, long: 2700., sway: 2.2, pace: 11., count: 9, who: Who::Birds });
+    // The way out. A length below zero means: it stays where it is (traffic.vert). The car hovers off the
+    // south edge of the pad, its side to whoever arrives, where nobody can walk into it.
+    let stays = |from: V, sway: f32, who: Who| Lane { from, way: X, bend: None, long: -1., sway, pace: 0., count: 1, who };
+    all.extend([stays(EXIT, 0., Who::Pad), Lane { way: west, ..stays(HOVER, SWAY, Who::Lift) }]);
+    // A length of -2: it stays, and what sways it only goes from side to side. That is a walk to and fro.
+    all.push(Lane { long: -2., ..stays(NEIGHBOUR, 2.6, Who::Neighbour) });
     assert!(all.len() <= MOST, "{} lanes", all.len());
     all
 }
+use crate::departure::HOVER;
+/// How far the waiting car drifts in the air, and its number in the shader's dice.
+const SWAY: f32 = 0.6;
+const LUCK: f32 = 0.5;
+/// Where the waiting car is at this moment, measured from `HOVER`: the same sum as in traffic.vert, so
+/// that the car garage.rs draws stays on top of the glow drawn here.
+pub fn bob(clock: f32) -> V {
+    V(0., SWAY * 0.10 * (clock * 0.83 + LUCK * 47.).sin(), -SWAY * 0.12 * (clock * 0.61 + LUCK * 31.).sin())
+}
+/// The sill of the lit window that the spyglass looks at (spyglass.rs). A metre in front of the wall:
+/// the fronts of that house stand out so far, and anything closer to it is hidden.
+pub const NEIGHBOUR: V = V(-44.9, 26.8, -44.95);
+/// The lamp on the pad's mast, high enough to be seen over the house north of it from the tower's roof.
+pub const MAST: V = V(-1.3, 6.9, -1.8);
 
 pub(super) struct Traffic {
     program: u32,
@@ -151,6 +176,12 @@ impl Traffic {
                     Who::Train => car.train(),
                     Who::Drone => car.drone(),
                     Who::Birds => car.bird(),
+                    Who::Pad => car.pad(),
+                    Who::Neighbour => car.neighbour(),
+                    Who::Lift => {
+                        car.tag[3] = LUCK;
+                        car.waiting();
+                    }
                 }
             }
         }
@@ -365,6 +396,23 @@ impl Car<'_> {
         self.lamp(V(0., -0.15, 0.9), 1.5, glow * 0.12, 0.);
         self.lamp(V(0., 1.5, -0.6), 0.28, if luck > 0.5 { V(1.8, 0.14, 0.08) } else { V(1.3, 1.3, 1.5) }, 0.);
     }
+    /// The car beside the pad. Its body is a real one (garage.rs); here is only what shines: the cold
+    /// glow that holds it up, its lamps at half power, and a little of the rain in front of it.
+    fn waiting(&mut self) {
+        let glow = V(0.10, 0.34, 0.52);
+        for x in [-0.62, 0.62] {
+            self.block(V(x - 0.035, 0.13, -1.25), V(x + 0.035, 0.17, 1.25), glow * 1.6, SHINE);
+        }
+        for z in [-1.1, 0., 1.1] {
+            self.lamp(V(0., -0.05, z), 1.25, glow * 0.16, 0.);
+        }
+        let white = V(1., 0.90, 0.74);
+        for s in [-1., 1.] {
+            self.lamp(V(s * 0.68, 0.66, 2.16), 0.16, white * 0.8, 1.);
+            self.lamp(V(s * 0.70, 0.74, -2.18), 0.16, V(1.5, 0.06, 0.03), -1.);
+        }
+        self.beam(V(0., 0.66, 2.3), V(0., -0.07, 1.).unit(), 9., (0.7, 1.7), white * 0.03);
+    }
     /// Seven carriages. All of them have the same place on the lane, so they cannot drift apart.
     fn train(&mut self) {
         const LONG: f32 = 19.;
@@ -437,6 +485,29 @@ impl Car<'_> {
         self.lamp(V(0.5, 0.08, 0.), 0.16, V(0.05, 1.1, 0.25), 0.);
         self.lamp(V(0., -0.02, 0.32), 0.25, V(2.4, 2.4, 2.2), 1.);
         self.beam(V(0., -0.02, 0.34), V(0., -0.34, 1.).unit(), 8., (0.05, 1.3), V(0.07, 0.07, 0.065));
+    }
+    /// What says "landing place": a low lamp at each corner of the slab and one on a mast against the wall.
+    /// All of them are steady, so LIGHTNING / SOFT needs nothing else. Across, up, east from the middle.
+    fn pad(&mut self) {
+        let (dark, ice) = (V(0.012, 0.013, 0.015), V(0.35, 1.25, 1.5));
+        for (x, z) in [(-1.3, -1.8), (1.3, -1.8), (-1.3, 1.8), (1.3, 1.8)] {
+            self.block(V(x - 0.07, 0., z - 0.07), V(x + 0.07, 0.16, z + 0.07), dark, PAINT);
+            self.block(V(x - 0.05, 0.16, z - 0.05), V(x + 0.05, 0.22, z + 0.05), ice * 0.5, SHINE);
+            self.lamp(V(x, 0.2, z), 0.30, ice * 0.55, 0.);
+        }
+        self.block(V(MAST.0 - 0.04, 0., MAST.2 - 0.04), V(MAST.0 + 0.04, MAST.1, MAST.2 + 0.04), dark, PAINT);
+        self.block(V(MAST.0 - 0.09, MAST.1, MAST.2 - 0.09), V(MAST.0 + 0.09, MAST.1 + 0.2, MAST.2 + 0.09), ice * 0.6, SHINE);
+        self.lamp(MAST + Y * 0.1, 0.9, ice, 0.);
+    }
+    /// Head and shoulders against the light of a room, cut off by the sill: somebody who cannot sleep and
+    /// walks up and down behind the window. Only a dark shape, which is all one sees from across an alley.
+    fn neighbour(&mut self) {
+        let dark = V(0.004, 0.004, 0.005);
+        self.block(V(-0.23, 0., -0.02), V(0.23, 0.40, 0.02), dark, PAINT);
+        self.block(V(-0.17, 0.40, -0.02), V(0.17, 0.47, 0.02), dark, PAINT);
+        self.block(V(-0.05, 0.47, -0.02), V(0.05, 0.53, 0.02), dark, PAINT);
+        self.block(V(-0.095, 0.52, -0.02), V(0.095, 0.70, 0.02), dark, PAINT);
+        self.block(V(-0.075, 0.70, -0.02), V(0.075, 0.75, 0.02), dark, PAINT);
     }
     fn bird(&mut self) {
         let grey = V(0.030, 0.032, 0.038);
@@ -518,6 +589,16 @@ mod tests {
         }
         let t = (d / ROUND).min(1.5708);
         l.from + l.way * (far - ROUND) + (l.way * t.sin() + b * (1. - t.cos())) * ROUND + b * (d - ROUND * 1.5708).max(0.)
+    }
+    #[test]
+    fn the_neighbour_stands_near_the_middle_of_what_the_spyglass_shows() {
+        let to = (NEIGHBOUR + Y * 0.4 - crate::spyglass::EYE).unit();
+        let (yaw, pitch) = crate::spyglass::VIEW;
+        let middle = V(yaw.to_radians().sin() * pitch.to_radians().cos(), pitch.to_radians().sin(), -yaw.to_radians().cos() * pitch.to_radians().cos());
+        // Five times closer the picture is about a dozen degrees wide.
+        assert!(to.dot(middle) > 2f32.to_radians().cos(), "{} degrees off", to.dot(middle).acos().to_degrees());
+        // Each thing that waits has a lane of its own, and all of them fit into the shader's table.
+        assert!(lanes().iter().filter(|l| l.long < 0.).count() == 3 && lanes().len() <= MOST);
     }
     #[test]
     fn nobody_flies_through_a_house_or_close_to_the_deck() {

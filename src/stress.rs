@@ -144,7 +144,7 @@ fn differences(a: &Game, b: &Game) -> Vec<String> {
 
 /// Save, load, and then the same keys here and there: does it go on in the same way?
 /// `held` are the keys that stay down, `taps` those that are pressed after so many steps.
-fn splits(g: &Game, held: &[u8], taps: &[(usize, i32)], steps: usize) -> Option<String> {
+pub(super) fn splits(g: &Game, held: &[u8], taps: &[(usize, i32)], steps: usize) -> Option<String> {
     let mut a = g.clone();
     a.sounds.clear();
     let mut b: Game = match store::decode(&store::encode(&a)) {

@@ -96,6 +96,8 @@ slots! {
     MARKER 67 + 1, 1040 + 0;
     /// Shadows people throw on themselves (ownshade.rs).
     OWN 73 + 1, 1100 + 1;
+    /// The finished picture and its distances while a Glitch is on in low quality (lowrift.rs).
+    LOWRIFT 74 + 2, 1101 + 2;
     /// Letters of the overlay (letters.rs). They are only ever used through unit 0.
     LETTERS 0 + 0, 980 + 1;
 }

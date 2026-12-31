@@ -477,7 +477,10 @@ fn cable(b: &mut Builder, a: V, z: V, sag: f32, r: f32) {
     let at = |t: f32| a + (z - a) * t - Y * (sag * 4. * t * (1. - t));
     let n = 7;
     for i in 0..n {
-        rod(b, at(i as f32 / n as f32), at((i + 1) as f32 / n as f32), r, PLATE, 0x15181c);
+        let (from, to) = (at(i as f32 / n as f32), at((i + 1) as f32 / n as f32));
+        rod(b, from, to, r, PLATE, 0x15181c);
+        // In low quality it would fall apart into dashes from across the lane.
+        farlines::add(b, from, to, r, PLATE, 0x15181c);
     }
 }
 /// Bulbs on a cable.
@@ -1735,4 +1738,17 @@ fn rooms(b: &mut Builder) {
     }
     // --- The arcade: a grid over the drain in the floor, all along ---
     b.slab(V(7.6, 0.014, 4.5), V(20., 0.02, 4.72), Paint(TREAD, 0x3a3d3e, 1.));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_wires_over_the_lane_get_a_thick_shape_for_low_quality() {
+        let mut b = Builder::new(&[]);
+        fairy(&mut b, V(9.6, 3.62, 8.), V(17.6, 3.55, 13.4), 0.5, 15);
+        let far = b.cells.keys().filter(|k| k.1 >= super::fittings::FAR - 1).count();
+        assert!(far > 0, "or they are dashes from the other end of the lane");
+        assert!(!b.far && !b.hair);
+    }
 }

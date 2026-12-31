@@ -1,7 +1,7 @@
 #version 120
 // Everything that moves between the towers (traffic.rs). Nothing is remembered from one
 // picture to the next: where a car, a train or a cloud of steam is follows from the clock.
-#define LANES 32
+#define LANES 34
 #define ROUND 15.           // radius of a bend in metres
 uniform vec4 from[LANES];   // where a lane begins, and how long it is
 uniform vec4 way[LANES];    // its direction, and how far whoever flies there sways
@@ -69,16 +69,19 @@ void main(){
         int i=int(tag.x+.5);
         float luck=fract(tag.w),face=floor(tag.w)-1.;
         // Nobody keeps the same speed all the way.
-        float s=mod(tag.y+tag.z*t+4.*sin(t*.17+luck*50.),from[i].w);
+        // A lane without a length holds something that waits: the pad's lamps and the car beside it.
+        bool waits=from[i].w<0.;
+        float s=waits?0.:mod(tag.y+tag.z*t+4.*sin(t*.17+luck*50.),from[i].w);
         vec3 at,ahead,top;
         path(i,s,at,ahead,top);
         vec3 side=normalize(cross(ahead,top));
         // Those that fly sway a little, each on a line of its own.
         float sway=way[i].w;
-        at+=side*sway*(1.6*fract(luck*7.)-.8+.12*sin(t*.61+luck*31.));
-        at.y+=sway*(1.8*fract(luck*13.)-.9+.10*sin(t*.83+luck*47.));
+        float own=waits?0.:1.;
+        at+=side*sway*(own*(1.6*fract(luck*7.)-.8)+.12*sin(t*.61+luck*31.));
+        at.y+=sway*(own*(1.8*fract(luck*13.)-.9)+.10*sin(t*.83+luck*47.))*step(-1.5,from[i].w);
         // Where a lane begins and ends nobody shall see them come and go.
-        float hide=smoothstep(0.,12.,s)*smoothstep(from[i].w,from[i].w-12.,s);
+        float hide=waits?1.:smoothstep(0.,12.,s)*smoothstep(from[i].w,from[i].w-12.,s);
         if(air<.5){
             if(kind>2.5)v.y+=abs(v.x)*(.25+.75*sin(t*(8.+3.*luck)+luck*40.));      // a wing
             p=at+side*v.x+top*v.y+ahead*v.z;

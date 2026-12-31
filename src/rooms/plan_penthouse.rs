@@ -89,19 +89,42 @@ pub const TOP_ROOF: [(V, V); 6] = [
     (V(4.6, 30., -50.9), V(5.6, 30.32, -49.9)),
     (V(-6.2, 30., -58.45), V(8.1, 30.2, -58.15)), (V(-6.2, 30., -58.15), V(-5.9, 30.2, -55.6)), (V(7.8, 30., -60.3), V(8.1, 30.2, -58.45)),
 ];
-/// The lamp on the short side of that unit.
-pub const TOP_LAMP: V = V(-5.5, 30.8, -55.05);
+/// A low kerb around that roof, where the felt is turned up and ends under a cap of tin. As high as a
+/// step, so nobody is held by it, and open where the ladder comes up at the back.
+pub const TOP_KERB: [(V, V); 5] = [
+    (V(-11.2, 30., -64.2), V(8.9, 30.28, -63.9)), (V(10.3, 30., -64.2), V(11.2, 30.28, -63.9)),
+    (V(-11.2, 30., -42.1), V(11.2, 30.28, -41.8)),
+    (V(-11.2, 30., -63.9), V(-10.9, 30.28, -42.1)), (V(10.9, 30., -63.9), V(11.2, 30.28, -42.1)),
+];
+/// The lamp on a pipe at the short side of that unit, above the heads. It used to sit 0.8 m over
+/// the felt, and wet felt mirrors a lamp that close as a white spot brighter than the lamp.
+pub const TOP_LAMP: V = V(-5.5, 32.25, -55.05);
+/// Two more red lamps on the corners of that roof which look south, over the city and towards the
+/// way out. Whoever steps out of the hatch sees them first, and between them where to go.
+pub const TOP_BEACONS: [V; 2] = [V(-10.55, 30.56, -42.45), V(10.55, 30.56, -42.45)];
+
+/// The dishes on that roof: foot, radius, the direction each looks in and how far up.
+pub const TOP_DISHES: [(V, f32, f32, f32); 3] = [(V(-9.7, 30., -43.3), 0.95, -150., 32.), (V(-7.5, 30., -43.0), 0.60, -128., 40.), (V(9.9, 30., -43.4), 0.75, 118., 36.)];
 
 /// Machines, shafts and poles: cover for whoever comes over the edge.
 fn roof(l: &mut Level) {
     use Kind::*;
-    for (low, high) in TOP_ROOF {
+    for (low, high) in TOP_ROOF.into_iter().chain(TOP_KERB) {
         l.solid(Fitting, low, high);
     }
     // It lights the felt around the unit and nothing below the roof.
-    glow(l, TOP_LAMP + X * 0.08, 0xffc890, 4.2, 0.24, [-11.2, 11.2, -64.2, -41.8]);
+    glow(l, TOP_LAMP + X * 0.08, 0xffc890, 6.5, 0.4, [-11.2, 11.2, -64.2, -41.8]);
     let lamp = l.lamps.last_mut().unwrap();
-    (lamp.min.1, lamp.max.1) = (30., 32.5);
+    (lamp.min.1, lamp.max.1) = (30., 33.);
+    // Nobody crouches inside a dish: the leg and the middle of the bowl are solid.
+    for (foot, r, _, _) in TOP_DISHES {
+        l.solid(Fitting, foot - V(0.5 * r, 0., 0.5 * r), foot + V(0.5 * r, r + 0.5, 0.5 * r));
+    }
+    for p in TOP_BEACONS {
+        glow(l, p, 0xff2010, 3.4, 0.2, [-11.2, 11.2, -64.2, -41.8]);
+        let lamp = l.lamps.last_mut().unwrap();
+        (lamp.min.1, lamp.max.1) = (30., 32.5);
+    }
     for (low, high) in DUCTS {
         l.solid(Fitting, low, high);
         // The piece that comes out of the machine.

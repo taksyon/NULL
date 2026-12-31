@@ -95,7 +95,7 @@ vec2 nmMelt(vec2 uv,float x,float run,float grain){
     for(int i=0;i<12;i++){
         float y=uv.y+run*(float(i)+grain)/12.;
         if(y>.999)break;
-        float b=nmBright(texture2D(frame,vec2(x,y)).rgb);
+        float b=nmBright(lensFrame(vec2(x,y)).rgb);
         b=b/(.12+b)-.030*float(i);
         if(b>best){best=b;from=y;}
     }
@@ -433,7 +433,7 @@ vec3 nmWire(vec2 uv,vec3 shown){
             +abs(1./-positionAt(at+vec2(0.,px.y)).z+1./-positionAt(at-vec2(0.,px.y)).z-2.*here);
         edge/=here;
         // Where the light changes, the wire has a finer mesh.
-        float seam=abs(nmBright(texture2D(frame,at+px).rgb)-nmBright(texture2D(frame,at-px).rgb));
+        float seam=abs(nmBright(lensFrame(at+px).rgb)-nmBright(lensFrame(at-px).rgb));
         float ink=smoothstep(.0010,.005,edge)+.55*smoothstep(.02,.16,seam/(here*.4+.10));
         sum+=(i>0?vec3(1.,.07,.30):vec3(.05,.95,1.))*min(ink,1.)*(.30+.70*exp(-.035/here));
     }
@@ -479,7 +479,7 @@ vec3 nmSlices(vec3 p,bool level,float far,float dot1,float facing,vec3 tone,vec3
 // The picture is nothing but writing. Bright places get dense letters.
 vec3 nmText(vec2 uv,vec3 tone){
     vec2 grid=vec2(floor(52.*lens.x/lens.y*1.28),52.),cell=floor(uv*grid);
-    vec3 c=texture2D(frame,(cell+.5)/grid).rgb;
+    vec3 c=lensFrame((cell+.5)/grid).rgb;
     float l=min(2.1*pow(max(nmBright(c),0.),.46),1.05),luck=nmHash(cell);
     l+=(luck-.5)*.12;
     float kind=l<.09?-1.:l<.17?38.:l<.25?1.:l<.36?7.:l<.48?3.:l<.62?5.:l<.80?8.:22.;
@@ -500,8 +500,8 @@ vec3 nmWorld(vec2 uv,vec3 shown){
     float light=nmBright(shown);
     // The hands stay: a hologram of fine lines, lit like the real ones.
     if(texture2D(depthMap,uv).r<.12){
-        float rim=abs(nmBright(texture2D(frame,uv+px*vec2(2.,0.)).rgb)-nmBright(texture2D(frame,uv-px*vec2(2.,0.)).rgb));
-        rim+=abs(nmBright(texture2D(frame,uv+px*vec2(0.,2.)).rgb)-nmBright(texture2D(frame,uv-px*vec2(0.,2.)).rgb));
+        float rim=abs(nmBright(lensFrame(uv+px*vec2(2.,0.)).rgb)-nmBright(lensFrame(uv-px*vec2(2.,0.)).rgb));
+        rim+=abs(nmBright(lensFrame(uv+px*vec2(0.,2.)).rgb)-nmBright(lensFrame(uv-px*vec2(0.,2.)).rgb));
         rim=smoothstep(.01,.10,rim);
         float line=.35+.65*step(.4,fract(gl_FragCoord.y*180./lens.y));
         return vec3(.16,.90,.95)*(.05+2.2*light)*line+vec3(.55,1.,.97)*rim*.8;

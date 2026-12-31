@@ -58,7 +58,7 @@ impl Game {
     }
     /// Has somebody sat down to something, and is out of the game for a while?
     pub fn at_play(&self) -> bool {
-        self.at_piano() || self.at_cabinet()
+        self.at_piano() || self.at_cabinet() || self.spyglass.on()
     }
     pub fn can_play_moth(&self) -> bool {
         !self.at_play() && self.carry.is_none() && self.held.is_none() && self.b.ground && self.live(Circuit::Street)

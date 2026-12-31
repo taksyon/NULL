@@ -173,7 +173,13 @@ void main(){
         rgb+=mirrored(p,r,rough)*F*(1.-.5*rough);
     }
     rgb*=open_*mix(1.,.20,inside);
-    if(lens>.5&&blink>0.){
+    if(blink>1.5){
+        // Somebody waits in it with the engine running: the lamp in the cabin's roof is on, the lamps
+        // outside glow at half power. Nothing of it flickers.
+        rgb+=inside*(linearColor(base.rgb)+.03)*vec3(1.7,1.15,.6)*smoothstep(.52,.80,local.y);
+        float red=step(.25,base.r-base.g);
+        if(lens>.5)rgb+=mix(vec3(.9,.82,.66),vec3(1.5,.05,.02),red)*(.5+.5*pow(ndv,2.));
+    }else if(lens>.5&&blink>0.){
         // Only the amber ones blink. The bulb sits behind the middle of the lens.
         float tone=base.g/max(base.r,.001);
         float amber=step(.30,base.r-base.b)*smoothstep(.28,.40,tone)*(1.-smoothstep(.78,.90,tone));
