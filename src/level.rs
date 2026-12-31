@@ -556,6 +556,13 @@ impl Level {
     /// An evenly spaced grid of hanging lamps, confined to `r` between `y`.
     /// In bigger rooms some of them are broken or about to break.
     #[allow(clippy::too_many_arguments)]
+    /// A shade of tin with a warm bulb, hung low over a place where somebody works. `floor` is
+    /// the height of the floor below it.
+    fn worklight(&mut self, p: V, floor: f32, room: Rect, circuit: Circuit) {
+        let [x0, x1, z0, z1] = room;
+        let (min, max) = (V(x0, floor - 0.3, z0), V(x1, floor + 4.8, z1));
+        self.lamps.push(Lamp { p, color: 0xffb066, reach: 5.5, power: 0.62, circuit, min, max, form: Form::Shade, flicker: 0. });
+    }
     fn lamps(
         &mut self,
         r: Rect,
@@ -1306,6 +1313,10 @@ fn lobby(l: &mut Level) {
         form: Form::Tube,
         flicker: 0.,
     });
+    // Whoever repairs the pumps wants to see the colour of a wire, and whoever unloads a truck
+    // what is written on a box.
+    l.worklight(V(-10.6, y + 2.25, -68.9), y, [-12.2, -3.8, -70.2, -61.9], c);
+    l.worklight(V(12.9, y + 2.5, -63.7), y, [5.9, 14.1, -70.2, -61.9], c);
     l.item(Item::Credits, 1., y + 0.45, -66.4, 0);
     l.item(Item::Note, 4.6, y, -68., 2);
     l.boxes.extend([V(8., y, -68.), V(9.3, y, -68.2), V(12., y, -64.5)]);
@@ -1347,6 +1358,8 @@ fn offices(l: &mut Level) {
     l.put(Desk, -16.8, y, -52., V(1.2, 0.8, 1.8));
     l.item(Item::Evidence, -16.8, y + 0.8, -52., 0);
     l.item(Item::Shard, -17.2, y, -57., 0);
+    // Over the bench of the store.
+    l.worklight(V(12.5, y + 2.2, -64.8), y, [5.9, 14.1, -70.2, -61.9], c);
     l.lamps([-18., -9., -58., -46.], span, (1, 2), 0xfff0d2, 0.6, 7., c);
 
     // Meeting room (east) behind glass.

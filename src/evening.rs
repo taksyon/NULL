@@ -147,8 +147,11 @@ fn hands(act: Act) -> [&'static [Grip]; 2] {
     }
 }
 /// Where bottle and glass stand on the kitchen island: the wrist of whoever takes them.
-const BOTTLE: V = V(-0.17, 1.03, 0.42);
-const GLASS: V = V(0.16, 0.975, 0.38);
+const BOTTLE: V = V(-0.17, 1.03, 0.445);
+const GLASS: V = V(0.16, 0.975, 0.435);
+/// The height of the island, and how far the middle of each is above what it stands on.
+const TOP: f32 = 0.92;
+const FOOT: [f32; 2] = [0.105, 0.045];
 /// The moments at which they are in a hand.
 const BOTTLE_HELD: (f32, f32) = (1.85, 6.55);
 const GLASS_HELD: (f32, f32) = (2.05, 14.9);
@@ -173,7 +176,7 @@ fn carriage(act: Act, t: f32) -> V {
             track(&[(0., -20.), (1., 12.), (2., 3.), (4.4, 8.), (6.8, -9.), (8.2, 9.), (11., -8.), (12.4, 3.), (14., 0.)]),
         ),
         Act::Pour => V(
-            track(&[(0., 0.), (1.8, 15.), (2.1, 15.), (3.3, 3.), (5., 4.), (6.4, 13.), (7.6, 0.), (8.9, -3.), (9.9, -4.), (11.3, 0.), (13.6, 0.), (15., 15.), (16.2, 0.)]),
+            track(&[(0., 0.), (1.8, 23.), (2.1, 23.), (3.3, 3.), (5., 4.), (6.3, 21.), (6.7, 21.), (7.8, 0.), (8.9, -3.), (9.9, -4.), (11.3, 0.), (13.4, 0.), (14.8, 23.), (15.1, 23.), (16.4, 0.)]),
             track(&[(0., 8.), (1.8, 20.), (5., 22.), (6.6, 18.), (7.6, 2.), (8.9, -4.), (9.9, -14.), (11.3, 3.), (12., 0.), (15., 18.), (16., 0.)]),
             track(&[(0., 0.), (6., -4.), (6.6, 0.), (11.3, 0.), (12.2, 22.), (13.4, 22.), (14.4, 0.)]),
         ),
@@ -300,9 +303,28 @@ impl super::Body {
         let out = out.unit();
         Frame { turn: Quat::from_axes([cross(along, out), along, out]), at: at(3) + (at(8) - at(3)) * 0.88 + out * 0.018 }
     }
+    /// Where bottle and glass stand on the kitchen island while nobody holds them: exactly where
+    /// his hands let go of them. `floor` is the height he stands at, and `pose` bends the body
+    /// for a moment of the act.
+    pub(super) fn table(&self, floor: f32, pose: impl Fn(&Motion) -> Palette) -> Vec<(Prop, Rows)> {
+        let at = |time: f32, prop: Prop| {
+            let m = Motion { act: Act::Pour, last: Act::Pour, time, last_time: time, blend: 1., ..Motion::default() };
+            self.holds(&m, &pose(&m), &[]).into_iter().find(|h| h.0 == prop)
+        };
+        let ends = [(BOTTLE_HELD.1, Prop::Bottle), (GLASS_HELD.1, Prop::Glass)];
+        let mut all: Vec<_> = ends.into_iter().filter_map(|(t, prop)| at(t - 0.01, prop)).collect();
+        for (prop, rows) in &mut all {
+            // A hand is never quite level. What stands on a table is.
+            let (x, z) = (rows[0][3], rows[2][3]);
+            let y = floor + TOP + FOOT[(*prop == Prop::Glass) as usize];
+            *rows = [[1., 0., 0., x], [0., 1., 0., y], [0., 0., 1., z]];
+        }
+        all
+    }
     /// What he holds: which thing, and three rows that take it to its place in the world.
-    /// `palette` is the posed body.
-    pub(super) fn holds(&self, m: &Motion, palette: &Palette) -> Vec<(Prop, [[f32; 4]; 3])> {
+    /// `palette` is the posed body. `table` is where bottle and glass come from and go to:
+    /// he never stands on the same millimetre twice, so they slide that bit into his hand.
+    pub(super) fn holds(&self, m: &Motion, palette: &Palette, table: &[(Prop, Rows)]) -> Vec<(Prop, Rows)> {
         let mut all = Vec::new();
         if m.blend < 0.5 || m.limp.is_some() || m.dying.is_some() {
             return all;
@@ -350,7 +372,8 @@ impl super::Body {
                 if (GLASS_HELD.0..GLASS_HELD.1).contains(&t) {
                     let f = upright(1.).then(Frame { turn: Quat::NONE, at: V(0., -0.01, 0.036) });
                     hold(Prop::Glass, Bone::L_ARM, f, whole);
-                    let full = smooth((t - 3.5) / 1.6) - 0.45 * smooth((t - 9.) / 0.9);
+                    // Not much, and he drinks all of it: the glass he puts back is empty.
+                    let full = 0.7 * smooth((t - 3.5) / 1.6) * (1. - smooth((t - 8.9) / 1.1));
                     if full > 0.02 {
                         hold(Prop::Drink, Bone::L_ARM, f, V(1., full, 1.));
                     }
@@ -358,9 +381,24 @@ impl super::Body {
             }
             _ => {}
         }
+        for (prop, rows) in &mut all {
+            let (from, to) = if *prop == Prop::Bottle { BOTTLE_HELD } else { GLASS_HELD };
+            let own = if *prop == Prop::Drink { Prop::Glass } else { *prop };
+            let Some((_, stand)) = table.iter().find(|s| s.0 == own && *prop != Prop::Drink) else { continue };
+            let s = smooth((t - from) / 0.35) * smooth((to - t) / 0.35);
+            for (row, still) in rows.iter_mut().zip(stand) {
+                for (x, y) in row.iter_mut().zip(still) {
+                    *x = y + (*x - y) * s;
+                }
+            }
+        }
         all
     }
 }
+/// Three rows that take a thing to its place in the world.
+pub(super) type Rows = [[f32; 4]; 3];
+/// The middle of the bottle above the floor, for whoever wants to know what light falls on it.
+pub(super) const TABLE: f32 = 1.05;
 
 /// The shape of a thing, for the slot of the weapon.
 pub(super) fn mesh(prop: Prop) -> (Vec<Vertex>, Vec<u32>) {
@@ -469,6 +507,39 @@ mod tests {
                         }
                     }
                     last = Some(wrists);
+                }
+            }
+        });
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn bottle_and_glass_come_from_their_place_and_go_back_without_a_jump() {
+        let mut lib = library();
+        lib.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
+        each(|look, role, _, body| {
+            if look != Look::Voss {
+                return;
+            }
+            // He stands a little beside the exact place, as people who walked there do.
+            let pose = |m: &Motion, p: V| body.place(&lib, m, role, p, X * -1., None);
+            let table = body.table(0., |m| pose(m, O));
+            assert_eq!(table.len(), 2);
+            // All of the foot is on the stone: he stands 0.42 m from its edge.
+            for (_, rows) in &table {
+                assert!(rows[0][3] < -0.42 - 0.045, "over the edge at {}", rows[0][3]);
+            }
+            let mut last = table.clone();
+            for i in 0..(Act::Pour.span().unwrap() * 120.) as i32 {
+                let time = i as f32 / 120.;
+                let m = Motion { act: Act::Pour, last: Act::Pour, time, last_time: time, blend: 1., ..Motion::default() };
+                let held = body.holds(&m, &pose(&m, V(0.03, 0., 0.04)), &table);
+                for (n, (prop, still)) in table.iter().enumerate() {
+                    let now = held.iter().find(|h| h.0 == *prop).map_or(*still, |h| h.1);
+                    let at = |rows: &Rows| V(rows[0][3], rows[1][3], rows[2][3]);
+                    let speed = (at(&now) - at(&last[n].1)).len() * 120.;
+                    assert!(speed < 2.2, "{prop:?} at {time}: {speed} m/s");
+                    last[n].1 = now;
                 }
             }
         });

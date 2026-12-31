@@ -55,7 +55,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `ai.rs` 1473: Characters: what they notice, what they conclude and what they do about it
 - `nav.rs` 549: Navigation graph, generated from the solids so it always matches the level
 - `crowd.rs` 266: Ordinary people: where they are, when they open an umbrella, and how to hide among them
-- `seats.rs` 198: People on chairs
+- `seats.rs` 224: People on chairs
 - `hunter.rs` 274: The Retriever: Voss Neural's answer to somebody who keeps getting away
 - `protector.rs` 277: The Protector: a bodyguard with a copy of what the player carries
 - `vermin.rs` 281: Rats
@@ -91,7 +91,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## The place
 
-- `level.rs` 1921: The Spire, described once as data
+- `level.rs` 1934: The Spire, described once as data
 - `district.rs` 18: Flat circles for all kinds of marks
 - `homes.rs` 786: Lethe House: the block of flats across the bridge from the night market
 - `westside.rs` 903: The buildings between the approach and the west alley: x -21 to -5.5, z -18 to 18
@@ -123,7 +123,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `rooms/look_archive.rs` 62: The third floor: archive, network room and the core: what it looks like
 - `rooms/plan_garden.rs` 164: The fourth floor: garden, boardroom, bar, bridge and vault: what stands where
 - `rooms/look_garden.rs` 1065: The fourth floor: garden, boardroom, bar, bridge and vault: what it looks like
-- `rooms/plan_penthouse.rs` 274: The fifth floor: where Voss lives, and the roof around it: what stands where
+- `rooms/plan_penthouse.rs` 276: The fifth floor: where Voss lives, and the roof around it: what stands where
 - `rooms/look_penthouse.rs` 1274: The fifth floor: where Voss lives: what it looks like
 - `rooms/look_roof.rs` 1166: The roof of the tower: machines, masts, felt and puddles
 - `rooms/look_vault.rs` 646: The terrace in front of the tower, and the vault: where people sell what they remember, and where a few of them come back to look for it
@@ -193,7 +193,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## Drawing a picture
 
-- `render.rs` 2551: The window, what the keys and the mouse do, and the order in which a picture is drawn
+- `render.rs` 2558: The window, what the keys and the mouse do, and the order in which a picture is drawn
 - `light.rs` 381: Full-quality scene targets
 - `hall.rs` 1320: Draws the headquarters, the streets around it and the undercity
 - `city.rs` 519: Puts the city around the platform together and draws it: towers, low roofs, bridges, struts, cables, and the motorways far below
@@ -262,7 +262,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 
 ## People on screen
 
-- `actor.rs` 2659: Draws animated people
+- `actor.rs` 2710: Draws animated people
 - `thin.rs` 188: Coarser meshes for people and machines far away, worked out while the game starts
 - `roots.rs` 134: Hair that grows out of a head: which colour the scalp has below every strand
 - `squad.rs` 216: The guards as they really look: photographed uniforms with modelled armour, all in one file
@@ -354,7 +354,7 @@ Numbers are lines. `dev/peek src/FILE.rs` shows what is inside, `dev/peek NAME` 
 - `drill.rs` 604: How guards and frightened people carry themselves: how far the weapon is up, where head, chest and muzzle point, and how heavy all of it is
 - `drillshots.rs` 205: Films of guards at work: on patrol, startled, searching, firing, striking, being hit, and of people who are afraid
 - `duel.rs` 245: The player against one, two, three or five guards, hundreds of times: a measurement
-- `evening.rs` 488: What the director does in his own rooms: he writes, leans back and rubs his eyes, takes a book from the shelf and reads in it, pours himself a drink,…
+- `evening.rs` 559: What the director does in his own rooms: he writes, leans back and rubs his eyes, takes a book from the shelf and reads in it, pours himself a drink,…
 - `flashshade.rs` 219: Shadows of the one flash at a time: a shot, the arc, an explosion, a burning puddle
 - `footwork.rs` 541: Setting off, stopping and turning round on the spot, as people really did it in front of a camera
 - `gaits.rs` 563: The recordings of people who walk and run, laid over whatever else they do

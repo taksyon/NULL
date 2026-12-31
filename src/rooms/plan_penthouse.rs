@@ -211,8 +211,10 @@ fn home(l: &mut Level) {
     shade(l, V(-3.0, Y5 + 2.0, -57.2), 0xd8b890, 3.6, 0.16, LIVING);
     // The table and the kitchen.
     shade(l, CROWN + Y * 0.42, 0xffcf9c, 7.5, 0.70, LIVING);
-    for p in HOODS {
-        glow(l, p + Y * 0.02, 0xffc890, 6., 0.40, LIVING);
+    // The director pours his drink right beside the first one: at full strength it burns out his
+    // forehead.
+    for (p, power) in HOODS.into_iter().zip([0.22, 0.44]) {
+        glow(l, p + Y * 0.02, 0xffc890, 6., power, LIVING);
     }
     glow(l, V(10.52, Y5 + 1.50, -44.7), 0xffc890, 3., 0.35, LIVING);
     // The study and the bedroom.

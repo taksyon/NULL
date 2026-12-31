@@ -1642,6 +1642,8 @@ pub(super) struct Cast {
     kits: Vec<(u32, squad::Kit)>,
     /// What the director holds in his own rooms (evening.rs).
     things: Vec<(evening::Prop, u32, i32)>,
+    /// And where bottle and glass stand while he does not.
+    table: std::cell::OnceCell<Vec<(evening::Prop, evening::Rows)>>,
     /// Cameras, sentry guns and drones, if the file is there.
     machines: Option<machines::Machines>,
     /// Status lights of everybody drawn since `halos` was last called.
@@ -1886,6 +1888,7 @@ impl Cast {
             hero,
             kits,
             things,
+            table: Default::default(),
             machines,
             shining: Default::default(),
             lenses: Default::default(),
@@ -2030,19 +2033,67 @@ impl Cast {
         if shadow || role.armed {
             return;
         }
-        for (prop, rows) in model.body.holds(motion, &palette) {
+        let table: &[_] = if look == Look::Voss { self.table() } else { &[] };
+        self.things(&model.body.holds(motion, &palette, table), &palette);
+    }
+    /// Draw what somebody in this pose holds, with the program and the light that are set.
+    unsafe fn things(&self, held: &[(evening::Prop, evening::Rows)], palette: &Palette) {
+        for (prop, rows) in held {
             // Each has the place where others have a weapon.
-            let mut palette = palette;
-            palette[WEAPON * 3..].copy_from_slice(&rows);
+            let mut palette = *palette;
+            palette[WEAPON * 3..].copy_from_slice(rows);
             glUniform4fv(self.main.bones, palette.len() as i32, palette.as_ptr().cast());
             glUniform4fv(self.main.lantern, 1, [0f32; 4].as_ptr().cast());
-            for &(_, vao, count) in self.things.iter().filter(|t| t.0 == prop) {
+            for &(_, vao, count) in self.things.iter().filter(|t| t.0 == *prop) {
                 glBindVertexArray(vao);
                 meter::drew(1, count);
                 glDrawElements(4, count, 0x1405, std::ptr::null());
             }
             glBindVertexArray(0);
         }
+    }
+
+    /// The place where the director pours himself a drink, and which way he looks there.
+    fn kitchen() -> Option<(V, V)> {
+        level().cast.first()?.route.iter().find(|p| p.act == Act::Pour).map(|p| (p.p, p.face))
+    }
+    fn table(&self) -> &[(evening::Prop, evening::Rows)] {
+        self.table.get_or_init(|| {
+            let role = role(Look::Voss);
+            let model = &self.models[role.model];
+            Self::kitchen().map_or(Vec::new(), |(p, face)| {
+                model.body.table(p.1, |m| model.body.place(&self.library, m, &role, p, face, Some(&level().nav)))
+            })
+        })
+    }
+    /// Where to look for the light on his bottle and his glass, if `eye` is near enough to see them.
+    pub(super) fn drinks(&self, eye: V) -> Option<V> {
+        let at = Self::kitchen()?.0 + Y * evening::TABLE;
+        ((at - eye).len() < 25. && !self.table().is_empty()).then_some(at)
+    }
+    /// Bottle and glass on the kitchen island, unless the director has them in his hands.
+    pub(super) unsafe fn draw_drinks(&self, director: Option<&Motion>, eye: V) {
+        let role = role(Look::Voss);
+        let model = &self.models[role.model];
+        let Some((p, face)) = Self::kitchen() else { return };
+        // The pose only fills the places of the bones: these things hang from none of them.
+        let still = Motion::default();
+        let palette = self.posed(Look::Voss, &role, &still, p, face);
+        let held = director.map_or(Vec::new(), |m| model.body.holds(m, &palette, &[]));
+        let free: Vec<_> = self.table().iter().copied().filter(|t| held.iter().all(|h| h.0 != t.0)).collect();
+        if free.is_empty() {
+            return;
+        }
+        glUseProgram(self.main.id);
+        glUniform3f(self.main.torn, 0., 0., 1.);
+        glUniform4fv(self.main.alive, 1, [0f32; 4].as_ptr().cast());
+        glUniform3f(self.main.eye, eye.0, eye.1, eye.2);
+        glUniform3f(self.main.fingers, 0., 0., 0.);
+        // Nobody stands there who could keep the light away.
+        let limbs: [[f32; 4]; 20] = std::array::from_fn(|i| [0., -1000. - (i % 2) as f32, 0., 0.05]);
+        glUniform4fv(self.main.limbs, limbs.len() as i32, limbs.as_ptr().cast());
+        glUniform4fv(self.main.dye, 1, [role.dye.0, role.dye.1, role.dye.2, model.clothes].as_ptr().cast());
+        self.things(&free, &palette);
     }
 
     /// The body as a few rods, for its shadow (shades.rs).

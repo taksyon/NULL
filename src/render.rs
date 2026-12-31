@@ -1337,6 +1337,13 @@ unsafe fn draw(
         }
         targets.own.wear(cast.program(), None);
         cast.wounded([0.; 4]);
+        if let Some(at) = cast.drinks(e).filter(|at| actor_visible(*at - e, forward, right, aspect, slope)) {
+            slots.set(g, &lamps::at(g, at));
+            targets.steady.tag(post != 0);
+            cast.number(1.);
+            let director = targets.actors.iter().find(|a| a.look == motion::Look::Voss);
+            cast.draw_drinks(director.map(|a| &a.motion), e);
+        }
         if itself && !late {
             targets.steady.tag(post != 0);
             cast.number(targets.steady.number(targets.actors.len()));

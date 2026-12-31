@@ -20,7 +20,7 @@ The mission can be played from the street to the roof and back. After the eighth
 - A cut decides at the press of the key, and the victim is hit 0.05 s later, when the edge arrives. The word on the display comes at the press.
 - The round leaves the launcher 0.067 s after the press, because the arm has to come up first (`REACH` in `src/trigger.rs`). Through the lens it leaves at once.
 - The roll after a high fall takes about 1.5 s, at least half a second longer than a drop assassination, and only happens where there is level floor for it. Otherwise it is the blow of before.
-- Bottle, glass and book appear in the director's hand and vanish from it. His round takes about 100 s longer than before.
+- The director's book and pen appear in his hand and vanish from it. Bottle and glass have their place on the kitchen island, but throw no shadow there. His round takes about 100 s longer than before.
 - The rafters of the undercity and the other low ceilings are solid now. A search of the whole mission (`src/blindspots.rs`) still finds about 170 places where somebody who stands still can get an eye into something wide, mostly girders and ducts, and many more where a jump touches thin things such as hoses and wires.
 - Patrols are about 4 % slower than in the seventh build, because people slow down before they stop.
 - Calm people set off, stop and turn with recorded movements. Turns below 50 degrees, sudden stops and everybody in a hurry still have steps made by code (`src/footwork.rs`).

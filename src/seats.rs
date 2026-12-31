@@ -85,11 +85,13 @@ impl Game {
         let stays = post.p == seat.post;
         let held = self.carry == Some(i) || self.poise.victim == Some(i);
         let easy = g.up() && g.mind == Mind::Routine && g.stun <= 0. && g.turned <= 0. && !g.freed && !held;
+        // Whoever dies or faints there sinks off the chair, and lies beside it when the fall is over.
+        let limp = !g.up() && !held;
         let calm = stays && easy;
         let before = g.seated;
         let home = before > 0. || (g.b.p - seat.post).len() < 0.45;
         let g = &mut self.guards[i];
-        g.seated = if calm && home { (before + dt * 1.5).min(1.) } else { (before - dt * if easy { 1. } else { 4. }).max(0.) };
+        g.seated = if calm && home { (before + dt * 1.5).min(1.) } else { (before - dt * if easy { 1. } else if limp { 1.5 } else { 4. }).max(0.) };
         if before.max(g.seated) <= 0. {
             return false;
         }
@@ -154,6 +156,30 @@ mod tests {
             let inside = g.w.iter().find(|s| s.overlaps(bounds(b.b.p + Y * 0.02, V(0.25, 0.8, 0.25))));
             assert!(inside.is_none(), "stuck at {:?} in {inside:?}", b.b.p);
         }
+    }
+
+    #[test]
+    fn whoever_dies_on_a_chair_sinks_beside_it_and_does_not_dart_away() {
+        let l = level();
+        let sitters = (0..l.cast.len()).filter(|&i| sits(l.cast[i].route[0].act));
+        let mut tried = 0;
+        for i in sitters.step_by(5) {
+            let mut g = Game::new();
+            g.menu = false;
+            g.cheats.unseen = true;
+            run(&mut g, 0.1);
+            g.guards[i].hp = 0;
+            let mut last = g.guards[i].b.p;
+            for _ in 0..180 {
+                run(&mut g, 1. / 120.);
+                let now = g.guards[i].b.p;
+                assert!((now - last).flat().len() * 120. < 3.2, "{i} darts at {} m/s", (now - last).flat().len() * 120.);
+                last = now;
+            }
+            assert!(g.guards[i].seated == 0., "{i} still sits");
+            tried += 1;
+        }
+        assert!(tried > 2);
     }
 
     #[test]
