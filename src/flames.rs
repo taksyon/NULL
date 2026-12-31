@@ -283,7 +283,7 @@ pub(super) fn pipes(b: &mut Builder, l: &Level) {
         let (from, to) = (p - Y * 0.045, q.p - Y * 0.045);
         let hull = Block { p: (from + to) * 0.5, h: V(sprinkle::GRID * 0.5, 0.035, 0.035), kind: Kind::City };
         let lamp = l.lamps.iter().any(|q| Block { p: q.p, h: V(0.75, 0.3, 0.3), kind: Kind::City }.overlaps(hull));
-        if lamp || l.w.iter().any(|s| s.overlaps(hull)) {
+        if lamp || l.built().iter().any(|s| s.overlaps(hull)) {
             continue;
         }
         b.rod(from, to, 0.021, PLATE, RED);

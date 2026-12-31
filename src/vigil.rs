@@ -140,11 +140,21 @@ impl Game {
     /// Before the next place: as long as a colleague is on his way, stand still and look where
     /// he does not. False if it is time to go.
     pub fn cover(&mut self, i: usize, dt: f32) -> bool {
+        // If the next room is behind a door, that is the place to stand (teamwork.rs).
+        let g = &self.guards[i];
+        if g.duty.part == teamwork::Part::Watch || g.wait <= 0. && g.path.is_empty() && g.cover <= 0. {
+            match self.partnered(i) {
+                Some(j) if self.doorway(i, j, dt) => return true,
+                None => self.guards[i].duty = teamwork::Duty::default(),
+                _ => {}
+            }
+        }
         let g = &self.guards[i];
         if g.wait > 0. || !g.path.is_empty() || g.cover > COVER {
             return false;
         }
-        let Some(j) = self.partnered(i).filter(|&j| !self.guards[j].path.is_empty()) else {
+        let busy = |j: &usize| !self.guards[*j].path.is_empty() || self.guards[*j].duty.part == teamwork::Part::Wake;
+        let Some(j) = self.partnered(i).filter(busy) else {
             // He has arrived, or there is nobody. Not for the same leg again.
             if g.cover > 0. {
                 self.guards[i].cover = COVER + 1.;

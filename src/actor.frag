@@ -21,12 +21,13 @@ uniform vec3 eye;
 uniform vec3 torn;         // See actor.vert.
 uniform vec3 number;       // x: tells steady.frag who this is, 0 for nobody
 varying float slice;
-uniform vec4 lantern;      // Middle of a glowing umbrella shaft, and its strength. Below zero
+uniform vec4 lantern;      // Middle of an umbrella shaft, and its strength. Below zero
                            // it is the status light of a guard, a point.
 uniform vec3 lanternColor;
 uniform vec3 rim;          // Light along the edges of machines that can be hacked.
 uniform vec4 dye;          // RGB clothing tint. A is where the body map ends in U, and 3 for the player.
 #define CLEAN    // people carry no scorch marks (lighting.glsl)
+#define OWN_SHADE // but shadows of their own arms and heads (ownshade.rs)
 #define PERSON   // and light falls on them the way illuminate() below says
 // SHARED_LIGHT
 // SHARED_SCAN
@@ -72,7 +73,7 @@ vec3 lobe(vec3 N,vec3 V,vec3 L,vec3 f0,float rough){
 // (lighting.glsl), so people stand in exactly the light of the wall behind them.
 vec3 illuminate(vec3 N,vec3 V,vec3 L,vec3 diffuse,vec3 f0,float rough){
     // The own head, arms and legs in the way.
-    float free=1.-clamp(dot(L,shade.xyz)*1.15,0.,.88);
+    float free=1.-clamp(dot(L,shade.xyz)*1.15,0.,.88)*(1.-ownKnown);
     float nl=dot(N,L),nv=clamp(dot(N,V),0.,1.);
     vec3 sum=vec3(0.);
     if(nl<-.35&&thin<.02)return sum;    // nothing reaches this side
@@ -593,7 +594,7 @@ void main(){
             base=col.rgb*(.25+.5*deep);rough=.4;metal=0.;coat=2.2;coatRough=.13;
         }
         else N=normalize(N+vec3(brush,grain.a-.5,grain.g-.5)*.1);
-        // Thin cloth with a lamp behind it, like the inside of an umbrella.
+        // Thin cloth that light comes through, like an umbrella.
         float lit=clamp(1.-col.a,0.,.5)*2.;
         if(lit>.01){base=mix(base,col.rgb*.10,.8);rough=.8;metal=0.;peak=0.;coat=0.;ao=1.;}
         if(wound.w!=0.)bloodied(base,N,rough,metal);
@@ -615,7 +616,7 @@ void main(){
         rgb-=own*lanternColor*lantern.w*max(0.,.12+.88*dot(N,to)/sqrt(d))/(.0016+d)*(1.-torn.z);
     }
     if(lantern.w>0.){
-        // The shaft lights its owner's face and hands, but nobody else.
+        // A little light from the wet street reaches the face and hands below an umbrella.
         vec3 to=lantern.xyz-p;
         float d=dot(to,to);
         vec3 own=col.a<.5?linearColor(texture2D(paint,meshUV).rgb):vec3(.05);

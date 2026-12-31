@@ -61,12 +61,21 @@ pub enum Act {
     Slung,
     /// Seated at a desk and typing.
     Desk,
+    // One man alone in his rooms, see evening.rs.
+    /// Seated: writes, leans back, rubs his eyes.
+    Write,
+    /// Takes a book from a shelf, reads in it and puts it back.
+    Browse,
+    /// Pours a drink at a counter and drinks it.
+    Pour,
+    /// At a window with the hands behind the back.
+    Gaze,
 }
 
 impl Act {
     /// Every act, in declaration order. Saved games store the index, so add new
     /// acts at the end.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 27] = [
         Self::Idle,
         Self::Walk,
         Self::Run,
@@ -90,6 +99,10 @@ impl Act {
         Self::Held,
         Self::Slung,
         Self::Desk,
+        Self::Write,
+        Self::Browse,
+        Self::Pour,
+        Self::Gaze,
     ];
 
     /// Seconds into [`Act::Strike`] when the weapon connects.
@@ -111,10 +124,25 @@ impl Act {
         }
     }
 
+    /// Seconds after which this is complete, for acts with a beginning and an end. Nobody walks
+    /// away with the book in the hand.
+    pub fn span(self) -> Option<f32> {
+        match self {
+            Act::Browse => Some(15.),
+            Act::Pour => Some(16.5),
+            _ => None,
+        }
+    }
+
+    /// Whether somebody who does this is with his thoughts somewhere else.
+    pub fn absorbing(self) -> bool {
+        matches!(self, Act::Write | Act::Browse | Act::Pour | Act::Gaze)
+    }
+
     /// Whether this is done standing or walking, as opposed to sitting, lying or flying.
     pub fn on_feet(self) -> bool {
         use Act::*;
-        !matches!(self, Sit | Desk | Cower | Fall | Air | Slide | Climb | Held | Slung)
+        !matches!(self, Sit | Desk | Write | Cower | Fall | Air | Slide | Climb | Held | Slung)
     }
 
     /// Seconds to fade into this act. Impacts must read at once, while sitting
@@ -126,6 +154,7 @@ impl Act {
             Act::Climb | Act::Air | Act::Slide => 0.13,
             Act::Held => 0.12,
             Act::Jog | Act::Sprint | Act::Prowl => 0.20,
+            Act::Write => 0.85,
             Act::Sit | Act::Desk | Act::Cower => 0.40,
             _ => 0.24,
         }
@@ -265,8 +294,10 @@ impl Motion {
         }
         self.blown += dt;
         // Somebody who sat or crouched falls over, they do not collapse at once.
-        let low = self.act == Act::Fall && matches!(self.last, Act::Sit | Act::Desk | Act::Cower);
-        self.blend = (self.blend + dt / if low { 0.18 } else { self.act.fade() }).min(1.);
+        let low = self.act == Act::Fall && matches!(self.last, Act::Sit | Act::Desk | Act::Write | Act::Cower);
+        // Getting up in peace takes its time. Whoever is frightened does something else than Idle.
+        let rises = self.act == Act::Idle && matches!(self.last, Act::Sit | Act::Desk | Act::Write);
+        self.blend = (self.blend + dt / if low { 0.18 } else if rises { 0.95 } else { self.act.fade() }).min(1.);
 
         let step = displacement.flat();
         let distance = step.len();

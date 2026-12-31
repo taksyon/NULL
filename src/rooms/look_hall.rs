@@ -1223,13 +1223,15 @@ fn pipework(b: &mut Builder) {
         let s = V(x - 0.88 + 0.12, FLOOR + 0.62, -55.35);
         pipe(b, &[s - X * 0.02, s - X * 0.34, V(s.0 - 0.34, FLOOR, s.2)], 0.095, 0.16, metal(0x4f4a3e, 0.9));
     }
-    // From the header over the way to the turbine.
-    lagged(b, &[V(-10.36, -2.3, z), V(-10.36, -2.3, UNITS[0].2 - 2.4), V(-10.36, SHAFT + 1.1, UNITS[0].2 - 2.4)], 0.13, 0.3, coat);
+    // From the header over the way to the turbine, and over whoever crawls along the duct.
+    lagged(b, &[V(-10.36, -1.76, z - 0.04), V(-10.36, -1.76, UNITS[0].2 - 2.4), V(-10.36, SHAFT + 1.1, UNITS[0].2 - 2.4)], 0.13, 0.3, coat);
     // Below the ceiling, where only the light from the floor reaches: long runs on threaded rods.
     for (z, r, y, paint) in [(-51.9, 0.16, -0.72, canvas), (-52.32, 0.09, -0.66, metal(0x4d4236, 1.)), (-44.6, 0.2, -0.75, coat), (-44.1, 0.07, -0.64, metal(0x5a3b26, 1.)), (-43.9, 0.07, -0.64, metal(0x4a463c, 1.))] {
-        pipe(b, &[V(-17.7, y, z), V(11.7, y, z)], r, 0.1, paint);
+        // The northern ones end at the shaft in the corner, which has people in it.
+        let from = if z > -50. { -16.27 } else { -17.7 };
+        pipe(b, &[V(from, y, z), V(11.7, y, z)], r, 0.1, paint);
     }
-    let mut x = -16.4;
+    let mut x = -16.1;
     while x < 11.5 {
         for (z0, z1, y) in [(-52.45, -51.68, -0.9), (-44.84, -43.78, -0.97)] {
             cluster(b, V(x - 0.02, y - 0.04, z0), V(x + 0.02, -0.1, z1), PLATE, |batch| {

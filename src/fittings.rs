@@ -419,7 +419,7 @@ pub(super) fn scenery(l: &Level) -> Builder {
         let h = V(s.h.0 * 0.85, s.h.1 * 0.95, s.h.2 * 0.85);
         b.solids_for_light.push(Solid::new(s.p - h, s.p + h, Paint(PLATE, 0x4a463f, 1.)));
     }
-    for s in &l.w {
+    for s in l.built() {
         let (low, high) = (s.p - s.h, s.p + s.h);
         if clutter::replaced(l, s) {
             // Only what is not part of the model: screens, and old mattresses.

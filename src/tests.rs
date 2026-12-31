@@ -62,7 +62,7 @@ fn fixed_steps_match_across_render_rates() {
         let mut keys = [0; 512];
         keys[26] = 1;
         for _ in 0..rate {
-            g.advance(&mut remainder, 1. / rate as f64, &keys);
+            g.advance(&mut remainder, 1. / rate as f64, &keys, |_| {});
         }
         (g.b.p, g.b.v, g.clock)
     };

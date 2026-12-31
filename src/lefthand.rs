@@ -11,6 +11,9 @@ data! {
     #[derive(Copy, Debug, PartialEq)]
     struct Deed {
         shot: f32,
+        /// What of the shot was left out at its beginning, and whether it only clicked.
+        skip: f32,
+        dud: bool,
         cast: f32,
         power: usize,
         inward: bool,
@@ -18,21 +21,29 @@ data! {
 }
 impl Deed {
     /// Nothing has happened for a long time.
-    pub const NONE: Deed = Deed { shot: 99., cast: 99., power: 0, inward: false };
+    pub const NONE: Deed = Deed { shot: 99., skip: 0., dud: false, cast: 99., power: 0, inward: false };
 
     pub fn of(p: &Poise) -> Deed {
-        Deed { shot: p.shot, cast: p.cast, power: p.power, inward: p.inward }
+        Deed { shot: p.shot, skip: p.skip, dud: p.dud, cast: p.cast, power: p.power, inward: p.inward }
     }
     /// The same deeds without the later one.
     pub fn earlier(self) -> Deed {
-        if self.shot <= self.cast { Deed { shot: 99., ..self } } else { Deed { cast: 99., ..self } }
+        if self.shoots() { Deed { shot: 99., ..self } } else { Deed { cast: 99., ..self } }
+    }
+    /// The shot is the later one of the two.
+    pub fn shoots(&self) -> bool {
+        self.shot - self.skip <= self.cast
+    }
+    /// Seconds since the key of the later one was pressed.
+    pub fn age(&self) -> f32 {
+        (self.shot - self.skip).min(self.cast)
     }
     /// How far the latest deed has taken over from what the arm did before, 0..1. A shot cannot wait, and the first
     /// picture after the key already shows the arm on its way. The powers may take the
     /// hand along softly.
     pub fn takeover(&self) -> f32 {
         match *self {
-            Deed { shot, cast, .. } if shot <= cast => 1. - (1. - ((shot + 0.002) / 0.055).min(1.)).powi(3),
+            d if d.shoots() => 1. - (1. - ((d.age() + 0.002) / 0.045).min(1.)).powi(3),
             Deed { cast, power: 0 | 3, .. } => smooth(cast / 0.06),
             Deed { cast, .. } => smooth(cast / 0.12),
         }
@@ -64,10 +75,25 @@ fn rand(i: u32) -> f32 {
 }
 
 impl Poise {
-    /// A round leaves the launcher.
-    pub fn shoots(&mut self) {
+    /// The key for FIRE: the arm is on its way to the target. `skip` is how much of that way
+    /// lies behind it, because the arm is still out from the last shot.
+    pub fn raises(&mut self, skip: f32) {
         self.before = Deed::of(self);
-        self.shot = 0.;
+        (self.shot, self.skip, self.dud) = (skip, skip, false);
+    }
+    /// The fist is closed, with or without a round in the launcher. Some shots have no key of
+    /// their own, like the spike in the middle of a double drop kill: the arm is there at once.
+    fn closes(&mut self) {
+        if (self.shot - trigger::REACH).abs() > 0.02 {
+            self.raises(trigger::REACH);
+        }
+        // From here on the clip and the shot run side by side, to the step.
+        self.shot = trigger::REACH;
+    }
+    /// A round leaves the launcher.
+    pub fn fires(&mut self) {
+        self.closes();
+        self.fired = 0.;
     }
     /// A power begins.
     pub fn casts(&mut self, power: usize, inward: bool) {
@@ -76,6 +102,8 @@ impl Poise {
     }
     /// The trigger is pulled, but there is nothing left to fire.
     pub fn clicks(&mut self) {
+        self.closes();
+        self.dud = true;
         self.click = 0.;
     }
     /// Move on by one step. `arc` is how strongly the ARC burns, `calm` whether the hand
@@ -134,7 +162,7 @@ mod tests {
         for _ in 0..24 {
             g.tick(DT, &[0; 512]);
         }
-        g.attack(false);
+        g.fire();
         assert!(g.poise.shot == 0. && g.poise.before.power == 1);
         assert!((g.poise.before.cast - 0.2).abs() < 0.03);
         let on = g.poise.before.later(0.05);

@@ -1183,7 +1183,9 @@ mod tests {
             let mut say = |what: String| wrong.push(format!("{:?} at {:.2} {:.2} {:.2}: {what}", t.item, t.p.0, t.p.1, t.p.2));
             // Rugs lie under the furniture. Only walls may not stand on them.
             let flat = t.item.rest() == Rest::Flat;
-            for w in l.w.iter().filter(|w| w.overlaps(s) && !(flat && w.h.1 < 1.3)) {
+            // Whoever writes has the knees below the desk, and the chair comes along.
+            let drawn_up = |w: &Block| w.kind == Kind::Desk && l.seats.iter().any(|c| (c.p - t.p).flat().len() < 0.1);
+            for w in l.built().iter().filter(|w| w.overlaps(s) && !(flat && w.h.1 < 1.3) && !drawn_up(w)) {
                 // Its own collision box does not count. That of a dustbin is smaller than the
                 // heap around it, and stands in eastside.rs.
                 if w.kind != Kind::Prop || (w.p - b.p).len() > 0.01 && t.item != Dustbin {

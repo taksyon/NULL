@@ -45,6 +45,28 @@ fn iris(on: f32, still: f32, out: bool) -> f32 {
     1.12 - if out { 0.16 } else { 0.72 } * (1. - soft((on - 0.45) / 0.55)) - 0.17 * x * (1. - x).exp()
 }
 
+/// How far the glass has darkened, 0..1. An explosion that is magnified five times fills all of
+/// it with white, so the glass does what a welder's does: it is dark in the same instant, and
+/// clears up while the fire burns down. What is small or beside the view leaves it alone.
+fn tint(g: &Game) -> f32 {
+    let (e, d) = (g.eye(), g.dir());
+    let one = |w: &shock::Wave| {
+        let (wide, lasts) = match w.kind {
+            shock::Blow::Fire => (2.6, 0.9),
+            shock::Blow::Pulse => (2.0, 0.35),
+            _ => return 0.,
+        };
+        let to = w.p - e;
+        let ahead = to.dot(d);
+        if ahead <= 0. || w.age > lasts || (to - d * ahead).len() > wide + ahead * 0.8 / g.oculus.power() || !visible(&g.w, e, w.p + Y * 0.3) {
+            return 0.;
+        }
+        // The part of the glass that the light takes up.
+        let part = wide * g.oculus.power() / ahead.max(1.);
+        soft((part - 0.35) / 0.9) * (1. - soft(w.age / lasts))
+    };
+    g.waves.iter().map(one).fold(0., f32::max) * soft(g.optic * 1.5)
+}
 impl Glass {
     pub unsafe fn load() -> Self {
         let program = compile(include_str!("oculus.vert"), include_str!("oculus.frag"));
@@ -85,7 +107,11 @@ impl Glass {
         glUniform2f(place(b"size\0"), w as f32, h as f32);
         glUniform4f(place(b"lens\0"), x, y, RADIUS, iris(g.optic, still, g.oculus.folds()));
         glUniform4f(place(b"state\0"), g.oculus.power(), dark, g.clock, calm as u8 as f32);
+        glUniform1f(place(b"tint\0"), tint(g) * if calm { 0.66 } else { 0.40 });
         glUniform1f(place(b"full\0"), !plain as u8 as f32);
+        // The launcher is out of the picture, but its fire is seen on the rim and in the glass.
+        let fire = (1. - g.poise.fired / 0.055).clamp(0., 1.);
+        glUniform1f(place(b"fire\0"), fire * if calm { 0.35 } else { 1. });
         glEnable(3042);
         glBlendFunc(1, 771);
         glBegin(7);
@@ -104,4 +130,21 @@ fn the_glass_comes_from_the_side_and_ends_in_the_middle() {
     let (x, y) = middle(0., 1.78);
     assert!((x - 1.78).max(y.abs() - 1.).max(0.) > RADIUS * 0.6 || (x - 1.78).max(0.).hypot((y.abs() - 1.).max(0.)) > RADIUS, "{x} {y}");
     assert!(iris(1., 9., false) > 1.1 && iris(1., 0.055, false) < 1. && iris(0.4, 9., false) < 0.5 && iris(0.4, 9., true) > 0.9);
+}
+
+/// The glass darkens for a fire that would fill it, and for nothing else.
+#[test]
+fn an_explosion_darkens_the_glass_only_where_it_would_fill_it() {
+    let mut g = crate::tests::arena();
+    (g.optic, g.yaw, g.pitch) = (1., 0., 0.);
+    let e = g.eye();
+    let mut at = |zoom: f32, p: V, age: f32| {
+        g.oculus = optic::Oculus::set_to(zoom);
+        g.waves = vec![shock::Wave { p, d: Y, kind: shock::Blow::Fire, age }];
+        tint(&g)
+    };
+    let near = e - Z * 8.;
+    assert!(at(5., near, 0.) > 0.95 && at(5., near, 0.4) > 0.2 && at(5., near, 0.95) == 0.);
+    assert!(at(2., e - Z * 60., 0.) == 0., "far away it is a small light");
+    assert!(at(5., e + Z * 8., 0.) == 0. && at(5., e + X * 8., 0.) == 0., "behind and beside the player");
 }

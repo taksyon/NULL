@@ -2,6 +2,7 @@
 // Weapons, gear and the simple people: worn steel, leather, the lights of the launcher,
 // rain and blood on the blade.
 #define CLEAN    // neither do weapons
+#define OWN_SHADE // the launcher throws a shadow on the hand that fires it (ownshade.rs)
 // SHARED_LIGHT
 // SHARED_VEIL
 // SHARED_CRIMSON

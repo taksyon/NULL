@@ -253,7 +253,9 @@ impl Game {
     /// blade came from above. `cut` for a blade, `dead` if they will not get up again.
     pub fn bleed(&mut self, i: usize, push: V, cut: bool, dead: bool) {
         let g = &self.guards[i];
-        let lying = g.motion.act == Act::Fall;
+        // Whoever has only begun to fall is still upright: the edge arrives a moment after the
+        // rule has let them die (cuts.rs).
+        let lying = g.motion.act == Act::Fall && g.motion.time > 0.25;
         let from = g.b.p + Y * if lying { 0.2 } else { 1.32 };
         let luck = chance(self.beat.wrapping_mul(97).wrapping_add(i as u32));
         let way = push.flat();

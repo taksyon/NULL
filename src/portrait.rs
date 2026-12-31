@@ -213,7 +213,7 @@ impl Scenery<'_> {
         }
         self.hold(&[], seconds);
     }
-    /// From here on one cut after the other, `pause` seconds apart. The rules allow 0.4.
+    /// From here on one cut after the other, `pause` seconds apart. The rules allow `cuts::BEAT`.
     fn combo(&mut self, pause: f32) {
         self.g.menace = 8.;
         self.hold(&[], 0.6);
@@ -239,6 +239,20 @@ fn air_step(s: &mut Scenery, after: f32) {
         s.hold(&[W, SPACE], 1. / 120.);
     }
     s.hold(&[W, SPACE], after);
+}
+
+/// Out of the fifth metre onto a guard with bare hands: the roll. The picture is taken right
+/// before the impact.
+fn tackle(s: &mut Scenery, toward: bool) {
+    s.g.b.p = V(0., 0., 17.);
+    s.anchor = Some((s.g.b.p + s.g.dir().flat().unit() * 2.4, s.g.dir().flat().unit()));
+    s.drop(Look::Guard, Role::Guard, 5., toward, false, -0.05);
+    while s.g.pounce.is_some_and(|_| s.g.plunge.left > 0.10) {
+        // Whoever hears something turns round.
+        s.g.guards[1].face = s.g.dir().flat().unit() * if toward { -1. } else { 1. };
+        s.g.guards[1].stun = 0.5;
+        s.hold(&[], 1. / 120.);
+    }
 }
 
 /// Off a deck `up` metres high with some keys held, and BLADE pressed in the air, `after`
@@ -543,8 +557,17 @@ fn outside() -> Vec<Shot> {
             s.hold(&[], 0.5)
         }),
         shot("hero-fire", from(50., 2.8, 1.4, 1.0), |s| {
-            s.g.attack(false);
-            s.hold(&[], 0.09)
+            s.g.fire();
+            s.hold(&[], 0.10)
+        }),
+        // The same from the key on: `film hero-shot 0.0167 12`.
+        shot("hero-shot", from(60., 2.3, 1.5, 1.2), |s| {
+            s.hold(&[], 0.4);
+            s.g.fire()
+        }),
+        shot("hero-shot-back", from(200., 2.6, 1.8, 1.2), |s| {
+            s.hold(&[], 0.4);
+            s.g.fire()
         }),
         // The launcher under the wrist, from close by.
         shot("hero-launcher", from(-25., 1.3, 1.75, 1.35), |s| {
@@ -600,8 +623,10 @@ fn outside() -> Vec<Shot> {
         // The five cuts: "film hero-cut-a 0.03 16" and so on.
         shot("hero-cut-a", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Down, Met::Air, 0.)),
         shot("hero-cut-b", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Back, Met::Air, 0.)),
-        shot("hero-cut-c", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Over, Met::Air, 0.)),
+        shot("hero-cut-c", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Sweep, Met::Air, 0.)),
         shot("hero-cut-d", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Up, Met::Air, 0.)),
+        shot("hero-cut-e", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Over, Met::Air, 0.)),
+        shot("hero-cut-f", from(20., 3., 1.4, 1.0), |s| s.cut(Stroke::Cross, Met::Air, 0.)),
         shot("hero-thrust", from(60., 3., 1.4, 1.0), |s| s.cut(Stroke::Thrust, Met::Air, 0.)),
         shot("hero-block", from(25., 2.8, 1.4, 1.0), |s| {
             s.g.guard_up(true);
@@ -690,6 +715,8 @@ fn outside() -> Vec<Shot> {
         shot("hero-plunge-empty", from(75., 3.6, 1.3, 0.8), |s| plunge(s, 3., &[W], 0.1, None, false)),
         shot("hero-quiet-drop-1", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.2)),
         shot("hero-quiet-drop-2", from(75., 3., 1.4, 0.7), |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.45)),
+        shot("hero-tackle", from(75., 3.4, 1.2, 0.5), |s| tackle(s, false)),
+        shot("hero-tackle-front", from(-60., 4.6, 1.5, 0.7), |s| tackle(s, true)),
         shot("hero-turn", from(150., 2.9, 1.4, 0.95), |s| {
             s.hold(&[], 0.4);
             s.g.yaw = 0.8;
@@ -775,7 +802,7 @@ fn inside() -> Vec<Shot> {
         }),
         shot("climb-shoot", |s| {
             hanging(s, 1, 3., 0.1, &[], 1.);
-            s.g.attack(false);
+            s.g.fire();
             s.hold(&[], 0.)
         }),
         shot("climb-ledge-10", |s| ledge(s, 1.0, 0.)),
@@ -831,14 +858,17 @@ fn inside() -> Vec<Shot> {
         // the first pictures show the rest. `film hands-left-shot 0.0167 24`.
         shot("hands-left-shot", |s| {
             s.hold(&[], 0.4);
-            s.g.attack(false)
+            s.g.fire()
         }),
+        // The same in a narrow and in a wide picture.
+        Shot { name: "shot-narrow", camera: None, fov: 56., play: |s| { s.g.fire(); s.hold(&[], 0.10) } },
+        Shot { name: "shot-wide", camera: None, fov: 100., play: |s| { s.g.fire(); s.hold(&[], 0.10) } },
         // A second shot in the middle of the ready position, and one as early as possible.
         shot("hands-left-again", |s| {
             s.hold(&[], 0.4);
-            s.g.attack(false);
-            s.hold(&[], 0.56);
-            s.g.attack(false)
+            s.g.fire();
+            s.hold(&[], 0.64);
+            s.g.fire()
         }),
         shot("hands-left-overclock", |s| gesture(s, 1)),
         shot("hands-left-ghostwire", |s| gesture(s, 2)),
@@ -872,12 +902,12 @@ fn inside() -> Vec<Shot> {
         shot("hands-left-empty", |s| {
             s.hold(&[], 0.4);
             s.g.ammo[s.g.round] = 0;
-            s.g.attack(false)
+            s.g.fire()
         }),
         // A shot in a sprint.
         shot("hands-left-dash-shot", |s| {
             s.hold(&[W, SHIFT], 0.8);
-            s.g.attack(false)
+            s.g.fire()
         }),
         // Shooting on the heels of a Glitch, before its gesture is over.
         shot("hands-left-glitch-shot", |s| {
@@ -886,7 +916,7 @@ fn inside() -> Vec<Shot> {
             s.g.aim = false;
             s.g.poise.casts(0, false);
             s.hold(&[], 0.05);
-            s.g.attack(false)
+            s.g.fire()
         }),
         shot("hands-left-roll", |s| fidget(s, 0)),
         shot("hands-left-stretch", |s| fidget(s, 1)),
@@ -955,8 +985,10 @@ fn inside() -> Vec<Shot> {
         // Every cut from the press of the key: "film hands-cut-a 0.0167 24".
         shot("hands-cut-a", |s| s.cut(Stroke::Down, Met::Air, 0.)),
         shot("hands-cut-b", |s| s.cut(Stroke::Back, Met::Air, 0.)),
-        shot("hands-cut-c", |s| s.cut(Stroke::Over, Met::Air, 0.)),
+        shot("hands-cut-c", |s| s.cut(Stroke::Sweep, Met::Air, 0.)),
         shot("hands-cut-d", |s| s.cut(Stroke::Up, Met::Air, 0.)),
+        shot("hands-cut-e", |s| s.cut(Stroke::Over, Met::Air, 0.)),
+        shot("hands-cut-f", |s| s.cut(Stroke::Cross, Met::Air, 0.)),
         shot("hands-thrust", |s| s.cut(Stroke::Thrust, Met::Air, 0.)),
         // Into a body, against a wall.
         shot("hands-cut-flesh", |s| s.cut(Stroke::Down, Met::Flesh, 0.)),
@@ -998,8 +1030,10 @@ fn inside() -> Vec<Shot> {
         // The middle of each, as a single picture.
         shot("hands-mid-a", |s| s.cut(Stroke::Down, Met::Air, cuts::CROSS)),
         shot("hands-mid-b", |s| s.cut(Stroke::Back, Met::Air, cuts::CROSS)),
-        shot("hands-mid-c", |s| s.cut(Stroke::Over, Met::Air, cuts::CROSS)),
+        shot("hands-mid-c", |s| s.cut(Stroke::Sweep, Met::Air, cuts::CROSS)),
         shot("hands-mid-d", |s| s.cut(Stroke::Up, Met::Air, cuts::CROSS)),
+        shot("hands-mid-e", |s| s.cut(Stroke::Over, Met::Air, cuts::CROSS)),
+        shot("hands-mid-f", |s| s.cut(Stroke::Cross, Met::Air, cuts::CROSS)),
         // One cut after the other: "film hands-combo 0.0333 64".
         shot("hands-combo", |s| s.combo(0.)),
         // Somebody who takes their time: "film hands-slow 0.05 48".
@@ -1108,7 +1142,7 @@ fn inside() -> Vec<Shot> {
             s.g.held = s.g.bits.iter().find(|b| b.kind == toss::Junk::Bottle).copied();
             s.hold(&[], 0.3);
             s.g.attack(true);
-            s.hold(&[], 0.12)
+            s.hold(&[], 0.06)
         }),
         shot("hands-airstep", |s| {
             s.g.pitch = -0.6;
@@ -1379,6 +1413,20 @@ fn inside() -> Vec<Shot> {
         shot("quiet-drop-1", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.2)),
         shot("quiet-drop-2", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.4)),
         shot("quiet-drop-3", |s| s.drop(Look::Guard, Role::Guard, 4., false, false, 0.6)),
+        shot("tackle-street", |s| tackle(s, false)),
+        shot("tackle-front", |s| tackle(s, true)),
+        shot("tackle-calm", |s| {
+            s.g.nodding = 0.;
+            tackle(s, false)
+        }),
+        shot("tackle-third", |s| {
+            s.g.third = true;
+            tackle(s, false)
+        }),
+        shot("tackle-civilian", |s| {
+            tackle(s, false);
+            s.g.guards[1].look = Look::Civilian(1)
+        }),
         shot("armour-drop-0", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.02)),
         shot("armour-drop-1", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.08)),
         shot("armour-drop-2", |s| s.drop(Look::Enforcer, Role::Enforcer, 4., false, true, 0.16)),

@@ -237,7 +237,7 @@ mod tests {
             g.guards[i].mind = Mind::Combat;
             g.guards[i].alert = 1.;
             // On the ground, or on a shelf far above everybody's reach.
-            let feet = V(2., floor + up, -50.);
+            let feet = V(2., floor + up, -51.);
             if up > 0. {
                 g.w.push(Block { p: feet - Y * 0.1, h: V(1.2, 0.1, 2.5), kind: Kind::Steel });
             }

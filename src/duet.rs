@@ -7,7 +7,7 @@
 use super::*;
 
 const CUT: fn(&mut Scenery) = |s| s.g.key(9);
-const SHOT: fn(&mut Scenery) = |s| s.g.attack(false);
+const SHOT: fn(&mut Scenery) = |s| s.g.fire();
 
 /// Stand still in a fight, with the blade ready.
 fn ready(s: &mut Scenery) {
@@ -40,7 +40,7 @@ pub(super) fn shots() -> Vec<Shot> {
         }),
         shot("both-shot-cut", |s| {
             ready(s);
-            s.then = vec![(0.02, SHOT), (0.59, CUT)]
+            s.then = vec![(0.02, SHOT), (0.66, CUT)]
         }),
         shot("both-cut-power", |s| {
             ready(s);

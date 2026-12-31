@@ -81,13 +81,16 @@ fn terrace(l: &mut Level) {
 
 pub fn change(l: &mut Level) {
     terrace(l);
-    // The boardroom has one long lamp above its table and a small one on the sideboard. The
-    // corners stay dark.
+    // The boardroom has one long lamp above its table, two small ones on the sideboards and a
+    // tall one in the corner. What lies between them stays dark.
     for z in [-54.1, -52.4, -50.7] {
         glow(l, V(BEAM.0, BEAM.1 - 0.02, z), 0xffcf9c, 8., 0.62, BOARDROOM);
         l.lamps.last_mut().unwrap().form = Form::Tube;
     }
     shade(l, V(-16.75, Y4 + 1.42, -46.4), 0xffb878, 5.5, 0.48, BOARDROOM);
+    // A twin of it by the door, and a tall one where the chairman lets people wait.
+    shade(l, V(-10.75, Y4 + 1.42, -46.4), 0xffb878, 5., 0.42, BOARDROOM);
+    shade(l, V(-9.95, Y4 + 1.28, -57.2), 0xffb878, 6.5, 0.46, BOARDROOM);
     // The bar: three bells above the counter, light behind the bottles, one lamp to read by.
     for p in BELLS {
         glow(l, p + Y * 0.03, 0xffc288, 6., 0.52, BAR);
@@ -124,7 +127,8 @@ pub fn furnish(l: &mut Level) {
     put(l, Y4, &[
         // The board: water, paper and one cigar for eight people and their chairman.
         (Sideboard, -16.6, -46.36, N), (Sideboard, -11.2, -46.36, N), (Decolamp, -16.75, -46.4, 0.),
-        (Socrates, -13.9, -46.2, N), (Blackvases, -11.5, -46.4, 170.), (Horse, -10.8, -46.42, 200.),
+        (Socrates, -13.9, -46.2, N), (Blackvases, -11.5, -46.4, 170.), (Decolamp, -10.75, -46.4, 0.),
+        (Reedlamp, -10.25, -57.4, 0.),
         (Papers, -13.2, -53.3, 86.), (Papers, -14.1, -49.9, 95.),
         (Notebook, -14.15, -54.9, W), (Notebook, -13.0, -49.75, 80.), (Potplant, -17.2, -57.2, 0.),
         // The bar and the people who wait in it.

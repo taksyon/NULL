@@ -316,6 +316,9 @@ impl Game {
             let d = self.dir();
             self.let_go_of_route();
             self.b.v = d.flat().unit() * 4.6 + r.out * 1.6 + Y * (5.2 + 1.8 * d.1);
+            // Whoever looks at the wall would go up through the rungs. The feet push off anyway.
+            let off = self.b.v.dot(r.out);
+            self.b.v = self.b.v + r.out * (2.2 - off).max(0.);
             self.sounds.push(Cue::Rung);
             self.noise.push((self.b.p, LOUD * 1.5));
             return false;
@@ -489,6 +492,29 @@ mod tests {
         hold(&mut g, &[W], 2.);
         hold(&mut g, &[CTRL], 0.4);
         assert!(g.climber.on.is_none() && g.b.v.1 < -2.);
+    }
+
+    #[test]
+    fn a_leap_while_looking_at_the_wall_goes_away_from_it() {
+        let mut tried = 0;
+        for id in 0..ROUTES.len() {
+            let r = &ROUTES[id];
+            let mut g = at(id);
+            hold(&mut g, &[W], 1.5);
+            // Only where the hands still hold on, and no ledge is near that jump would step onto.
+            if g.climber.on != Some(id) || g.ledge_beside().is_some() {
+                continue;
+            }
+            tried += 1;
+            let before = (g.b.p - r.foot).dot(r.out);
+            g.key(SPACE as i32);
+            hold(&mut g, &[SPACE], 0.02);
+            assert!(g.climber.on.is_none() && g.b.v.dot(r.out) > 1.5, "route {id}: {:?}", g.b.v);
+            hold(&mut g, &[], 0.1);
+            let now = (g.b.p - r.foot).dot(r.out);
+            assert!(now >= before - 0.001, "route {id}: {before} to {now}");
+        }
+        assert!(tried > ROUTES.len() / 2, "only {tried} of {}", ROUTES.len());
     }
 
     #[test]

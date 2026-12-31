@@ -1788,6 +1788,8 @@ impl Game {
             Over => (-0.15, -0.95),
             Up => (0.65, 0.70),
             Thrust => (0.05, 0.),
+            Sweep => (-0.95, -0.15),
+            Cross => (0.70, -0.60),
         };
         let side = self.right();
         let way = d * 4.2 + (side * right + cross(side, d) * up) * 2.4;

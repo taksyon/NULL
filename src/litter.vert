@@ -4,7 +4,7 @@ varying vec3 p,n;
 varying vec3 local;
 varying vec3 uv;
 uniform vec4 place;   // position, and turn in radians
-uniform vec3 stretch; // 1 for things, the outline for their shadows
+uniform vec3 stretch; // 1 for things, a size for the light around a painting
 uniform vec3 tilt;    // x: how far it leans forwards, in radians
 void main(){
     float s=sin(place.w),c=cos(place.w);

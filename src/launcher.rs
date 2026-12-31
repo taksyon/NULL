@@ -907,7 +907,7 @@ impl Launcher {
     pub(super) unsafe fn draw(&self, g: &Game, down: V, lights: &mut geometry::Stream, legacy: bool, calm: bool) {
         self.housing.draw();
         // The ARC throws nothing back, the carriage only trembles in its current.
-        let kick = if g.pronged() { 0.05 * g.arc.on * (g.clock * 70.).sin().abs() } else { recoil(g.poise.shot) };
+        let kick = if g.pronged() { 0.05 * g.arc.on * (g.clock * 70.).sin().abs() } else { recoil(g.poise.fired) };
         let back = kick.max(rack(chosen(g))).max(g.poise.open) * TRAVEL;
         at(Z * -back, &|| self.carriage.draw());
         for k in [-1., 1.] {
@@ -942,7 +942,7 @@ impl Launcher {
         });
         // The empty case of the last shot, thrown out over the side of the little finger.
         // The ARC has none.
-        if let (Some((p, turn)), false) = (thrown(g.poise.shot, down), g.pronged()) {
+        if let (Some((p, turn)), false) = (thrown(g.poise.fired, down), g.pronged()) {
             at(p, &|| {
                 glRotatef(turn, 0.25, 1., 0.1);
                 self.case.draw()
@@ -1081,7 +1081,7 @@ impl Launcher {
             }
         }
         // Hot gas between the ribs for a moment after a shot.
-        let fresh = if g.pronged() { 0. } else { (1. - g.poise.shot / 0.4).max(0.) };
+        let fresh = if g.pronged() { 0. } else { (1. - g.poise.fired / 0.4).max(0.) };
         let heat = fresh.powi(2) * if calm { 0.3 } else { 0.8 };
         if heat > 0. {
             b.color(0xff6a20, 1.);

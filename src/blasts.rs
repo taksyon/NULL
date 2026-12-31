@@ -4,7 +4,7 @@
 use super::*;
 use fittings::skin;
 use plumes::Puff;
-use shock::{Blow, Wave, BOOM, PULSE, PUSH};
+use shock::{swell, Blow, Wave, BOOM, PULSE, PUSH};
 
 /// Runs fast at first and slows down: 0 at the start, 1 at the end.
 fn ease(t: f32) -> f32 {
@@ -91,7 +91,8 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
         }
         let (far, axes) = (way(w), sides(w.d));
         // Every thirtieth of a second it is torn differently.
-        let torn = 1. + (w.age * 30.).floor();
+        // With LIGHTNING / SOFT it stays as it is.
+        let torn = if lamps::calm() { 1. } else { 1. + (w.age * 30.).floor() };
         for (n, (angle, share)) in [(0.20f32, 0.45), (0.38, 0.7), (0.60, 1.)].into_iter().enumerate() {
             let (s, c) = angle.sin_cos();
             // Not on top of the eye that sent it.
@@ -145,10 +146,13 @@ fn sprite(b: &mut Batch, camera: &hall::Camera, at: V, size: f32, turn: f32, for
     }
 }
 
-/// Half a second of fire, white in the middle at first.
+/// Half a second of fire, white in the middle at first. With LIGHTNING / SOFT the white is
+/// missing, and the glow around it comes and goes instead of starting at its brightest.
 fn fireball(w: &Wave, clock: f32, camera: &hall::Camera, b: &mut Batch) {
-    let t = w.age;
-    if t < 0.18 {
+    let (t, calm) = (w.age, lamps::calm());
+    if calm {
+        sprite(b, camera, w.p, 4., 0., 3., 0xc86a30, 0.16 * swell(t / 0.6));
+    } else if t < 0.18 {
         let a = 1. - t / 0.18;
         sprite(b, camera, w.p, 5.2, 0., 3., 0xffb066, 0.50 * a);
         sprite(b, camera, w.p, 2.0, 0., 3., 0xfff2d8, 1.1 * a);
@@ -162,29 +166,33 @@ fn fireball(w: &Wave, clock: f32, camera: &hall::Camera, b: &mut Batch) {
         let out = V(r(1), r(2) * 0.8 + 0.22, r(3)).unit() * (1.9 * ease(life) * (0.35 + 0.9 * (r(4) + 0.5)));
         let at = w.p + out + Y * (0.9 * life * life);
         let size = 0.34 + 0.50 * ease(life);
-        let color = if life < 0.2 { 0xffdc9c } else if life < 0.45 { 0xff8a30 } else if life < 0.7 { 0xd8480f } else { 0x7a1c08 };
+        let color = if life < 0.2 && !calm { 0xffdc9c } else if life < 0.45 { 0xff8a30 } else if life < 0.7 { 0xd8480f } else { 0x7a1c08 };
         // Alive at the edges, like the other fires, and no two the same way up.
-        let flicker = 0.85 + 0.15 * (clock * 40. + i as f32).sin();
+        let flicker = if calm { 0.6 * (life / 0.3).min(1.) } else { 0.85 + 0.15 * (clock * 40. + i as f32).sin() };
         let form = if i % 3 == 0 { 3. } else { 2. };
         sprite(b, camera, at, size, r(5) * 6., form, color, 0.42 * (1. - life).powf(0.7) * flicker);
     }
 }
 
 /// An electromagnetic pulse: a cold flash, and lightning that feels its way to
-/// whatever is near.
+/// whatever is near. With LIGHTNING / SOFT there is no flash, and the bolts keep the way they
+/// found first while they light up and fade.
 fn sparks(g: &Game, w: &Wave, camera: &hall::Camera, b: &mut Batch) {
     let t = w.age / PULSE;
-    let fade = (1. - t).powi(2);
-    if w.age < 0.14 {
+    let calm = lamps::calm();
+    let fade = if calm { 0.35 * swell(t) } else { (1. - t).powi(2) };
+    if calm {
+        sprite(b, camera, w.p, 2., 0., 3., 0x3a70b0, 0.2 * swell(t));
+    } else if w.age < 0.14 {
         let a = 1. - w.age / 0.14;
         sprite(b, camera, w.p, 2.6, 0., 3., 0x5aa8ff, 0.8 * a);
         sprite(b, camera, w.p, 0.7, 0., 3., 0xe8f4ff, 1.4 * a);
     }
     // Every twenty-fifth of a second the bolts find new ways.
-    let beat = (w.age * 25.) as i32;
+    let beat = if calm { 0 } else { (w.age * 25.) as i32 };
     for i in 0..11 {
         let r = |j: i32| rand(i * 37 + j * 5 + beat * 101 + (w.p.2 * 13.) as i32) - 0.5;
-        if r(0) + 0.5 < 0.25 + 0.6 * t {
+        if r(0) + 0.5 < 0.25 + if calm { 0.2 } else { 0.6 * t } {
             continue;
         }
         let d = V(r(1), r(2) * 0.8, r(3)).unit();

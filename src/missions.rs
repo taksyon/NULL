@@ -16,15 +16,25 @@ const SUBDUE: i32 = 10;
 const GHOSTWIRE: i32 = 32;
 const RMB: i32 = keys::MOUSE + 3;
 
-struct Agent(Rehearsal<'static>);
+/// The player of the script, and what the display has said so far.
+struct Agent(Rehearsal<'static>, Vec<String>);
 impl Agent {
     fn new() -> Self {
-        Self(Rehearsal::new())
+        Self(Rehearsal::new(), Vec::new())
     }
     fn hold(&mut self, held: &[i32], seconds: f32) {
         self.0.hands(held);
         for _ in 0..(seconds * 60.).ceil() as usize {
             self.0.frame();
+            // `dev/test -v to_the_long_ending` prints all of it, in the words of the player's own keys.
+            let g = &self.0.g;
+            for text in [&g.msg, &g.waypoint().map_or(String::new(), |w| format!("-> {}", w.1))] {
+                let text = self.0.view.settings.keys.spell(text);
+                if !text.is_empty() && self.1.iter().rev().take(2).all(|t| *t != text) {
+                    println!("  at {:.0?} \"{text}\"", g.b.p);
+                    self.1.push(text);
+                }
+            }
         }
         self.0.hands(&[]);
     }
@@ -71,7 +81,7 @@ impl Agent {
                 }
                 left -= 1;
                 let g = &self.0.g;
-                assert!(left > 0 && g.hp > 0., "stuck at {:?} on the way to {point:?}: {} hp {}", g.b.p, g.msg, g.hp);
+                assert!(left > 0 && g.hp > 0., "stuck at {:?} on the way to {point:?}, in the end to {goal:?}: {} hp {}", g.b.p, g.msg, g.hp);
             }
         }
         self.0.hands(&[]);
@@ -141,8 +151,6 @@ impl Agent {
         self.walk(voss);
         self.look(voss + Y * 0.1);
         self.hold(&[USE], 0.05);
-        // It happens when the key comes up (optic.rs).
-        self.hold(&[], 0.05);
         assert_eq!(self.0.g.fate, Fate::Severed, "{}", self.0.g.msg);
     }
 }
@@ -199,5 +207,45 @@ fn over_the_roofs_and_through_the_vault_to_the_long_ending() {
     }
     a.0.g.toggle_unseen();
     a.expose();
+    a.leave();
+}
+
+/// The loud way: in through the front with nothing but blade and launcher, everybody awake, and
+/// whoever comes is met. It cannot be lost, because the script fights worse than any player.
+#[test]
+fn the_loud_way_through_the_front_doors() {
+    let mut a = Agent::new();
+    a.0.g.toggle_god();
+    let mut round = 0;
+    // Not up to the penthouse: a stray shot breaks its glass floor, and this player does not see
+    // the hole.
+    for goal in [V(0., 0., -12.), V(0., 0.3, -41.), V(8., 5., -40.), V(0., 15., -40.)] {
+        a.walk(goal);
+        // Then everybody who is close enough to be a danger, one after the other.
+        for _ in 0..60 {
+            let (e, w) = (a.0.g.eye(), a.0.g.scene());
+            let foe = (1..a.0.g.guards.len()).filter(|&i| {
+                let b = &a.0.g.guards[i];
+                b.up() && !b.civilian() && !b.dormant && (b.b.p - e).len() < 18. && visible(&w, e, b.b.p + Y * 1.2)
+            }).min_by(|&i, &j| (a.0.g.guards[i].b.p - e).len().total_cmp(&(a.0.g.guards[j].b.p - e).len()));
+            let Some(i) = foe else { break };
+            let far = (a.0.g.guards[i].b.p - e).len();
+            let chest = a.0.g.guards[i].b.p + Y * a.0.g.guards[i].size().1 * 1.3;
+            a.look(chest);
+            if far < 2.6 {
+                a.hold(&[BLADE], 0.05);
+                a.hold(&[], 0.3);
+            } else {
+                round += 1;
+                a.0.g.round = [0, 3, 5][round % 3];
+                a.0.g.ammo[a.0.g.round] = a.0.g.ammo[a.0.g.round].max(1);
+                a.hold(&[keys::MOUSE + 1], 0.05);
+                a.hold(&[], 0.1);
+                a.hold(&[W], 0.4);
+            }
+        }
+    }
+    assert!(a.0.g.tally.kills > 5 && a.0.g.heat > 0, "{} kills, heat {}", a.0.g.tally.kills, a.0.g.heat);
+    a.meet_voss(BLADE);
     a.leave();
 }

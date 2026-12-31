@@ -831,7 +831,7 @@ fn free(b: &Builder, l: &Level, p: V, floor: f32, (along, out): (V, V)) -> Optio
     let eye = V(back.0, floor + 1.62, back.2) + out * 2.8;
     let seen = (1..=20).all(|i| {
         let q = (back + out * 0.12).mix(eye, i as f32 / 20.);
-        !l.w.iter().any(|s| s.kind != Kind::Glass && (q - s.p).abs().0 < s.h.0 && (q - s.p).abs().1 < s.h.1 && (q - s.p).abs().2 < s.h.2)
+        !l.built().iter().any(|s| s.kind != Kind::Glass && (q - s.p).abs().0 < s.h.0 && (q - s.p).abs().1 < s.h.1 && (q - s.p).abs().2 < s.h.2)
     });
     let alone = l.lamps.iter().chain(&l.dead).all(|lamp| (lamp.p - back).len() > 0.9);
     if !(even && open && seen && alone && fittings::shelter(back + out * 0.4) > 0.5) {

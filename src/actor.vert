@@ -76,7 +76,11 @@ void main(){
     meshUV=uv;
     col=tint;
 #ifdef SUN_PASS
+#ifdef LAMP_PASS
+    gl_Position=ownSpace(p);      // as the lamp nearby sees this body, see ownshade.rs
+#else
     gl_Position=vec4(sunSpace(p),1.);
+#endif
 #else
     n=normalize(n);
     shade=vec4(0.);

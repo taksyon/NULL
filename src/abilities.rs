@@ -158,6 +158,7 @@ impl Game {
         if self.pounce.is_some() || self.hurry() || self.intent() {
             return;
         }
+        self.trigger.lowers();
         let cost = self.cost(i);
         if self.energy < cost {
             self.say("LOW CHARGE");

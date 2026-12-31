@@ -32,6 +32,8 @@ const HURRY: f32 = 1.8;
 const WAYS: i32 = 1;
 /// How long somebody unarmed may stand there before they have to know where to run, in seconds.
 const DAZE: f32 = 0.9;
+/// The same for the director, who has only one place to go.
+pub(crate) const START: f32 = 0.55;
 
 /// Fixed properties of a role.
 pub struct Stats {
@@ -109,6 +111,7 @@ impl Game {
             }
         }
         self.ways = WAYS;
+        self.muster(dt);
         for i in 0..self.guards.len() {
             let g = &mut self.guards[i];
             g.since += dt;
@@ -256,6 +259,10 @@ impl Game {
         if front < 0.6 {
             rate *= 0.45;
         }
+        if g.boss && g.mind == Mind::Routine && g.motion.act.absorbing() {
+            // Over his papers, with a book, or far out in the city.
+            rate *= 0.6;
+        }
         // One more hood in the crowd.
         if real && self.mingled {
             rate *= 0.3;
@@ -366,8 +373,11 @@ impl Game {
             let at = self.guards[j].b.p;
             if self.guards[i].hostile() {
                 self.speak(i, Bark::BodyFound);
-                self.guards[i].known = at;
-                self.think(i, Mind::Search);
+                // In the middle of a fight the others need him more than the one on the floor.
+                if !self.on_duty(i) {
+                    self.guards[i].known = at;
+                    self.think(i, Mind::Search);
+                }
                 self.heat = (self.heat + 1).min(3);
             } else {
                 self.panic(i, at);
@@ -396,6 +406,9 @@ impl Game {
         }
         if mind != Mind::Errand {
             g.task = None;
+        }
+        if mind != Mind::Combat {
+            g.duty = teamwork::Duty::default();
         }
         if mind == Mind::Routine {
             g.drill = false;
@@ -455,7 +468,7 @@ impl Game {
                     }
                 }
                 let g = &self.guards[i];
-                if g.lost > CHASE.0 && (g.path.is_empty() || g.lost > CHASE.1) {
+                if g.lost > CHASE.0 && (g.path.is_empty() && !self.on_duty(i) || g.lost > CHASE.1) {
                     self.speak(i, Bark::Lost);
                     self.think(i, Mind::Search);
                     self.guards[i].alert = 0.6;
@@ -669,6 +682,13 @@ impl Game {
                     self.run_away(i);
                 }
             }
+            // He was somewhere else with his thoughts. A start, and only then the legs.
+            Mind::Flee if g.boss && !g.drill && g.since < START => {
+                let to = (g.focus - g.b.p).flat();
+                self.halt(i, dt);
+                self.turn(i, to.unit(), dt, 9.);
+                self.guards[i].motion.set(Act::Alert);
+            }
             Mind::Flee => {
                 let goal = g.goal;
                 let speed = if g.drill { stats.walk * 1.35 } else { stats.run };
@@ -701,6 +721,8 @@ impl Game {
         // Shortest way round, in -pi..pi.
         let gap = (want - have + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
             - std::f32::consts::PI;
+        // Whoever has no reason to hurry takes the time that a body needs (footwork.rs).
+        let rate = if g.mind == Mind::Routine { g.motion.tread.unhurried(gap, rate, dt) } else { rate };
         let a = have + gap.clamp(-rate * dt, rate * dt);
         g.face = V(a.sin(), 0., a.cos());
     }
@@ -787,6 +809,22 @@ impl Game {
         }
         // Whoever is only walking comes to a stand within the last steps, not at a line.
         let speed = if speed < 3. && g.path.len() == 1 { speed.min(0.45 + (far - 0.45).max(0.) * 1.6) } else { speed };
+        // Whoever stands and has to go the other way turns round first, and then sets off.
+        if speed < 3. && g.mind == Mind::Routine && g.motion.speed < 0.3 && footwork::recorded() {
+            let gap = footwork::between(g.face.0.atan2(g.face.2), dir.0.atan2(dir.2));
+            if g.motion.tread.turning() || g.motion.tread.manner > 0 && gap.abs() > footwork::LEAST {
+                if !matches!(g.motion.act, Act::Alert | Act::Talk) {
+                    g.motion.set(Act::Idle);
+                }
+                self.halt(i, dt);
+                self.turn(i, dir, dt, 5.);
+                return false;
+            }
+        }
+        // The feet want to know where that will be (tread.rs).
+        if speed < 3. && g.path.len() == 1 {
+            g.motion.tread.left = (far - 0.40).max(0.01);
+        }
         // Nobody strolls up a flight of stairs as fast as along a corridor.
         // And whoever has to turn round first does that before they walk off.
         let front = ((dir.dot(g.face.flat().unit()) + 0.3) / 0.9).clamp(0., 1.);
@@ -838,7 +876,7 @@ impl Game {
     /// Stand still and talk to somebody. Work goes on meanwhile.
     fn gossip(&mut self, i: usize, other: usize, speaking: bool, dt: f32) {
         self.halt(i, dt);
-        if matches!(self.guards[i].motion.act, Act::Work | Act::Cower | Act::Sit | Act::Desk) {
+        if matches!(self.guards[i].motion.act, Act::Work | Act::Cower | Act::Sit | Act::Desk | Act::Write) {
             return;
         }
         // Whoever has no partner is talking to themselves, or to the player.
@@ -874,14 +912,32 @@ impl Game {
         }
         self.turn(i, post.face, dt, 3.);
         let g = &mut self.guards[i];
+        let off = (post.p - g.b.p).flat();
+        if post.act.absorbing() && g.motion.act != post.act && off.len() > 0.05 && g.stuck < 1.5 {
+            // Close enough is not enough for whoever wants to reach for something there: the
+            // last half metre in short steps. If somebody is in the way, then from here.
+            g.stuck += dt;
+            g.b.v = off.unit() * (off.len() * 3.).clamp(0.2, 0.7);
+            g.motion.tread.left = (off.len() - 0.03).max(0.01);
+            g.motion.set(Act::Walk);
+            return;
+        }
         g.motion.set(post.act);
         g.wait -= dt;
         if g.wait <= 0. {
-            g.leg = (g.leg + 1) % route.len();
-            // Nobody keeps exactly the same time twice.
-            g.wait = route[g.leg].wait * (0.8 + 0.4 * chance(self.beat + i as u32));
-            g.path.clear();
+            self.next_post(i);
         }
+    }
+    /// It is time for the next place of the round.
+    pub fn next_post(&mut self, i: usize) {
+        let g = &mut self.guards[i];
+        let route = &level().cast[g.spawn].route;
+        g.leg = (g.leg + 1) % route.len();
+        // Nobody keeps exactly the same time twice, except where one thing has to be put down
+        // before the next one can begin.
+        let post = &route[g.leg];
+        g.wait = post.act.span().unwrap_or(post.wait * (0.8 + 0.4 * chance(self.beat + i as u32)));
+        g.path.clear();
     }
 
     /// Check hiding places around the last known position.
@@ -902,6 +958,9 @@ impl Game {
             g.alert = 0.;
             self.speak(i, Bark::AllClear);
             self.think(i, Mind::Routine);
+            return;
+        }
+        if self.helps(i, dt) {
             return;
         }
         if checked > 0 && self.cover(i, dt) {
@@ -926,9 +985,10 @@ impl Game {
             // Nobody hides where a crate stands.
             ring.retain(|q| self.boxes.iter().all(|c| (c.p - *q).flat().len() > 1. || (c.p.1 - q.1).abs() > 1.5));
             // And where a colleague is looking already, nobody needs a second one.
-            let taken = self.partnered(i).map(|j| self.guards[j].goal);
-            if ring.iter().any(|q| taken.is_none_or(|t| (t - *q).len() > vigil::APART)) {
-                ring.retain(|q| taken.is_none_or(|t| (t - *q).len() > vigil::APART));
+            let taken = self.sought(i);
+            let alone = |q: &V| taken.iter().all(|t| (*t - *q).len() > vigil::APART);
+            if ring.iter().any(alone) {
+                ring.retain(alone);
             }
             let pick = |q: &V| {
                 let luck = chance((q.0 * 31. + q.2 * 17.) as i32 as u32 ^ (i * 97 + checked) as u32);
@@ -961,7 +1021,9 @@ impl Game {
                 if checked == 1 {
                     self.speak(i, Bark::Search);
                 }
-                self.wake_colleague(i);
+                if self.team.off || !self.teams_up(i) {
+                    self.wake_colleague(i);
+                }
             }
         } else {
             self.guards[i].wait = 0.;
@@ -975,14 +1037,17 @@ impl Game {
             g.sleep && g.hp > 0 && g.role != Role::Hunter && (g.b.p - here).len() < 2. && self.carry != Some(j)
         });
         if let Some(j) = sleeper {
-            let g = &mut self.guards[j];
-            g.sleep = false;
-            g.found = false;
-            g.alert = 0.4;
-            g.stun = 1.5;
-            g.known = here;
-            self.think(j, Mind::Search);
+            self.wake_up(j, here);
         }
+    }
+    pub fn wake_up(&mut self, j: usize, here: V) {
+        let g = &mut self.guards[j];
+        g.sleep = false;
+        g.found = false;
+        g.alert = 0.4;
+        g.stun = 1.5;
+        g.known = here;
+        self.think(j, Mind::Search);
     }
 
     /// Walk to a dead breaker and restore it.
@@ -1144,9 +1209,15 @@ impl Game {
             }
             return;
         }
+        // What was agreed on comes before what everybody would do alone (teamwork.rs).
+        if self.play_part(i, dt) {
+            return;
+        }
+        let g = &self.guards[i];
+        let stays = matches!(g.duty.part, teamwork::Part::Hold | teamwork::Part::Exit);
         let shoot = g.sees && stats.range > 0. && dist < stats.range;
         // Enforcers close in as long as there is a way to get to the player.
-        let rush = g.role == Role::Enforcer && level().nav.connected(g.b.p, self.b.p);
+        let rush = g.role == Role::Enforcer && !stays && level().nav.connected(g.b.p, self.b.p);
         if shoot && !(rush && dist > 4.) {
             self.turn(i, to, dt, 7.);
             // Sidestep between shots instead of standing like a target. Never
@@ -1163,12 +1234,18 @@ impl Game {
                 self.halt(i, dt);
                 self.guards[i].motion.set(Act::Aim);
             }
+            // Nobody shoots a colleague in the back. A step aside first.
+            let blocked = self.guards[i].fire <= 0. && self.in_the_way(i, self.eye() - Y * 0.25);
+            let pause = stats.pause * self.rhythm(i);
             let g = &mut self.guards[i];
+            if blocked {
+                (g.aim, g.fire) = (0., 0.25);
+            }
             if g.fire <= 0. {
                 g.aim += dt;
                 if g.aim > stats.windup {
                     g.aim = 0.;
-                    g.fire = stats.pause;
+                    g.fire = pause;
                     self.enemy_shot(i, self.eye() - Y * 0.25, stats.damage, false);
                 }
             }
@@ -1250,6 +1327,10 @@ impl Game {
         }
         let g = &mut self.guards[i];
         if g.glued > 0. && g.up() {
+            g.b.v = Y * g.b.v.1.min(0.);
+        }
+        // Bolted to the floor, broken or not.
+        if g.role == Role::Turret {
             g.b.v = Y * g.b.v.1.min(0.);
         }
         let size = g.size();
@@ -1373,6 +1454,20 @@ fn bark_text(b: Bark) -> &'static [&'static str] {
         Bark::PowerOut => &["Power's out. I'm on it.", "Who killed the lights?"],
         Bark::Pain => &["Agh!"],
         Bark::Scream => &["Help!", "They have a blade!"],
+        Bark::Left => &["Go left! I've got this side!", "Round the left! I'm holding here!"],
+        Bark::Right => &["Go right! I've got this side!", "Round the right! I'm holding here!"],
+        Bark::Stairs => &["Take the stairs! I'm holding here!", "Go round by the stairs!"],
+        Bark::Exit => &["Covering the door.", "Watching the exit."],
+        Bark::Push => &["Moving up.", "Going in. Cover me!"],
+        Bark::Hold => &["Hold. Hold.", "In position."],
+        Bark::Go => &["Now! Move in!", "Go, go, go!"],
+        Bark::Shifts => &["They're moving!", "On the move! Watch it!"],
+        Bark::Alone => &["I'm alone here! I need people!", "It's just me! Send somebody!"],
+        Bark::Room => &["You go in. I'll watch the door.", "I've got the door. Go ahead."],
+        Bark::Call => &["Talk to me. You still there?", "Everybody still with me?"],
+        Bark::Here => &["Still here.", "Right here. Nothing yet."],
+        Bark::Silent => &["No answer. Something's wrong.", "He's not answering. I'm going over there."],
+        Bark::Wake => &["Come on. On your feet.", "He's breathing. Cover me."],
         Bark::Report => &["Control, we have an intruder!", "All units, converge!"],
     }
 }

@@ -16,7 +16,7 @@ const FLOORS: [Floor; 6] = [
     Floor::Glass,
 ];
 /// Every kind of line.
-const BARKS: [super::Bark; 12] = {
+const BARKS: [super::Bark; 26] = {
     use super::Bark::*;
     [
         Curious,
@@ -31,6 +31,7 @@ const BARKS: [super::Bark; 12] = {
         Pain,
         Scream,
         Report,
+        Left, Right, Stairs, Exit, Push, Hold, Go, Shifts, Alone, Room, Call, Here, Silent, Wake,
     ]
 };
 
@@ -49,6 +50,7 @@ fn every_cue() -> Vec<Cue> {
         Cue::Cut(Stroke::Up),
         Cue::Cut(Stroke::Thrust),
         Cue::Notch,
+        Cue::Fist,
         Cue::Struck(false),
         Cue::Struck(true),
         Cue::Contact,
@@ -212,7 +214,9 @@ fn blows_are_heard_when_they_are_seen() {
         for variant in 0..count {
             let (start, peak) = when(cue, variant);
             let right = match cue {
-                Cue::Razor | Cue::Cut(_) => (cross - 28.0..cross + 8.).contains(&peak),
+                Cue::Cut(_) => (cross - 20.0..cross + 8.).contains(&peak),
+                // At the end of a fall the edge is there after a tenth of a second.
+                Cue::Razor => (60.0..100.).contains(&peak),
                 Cue::Struck(_) | Cue::Glass(..) => (cross - 8.0..cross + 16.).contains(&start),
                 _ => start < 15.,
             };
@@ -528,6 +532,15 @@ fn tension_adds_energy() {
     assert!(combat > search * 1.5, "{search} {combat}");
 }
 
+/// Milliseconds this thread has really been working. A clock on the wall also counts the time
+/// in which other programs had their turn, and on a busy machine that is most of it.
+fn worked() -> f32 {
+    thread_local!(static BEGIN: Instant = Instant::now());
+    let told = std::fs::read_to_string("/proc/thread-self/schedstat").ok();
+    let nanos = told.and_then(|t| t.split(' ').next()?.parse::<u64>().ok());
+    BEGIN.with(|b| nanos.map_or(b.elapsed().as_secs_f64() * 1000., |n| n as f64 / 1e6)) as f32
+}
+
 /// The budget is 10 ms of work per second of sound in ordinary play. The worst
 /// case, with everything at its limit, may take 25 ms, or 2.5% of one core.
 #[test]
@@ -589,9 +602,9 @@ fn mixing_is_far_faster_than_playback() {
                 };
                 mixer.play(cue, &Listener::default(), 0.2);
             }
-            let start = Instant::now();
+            let start = worked();
             seconds(&mut mixer, 1., 1., if fight { &scene } else { &quiet });
-            best = best.min(start.elapsed().as_secs_f32() * 1000.);
+            best = best.min(worked() - start);
         }
         best
     };

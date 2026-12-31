@@ -46,6 +46,8 @@ const TUCKED: Rest = rest(V(-0.17, 1.12, 0.21), V(0.42, 0.88, 0.12), 0.1, 1.);
 /// Dazed: it hangs from one hand.
 const DAZE: Rest = rest(V(-0.27, 1.02, 0.20), V(0.35, -0.88, 0.32), 0.3, 0.);
 
+/// How far whoever kneels beside somebody goes down, in metres.
+const KNEEL: f32 = 0.42;
 /// So long somebody carries it one way, in seconds, and so long it takes to change.
 const KEEP: f32 = 17.;
 const CHANGE: f32 = 1.1;
@@ -165,7 +167,7 @@ pub(super) fn before(lib: &Library, pose: &mut Pose, m: &Motion, cast: &Role) ->
     // Whoever is after somebody goes bent forward, which one can see from afar.
     let mood = d.low.at.max(0.) * (1.9 - 1.2 * smooth(d.raise.at - 2.)) + 0.035 * d.raise.at.clamp(0., 2.) * (1. - smooth(d.raise.at - 2.)) + d.fear.at * (0.05 + 0.30 * d.flight.at.clamp(0., 1.)) + 0.10 * d.run.at;
     let nurse = nursing(d);
-    let back = V(nod.0 + mood + d.chest[1].at + 0.13 * nurse, nod.1 + d.chest[0].at, nod.2 - 0.10 * nurse) + reel;
+    let back = V(nod.0 + 0.55 * d.kneel.at.clamp(0., 1.) + mood + d.chest[1].at + 0.13 * nurse, nod.1 + d.chest[0].at, nod.2 - 0.10 * nurse) + reel;
     // Not the lowest bone of the spine: the legs hang from it.
     for (bone, k) in [(Bone::SPINE1, 0.5), (Bone::CHEST, 0.5)] {
         pose.bend(p, bone, angles(back * (k * much)));
@@ -184,7 +186,8 @@ pub(super) fn before(lib: &Library, pose: &mut Pose, m: &Motion, cast: &Role) ->
     // An empty hand does not stay closed.
     if cast.armed {
         let open = &lib.clips[IDLE].frames[0];
-        let free = 1. - grasp(d);
+        let flat = d.sign.at.clamp(0., 1.) * (d.signs == crate::teamwork::Sign::Halt) as u8 as f32;
+        let free = (1. - grasp(d)) * (1. - 0.3 * flat);
         for i in Bone::L_ARM + 4..Bone::R_ARM {
             pose.turn[i] = pose.turn[i].mix(open.turn[i], free * 0.75 * share(m, carries) * (1. - busy));
         }
@@ -205,7 +208,21 @@ fn left(d: &Drill) -> f32 {
     let calm = a.left + (b.left - a.left) * t;
     let calm = calm * (1. - d.talk.at.clamp(0., 1.));
     let up = calm + (1. - calm) * d.grab.at.max(d.tuck.at).clamp(0., 1.);
+    let up = up * (1. - d.sign.at.clamp(0., 1.));
     up + (DAZE.left - up) * d.daze.at.clamp(0., 1.)
+}
+/// Where the left wrist is for a hand signal, on the unposed chest: the place, the way the fingers
+/// point and the thumb.
+fn signal(d: &Drill) -> (V, V, V) {
+    match d.signs {
+        crate::teamwork::Sign::Point => {
+            let ((s, c), (down, flat)) = (d.points[0].at.sin_cos(), d.points[1].at.sin_cos());
+            let way = V(s * flat, -down, c * flat);
+            (V(0.17, 1.41, 0.02) + way * 0.50, way, V(-0.35 * c, 0.9, 0.35 * s))
+        }
+        // Beside the head, for everybody behind him: stay where you are.
+        crate::teamwork::Sign::Halt => (V(0.34, 1.70, 0.14), V(-0.08, 1., 0.10), V(-1., -0.1, 0.25)),
+    }
 }
 
 impl Body {
@@ -215,7 +232,7 @@ impl Body {
         if d.who == 0 {
             return;
         }
-        let low = d.low.at.max(0.) * share(m, |a| carries(a) * (a != Act::Aim) as u8 as f32 + 0.5 * (a == Act::Aim) as u8 as f32);
+        let low = (d.low.at.max(0.) + KNEEL * d.kneel.at.clamp(0., 1.)) * share(m, |a| carries(a) * (a != Act::Aim) as u8 as f32 + 0.5 * (a == Act::Aim) as u8 as f32);
         if low > 0.002 {
             // Lower the body and leave the feet where they are.
             let feet = [Bone::L_LEG, Bone::R_LEG].map(|leg| bones[leg + 2].at);
@@ -306,6 +323,8 @@ impl Body {
             let says = place_on(self, bones, V(0.25, 1.17, 0.31) + wave, V(-0.30 - 1.5 * wave.0, 0.25 + 1.2 * wave.1, 0.90), V(0.75, 0.62, 0.05 - wave.1));
             free = free.mix(says, d.talk.at.clamp(0., 1.));
             free = free.mix(wound, nursing(d));
+            let (at, fingers, thumb) = signal(d);
+            free = free.mix(place_on(self, bones, at, fingers, thumb), d.sign.at.clamp(0., 1.));
             goal = free.mix(goal, held);
             // Around the magazine and not through it.
             goal.at = goal.at + Z * (0.06 * (held * std::f32::consts::PI).sin());
@@ -328,7 +347,7 @@ impl Body {
         bones[Bone::R_HAND].then(lib.grip)
     }
     /// Bend an arm until its hand is there, elbow towards `out`. The fingers come along.
-    fn put_arm(&self, bones: &mut [Frame; BONES], arm: usize, goal: Frame, out: V) {
+    pub(super) fn put_arm(&self, bones: &mut [Frame; BONES], arm: usize, goal: Frame, out: V) {
         let hand = arm + 3;
         let was = bones[hand];
         bend(bones, arm + 1, goal.at, out);
@@ -381,7 +400,7 @@ impl Body {
     }
 }
 /// How a hand is turned whose fingers point along `fingers` and whose thumb is at `thumb`.
-fn palm(body: &Body, arm: usize, fingers: V, thumb: V) -> Quat {
+pub(super) fn palm(body: &Body, arm: usize, fingers: V, thumb: V) -> Quat {
     let frame = |a: V, t: V| {
         let a = a.unit();
         let t = (t - a * a.dot(t)).unit();

@@ -36,13 +36,13 @@ Steps are separated by commas: `W+SHIFT 1.5` holds keys, `X` taps one, `wait`, `
 `turn YAW PITCH SECONDS`, `at X Y Z`, `place LOBBY` (names: `dev/peek cheats::PLACES`), `way X Y Z`
 (can a guard walk there?), `guard METRES [me]`, `who METRES` (from now on every report names the
 armed characters nearby: place, direction, mood), `eyes` (from now on every report tells how hard
-the camera jolted), `round ARC`, `wheel 3 F` (the lens in the mask: three notches up with USE held), `rich`, `god`, `unseen`, `endless`, `photo`, `film STEP COUNT`.
+the camera jolted), `round ARC`, `wheel 3 SHIFT` (the lens in the mask: three notches up with SPRINT held; keep SHIFT in the following steps, or it folds), `rich`, `god`, `unseen`, `endless`, `calm`, `fov 100`, `photo`, `film STEP COUNT`.
 
 `stalk 155 2.4 90 1.6` puts the lens 2.4 m from guard 155, 90 degrees round from his front, and keeps it with him, so
 that `film` shows people as they really walk, on stairs and through doors (`stalk off` ends it; instead of the number a
 word such as `Civilian` or `goes`). `noise X Y Z R` makes people hear something there.
 `dev/peek -i rehearsal` has all. The keys are the ones of the README: X blade, G held is the choke
-hold, ALT blocks, mouse buttons are LMB (fires the launcher) MMB RMB M4 M5.
+hold, ALT blocks, mouse buttons are LMB (fires the launcher, the round leaves 0.07 s after the press) MMB RMB M4 M5.
 
 The report names the closest person within 12 m, and the guard that `guard` has placed however far
 away he goes: his state, what he looks at, how alarmed he is.

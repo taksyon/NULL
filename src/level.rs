@@ -248,6 +248,9 @@ pub struct Spawn {
 #[derive(Default)]
 pub struct Level {
     pub w: Vec<Block>,
+    /// From this number on the solids are ceilings that rooms/soffits.rs has added. The files that
+    /// draw a room draw those as well, so nobody else may.
+    pub soffits: usize,
     pub doors: Vec<Door>,
     pub devices: Vec<Device>,
     pub lifts: Vec<Lift>,
@@ -272,6 +275,13 @@ pub struct Level {
     /// Which solids hang on a cable, in the order of `loads::RIGS`.
     pub slung: Vec<usize>,
     pub nav: nav::Nav,
+}
+
+impl Level {
+    /// The solids without those ceilings: for whoever hangs or draws things on what is built.
+    pub fn built(&self) -> &[Block] {
+        &self.w[..self.soffits]
+    }
 }
 
 /// The finished level. Built on first use, then shared.
@@ -335,6 +345,8 @@ pub fn level() -> &'static Level {
                 loot.p.1 = top;
             }
         }
+        l.soffits = l.w.len();
+        plans::soffits::build(&mut l);
         l.nav = nav::Nav::build(&l.w);
         l
     })
@@ -1649,10 +1661,14 @@ fn people(l: &mut Level) {
     let [g, o, lab, arc, gar, pent] = FLOOR;
 
     // Voss must stay first: `guards[0]` is the target everywhere in the code.
-    // His evening: desk, glass floor, boardroom, archive, extraction theatre.
+    // His evening: the desk, the shelf, a drink in the kitchen, the window in the west, then the glass floor,
+    // boardroom, archive, extraction theatre. The desk is a chair, see seats.rs.
     add(Voss, Look::Voss, vec![
-        post(1., pent, -61., 0., -1., 26., Work),
-        post(0., pent, -50., 0., 1., 16., Idle),
+        post(1.75, pent, -60.75, 0., -1., 30., Write),
+        post(-1.45, pent, -62.96, 0., -1., 15., Browse),
+        post(9.02, pent, -46.8, -1., 0., 16., Pour),
+        post(-10.1, pent, -47.7, -1., 0., 13., Gaze),
+        post(0., pent, -50., 0., 1., 10., Idle),
         post(-13.6, gar, -47.6, 0., -1., 30., Talk),
         post(12., arc, -52., 1., 0., 18., Work),
         post(0., lab, -41.6, 0., 1., 30., Talk),

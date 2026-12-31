@@ -13,6 +13,8 @@ pub const LENGTHS: (f32, f32, f32) = (1.5, 5., 3.5);
 const ASIDE: f32 = 0.74;
 /// Closer than this the head would fill the picture, so the body is not drawn.
 const TOO_CLOSE: f32 = 0.55;
+/// The lens needs this much air on all sides, or its corners look into the wall beside it.
+const AIR: f32 = 0.16;
 
 data! {
     /// The state of the boom.
@@ -27,11 +29,13 @@ data! {
         near: f32,
         /// How long it can be before it meets a wall. Grows back slowly.
         room: f32,
+        /// How far above the eyes there is air for it. Below a low ceiling the boom lies flat.
+        lid: f32,
     }
 }
 impl Default for Boom {
     fn default() -> Self {
-        Self { length: LENGTHS.2, left: false, side: 1., near: 0., room: 99. }
+        Self { length: LENGTHS.2, left: false, side: 1., near: 0., room: 99., lid: 99. }
     }
 }
 
@@ -46,16 +50,41 @@ impl Game {
     }
     /// The boom: which way it points from the eyes, and how long it wants to be.
     fn reach_back(&self) -> (V, f32) {
+        self.reach_below(self.boom.lid.min(self.room_above()))
+    }
+    /// The same below a ceiling `lid` above the eyes. A boom that only got shorter there would
+    /// end inside the player's head: they hang low where one crawls over rafters.
+    fn reach_below(&self, lid: f32) -> (V, f32) {
         let b = &self.boom;
         let length = b.length * (1. - 0.42 * b.near);
-        let arm = self.dir() * -length
+        let mut arm = self.dir() * -length
             + Y * (0.16 * length)
             + self.right() * (b.side * ASIDE);
+        arm.1 = arm.1.min(lid);
         (arm.unit(), arm.len())
+    }
+    /// How far above the eyes the lens may hang before it touches a ceiling.
+    fn room_above(&self) -> f32 {
+        let e = self.eye();
+        let over = |b: &&Block| (b.p.0 - e.0).abs() < b.h.0 + AIR && (b.p.2 - e.2).abs() < b.h.2 + AIR;
+        let low = self.w.iter().filter(over).map(|b| b.p.1 - b.h.1 - e.1).filter(|y| *y > 0.);
+        (low.fold(99., f32::min) - AIR).max(0.)
     }
     /// Metres between the eyes and the nearest wall behind them.
     fn room_behind(&self, d: V) -> f32 {
-        (wall(&self.scene(), self.eye(), d) - 0.2).max(0.)
+        let e = self.eye();
+        let mut free = 999f32;
+        for b in self.scene() {
+            let thin = b.ray(e, d);
+            free = free.min(thin - 0.2);
+            // A thin line slips along below a vault or past a corner. What the eyes are already
+            // close to does not count, one can always look along a wall.
+            let wide = Block { h: b.h + V(AIR, AIR, AIR), ..b }.ray(e, d);
+            if wide > 0. {
+                free = free.min(wide);
+            }
+        }
+        free.max(0.)
     }
     /// Where the camera belongs when nothing hurries it.
     fn viewpoint(&self) -> V {
@@ -115,6 +144,10 @@ impl Game {
         let side = if b.left { -1. } else { 1. } * if scene { 1.45 } else { 1. };
         b.side = ease(b.side, side, if scene { 6. } else { 11. });
         b.near = ease(b.near, (self.aim || scene) as u8 as f32, if scene { 6. } else { 9. });
+        let above = self.room_above();
+        let b = &mut self.boom;
+        // Down at once, up slowly, like the length.
+        b.lid = if above < b.lid { above } else { ease(b.lid.min(9.), above.min(9.), 4.) };
         let (d, length) = self.reach_back();
         let free = self.room_behind(d).min(length);
         let b = &mut self.boom;
@@ -177,6 +210,28 @@ mod tests {
         assert!(now < near + 0.5, "{now}");
         wait(&mut g, 1.);
         assert!(((g.camera() - g.eye()).len() - far).abs() < 0.05);
+    }
+    #[test]
+    fn the_camera_stays_below_a_low_ceiling_and_out_of_the_beams_beside_it() {
+        let mut g = yard();
+        // A ceiling a hand above the eyes that steps down behind the player, like a vault.
+        let e = g.eye().1;
+        g.w.push(Block::new(V(0., e + 1.25, 0.), V(20., 1., 20.)));
+        g.w.push(Block::new(V(0., e + 1.10, 12.), V(20., 1., 10.)));
+        for pitch in [-0.6, -0.2, 0., 0.3] {
+            for yaw in 0..16 {
+                g.pitch = pitch;
+                g.yaw = yaw as f32 * 0.3927;
+                wait(&mut g, 0.6);
+                let c = g.camera();
+                let inside = |b: &Block| (0..3).all(|k| {
+                    let [p, h, c] = [b.p, b.h, c].map(|v| [v.0, v.1, v.2][k]);
+                    (c - p).abs() < h + 0.10
+                });
+                assert!(!g.w.iter().any(inside), "looking {yaw} {pitch}: {c:?}, eyes {e}");
+                assert!((c - g.eye()).len() > 1., "looking {yaw} {pitch}: the camera is in the head");
+            }
+        }
     }
     #[test]
     fn the_crosshair_tells_the_truth_over_both_shoulders() {

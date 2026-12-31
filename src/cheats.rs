@@ -365,6 +365,7 @@ impl Game {
         self.ledge = holds::Ledge::default();
         (self.slide, self.sneak, self.crouch, self.aim, self.remote) = (0., false, false, false, None);
         self.windup = None;
+        self.trigger = Default::default();
         self.plunge = plunge::Plunge::default();
         self.arc_out();
         self.b.v = O;
@@ -454,7 +455,7 @@ mod tests {
                 if i == 300 {
                     g.attack(false);
                 }
-                g.advance(&mut rest, 1. / 60., &keys);
+                g.advance(&mut rest, 1. / 60., &keys, |_| {});
             }
             g.sounds.clear();
         };
@@ -623,7 +624,7 @@ mod tests {
             let mut g = arena();
             g.cheats.pace = pace;
             let mut rest = 0.;
-            (0..240).for_each(|_| g.advance(&mut rest, 1. / 60., &[0; 512]));
+            (0..240).for_each(|_| g.advance(&mut rest, 1. / 60., &[0; 512], |_| {}));
             g.clock
         });
         clocks.iter_mut().zip([1., 2., 4., 8.]).for_each(|(c, s)| *c -= s);
@@ -634,7 +635,7 @@ mod tests {
             g.cheats.pace = pace;
             g.say("HELLO");
             let mut rest = 0.;
-            (0..60).for_each(|_| g.advance(&mut rest, 1. / 60., &[0; 512]));
+            (0..60).for_each(|_| g.advance(&mut rest, 1. / 60., &[0; 512], |_| {}));
             g.timer
         });
         assert!(left[1] > 0.5 && left.iter().all(|t| (t - left[1]).abs() < 0.05), "{left:?}");

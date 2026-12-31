@@ -200,10 +200,9 @@ fn closer(s: &mut Scenery, from: V, at: V, step: i32) {
     s.g.b = body(from);
     s.hold(&[], 0.8);
     look(s, at);
-    s.g.key(8);
-    s.hold(&[8], 1. / 60.);
+    s.hold(&[225], 1. / 60.);
     (0..step).for_each(|_| s.g.wheel(1));
-    s.hold(&[8], 0.9);
+    s.hold(&[225], 0.9);
 }
 /// The southern end of the street, from where the light in the gate is forty metres away.
 const SOUTH: V = V(0., 0.02, 19.);
@@ -235,12 +234,25 @@ pub(super) fn lenses() -> Vec<Shot> {
             let at = far_off(s, 40.);
             closer(s, SOUTH, at, 9);
         }),
+        // A shot through the lens: `film zoom-shot 0.0167 12`.
+        shot("zoom-shot", |s| {
+            let at = far_off(s, 40.);
+            closer(s, SOUTH, at, 9);
+            s.g.fire();
+        }),
+        shot("zoom-claw", |s| {
+            let at = far_off(s, 40.);
+            s.g.round = HOOK;
+            closer(s, SOUTH, at + X * 2., 4);
+        }),
+        // Against bright glass, with somebody who carries nothing.
+        shot("zoom-bright", |s| closer(s, V(0., 0.02, 8.), V(5.2, 3., -4.), 3)),
         shot("zoom-city", |s| closer(s, HIGH + Y * 0.06, HIGH + V(-0.94, 0.10, -0.34) * 40., 2)),
         shot("zoom-in", |s| {
             let at = far_off(s, 40.);
             closer(s, SOUTH, at, 0);
             s.g.wheel(1);
-            s.hold(&[8], 1. / 120.);
+            s.hold(&[225], 1. / 120.);
         }),
         shot("zoom-out", |s| {
             let at = far_off(s, 40.);

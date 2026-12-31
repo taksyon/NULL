@@ -15,8 +15,7 @@ How a gesture is made
     the fingers, and flow() draws soft curves through both. They are separate because in a
     living hand the fingers arrive a little later than the wrist.
     The game slides from whatever the arm was doing into the first moment of a gesture
-    within a few hundredths of a second (see `takeover` in src/arm_left.rs). A shot
-    therefore begins right with the raised arm, not with the way up.
+    within a few hundredths of a second (see `takeover` in src/arm_left.rs).
 """
 
 import math
@@ -126,8 +125,6 @@ def wave(arms, rest):
 # Nothing to do: the fingers close together and half closed, the index finger least, the little
 # finger most, the thumb beside the index finger.
 LOOSE = shape([(34, 42, 24), (43, 50, 28), (45, 53, 30), (48, 57, 33)], (-3.0, 0.5, 2.0, 5.0), (10, -22, 8, 16))
-# The two middle fingers press something in the palm, the others stretch out of the way.
-PRESS = shape([(2, 8, 4), (64, 74, 40), (68, 78, 42), (6, 14, 8)], (6, 0, 0, -9), (-10, 20, -2, 0))
 # Shaken open by a blow.
 FLUNG = shape([(-12, 10, 6), (-4, 16, 10), (2, 20, 12), (-6, 24, 14)], (10, 1, -7, -15), (-16, 28, -6, -4))
 # Awake, but not doing anything yet.
@@ -135,8 +132,6 @@ KEEN = shape(cascade((14, 34), (24, 38), 0.55), (3, 0, -2, -5), (-2, 14, 2, 8))
 # The same, half closed: while the next round slides in, the lights of the launcher are to be
 # seen, and not the whole palm.
 WAITING = shape([(30, 42, 24), (38, 48, 28), (42, 52, 30), (46, 56, 32)], (-1, 0, 1, 2), (10, -8, 8, 14))
-# Bent like claws and far apart.
-CLAWS = shape([(-10, 30, 20), (4, 44, 30), (8, 50, 34), (-4, 36, 26)], (17, 3, -9, -24), (-14, 34, 14, 28))
 # An open palm, the fingers never quite straight and never all the same.
 OPEN = shape([(2, 9, 6), (5, 13, 9), (9, 16, 11), (12, 20, 14)], (6, 1, -5, -12), (-10, 20, -4, 0))
 FIST = shape(cascade((64, 78), (92, 104), 0.62), 0, (44, -20, 28, 44))
@@ -199,29 +194,49 @@ def clips(arms, stand):
 
     # ------------------------------------------------------------- the launcher
     #
-    # Up and level, the hand bent back out of the line. The blow throws arm and hand up,
-    # the fingers fly open, everything swings a little too far down and stays awake for a
-    # second. Then it falls back to rest, and the wrist rolls loosely at the end.
-    level = give((0.165, -0.110, 0.402), 28, 34, 0)
+    # A straight punch at the target. The forearm lies in the line of sight, the inside of the
+    # wrist with the launcher is turned to the middle, and the hand is bent back out of the way
+    # of the round. The arm is there after 0.04 s and stands still, the fingers half open.
+    # At SHUT the fist slams shut, and that is the shot (REACH in src/trigger.rs). The blow runs
+    # up the arm: back and up, once too far down, still. The fist stays closed and out for half
+    # a second, because the next shot may follow, and then everything lets go.
+    SHUT = 8 / 120
+    def aimed(at, roll, back, side=0, rise=2.1):
+        """The forearm points at something ten metres ahead, whatever the elbow has to do.
+        A little above it: with the elbow right beside the face there would be nothing to
+        see but a sleeve."""
+        best = max((math.cos(a) * np.array([1, 0, 0]) + math.sin(a) * np.array([0, 1, 0]) for a in np.linspace(-1.6, 1.6, 65)),
+                   key=lambda pole: reach_line(at, pole, rise))
+        return give(at, roll, back, side, tuple(best))
+    def reach_line(at, pole, rise=0):
+        p = stand.copy()
+        p.arm("L", EYE + np.asarray(at, float), pole)
+        elbow, wrist = (p.at(n) - EYE for n in ("L Forearm", "L Hand"))
+        return unit(wrist - elbow) @ unit(np.array([0, rise, 10.0]) - wrist)
+    OUT = (0.122, -0.092, 0.480)
+    locked = aimed(OUT, 68, 12, 14)
+    print("forearm off the line of sight, degrees:", math.degrees(math.acos(reach_line(OUT, locked.v[9:12]))))
+    # Half open, and nothing about it is soft: every finger is bent like a spring.
+    grip = shape(cascade((20, 30), (44, 54), 0.6), (5, 1, -3, -8), (8, 8, 10, 18))
+    # As hard as it goes, and the last bit harder: the knuckles stand out.
+    tight = shape(cascade((70, 82), (100, 108), 0.62), 0, (50, -24, 32, 48))
+    crush = bent(tight, 5, 5, 5, 5)
+    kicked = aimed((0.132, -0.060, 0.415), 62, 30, 27, 3.6)
+    punch = [(0, aimed((0.156, -0.130, 0.360), 80, 2, 6)), (0.040, aimed((0.121, -0.090, 0.488), 67, 10, 12)), (0.052, locked), (SHUT, locked)]
+    home = [(1.00, locked.moved(0.004, -0.008, -0.030)), (1.32, hang((0.180, -0.140, 0.400), -16, 12, 8)),
+            (1.56, hang((0.200, -0.160, 0.398), 8, -6, -5)), (1.78, hang((0.194, -0.145, 0.401), -3, 2, 2)), (2.00, lazy)]
     out["fire"] = flow(
-        [(0, level), (0.030, level),
-         (0.080, give((0.180, -0.038, 0.325), 26, 30, 6)),
-         (0.120, give((0.186, -0.030, 0.312), 32, 2, 10)),
-         (0.250, give((0.168, -0.138, 0.392), 44, 30, -2)),
-         (0.400, give((0.172, -0.116, 0.384), 50, 14, -2)),
-         (1.050, give((0.176, -0.122, 0.382), 53, 11, -4)),
-         (1.360, hang((0.192, -0.142, 0.396), -26, 14, 8)),
-         (1.560, hang((0.200, -0.161, 0.398), 12, -8, -6)),
-         (1.780, hang((0.194, -0.145, 0.401), -4, 3, 3)),
-         (2.000, lazy)],
-        [(0, PRESS), (0.045, PRESS), (0.110, FLUNG), (0.155, FLUNG), (0.235, bent(KEEN, 16, 20, 22, 18)),
-         (0.330, bent(KEEN, 4, 6, 8, 8)), (0.450, WAITING), (1.100, bent(WAITING, 1, 2, 3, 3)),
-         (1.450, bent(LOOSE, -4, -6, -9, -12)), (1.680, bent(LOOSE, 5, 7, 9, 10)), (2.000, LOOSE)], 2.0)
-    # Nothing left to fire: the arm comes up all the same, the two fingers pull, nothing
-    # happens, and they pull once more to be sure.
-    ready = give((0.170, -0.116, 0.394), 38, 24, 0)
-    dry = flow([(0, ready), (0.05, ready.moved(0, 0.004, 0.006)), (0.16, ready), (0.22, ready.moved(0, 0.003, 0.004)), (0.40, ready)],
-               [(0, KEEN), (0.05, PRESS), (0.13, bent(KEEN, 0, 24, 26, 6)), (0.20, PRESS), (0.38, KEEN)], 0.5)
+        punch + [(SHUT + 0.030, kicked), (SHUT + 0.050, kicked.moved(0, 0.002, -0.004)),
+                 (SHUT + 0.120, aimed((0.123, -0.100, 0.476), 70, 9, 10)), (SHUT + 0.190, aimed((0.122, -0.090, 0.468), 68, 13, 15)),
+                 (0.60, aimed((0.123, -0.094, 0.466), 69, 11, 13))] + home,
+        [(0, grip), (0.050, bent(grip, -5, -5, -5, -5)), (SHUT, tight), (SHUT + 0.030, crush), (SHUT + 0.20, crush), (0.62, tight),
+         (0.95, bent(tight, -14, -12, -10, -8)), (1.25, bent(LOOSE, -8, -8, -8, -8)), (1.55, bent(LOOSE, 5, 7, 8, 9)), (2.00, LOOSE)], 2.0)
+    # Nothing left to fire. The fist closes just as hard and only a click answers. It opens,
+    # closes once more to be sure, and sinks.
+    dry = flow(
+        punch + [(0.17, locked.moved(0, -0.002, -0.004)), (0.30, locked.moved(0, 0.003, 0.004)), (0.45, locked.moved(0, -0.006, -0.012))] + home,
+        [(0, grip), (0.050, bent(grip, -5, -5, -5, -5)), (SHUT, tight), (0.13, tight), (0.22, grip), (0.285, tight), (0.50, tight),
+         (0.75, bent(grip, 6, 6, 6, 6)), (1.25, bent(LOOSE, -8, -8, -8, -8)), (1.55, bent(LOOSE, 5, 7, 8, 9)), (2.00, LOOSE)], 2.0)
     # The wrist turns and shows the lights of the launcher.
     out["show"] = still(give((0.142, -0.074, 0.368), 30, 10, -4), bent(KEEN, 4, 8, 10, 10))
 
@@ -283,8 +298,8 @@ def clips(arms, stand):
         [(0, OPEN), (0.12, OPEN), (0.20, drawn(0.8)), (0.30, drawn(1.9)), (0.40, drawn(3.0)), (0.50, drawn(4.0)),
          (0.66, drawn(3.6)), (0.90, bent(LOOSE, 8, 10, 10, 10)), (1.10, LOOSE)], 1.1)
 
-    # ARC: held out against the current, the fingers spread away from the prongs.
-    frames = [pose(give((0.160, -0.120, 0.418), 44, 25, 6), CLAWS), pose(give((0.168, -0.110, 0.388), 40, 35, 9), bent(CLAWS, 5, 7, 6, 8))]
+    # ARC: the same fist, clenched for as long as the current pushes against it.
+    frames = [pose(aimed((0.123, -0.092, 0.470), 66, 14, 15), tight), pose(aimed((0.129, -0.080, 0.445), 63, 20, 20, 2.8), crush)]
     out["arc"] = Clip([p.q for p in frames], [p.root for p in frames], 1, False)
     # Afterwards the hand is shaken out once.
     out["shake"] = flow(

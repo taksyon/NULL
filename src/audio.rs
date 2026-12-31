@@ -88,6 +88,21 @@ pub enum Bark {
     Pain,
     Scream,
     Report,
+    // Calls between those who fight and search together (teamwork.rs).
+    Left,
+    Right,
+    Stairs,
+    Exit,
+    Push,
+    Hold,
+    Go,
+    Shifts,
+    Alone,
+    Room,
+    Call,
+    Here,
+    Silent,
+    Wake,
 }
 
 /// One sound event. Variants holding a [`V`] happen at that point in the world
@@ -98,6 +113,8 @@ pub enum Cue {
     Power,
     Switch,
     Vector,
+    /// The left hand closes to fire: a sleeve pulled tight, and the launcher locks.
+    Fist,
     Razor,
     /// A cut with the blade. Each of them moves the air in its own way.
     Cut(crate::cuts::Stroke),

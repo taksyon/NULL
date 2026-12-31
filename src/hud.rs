@@ -402,10 +402,10 @@ unsafe fn menu(g: &Game, ui: &Ui, set: &Settings, width: f32) {
                     text(key, y, set.keys.name(i), 1.7, if on { ICE } else { GOLD });
                 }
             }
-            // Not a key of its own, so it cannot be moved. It goes where USE goes.
+            // Not a key of its own, so it cannot be moved. It goes where SPRINT goes.
             let (x, y) = (GRID.0 + GRID.1, GRID.2 + (COLUMNS[2] - COLUMNS[1]) as f32 * GRID.3);
             text(x, y, "LOOK CLOSER", 1.7, DIM);
-            text(x + 138., y, &set.keys.spell("[USE] + WHEEL"), 1.7, DIM);
+            text(x + 138., y, &set.keys.spell("[SPRINT] + WHEEL"), 1.7, DIM);
             let help = match (ui.asking, ACTIONS.get(ui.cursor)) {
                 (Some(_), _) if ui.can_wait() => "TAP A THUMB BUTTON, OR HOLD IT DOWN TO USE THE HOLD.  ESC LEAVES IT AS IT WAS",
                 (Some(_), _) => "ANY KEY OR MOUSE BUTTON.  ESC LEAVES IT AS IT WAS",
@@ -611,10 +611,8 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     }
 
     crosshair(g, x, reach);
-    if g.optic < 0.5 {
-        hook::sign(g, set, lens);
-    }
     magnified::dial(g, lens);
+    hook::sign(g, set, lens);
     callout::draw(g, lens, &reach, goal);
     if g.windup.is_some_and(|t| t > heave::LEAST) {
         // How much force is behind the throw. Gold when there is no more to gain.
@@ -785,7 +783,7 @@ unsafe fn launcher(g: &Game, set: &Settings, width: f32) {
     }
     let name_at = edge - if g.round == ARC { 78. } else { 66. };
     text(name_at - measure(name, 2.4), 624., name, 2.4, WHITE);
-    let hint = set.keys.spell(if g.round == ARC { "HOLD [FIRE]" } else { "[NEXT ROUND] / WHEEL" });
+    let hint = set.keys.spell(if g.round == ARC { "HOLD [FIRE]" } else if g.optic > 0.5 { "[NEXT ROUND]" } else { "[NEXT ROUND] / WHEEL" });
     text(name_at - measure(&hint, 1.4), 648., &hint, 1.4, DIM);
     // One short bar for every kind of round.
     for (i, n) in g.ammo.iter().enumerate() {
@@ -1024,7 +1022,8 @@ unsafe fn awareness(g: &Game, lens: &Lens) {
 
 unsafe fn crosshair(g: &Game, x: f32, reach: Option<Reach>) {
     // Nor where the claw of the grapple is, which would only be hidden behind it.
-    if g.engrossed() || matches!(g.grapple.phase, crate::grapple::Phase::Flight | crate::grapple::Phase::Pull) {
+    // Nor in the lens in the mask, which has a finer one (magnified.rs).
+    if g.optic > 0.6 || g.engrossed() || matches!(g.grapple.phase, crate::grapple::Phase::Flight | crate::grapple::Phase::Pull) {
         return;
     }
     let c = if g.aim { aim_tint(g, &reach) } else { WHITE };

@@ -37,7 +37,7 @@ The same fetcher verifies 225 CC0 recordings listed in `sounds.json`. The [credi
     python3 -B tools/fetch_assets.py --check
     python3 -B tools/pack_sounds.py
 
-`tools/pack_sounds.py` describes how each sound is layered. The result, `sfx/bank.bin`, holds every clip as signed 16-bit mono samples. Rust embeds it at compile time, so rebuild after changing the mix. No sound files need to be installed beside the binary.
+`tools/pack_sounds.py` describes how each sound is layered. The result, `sfx/bank.bin`, holds every clip as signed 16-bit mono samples. Rust embeds it at compile time, so rebuild after changing the mix. With `--new` it adds only the clips that are missing and leaves the others as they are. No sound files need to be installed beside the binary.
 
 New or changed effects are brought to a fixed loudness, listed under `BALANCE`. Those numbers were measured from the mix that was balanced by ear in play. Change them only on purpose. `src/audio/cues.rs` sets how loud each event is in the game.
 

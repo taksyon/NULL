@@ -3,7 +3,7 @@
 // camera: whatever leaves it on one side comes back on the other. Its light is worked out
 // here, at both ends of the streak.
 #define LAMPS 14
-uniform vec3 eye,weather;       // weather.x: clock
+uniform vec3 eye,weather;       // weather.x: clock, y: how many times closer the lens in the mask shows it
 uniform float sharp;            // pixels of the picture for one metre, one metre away
 uniform vec4 lampAt[LAMPS];     // place and reach
 uniform vec4 lampTint[LAMPS];   // brightness. w: 1 if its shade keeps the light below it
@@ -80,7 +80,12 @@ void main(){
         // Right in front of the eyes it would be a bar across the picture, and at the walls
         // of the box it must not blink in and out.
         vec3 edge=abs(at-eye)/(.5*box);
-        float there=smoothstep(near_?.35:4.,near_?1.1:8.,far)*smoothstep(1.,.80,max(edge.x,max(edge.y,edge.z)));
+        // Through the lens in the mask a drop at arm's length would be as wide as a wall. What is
+        // so close is out of focus there and is left away, up to where it looks like the nearest
+        // drops do to the naked eye. That is farther than the inner box reaches at high power.
+        float lens=weather.y;
+        float from=near_?.35*lens*lens:4.+2.2*(lens-1.),full=near_?1.1*lens*lens:8.+2.*(lens-1.);
+        float there=smoothstep(from,full,far)*smoothstep(1.,.80,max(edge.x,max(edge.y,edge.z)));
         light.w=thin*there;
         vec3 d=-to;
         light.rgb=caught(p,to,.035)+nightAir(vec3(d.x,max(d.y,0.),d.z))*1.1+stormLight()*.35;

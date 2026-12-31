@@ -65,6 +65,9 @@ fn wrong(g: &Game) -> Option<String> {
             return Some(format!("{i} {:?} {:?} fell out of the world: {:?}", b.role, b.mind, b.b.p));
         }
     }
+    if let Some((i, _)) = g.grab.filter(|(i, _)| (g.guards[*i].b.p - g.b.p).len() > 3.5) {
+        return Some(format!("a throat held from {:.1} metres away: {i}", (g.guards[i].b.p - g.b.p).len()));
+    }
     if !(0. ..=1.).contains(&g.optic) || !(1. ..=8.01).contains(&g.oculus.power()) {
         return Some(format!("the lens is {} out and {:?}", g.optic, g.oculus));
     }
@@ -81,7 +84,8 @@ fn busy(g: &Game) -> Vec<String> {
     say(g.mantle.is_some(), "mantle");
     say(g.pounce.is_some(), "pounce");
     say(g.haul.is_some(), "haul");
-    say(g.finish.is_some(), "finish");
+    say(g.finish.is_some() && g.rolling().is_none(), "finish");
+    say(g.rolling().is_some(), "roll");
     say(g.assassin.now.is_some(), "assassination");
     say(g.grapple.out() && g.grapple.phase != grapple::Phase::Hang, "line");
     say(g.at_piano(), "piano");
@@ -91,9 +95,12 @@ fn busy(g: &Game) -> Vec<String> {
     say(g.climber.line.is_some(), "rope");
     say(g.slide > 0., "slide");
     say(g.aim, "aim");
-    say(g.optic > 0. || g.oculus.down.is_some(), "lens");
+    say(g.trigger.pulled(), "trigger");
+    say(g.optic > 0., "lens");
     say(g.arc.lit, "arc");
     say(g.block, "block");
+    say(g.guards.iter().any(|b| b.up() && b.mind == Mind::Combat && b.duty.part != teamwork::Part::Free), "team in a fight");
+    say(g.guards.iter().any(|b| b.up() && matches!(b.duty.part, teamwork::Part::Watch | teamwork::Part::Wake)), "team on a search");
     say(!g.b.ground && g.climber.on.is_none() && !g.grapple.pulls() && g.remote.is_none(), "air");
     out
 }
@@ -310,6 +317,20 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             plan.extend([(0.2, vec![]), (0.1, vec![key('F')]), (0.6, vec![]), (0.1, vec![SPACE]), (long, one), (long, two), (long, three), (0.1, vec![away]), (0.6, vec![SPACE]), (0.1, vec![key('F')]), (0.6, vec![])]);
             "arcade".into()
         }
+        28 | 29 => {
+            // A fall from high up onto somebody, bare hands or blade, and all sorts of keys
+            // while the two are still on the floor.
+            let Some(i) = close(g, &|b| b.up() && b.b.ground) else { return "nobody".into() };
+            let p = g.guards[i].b.p + Y * 4.2;
+            if !free(p) || !visible(&w, p, g.guards[i].b.p + Y) || g.carry.is_some() || g.grab.is_some() {
+                return "no room".into();
+            }
+            g.drop_everything();
+            g.b = body(p);
+            look_at(g, g.guards[i].b.p);
+            plan.extend([(0.05, vec![]), (0.1, vec![[key('G'), key('G'), BLADE][luck.next(3)]]), (long * 1.5, vec![key('W')]), (0.1, vec![[BLADE, key('G'), LMB, SPACE, key('F'), 33][luck.next(6)]]), (1.5, vec![])]);
+            format!("fall onto {i}")
+        }
         22 | 23 => {
             // In front of a pane of glass, and through it one way or another.
             let far = |i: &usize| (g.w[*i].p - here).len();
@@ -346,6 +367,30 @@ fn prepare(g: &mut Game, what: usize, luck: &mut Luck, plan: &mut std::collectio
             let (one, two) = (next[luck.next(10)].clone(), next[luck.next(10)].clone());
             plan.extend([(0.1, vec![LMB]), (long, vec![]), (long, one), (long, two), (0.8, vec![])]);
             format!("line: {words}")
+        }
+        30 | 31 => {
+            // A few guards who know of each other and of the player (teamwork.rs), and one of them falls.
+            let mut all: Vec<usize> = (1..g.guards.len()).filter(|&i| g.teams_up(i)).collect();
+            all.sort_by(|&a, &b| (g.guards[a].b.p - here).len().total_cmp(&(g.guards[b].b.p - here).len()));
+            let spots = level().nav.ring(here, 4., 13., 20.);
+            if spots.is_empty() || all.is_empty() {
+                return "nobody".into();
+            }
+            all.truncate(2 + luck.next(4));
+            for &i in &all {
+                let to = spots[luck.next(spots.len())] + Y * 0.03;
+                if free(to) {
+                    g.guards[i].b = body(to);
+                }
+                g.guards[i].known = here;
+                g.guards[i].lost = 0.;
+                g.think(i, [Mind::Combat, Mind::Search][luck.next(5) / 4]);
+            }
+            if luck.next(2) == 0 {
+                g.subdue(all[0]);
+            }
+            plan.extend([(long, vec![key('W'), SHIFT]), (long * 2., vec![key('A'), SHIFT]), (0.1, vec![[BLADE, 34, RMB, LMB, 33][luck.next(5)]]), (long * 2., vec![key('S')])]);
+            format!("team {all:?}")
         }
         _ => {
             // Down onto somebody, with the blade up or with bare hands.
@@ -399,7 +444,9 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
         if quiet >= 0. {
             quiet += frame;
             if quiet > 12. {
-                let left = busy(&r.g);
+                // Guards who fight or search together are not the player's hands: that goes on for as
+                // long as somebody who cannot be hurt stands in front of them.
+                let left: Vec<String> = busy(&r.g).into_iter().filter(|what| !what.starts_with("team")).collect();
                 if !left.is_empty() && !r.g.frozen() {
                     found.push(format!("seed {seed} t {t:.1}: still {left:?} at {:?} v {:?} after 12 s without a key: {}", r.g.b.p, r.g.b.v, story.tell()));
                 }
@@ -436,7 +483,7 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 held.retain(|k| !(*k == LMB || *k == RMB || *k == MMB));
             }
             let mut said = String::new();
-            match luck.next(68) {
+            match luck.next(72) {
                 k @ 40.. => {
                     held.clear();
                     said = prepare(&mut r.g, k - 40, &mut luck, &mut plan);
@@ -543,9 +590,9 @@ fn play(seed: u32, seconds: f32, saves: bool, look: &mut dyn FnMut(&Game, &Story
                 _ => {}
             }
             if quiet < 0. && luck.next(6) == 0 {
-                // The wheel, often with USE down: a round, or the lens in the mask.
+                // The wheel, often with SPRINT down: a round, or the lens in the mask.
                 if luck.next(4) != 0 {
-                    held.push(key('F'));
+                    held.push(SHIFT);
                 }
                 r.hands(&held);
                 let up = if luck.next(4) == 0 { -1 } else { 1 };

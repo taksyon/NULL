@@ -13,6 +13,7 @@ extern "C" {
     fn glUniform3fv(loc: i32, count: i32, data: *const [f32; 3]);
     fn glUniform1fv(loc: i32, count: i32, data: *const f32);
     fn glUniform1f(loc: i32, x: f32);
+    fn glUniform2fv(loc: i32, count: i32, data: *const [f32; 2]);
     fn glUniform4f(loc: i32, x: f32, y: f32, z: f32, w: f32);
 }
 
@@ -340,14 +341,28 @@ pub(super) fn flash(g: &Game, eye: V, calm: bool) {
         all.clear();
         all.extend((0..level().lamps.len()).map(|i| burn(g, i)));
     });
+    SOLID.set([0.; 2]);
     MARKED.set(flames::marks(g, eye));
     EYE.set(eye);
-    let mut glare = g.glare(eye).unwrap_or(shock::Glare::NONE);
+    let mut glare = g.glare(eye, calm).unwrap_or(shock::Glare::NONE);
     if glare.line != O {
         // An arc flickers together with its light.
         glare.color = glare.color * arclight::flicker(g.clock, calm);
     }
     GLARE.set(glare);
+}
+
+thread_local!(static SOLID: Cell<[f32; 2]> = const { Cell::new([0.; 2]) });
+thread_local!(static FROM: Cell<[f32; 4]> = const { Cell::new([0.; 4]) });
+/// The light of the flash in this picture.
+pub(super) fn glare() -> shock::Glare {
+    GLARE.get()
+}
+/// The flash of this picture throws shadows (flashshade.rs): how much of them there is, and how
+/// soft their edge is, as a part of one of its pictures. `from` is where they start.
+pub(super) fn glare_shades(from: V, reach: f32, share: f32, soft: f32) {
+    FROM.set([from.0, from.1, from.2, reach]);
+    SOLID.set([share, soft]);
 }
 
 /// The hands are drawn with a lens of their own, so an arc leaves them at another place
@@ -375,6 +390,7 @@ pub(super) struct Slots {
     busy: i32,
     out: i32,
     glare: [i32; 5],
+    solid: [i32; 2],
     marks: [i32; 3],
     /// The picture this program was last told about flashes and marks for.
     told: Cell<u32>,
@@ -414,6 +430,7 @@ impl Slots {
     pub(super) unsafe fn find(program: u32) -> Self {
         glUseProgram(program);
         shades::plug(program);
+        ownshade::plug(program);
         let find = |name: &[u8]| glGetUniformLocation(program, name.as_ptr());
         Self {
             program,
@@ -426,10 +443,14 @@ impl Slots {
             busy: find(b"lampBusy\0"),
             out: find(b"lampsOut\0"),
             marks: [find(b"markAt\0"), find(b"markBox\0"), find(b"markIs\0")],
+            solid: [find(b"glareSolid\0"), find(b"glareFrom\0")],
             told: Cell::new(0),
             known: RefCell::default(),
             glare: [find(b"glareAt\0"), find(b"glareColor\0"), find(b"glareLow\0"), find(b"glareHigh\0"), find(b"glareLine\0")],
         }
+    }
+    pub(super) fn program(&self) -> u32 {
+        self.program
     }
     /// Make this program current and light everything drawn next.
     pub(super) unsafe fn set(&self, g: &Game, light: &Light) {
@@ -494,6 +515,8 @@ impl Slots {
         let f = GLARE.get();
         let row = |v: V| [v.0, v.1, v.2];
         glUniform4f(self.glare[0], f.p.0, f.p.1, f.p.2, f.reach);
+        glUniform2fv(self.solid[0], 1, &SOLID.get());
+        glUniform4fv(self.solid[1], 1, &FROM.get());
         // The rest does not matter while there is no such light, which is nearly always.
         if f.reach > 0. {
             for (slot, v) in self.glare[1..].iter().zip([f.color, f.low, f.high, f.line]) {

@@ -102,6 +102,20 @@ fn bark(line: Bark) -> &'static str {
         Bark::Pain => "bark_pain",
         Bark::Scream => "bark_scream",
         Bark::Report => "bark_report",
+        Bark::Left => "bark_left",
+        Bark::Right => "bark_right",
+        Bark::Stairs => "bark_stairs",
+        Bark::Exit => "bark_exit",
+        Bark::Push => "bark_push",
+        Bark::Hold => "bark_hold",
+        Bark::Go => "bark_go",
+        Bark::Shifts => "bark_shifts",
+        Bark::Alone => "bark_alone",
+        Bark::Room => "bark_room",
+        Bark::Call => "bark_call",
+        Bark::Here => "bark_here",
+        Bark::Silent => "bark_silent",
+        Bark::Wake => "bark_wake",
     }
 }
 
@@ -148,26 +162,36 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Power => one(shot("power", 0.26, 1.).send(0.3).vary(0.02)),
         Cue::Switch => one(shot("switch", 0.22, 1.).send(0.1).vary(0.02)),
         Cue::Vector => one(shot("vector", 0.77, 1.)),
+        // Quiet and quick. The shot itself follows a few hundredths of a second later.
+        Cue::Fist => two(shot("latch", 0.20, 1.).pitch(1.25).vary(0.05), shot("knees", 0.24, 1.).pitch(1.35).vary(0.06)),
         // The gains of razor and vector make up for recordings with sharper peaks,
         // which are stored a little quieter so that nothing gets squashed.
-        // The edge is fastest, and meets whoever is there, `cuts::CROSS` = 88 ms after the
-        // key. The recordings are loudest after 35 ms and hit after 52, so they wait a bit.
+        // The cut at the end of a fall. It winds up for longer (raised.rs), so the swing waits.
         Cue::Razor => one(shot("razor", 0.62, 1.).send(0.2).vary(0.06).late(0.036)),
-        // The same recordings for all of them, but a heavy one from above is lower and louder
-        // than a thrust, which moves hardly any air.
+        // The edge is fastest, and meets whoever is there, `cuts::CROSS` = 50 ms after the
+        // key. The recordings are loudest after 35 ms and hit after 52.
+        //
+        // Every direction has a recording of its own, so that a series has a melody: low and
+        // heavy from above, high and short upwards, hardly any air for a thrust. Over it lies a
+        // thread of steel, which makes it crisp.
         Cue::Cut(stroke) => {
-            let (pitch, gain) = match stroke {
-                Stroke::Down => (1., 0.62),
-                Stroke::Back => (1.07, 0.59),
-                Stroke::Over => (0.90, 0.67),
-                Stroke::Up => (1.12, 0.60),
-                Stroke::Thrust => (1.20, 0.54),
+            let (take, pitch, gain, steel) = match stroke {
+                Stroke::Down => (0, 1.08, 0.60, 1.45),
+                Stroke::Back => (1, 1.18, 0.56, 1.70),
+                Stroke::Sweep => (2, 1.02, 0.60, 1.30),
+                Stroke::Up => (3, 1.26, 0.56, 1.90),
+                Stroke::Over => (4, 0.94, 0.66, 1.20),
+                Stroke::Cross => (1, 1.10, 0.58, 1.58),
+                Stroke::Thrust => (3, 1.32, 0.50, 2.05),
             };
-            one(shot("razor", gain, 1.).pitch(pitch).send(0.2).vary(0.05).late(0.036))
+            let mut air = shot("razor", gain, 1.).pitch(pitch).send(0.2).vary(0.03).late(0.016);
+            let mut edge = shot("draw", 0.13, 1.).pitch(steel).send(0.35).vary(0.03).late(0.016);
+            (air.variant, edge.variant) = (Some(take), Some(take % 3));
+            two(air, edge)
         }
         // Below the cut itself something heavy gives way: that is felt more than heard.
-        Cue::Struck(false) => two(shot("contact", 0.48, 1.).send(0.25).late(0.036), shot("thud", 0.30, 1.).pitch(0.72).send(0.1).late(0.072)),
-        Cue::Struck(true) => two(shot("clang", 0.5, 1.).send(0.4).late(0.036), shot("thud", 0.24, 1.).pitch(0.85).send(0.1).late(0.072)),
+        Cue::Struck(false) => two(shot("contact", 0.48, 1.).send(0.25), shot("thud", 0.30, 1.).pitch(0.72).send(0.1).late(0.034)),
+        Cue::Struck(true) => two(shot("clang", 0.5, 1.).send(0.4), shot("thud", 0.24, 1.).pitch(0.85).send(0.1).late(0.034)),
         // Sent when the edge arrives. Stone does not ring as long as armour.
         Cue::Notch => two(shot("clang", 0.36, 1.).pitch(0.86).vary(0.07).send(0.4).late(-0.045), shot("thud", 0.26, 1.).pitch(0.9)),
         Cue::Contact => one(shot("contact", 0.48, 1.).send(0.25)),
@@ -337,8 +361,8 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
         Cue::Alarm(_) => one(shot("alarm", 0.6, 20.).send(0.8).vary(0.)),
         Cue::Bark(_, line) => {
             let loud = match line {
-                Bark::Spotted | Bark::BodyFound | Bark::Scream => 1.15,
-                Bark::Report | Bark::Curious => 0.7,
+                Bark::Spotted | Bark::BodyFound | Bark::Scream | Bark::Alone => 1.15,
+                Bark::Report | Bark::Curious | Bark::Here | Bark::Call => 0.7,
                 _ => 0.9,
             };
             one(shot(bark(line), loud, 10.).send(0.6).vary(0.015))

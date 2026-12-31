@@ -137,6 +137,68 @@ float sends(float form,float down){
         form<1.5?smoothstep(.10,.52,down):1.35*smoothstep(.08,.98,down);
 }
 // SHARED_SHADES
+uniform sampler2DShadow ownMap;     // small shadow maps: ownshade.rs, flashshade.rs
+// What a flash cannot reach (flashshade.rs). The six pictures of what it sees lie side by side
+// in the upper part of the texture.
+uniform vec2 glareSolid;            // how much of its shadows there is, and how soft they are
+uniform vec4 glareFrom;             // the place it was looked at from, and how far
+uniform float glareOpen;            // 1 for what must not be compared with them
+float glareShade(vec3 world,vec3 N){
+    vec3 d=world-glareFrom.xyz;
+    float far=length(d);
+    // The farther away, the larger is a pixel of that picture.
+    d+=N*(.012+.010*far);
+    vec3 a=abs(d);
+    float ahead=max(a.x,max(a.y,a.z)),face;
+    vec2 at;
+    if(a.x>=ahead){face=d.x>0.?0.:1.;at=d.yz;}
+    else if(a.y>=ahead){face=d.y>0.?2.:3.;at=d.zx;}
+    else{face=d.z>0.?4.:5.;at=d.xy;}
+    float deep=(ahead-.012-.004*far-.16)/(glareFrom.w-.16);
+    if(deep<=0.)return 1.;
+    at=at/(ahead*1.03)*.5+.5;
+    float sum=0.;
+    for(int i=0;i<8;i++){
+        float r=sqrt((float(i)+.5)/8.)*glareSolid.y,t=float(i)*2.39996;
+        vec2 q=clamp(at+vec2(cos(t),sin(t))*r,.001,.999);
+        q=(vec2(mod(face,3.),floor(face/3.+.01))+q)*vec2(640./2560.,640./2304.)+vec2(0.,1024./2304.);
+        sum+=shadow2D(ownMap,vec3(q,deep)).r;
+    }
+    return mix(1.,sum/8.,glareSolid.x);
+}
+#ifdef OWN_SHADE
+// SHARED_OWN
+uniform vec4 ownTile;       // corner and size of this body's part of the texture
+uniform vec4 ownBlur;       // two directions, as wide as the edge of the shadow
+uniform vec2 ownNear;       // 6 cm on the body
+uniform float ownLamp;      // which lamp this is about, from 1. 0: nobody has drawn this body
+uniform float ownShare;     // how much of the shadow is there
+float ownKnown=0.;          // set while that lamp is added up: nothing has to be guessed
+float ownNook=1.;           // less in folds, under chins and where an arm touches the chest
+float ownShade(vec3 world,vec3 N,vec3 L){
+    float slope=1.-clamp(dot(N,L),0.,1.);
+    vec4 q=ownSpace(world+N*(.004+.010*slope)+L*.004);
+    vec3 at=q.xyz/q.w*.5+.5;
+    if(q.w<=0.||any(lessThan(at.xy,vec2(.012)))||any(greaterThan(at.xy,vec2(.988))))return 1.;
+    at.xy=ownTile.xy+at.xy*ownTile.zw;
+    float sum=0.,wide=0.;
+    for(int i=0;i<12;i++){
+        float r=sqrt((float(i)+.5)/12.),a=float(i)*2.39996;
+        sum+=shadow2D(ownMap,vec3(at.xy+(ownBlur.xy*cos(a)+ownBlur.zw*sin(a))*r,at.z)).r;
+    }
+    // Lamps hang above, and so does most of what is lit by them. A place with a lot of the
+    // body between itself and the lamp therefore gets less from all around, too.
+    for(int i=0;i<8;i++){
+        float r=sqrt((float(i)+.5)/8.),a=float(i)*2.39996+.7;
+        wide+=shadow2D(ownMap,vec3(at.xy+vec2(cos(a),sin(a))*ownNear*r,at.z)).r;
+    }
+    // What faces away is dark anyway, or glows a little like ears do.
+    float turned=ownShare*smoothstep(-.12,.10,dot(N,L));
+    ownNook=mix(1.,.56+.44*wide/8.,turned);
+    // A little always finds its way around, or a guard below a lamp is a black hole.
+    return mix(1.,.12+.88*sum/12.,turned);
+}
+#endif
 // Direct light from the nearby lamps. Scenery knows from the lightmap which of
 // them it can see. For everything else a lamp is confined to the box of its room,
 // which keeps light from leaking through walls and floors.
@@ -172,11 +234,21 @@ vec3 lampLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
         open+=bright;
         kept+=bright*past;
         strength*=past;
+#ifdef OWN_SHADE
+        ownKnown=0.;
+        if(abs(float(i)+1.-ownLamp)<.5&&strength>.001){
+            strength*=ownShade(world,N,delta*inversesqrt(max(.0001,d2)));
+            ownKnown=ownShare;
+        }
+#endif
         float form=lampColor[i].w;
         sum+=lampColor[i].rgb*strength*(form>1.5&&rough<.6
             ?illuminateTube(N,v,delta,form>2.5?vec3(0.,0.,TUBE):vec3(TUBE,0.,0.),diffuse,f0,max(rough,.2))
             :illuminate(N,v,delta*inversesqrt(max(.0001,d2)),diffuse,f0,max(rough,.2)));
     }
+#ifdef OWN_SHADE
+    ownKnown=0.;
+#endif
     // The bounced light was computed with every lamp on. When some are dark, it
     // fades with them.
     // Eyes that look at a lit place do not get used to the dark next to it.
@@ -204,6 +276,9 @@ vec3 torchLight(vec3 world,vec3 N,vec3 v,vec3 diffuse,vec3 f0,float rough){
         float beam=smoothstep(1.,.35,r)*(.62+.38*smoothstep(.5,.1,r))+.10*smoothstep(.10,.0,abs(r-.72));
         float ease=1.-q.z/TORCH_REACH;
         beam*=ease*power/(1.+.07*q.z*q.z);   // focused, so it carries further than a lamp
+        // Right in front of it an eye would narrow its pupil. This one cannot, so whoever stands
+        // next to a guard gets less, or uniforms turn into white paper.
+        beam*=mix(.34,1.,smoothstep(.3,2.6,q.z));
         // Compare a little closer to the lamp, so that surfaces do not shade themselves.
         float depth=torchDepth(q.z*.988-.02);
         beam*=shadow2D(torchMap,vec3((s.x*.5+.5+float(i))/float(TORCHES),s.y*.5+.5,depth*.5+.5)).r;
@@ -299,7 +374,12 @@ vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,flo
         // A long arc has no small sharp reflection, on whatever it shines.
         float dull=max(rough,glareLine!=vec3(0.)?.5:.25);
         // Some of it comes back from all around.
-        if(fade>1e-4)direct+=glareColor*fade*(illuminate(N,v,to*inversesqrt(max(d2,.01)),diffuse,f0,dull)+diffuse*.07);
+        float free=1.;
+        // The arc shines along its whole length, and only a place near its far end has shadows.
+        // Around the hand there is light from all of the rest.
+        if(fade>1e-4&&glareSolid.x>0.&&glareOpen<.5)free=mix(glareShade(world,N),1.,.85*along);
+        // What the walls throw back also gets behind things.
+        if(fade>1e-4)direct+=glareColor*fade*(illuminate(N,v,to*inversesqrt(max(d2,.01)),diffuse,f0,dull)*free+diffuse*.07);
     }
     if(baked){
         // Light from the walls around, and from the sky as far as it is in view.
@@ -314,6 +394,10 @@ vec3 surfaceLight(vec3 world,vec3 N,vec3 v,vec4 base,float rough,float metal,flo
         sky=mix(sky,room.rgb*(.75+.5*r.y),shelter);
         ambient=mix(ambient,room.rgb*(1.+.25*N.y),shelter);
     }
+#ifdef OWN_SHADE
+    ambient*=ownNook;
+    sky*=ownNook;
+#endif
     vec3 envF=fresnel(f0,dot(N,v));
 #ifdef OWN_MIRROR
     sky*=1.-OWN_MIRROR;     // this shader has a real picture of it

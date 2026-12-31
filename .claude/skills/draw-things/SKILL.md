@@ -117,6 +117,20 @@ worked out from the place, photographs (`src/skins.rs`) give the grain, masks sa
 - The user likes how dark it is. After a change of light compare the mean brightness of about ten
   views with the old program: `magick A.jpg -colorspace Gray -format '%[fx:mean]' info:`.
 
+## Shadows
+
+- Lamps and fixed things: worked out at start-up (`src/bake.rs`). People and crates on their
+  surroundings: rods in `src/shades.rs`. A body on itself: `src/ownshade.rs`, a small picture from the
+  strongest lamp for each of the nearest six people and for the player.
+- Whatever is drawn with the shader of people or of the arms needs `OwnShades::wear` first: with
+  its owner, or with `None`. Otherwise it wears the shadow of the body drawn before it.
+- The light of `lamps::flash` gets hard shadows from `src/flashshade.rs`, on the same texture. LOW and
+  LIGHTNING / SOFT skip that, and there the flash has to look right without them.
+- New kinds of moving things that should stand in the way of a flash are added in `flashshade.rs`.
+- `dev/film` or two pictures of a walk show crawling stripes, a single picture does not.
+- How strongly indoor floors mirror is in `FILM_MOST` and the numbers around it in `hall.frag`: from which gloss on, and how
+  much more at a flat angle. Only what is in the picture can be mirrored (`src/echo.rs`).
+
 ## Things that glow
 
 `add` blending, colours above 1. A light that people see should also light the walls: one flash at

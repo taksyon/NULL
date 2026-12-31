@@ -995,13 +995,14 @@ mod tests {
         for _ in 0..(8. / DT) as usize {
             g.cloak = 9.;
             g.tick(DT, &[0; 512]);
+            // Afterwards a guard who searches may find him at his feet and shake him awake.
+            assert!(g.guards[HOUSE].sleep || g.guards[2].stun <= 0., "the one who was thrown sleeps on");
             assert!((g.guards[2].b.p - last).len() < 0.6);
             last = g.guards[2].b.p;
         }
         assert!(g.limp(2).is_none() && g.guards[2].up() && g.guards[2].stun <= 0.);
         assert_ne!(g.guards[2].mind, Mind::Routine);
         assert!((g.guards[2].b.p.1 - 200.).abs() < 0.05);
-        assert!(g.guards[HOUSE].sleep, "the one who was thrown sleeps on");
         // An Enforcer stays on his feet, a drone does not.
         for role in [Role::Enforcer, Role::Drone] {
             let mut g = stage();

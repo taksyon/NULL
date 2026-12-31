@@ -122,15 +122,17 @@ pub(super) fn suit(look: Look, joint: &[V]) -> Vec<Part> {
     parts
 }
 
-/// Colour of the lit shaft for each of the three bodies in the street, and for
-/// the two in suits.
-pub(super) const SHAFTS: [u32; 5] = [0x59e6ff, 0xff4f9a, 0xffb45a, 0xeaf2ff, 0xc9a2ff];
+/// Colour of the cloth for each of the three bodies in the street, and for the two in suits.
+const CLOTHS: [u32; 5] = [0x243a44, 0x46242f, 0x3d3324, 0x20242c, 0x2f2a3c];
+/// What comes back from the wet street and lights a face below an umbrella, very weakly.
+/// The shaft itself once was a lamp. In front of a face it looked like a mistake.
+pub(super) const BELOW: u32 = 0x565e68;
 
-/// What somebody without armour can carry: an umbrella with a glowing shaft. It
+/// What somebody without armour can carry: an umbrella with a steel shaft. It
 /// hangs on the weapon slot with the shaft along +Y and the hand at the origin,
 /// and actor.rs gives it no size while it is closed.
 pub(super) fn umbrella(kind: usize) -> Vec<Part> {
-    let glow = SHAFTS[kind % SHAFTS.len()];
+    let cloth = CLOTHS[kind % CLOTHS.len()];
     vec![Part::fixed(WEAPON, |b| {
         const TOP: f32 = 0.96;
         const RIBS: usize = 8;
@@ -138,7 +140,7 @@ pub(super) fn umbrella(kind: usize) -> Vec<Part> {
         const CURVE: [(f32, f32); 7] =
             [(0., 0.), (0.10, -0.012), (0.22, -0.045), (0.34, -0.100), (0.45, -0.175), (0.53, -0.255), (0.575, -0.325)];
         tube(b, Y * -0.10, Y * 0.07, 0.013, 0.011, INK, 10);
-        tube(b, Y * 0.07, Y * (TOP - 0.02), 0.0085, 0.0085, glow, 10);
+        tube(b, Y * 0.07, Y * (TOP - 0.02), 0.0065, 0.0065, 0x5b626b, 10);
         tube(b, Y * (TOP - 0.02), Y * (TOP + 0.05), 0.008, 0.003, INK, 8);
         // Cloth sags between the ribs, so the edge is a star with eight points.
         let steps = RIBS * 4;
@@ -157,15 +159,14 @@ pub(super) fn umbrella(kind: usize) -> Vec<Part> {
         for i in 0..CURVE.len() - 1 {
             for j in 0..steps {
                 for side in [1., -1.] {
-                    // The shaft lights the cloth from below, most near the top.
-                    // Alpha tells actor.frag how much of its own light there is.
                     let mut corners = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)];
                     if side < 0. {
                         corners.reverse();
                     }
                     for (i, j) in corners {
-                        let light = (1. - i as f32 / 6.).powf(1.4) * if side > 0. { 0.10 } else { 0.42 } + 0.02;
-                        b.color(if side > 0. { 0x20242c } else { glow }, 1. - light * 0.5);
+                        // Street lamps shine through a little, or the inside would be a black
+                        // hole. Alpha tells actor.frag that this is thin cloth.
+                        b.color(cloth, if side > 0. { 0.97 } else { 0.90 });
                         super::mesh::emit(b, at(i, j) + Y * (side * 0.0015), normal(i, j) * side);
                     }
                 }

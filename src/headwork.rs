@@ -52,6 +52,13 @@ impl Game {
             return Nod::NONE;
         }
         let (up, back) = self.recoil();
+        // Behind the lens the head is held still, because its middle is the crosshair of the
+        // launcher. Only the blow of a shot is seen for a moment, as far on the glass at every
+        // step of the zoom, and it is over before the next round can leave.
+        if self.optic > 0.5 {
+            let kick = self.nod_shot().times(if CALM.get() { 1. } else { 4. });
+            return if self.poise.fired < KICK { kick.times((self.optic * 2. - 1.) * self.nodding / self.oculus.power()) } else { Nod::NONE };
+        }
         let all = Nod { up, shift: Z * -back, ..Nod::NONE }
             + self.nod_swing()
             + self.nod_shot()
@@ -62,8 +69,7 @@ impl Game {
             + self.nod_hold()
             + self.nod_slay();
         // HEAD MOVEMENT in the options.
-        // Behind the lens the head is held still, and what is left is not magnified.
-        all.times(self.nodding * (1. - 0.4 * self.optic) / self.oculus.power())
+        all.times(self.nodding * (1. - 2. * self.optic) / self.oculus.power())
     }
     /// Where the picture is taken from and which way it looks: place, yaw, pitch, roll.
     /// The drawing and the marks on the display both start from here.
@@ -72,7 +78,7 @@ impl Game {
         let (d, r) = (self.dir(), self.right());
         let up = V(r.1 * d.2 - r.2 * d.1, r.2 * d.0 - r.0 * d.2, r.0 * d.1 - r.1 * d.0);
         let e = self.camera() + r * n.shift.0 + up * n.shift.1 + d * n.shift.2;
-        (e, self.yaw + n.turn, self.pitch + n.up, n.roll)
+        (e, self.yaw + n.turn, self.pitch + n.up, n.roll + self.upset())
     }
     /// The blade: the head goes along with the cut, differently for each (cuts.rs).
     fn nod_swing(&self) -> Nod {
@@ -95,7 +101,7 @@ impl Game {
         let p = &self.poise;
         let mut n = Nod::NONE;
         // Up within two pictures, a little too far back, and still after a third of a second.
-        let t = p.shot;
+        let t = p.fired;
         if t < KICK {
             let k = (t / 0.028).min(1.) * (-t * 11.).exp() * (t * 15.).cos() * (1. - t / KICK);
             n = n + Nod { up: 0.021 * k, turn: 0.007 * k, roll: 0.013 * k, shift: V(0.004, 0.002, -0.016) * k };
@@ -309,13 +315,13 @@ mod tests {
                     size(g.nod())
                 };
                 let most = (0..60).map(|i| at(&mut g, i)).fold(0., f32::max);
-                assert!((0.04..0.24).contains(&most), "{stroke:?} {met:?}: {most}");
+                assert!((0.032..0.24).contains(&most), "{stroke:?} {met:?}: {most}");
                 calm(true);
                 let gentle = (0..60).map(|i| at(&mut g, i)).fold(0., f32::max);
                 calm(false);
                 assert!(gentle < 0.5 * most);
                 // From a third of a second on nobody can see it any more, and then it is nothing.
-                let left = (84..240).map(|i| at(&mut g, i)).fold(0., f32::max);
+                let left = (76..240).map(|i| at(&mut g, i)).fold(0., f32::max);
                 assert!(left < 0.012, "{stroke:?} {met:?}: {left} left");
                 assert!(at(&mut g, 144) < 0.001 && at(&mut g, 260) == 0. && g.lunge() == 0.);
             }

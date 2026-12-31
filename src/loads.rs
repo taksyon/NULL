@@ -542,7 +542,7 @@ mod tests {
                 assert!(i == s.block || !b.overlaps(me), "{:?} touches {b:?}", rig.what);
             }
             // The cable goes through nothing on its way up.
-            let up = wall(&l.w, V(rig.hook.0, me.p.1 + rig.half.1 + 0.01, rig.hook.2), Y);
+            let up = wall(l.built(), V(rig.hook.0, me.p.1 + rig.half.1 + 0.01, rig.hook.2), Y);
             assert!(up > rig.long - 0.1, "{:?}: only {up} m of cable are free", rig.what);
             // Whoever walks below fits, and somebody does walk below.
             let floor = wall(&l.w, me.p - Y * (rig.half.1 + 0.02), Y * -1.);

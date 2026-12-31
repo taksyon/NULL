@@ -5,7 +5,8 @@
 //!
 //! The order in `draw`, for whoever wants to add something:
 //!
-//! 1. Shadow maps: moon (light.rs), flashlights (beams.rs), then the road's mirror picture
+//! 1. Shadow maps: moon (light.rs), flashlights (beams.rs), bodies on themselves (ownshade.rs)
+//!    and the flash of the moment (flashshade.rs), then the road's mirror picture
 //!    (puddle.rs) and the nearest mirror (looking_glass.rs).
 //! 2. The world: walls (hall.rs), street, props, litter, blood, city, sky, neon signs.
 //! 3. Things, marks and rats, contact shadows, then people and the player's own body.
@@ -40,6 +41,10 @@ mod launcher;
 mod geometry;
 #[path = "fittings.rs"]
 mod fittings;
+// Searches for places where the eyes are inside of what is drawn.
+#[cfg(test)]
+#[path = "blindspots.rs"]
+mod blindspots;
 // The ducts of airways.rs.
 #[path = "sheetmetal.rs"]
 mod sheetmetal;
@@ -86,6 +91,10 @@ mod storeys;
 mod lamps;
 #[path = "shades.rs"]
 mod shades;
+#[path = "ownshade.rs"]
+mod ownshade;
+#[path = "flashshade.rs"]
+mod flashshade;
 // Where boots and crates touch the floor.
 #[path = "contact.rs"]
 mod contact;
@@ -387,6 +396,7 @@ fn lit(fragment: &str) -> String {
         .replace("// CITY_AIR", include_str!("cityair.glsl"))
         .replace("// LED_WALL", include_str!("ledwall.glsl"))
         .replace("// SHARED_TORCH", include_str!("torch.glsl"))
+        .replace("// SHARED_OWN", include_str!("ownshade.glsl"))
         .replace("// SHARED_SHADES", include_str!("shades.glsl"))
         .replace("// SHARED_VEIL", include_str!("veil.glsl"))
         .replace("// SHARED_LAMPGLASS", include_str!("lampglass.glsl"))
@@ -640,6 +650,8 @@ struct Targets {
     /// The average of the last pictures, for calm edges.
     steady: steady::Steady,
     beams: beams::Beams,
+    /// Shadows of arms on chests, chins on necks.
+    own: ownshade::OwnShades,
     /// What the wet streets mirror.
     puddle: puddle::Puddle,
     /// The mirror in view.
@@ -760,7 +772,7 @@ impl Scene {
 fn press(g: &mut Game, code: i32, live: bool) {
     match code {
         keys::FIRE | keys::AIM | keys::BLOCK | keys::BLOCK_TOO if !live || g.remote.is_some() || g.at_play() => {}
-        keys::FIRE => g.attack(false),
+        keys::FIRE => g.fire(),
         keys::AIM => g.aim = true,
         keys::BLOCK | keys::BLOCK_TOO => g.guard_up(true),
         _ => g.key(code),
@@ -1051,6 +1063,15 @@ unsafe fn draw(
     meter::mark("flashlights");
     // Flashlights: draw their shadow maps, then tell everyone who shades surfaces.
     targets.beams.prepare(g, &camera, &mut targets.effects, scene.legacy);
+    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none() && g.cabinet.lean < 0.6;
+    // Without the files of the arms, simple hands appear.
+    let armed = hands && g.optic < 0.97 && scene.people.is_some() && own.is_some_and(|c| c.has_arms());
+    if post != 0 {
+        meter::mark("own shadows");
+        let solid = !g.veil.any();
+        let bodies = ownshade::Bodies { actors: &targets.actors, figure: &mut targets.figure, arms: armed && solid, body: itself && seen && solid, gone: !solid };
+        targets.own.prepare(bodies, scene, g, &camera, &mut targets.effects, single);
+    }
     let lit = [scene.hall.program(), scene.litter.program, scene.splatter.program, scene.panes.program, scene.paving.program];
     for program in [Some(id), Some(model)]
         .into_iter()
@@ -1163,7 +1184,7 @@ unsafe fn draw(
     meter::mark("props");
     props::draw(scene.props.as_ref(), g, &camera);
     meter::mark("litter");
-    scene.litter.draw(g, &camera);
+    scene.litter.draw(g, &camera, &mut targets.effects, scene.legacy);
     scene.garage.draw(g, &camera, &scene.litter, post != 0);
     meter::mark("blood");
     scene.splatter.draw(g, &camera, post == 0);
@@ -1310,9 +1331,11 @@ unsafe fn draw(
                 targets.steady.tag(post != 0);
                 cast.number(targets.steady.number(i));
                 cast.wounded(if splatter::shown() { a.wound } else { [0.; 4] });
+                targets.own.wear(cast.program(), Some(ownshade::Who::Actor(i)));
                 cast.draw(a.look, &a.motion, a.p, a.facing, e, false);
             }
         }
+        targets.own.wear(cast.program(), None);
         cast.wounded([0.; 4]);
         if itself && !late {
             targets.steady.tag(post != 0);
@@ -1350,9 +1373,6 @@ unsafe fn draw(
     }
     // The electric arc and its sparks. In first person the part near the eye is drawn with
     // the hands. `slim` is their lens.
-    let hands = !g.third && !g.menu && !targets.photo && g.remote.is_none() && g.piano.lean < piano::HANDS && g.cabinet.lean < 0.6;
-    // Without the files of the arms, simple hands appear.
-    let armed = hands && g.optic < 0.97 && scene.people.is_some() && own.is_some_and(|c| c.has_arms());
     let slim = SLOPE as f32 * 100. / view.settings.hands.max(1) as f32;
     let burning = g.round == ARC && g.held.is_none() || g.grapple.out() || g.arc.on > 0. || !g.glints.is_empty()
         || g.burns.iter().any(|b| b.hot > 0.03) || g.charged.iter().any(|t| *t > 0.);
@@ -1373,11 +1393,15 @@ unsafe fn draw(
         fast(targets, scene, g, &frame, reach.as_ref());
     }
     glDisable(3042);
+    // Seen from outside it belongs to the world, so before the depth starts anew for the arms.
+    if g.third && post == 0 && g.wields() {
+        smear(targets, scene, g, &frame, true);
+    }
     meter::mark("hands");
     // Hands on a victim have to go behind and into them, so for a drop assassination
     // the arms share the depth and, little by little, the lens of the world.
     // The same for hands on a rung or a ledge, or around a throat.
-    let clasp = if targets.photo { 0. } else { g.clasp().max(g.slaughter()).max(g.on_the_wall()).max((g.poise.grab - 0.02) / 0.98) };
+    let clasp = if targets.photo { 0. } else { g.clasp().max(g.slaughter()).max(g.on_the_wall()).max((g.piano.lean > piano::HANDS) as u8 as f32).max((g.poise.grab - 0.02) / 0.98) };
     if clasp > 0. {
     } else if post != 0 {
         targets.passes.hands();
@@ -1408,7 +1432,8 @@ unsafe fn draw(
         glRotatef(yaw.to_degrees(), 0., 1., 0.);
         glTranslatef(-e.0, -e.1 - g.sunk(), -e.2);
     };
-    if hands && !armed && g.optic < 0.97 {
+    // The simple ones cannot play.
+    if hands && !armed && g.optic < 0.97 && g.piano.lean < piano::HANDS {
         simple_hands(scene, g, &here);
     }
     if armed && !late {
@@ -1443,6 +1468,9 @@ unsafe fn draw(
         scene.rain.draw(g, &camera, large.1, false);
         leaks(g, e, view);
         fast(targets, scene, g, &frame, reach.as_ref());
+        if g.third && g.wields() {
+            smear(targets, scene, g, &frame, true);
+        }
         if armed {
             if clasp <= 0. {
                 targets.passes.hands();
@@ -1541,7 +1569,9 @@ unsafe fn own_body(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     targets.veil.lift(part, &f.camera, &targets.figure.rods(), targets.figure.fists(), f.size.0, f.size.1);
     slots.set(g, &light);
     if f.seen {
+        targets.own.wear(cast.program(), Some(ownshade::Who::Player));
         cast.draw_player(&targets.figure, eye, false);
+        targets.own.wear(cast.program(), None);
         scene.metal.set(g, &light);
         if let Some(b) = g.grasped() {
             scene.trinkets.in_hand(b, &targets.figure.hand);
@@ -1572,8 +1602,11 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
     }
     targets.veil.lift(hologram::Part::Arms(f.clasp > 0.), camera, &[], targets.figure.hands(), f.size.0, f.size.1);
     slots.set(g, here);
+    targets.own.wear(cast.program(), Some(ownshade::Who::Player));
     cast.draw_arms(g, &mut targets.figure, camera.eye);
+    targets.own.wear(cast.program(), None);
     scene.metal.set(g, here);
+    targets.own.wear(scene.metal.program(), Some(ownshade::Who::Player));
     if let Some(b) = g.grasped() {
         scene.trinkets.in_hand(b, &targets.figure.blade);
         scene.metal.set(g, here);
@@ -1599,6 +1632,8 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
     scene.vector.draw(g, down, &mut targets.effects, scene.legacy, f.calm);
     scene.tether.seated(g, &mut targets.effects, scene.legacy);
     glPopMatrix();
+    targets.own.wear(scene.metal.program(), None);
+    glUseProgram(scene.metal.program());
     targets.veil.lay();
 }
 /// What glows and never stays the same: flames, shots, sparks and the place where a
@@ -1620,6 +1655,7 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
         glMultMatrixf(targets.figure.launcher.as_ptr());
         scene.metal.set(g, &lamps::at(g, g.b.p + Y * 1.1));
         scene.vector.heat(g, &mut targets.effects, scene.legacy, f.calm);
+        blaze_of_a_shot(scene, g, f);
         glPopMatrix();
     }
     scene.tether.marks(g, camera, &mut targets.effects);
@@ -1640,6 +1676,16 @@ unsafe fn fast(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, reach:
         scene.marker.draw(&mut targets.effects, scene, g, r, f, behind);
     }
 }
+/// The smear behind the edge of a cut, in front of the player's own eyes or seen from outside.
+unsafe fn smear(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, outside: bool) {
+    // The smear behind the edge reflects as much light as falls on the player. The
+    // blade of a hologram leaves hardly any.
+    let light = V(0.62, 0.80, 1.) * ((0.16 + 0.60 * g.light) * (1. - 0.85 * g.veil.gone()) * if f.calm { 0.5 } else { 1. });
+    // Steel that comes out of somebody drags red threads.
+    let red = if splatter::shown() { g.poise.cuts.red(g.poise.swing) * 0.6 } else { 0. };
+    let light = V(light.0, light.1 * (1. - red), light.2 * (1. - red));
+    scene.streak.draw(&mut targets.effects, scene.legacy, if outside { &targets.figure.wake } else { &targets.figure.streak }, light, f.plain, f.calm);
+}
 /// What burns and flashes at the player's own hands: a bottle, the hot parts of the
 /// launcher, the beginning of the electric arc and the flash of a shot. The last one is
 /// over after three or four pictures. It is smaller when there is no glow around it, and
@@ -1650,13 +1696,7 @@ unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
         scene.hall.wick(g, camera, pickups::rag(&targets.figure.blade), &mut targets.effects);
     }
     if g.wields() {
-        // The smear behind the edge reflects as much light as falls on the player. The
-        // blade of a hologram leaves hardly any.
-        let light = V(0.62, 0.80, 1.) * ((0.16 + 0.60 * g.light) * (1. - 0.85 * g.veil.gone()) * if f.calm { 0.5 } else { 1. });
-        // Steel that comes out of somebody drags red threads.
-        let red = if splatter::shown() { g.poise.cuts.red(g.poise.swing) * 0.6 } else { 0. };
-        let light = V(light.0, light.1 * (1. - red), light.2 * (1. - red));
-        scene.streak.draw(&mut targets.effects, scene.legacy, &targets.figure.streak, light, f.plain);
+        smear(targets, scene, g, f, false);
     }
     if f.arc.is_some() {
         let lens = (f.lens * f.size.0 as f32 / f.size.1 as f32, f.lens);
@@ -1668,12 +1708,17 @@ unsafe fn muzzle(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame) {
     scene.metal.set(g, &lamps::at(g, camera.eye));
     glMultMatrixf(targets.figure.launcher.as_ptr());
     scene.vector.heat(g, &mut targets.effects, scene.legacy, f.calm);
-    let burn = 1. - g.poise.shot / 0.055;
+    blaze_of_a_shot(scene, g, f);
+}
+/// The flash at the mouth of the launcher, whoever looks at it. It is added to the picture, at
+/// the place of the launcher that is set.
+unsafe fn blaze_of_a_shot(scene: &Scene, g: &Game, f: &Frame) {
+    let burn = 1. - g.poise.fired / 0.055;
     if burn > 0. {
         glEnable(3042);
         glBlendFunc(1, 1);
         glDepthMask(0);
-        scene.vector.flash((0.45 + 0.75 * burn) * if f.calm || f.plain { 0.5 } else { 1. });
+        scene.vector.flash((0.7 + 1.5 * burn) * if f.calm || f.plain { 0.5 } else { 1. });
         glDepthMask(1);
         glBlendFunc(770, 771);
         glDisable(3042);
@@ -2156,6 +2201,7 @@ pub fn run() {
         }
         let mut targets = Targets::default();
         let mut title: Option<title::Title> = None;
+        let mut between = Between::default();
         let mut remainder = 0.;
         let mut last = Instant::now();
         let mut view = View { settings: Settings::load(), ..View::default() };
@@ -2300,7 +2346,7 @@ pub fn run() {
                     1026 => {
                         view.button(&mut g, bytes[16] as i32, false, locked)
                     }
-                    // Wheel: next or previous round, or the lens in the mask while USE is down.
+                    // Wheel: next or previous round, or the lens in the mask while SPRINT is down.
                     1027 if locked => g.wheel(int(20).signum()),
                     769 => {
                         g.lift_finger(int(16));
@@ -2338,9 +2384,10 @@ pub fn run() {
             g.boom.length = view.settings.distance;
             let now = Instant::now();
             if active {
-                g.advance(&mut remainder, (now - last).as_secs_f64(), &keys);
+                between.advance(&mut g, &mut remainder, (now - last).as_secs_f64(), &keys);
             } else {
                 remainder = 0.;
+                between.forget();
                 if g.hp <= 0. && !g.menu {
                     g.collapse((now - last).as_secs_f32().min(0.05));
                 }
@@ -2483,7 +2530,10 @@ pub fn run() {
                 targets = Targets::default();
             }
             view.pace.begin(win, &view.settings, post != 0);
+            // The time since the last step shows as well, or fast displays stutter.
+            between.show(&mut g, (remainder / game::STEP) as f32);
             draw(&mut targets, &g, &view, w, h, id, post, model, &scene);
+            between.hide(&mut g);
             view.pace.end();
             if preview {
                 assert_eq!(glGetError(), 0, "GL capture error");

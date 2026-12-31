@@ -155,7 +155,7 @@ impl Downpour {
         glUseProgram(self.program);
         let find = |name: &[u8]| glGetUniformLocation(self.program, name.as_ptr());
         glUniform3f(find(b"eye\0"), eye.0, eye.1, eye.2);
-        glUniform3f(find(b"weather\0"), g.clock, 0., 0.);
+        glUniform3f(find(b"weather\0"), g.clock, closer::power(), 0.);
         glUniform3f(find(b"right\0"), right.0, right.1, right.2);
         glUniform3f(find(b"up\0"), up.0, up.1, up.2);
         glUniform3f(find(b"quality\0"), !plain as u8 as f32, 0., 0.);

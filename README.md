@@ -11,9 +11,9 @@ Director Elias Voss sold the district's memories. Get into his tower, stop him, 
 | ![People living in the closed Meridian station](screenshots/hero-station.jpg) People living in the closed Meridian station | ![The gates in the lobby of the tower](screenshots/hero-lobby.jpg) The lobby of the tower |
 | ![A laboratory with a memory chair](screenshots/hero-laboratory.jpg) Where memories are taken out | ![Director Voss in his study](screenshots/hero-study.jpg) Director Voss in his study |
 
-All seven are straight from the engine, without the display. And this is some of what the eighth playtest build adds:
+All seven are straight from the engine, without the display. And this is some of what the ninth playtest build adds:
 
-![A cut that crosses the whole picture, both hands at rest, guards striking, on patrol and firing, and five people who each walk in their own way](screenshots/playtest-8.jpg)
+![Two swift cuts, a shot from the wrist, rolling over with a guard after a fall, the lens as a scope, the director at his shelf and at his desk, and people mirrored in the floor of the lobby](screenshots/playtest-9.jpg)
 
 ## Play
 
@@ -37,7 +37,7 @@ The first start of a build works out the light of the city and keeps it in `~/.c
 
     ./get-assets.sh
 
-The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-6) that belongs to this version (677 MB), checks them and unpacks them into `assets/packed` (1.7 GB). Once is enough. After an update run it again: it only downloads when something has changed.
+The models and textures are too big for git. This fetches them from the [release](https://github.com/taksyon/NULL/releases/tag/playtest-9) that belongs to this version (678 MB), checks them and unpacks them into `assets/packed` (1.7 GB). Once is enough. After an update run it again: it only downloads when something has changed.
 
 Without these files the game builds, starts in a plain look and says so. [assets/README.md](assets/README.md) explains how they are made from free sources.
 
@@ -53,14 +53,14 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | C | Crouch, and again to stand. While sprinting: slide |
 | Ctrl | Crouch for as long as you hold it |
 | Q, E | Lean left, right |
-| F | Use, take, carry. What picks up or opens happens at the press, everything else when the key comes up |
-| F held, and the wheel | Look closer through the lens in the mask, up to eight times |
-| X | Blade. Close behind somebody who suspects nothing: an assassination, in one of six ways |
+| F | Use, take, carry |
+| Shift held, and the wheel | Look closer through the lens in the mask, up to eight times. You walk while it is open, and its middle is the crosshair: rounds land where it points. The glass darkens for an explosion. Letting go of Shift folds it |
+| X | Blade. Keep a steady beat of three a second, and six cuts in six directions flow into each other. Pressed during a shot, it follows at once. Close behind somebody who suspects nothing: an assassination, in one of six ways |
 | G | Subdue from behind |
 | X or G near an edge | Drop onto somebody below, or pull somebody down from above |
-| X or G at any moment of a fall | Land on whoever can be reached. If there is nobody, X ends the fall with a cut along the ground |
-| Left mouse | Fire. Hold it for the ARC. While you carry somebody: hold, then let go to throw them |
-| R or wheel | Change round |
+| X or G at any moment of a fall | Land on whoever can be reached. From more than 3 m up, G rolls over with them, which takes a second and a half. If there is nobody, X ends the fall with a cut along the ground |
+| Left mouse | Fire: the fist goes out at the target and the round leaves as it closes, a fifteenth of a second later, or at once through the lens. Hold it for the ARC. While you carry somebody: hold, then let go to throw them |
+| R or wheel | Change round. While Shift is held the wheel belongs to the lens |
 | Middle mouse or Alt | Block. Tap to parry |
 | Right mouse | Hold to aim Glitch, release to go. A chevron shows a ledge you will climb |
 | Tab, J | Upgrades, objectives |
@@ -101,7 +101,7 @@ A shot past everything is not lost. The claw falls, and takes hold of the first 
 
 **The grand piano** in Voss's living room
 
-F sits down, F or Esc stands up. The lowest row of letters and the one with Q are the white keys, the rows above them the black ones, by position on any keyboard. Space is the pedal, the wheel changes the octave, up and down how hard you strike. People hear it.
+F sits down, F or Esc stands up. The lowest row of letters and the one with Q are the white keys, the rows above them the black ones, by position on any keyboard. Space is the pedal, the wheel changes the octave, up and down how hard you strike. Your own hands play: the lower rows are the left one, the upper rows the right one. People hear it.
 
 **Radios**, fourteen of them, from the noodle kitchen to the terrace of the penthouse
 
@@ -133,7 +133,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - Ducts, beams, cable trays, pallet racks and hanging loads. The lamps hang below them, so whoever sits up there is in the dark.
 - Pipes, cable bundles, ladders and chains with bright steps of bare steel. Walk against one to climb it. Jump against a steel rope from below to ride down on it.
 - The ventilation. Two shafts connect the storeys, crawl ducts lead through walls. Openings have a worn, bright edge.
-- Dropping onto somebody from up there, with X to kill or G to knock out. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
+- Dropping onto somebody from up there, with X to kill or G to knock out. From high up the quiet way is the slower one: you tackle them, roll over together, push them off and get up, and until then anybody can see and shoot you. Early or late, the fall bends towards whoever is under the crosshair. A second person right beside the first gets a spike.
 - Throwing a body off a roof, over a railing, through a pane, down the stairs or at a guard, who goes down with it for a few seconds. Somebody who sleeps survives a fall of one storey, not of two.
 - Girders under ceilings and the beams of the glass front. Glitch onto one and you stand on it, not behind it.
 - Four heavy loads on cables. Cut the cable with the blade or a spike, or take the power from the magnet, and it lands on whoever is below. Impulse makes them swing, and you can ride them.
@@ -142,6 +142,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 **People**
 
 - Reading a guard from afar. On patrol the weapon hangs low and swings with the steps. Suspicious, it comes up and the head leads. On the search they go bent, and in a fight the stock is at the cheek.
+- Listening to guards in a fight. From two on they share the work and say so a moment before: one keeps the place under aim where he saw you last, one comes round by another way, one goes to the door you would leave by. Leave that place unseen and they surround nothing. When one falls the others sort themselves anew, and the last one backs off and calls for help.
 - The card between the candles in front of the tower. With it you are a customer, as long as you walk and stay out of staff areas.
 - Standing in a crowd while nobody is looking for you.
 - Hijacking a camera. One that Ghostwire can reach from where you stand has a faint cyan halo around its lens, the one it would take right now a brighter one. Until the hijack runs out it shows you everybody it sees, through walls. A second Ghostwire opens its picture.
@@ -160,7 +161,7 @@ Only finding Voss, dealing with him and reaching the east landing pad are requir
 - The ARC, last tool of the launcher. It has a battery instead of rounds. People faint after a moment and die if you go on. Cameras, drones, breakers and the locks of staff doors burn out. Glass stops it.
 - SHOCK rounds or the ARC and water, also under a sprinkler. A bottle held into a flame.
 - Lamps. The LIGHT bar shows how visible you are, thunder hides loud noises. The red lamps on helmets are plain close by and nearly gone from fifteen metres on: from afar a guard is a shape in the dark.
-- Guards who search. They comb the rafters with their flashlights, take turns when there are two of them, and wonder about broken panes, grilles and lamps.
+- Guards who search. They comb the rafters with their flashlights, take turns when there are two of them, wake a sleeping colleague while the other keeps watch, notice when somebody no longer answers, and wonder about broken panes, grilles and lamps.
 - The sheet of music on the piano, and THE LAST PIANO on 93.4.
 - Glitch itself. Jump many times in a row and it begins to notice you. Rest calms it.
 - Blood. Killing leaves marks on walls and floors, putting people to sleep does not. Rain washes it off. BLOOD in the options hides it.
@@ -191,6 +192,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/westfront.rs`, `src/eastfront.rs`, `src/midfront.rs` | The same places in detail |
 | `src/backrooms.rs`, `src/clutter.rs` | Furniture, and what lies around |
 | `src/ai.rs`, `src/vigil.rs`, `src/nav.rs`, `src/crowd.rs` | What characters notice, decide and how they walk |
+| `src/teamwork.rs` | How guards share out a fight and a search, and what they call to each other |
 | `src/hunter.rs`, `src/protector.rs` | The two special opponents |
 | `src/abilities.rs`, `src/glitch.rs`, `src/combat.rs` | Powers and fights |
 | `src/pounce.rs`, `src/plunge.rs`, `src/finisher.rs` | Drop assassinations: from an edge, out of a fall, and the scene that follows |
@@ -206,8 +208,9 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/scan.rs`, `src/sights.rs`, `src/feed.rs` | What hijacked cameras show you |
 | `src/pipes.rs`, `src/lines.rs`, `src/airways.rs` | Climbing, steel ropes and the ventilation |
 | `src/holds.rs`, `src/grasp.rs` | Which rung or edge each hand is on, and how the arm gets there |
-| `src/cuts.rs`, `src/headwork.rs`, `src/streak.rs`, `src/reel.rs` | The five cuts of the blade, how they throw the view, the smear behind them, and how a blow throws somebody |
+| `src/cuts.rs`, `src/headwork.rs`, `src/streak.rs`, `src/reel.rs` | The six cuts of the blade and the thrust, how they throw the view, the smear behind them, and how a blow throws somebody |
 | `src/tread.rs`, `src/gaits.rs` | How everybody walks: a manner for each person, and feet that stay where they land |
+| `src/footwork.rs` | How calm people set off, stop and turn round: what recorded people did with their feet |
 | `src/drill.rs`, `src/bearing.rs` | How guards carry themselves and their weapons, on patrol and in a fight |
 | `src/world.rs`, `src/latch.rs` | Power grid, doors and devices, and why nobody can be locked in |
 | `src/grapple.rs`, `src/stray.rs`, `src/claw.rs`, `src/tether.rs`, `src/towed.rs` | The grapple: its rules, what becomes of a miss, its claw, its line, and what comes along on it |
@@ -222,6 +225,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/fittings.rs`, `src/outfit.rs`, `src/rigging.rs` | Turn boxes into desks, racks, stairs and cranes |
 | `src/rooms/` | Every storey of the tower and below it: `plan_*.rs` says what stands where, `look_*.rs` what it looks like |
 | `src/glazing.rs`, `src/panes.rs`, `src/shards.rs`, `src/splinters.rs` | Glass: which kind stands where, how it looks, how it breaks, and what lies on the floor afterwards |
+| `src/pounce.rs`, `src/finisher.rs`, `src/tackle.rs` | Dropping onto somebody, and what that looks like with the blade and with bare hands |
 | `src/gore.rs`, `src/arteries.rs` | A drop kill through the player's own eyes, and where blood flies |
 | `src/skins.rs`, `src/surfaces.glsl`, `src/traces.rs` | Photographed floors and walls, the dirt on them, and where feet and hands have worn them |
 | `src/squad.rs`, `src/machines.rs`, `src/habit.rs` | Guards and machines as models, and what people do while they do nothing |
@@ -230,6 +234,8 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/loading.rs` | From the start of the program to its first picture |
 | `src/bake.rs` | Shadows and bounced light, computed at start-up |
 | `src/shades.rs`, `src/shades.glsl`, `src/contact.rs` | Shadows of people and moving things in lamp light, and under their feet |
+| `src/ownshade.rs`, `src/ownshade.glsl` | Shadows that people and the player's arms throw on themselves |
+| `src/flashshade.rs` | Shadows in the light of shots, the ARC, explosions and fires |
 | `src/echo.rs`, `src/echo.glsl` | Reflections on floors and polished walls |
 | `src/hall.rs`, `src/post.rs` | Drawing the tower, glow and smooth edges |
 | `src/hidden.rs`, `src/meter.rs` | Leaves out walls nobody sees, and a stopwatch for the parts of a picture |
@@ -239,6 +245,7 @@ Rust without any crates. SDL2 opens the window and OpenGL draws. Every file star
 | `src/hero.rs`, `src/poise.rs`, `src/ownbody.rs`, `src/arsenal.rs` | The player's body, coat, arms and weapons |
 | `src/arms.rs`, `src/arm_left.rs`, `src/arm_right.rs`, `src/arm_climb.rs` | The arms in front of the camera, five fingers each. One file per job |
 | `src/lefthand.rs`, `src/righthand.rs`, `src/shove.rs`, `src/heft.rs` | What each hand is busy with, and the gestures of Impulse and of a throw |
+| `src/trigger.rs` | FIRE, from the press of the key to the moment the fist closes and the round leaves |
 | `src/launcher.rs`, `src/sleeve.rs` | The wrist launcher with its moving parts and lights, and the arm it is bent to |
 | `src/headlock.rs`, `src/duet.rs` | The hold around a throat, and films of both hands together |
 | `src/audio.rs`, `src/listen.rs` | Mixer, reverb, music, and what is audible where |
@@ -253,7 +260,7 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 | --- | --- |
 | `dev/peek rope`, `dev/peek -w rope`, `dev/peek -i pipes` | Shows one function, finds places, explains a file. [docs/agents/MAP.md](docs/agents/MAP.md) lists all files |
 | `dev/check`, `dev/build` | Finds mistakes in 10 seconds, builds in 30 |
-| `dev/test` | 836 tests, among them whole missions with real key presses. 29 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 57 are skipped |
+| `dev/test` | 904 tests, among them whole missions with real key presses. 37 more are switched off: hours of random play, demos and measurements. Without `assets/packed` 69 are skipped |
 | `dev/start` | Opens the game as a player does, without a window: loading, title, new game, save, load |
 | `dev/play "alone, guard 2, X, wait 1"` | Plays the game by script and tells what happens. `film .05 12` in the script takes pictures |
 | `dev/shot spawn`, `dev/shot at=0,1.6,19,0,2,-30` | Photographs a prepared view or any place |
@@ -272,8 +279,8 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 
 - One mission. Collision uses upright boxes, so crates do not tumble.
 - The street is held up by the processor, at about five milliseconds a picture on a fast one. Fewer pixels help little there.
-- During a cut the left hand leaves the picture for a moment.
-- A cut hits when the key is pressed, a few pictures before the blade is seen to arrive.
+- During a low cut to the left the left hand nearly leaves the picture, to make room.
+- A cut hits when the key is pressed, three pictures before the blade is seen to arrive. The body and the blood wait for the blade, the message on the display does not.
 - A foot still slides by one or two centimetres now and then, mostly when somebody stops.
 - The sign for a falling claw is wrong now and then: once in a hundred misses in a test.
 - On a roof nobody can reach, a loud radio plays on. After six tries the guards have got used to it.
@@ -282,9 +289,9 @@ The scripts in `dev/` run from anywhere and find the compiler themselves. Each e
 - Looking straight down with a wide field of view shows two pale strips of the hood.
 - LOW has a simpler Glitch, no bent space around Impulse, and its thin lines still flicker while you move.
 - A thrown body lands where the ring is and then slides on a little.
-- Up to eight moving bodies cast shadows on one piece of scenery. Bodies do not shade themselves, and turrets and doors cast none.
+- Up to eight moving bodies cast shadows on one piece of scenery. People shade themselves only within thirteen metres and from the one lamp that lights them most. Turrets and doors cast shadows only in a flash.
 - Floors show an approximate reflection. Only the wet street and the nearest mirror have a real one.
-- Explosions and muzzle flashes light up a room, but cast no shadows, and only one at a time.
+- Only one explosion or muzzle flash at a time lights up a room. Its shadows leave out most small things, and with LOW or LIGHTNING / SOFT there are none.
 - Voices are synthetic. They were checked by speech recognition, not by ear.
 
 ## Credits

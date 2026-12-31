@@ -26,6 +26,8 @@ pub mod penthouse;
 pub mod under;
 #[path = "gear.rs"]
 pub mod gear;
+#[path = "soffits.rs"]
+pub mod soffits;
 
 /// Solid things and lamps.
 pub fn change(l: &mut Level) {

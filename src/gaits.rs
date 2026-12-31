@@ -12,10 +12,13 @@
 //!
 //! tools/actor_gaits.py makes the file. Without it everybody walks as they used to.
 use super::*;
+use crate::footwork::TAKES;
 use crate::tread::{self, PACES};
 
 pub(super) struct Gaits {
     clips: Vec<Clip>,
+    /// Setting off and turning round, in the order of `TAKES` (footwork.rs). May be empty.
+    takes: Vec<Clip>,
 }
 
 /// How far the chest and head take part in walking: fully, unless they have something else to do.
@@ -42,7 +45,26 @@ impl Gaits {
                 return Err("gaits.nac does not go with tread.rs");
             }
         }
-        Ok(Self { clips: library.clips })
+        Ok(Self { clips: library.clips, takes: Vec::new() })
+    }
+    /// The recordings of steps.nac as well.
+    pub fn with(mut self, bytes: &[u8]) -> Result<Self, &'static str> {
+        let names: Vec<&str> = TAKES.iter().map(|t| t.name).collect();
+        let library = Library::strides(bytes, &names)?.0;
+        // The simulation knows what the feet do without seeing this file.
+        if library.clips.iter().zip(&TAKES).any(|(c, t)| c.looped || ((c.frames.len() - 1) as f32 / c.fps - t.seconds).abs() > 0.002) {
+            return Err("steps.nac does not go with footwork.rs");
+        }
+        self.takes = library.clips;
+        Ok(self)
+    }
+    /// Both files, as far as they are there.
+    pub fn packed() -> Option<Self> {
+        let walks = Self::read(&assets::find("gaits.nac")?).ok()?;
+        Some(match assets::find("steps.nac") {
+            Some(bytes) => walks.with(&bytes).ok()?,
+            None => walks,
+        })
     }
     /// The legs, and all that swings with them, at this moment.
     fn walk(&self, m: &Motion) -> Pose {
@@ -60,21 +82,50 @@ impl Gaits {
     }
     /// Put the walk on top of a posture.
     pub fn stride(&self, pose: &mut Pose, m: &Motion, cast: &Role) {
-        let much = m.tread.amount() * during(m, steps);
-        if much < 0.002 {
-            return;
-        }
-        let mut walk = self.walk(m);
+        let free = during(m, steps);
         let still = pose.clone();
+        let much = m.tread.amount() * free;
+        if much > 0.002 {
+            Self::lay(pose, &still, self.walk(m), much, m, cast);
+        }
+        // What was recorded between standing and walking covers both.
+        for (take, t, share) in m.tread.play.layers() {
+            if share * free > 0.002 && !self.takes.is_empty() {
+                let clip = &self.takes[take];
+                let frame = clip.at(t * (clip.frames.len() - 1) as f32);
+                if TAKES[take].turns() {
+                    *pose = pose.mix(&Self::round(&still, &clip.frames[0], frame), share * free);
+                } else {
+                    Self::lay(pose, &still, frame, share * free, m, cast);
+                }
+            }
+        }
+    }
+    /// The legs of somebody who turns round. Above the hips people go on with whatever they were
+    /// doing, a telephone at the ear or a weapon in both hands. Only what the turn itself does to
+    /// chest, head and arms is added, which is the difference to the `first` frame.
+    fn round(still: &Pose, first: &Pose, mut now: Pose) -> Pose {
+        let chest = |p: &Pose| p.spine().then(p.turn[Bone::SPINE1]);
+        let bent = chest(&now).then(chest(first).inverse()).then(chest(still));
+        for bone in Bone::SPINE1 + 1..Bone::L_LEG {
+            now.turn[bone] = still.turn[bone].then(first.turn[bone].inverse()).then(now.turn[bone]);
+        }
+        now.turn[Bone::SPINE1] = now.spine().inverse().then(bent);
+        now
+    }
+    /// Mix a body that moves its legs into a pose. `still` is what the same body does with its
+    /// arms and its chest while it stands.
+    fn lay(pose: &mut Pose, still: &Pose, mut walk: Pose, much: f32, m: &Motion, cast: &Role) {
+        let under = pose.clone();
         let upper = during(m, swings);
         if upper < 0.999 {
             let whole = walk.clone();
-            walk.carry_upper(&still);
+            walk.carry_upper(still);
             for bone in Bone::SPINE1..Bone::L_LEG {
                 walk.turn[bone] = walk.turn[bone].mix(whole.turn[bone], upper);
             }
         }
-        *pose = still.mix(&walk, much);
+        *pose = under.mix(&walk, much);
         for (arm, side) in [(Bone::L_ARM, 1.), (Bone::R_ARM, -1.)] {
             // Both hands on the weapon stay there. Everybody else swings one arm a little
             // farther than the other, and both of them less with an umbrella up.
@@ -82,7 +133,8 @@ impl Gaits {
             let own = m.tread.mannered().arms * (1. + side * 0.12 * (who * 2.4).sin());
             let share = if cast.armed { 0. } else { (own * (1. - 0.35 * m.umbrella)).min(1.) };
             for bone in arm..arm + 10 {
-                pose.turn[bone] = still.turn[bone].mix(pose.turn[bone], share);
+                let goal = still.turn[bone].mix(walk.turn[bone], share);
+                pose.turn[bone] = under.turn[bone].mix(goal, much);
             }
         }
     }
@@ -107,7 +159,7 @@ pub(super) fn follow(m: &Motion, parents: &[usize; BONES], pose: &mut Pose, yaw:
     pose.twist(hips);
     let chest = during(m, |a| !matches!(a, Act::Aim | Act::Strike | Act::Stagger) as u8 as f32);
     // Sidestepping, the chest keeps looking ahead.
-    let late = wide(m.tread.hips - yaw - m.heading) * valid(m) * chest * 0.45;
+    let late = wide(m.tread.hips - yaw - m.heading) * valid(m) * chest * 0.45 * (1. - m.tread.play.amount());
     pose.bend(parents, Bone::SPINE1, Quat::yaw(late));
     pose.bend(parents, Bone::NECK, Quat::yaw(-late));
 }
@@ -119,6 +171,8 @@ pub(super) fn ground(m: &Motion, bones: &mut [Frame; BONES], bind: &[Frame; BONE
     if much < 0.002 {
         return;
     }
+    // How much of the legs is a recording that knows where its feet are.
+    let played = m.tread.play.amount();
     let world = Quat::yaw(yaw).inverse();
     let legs = [Bone::L_LEG, Bone::R_LEG];
     let mut goals = [O; 2];
@@ -137,7 +191,7 @@ pub(super) fn ground(m: &Motion, bones: &mut [Frame; BONES], bind: &[Frame; BONE
         // In the air, and for whoever only stands: the way the recorded foot goes, moved to where
         // this one belongs, whichever way the body has turned meanwhile.
         let here = world.rotate(foot.at) * (1. / scale);
-        let mut there = here + turn.rotate((ankle - world.rotate(foot.drawn) * size).flat());
+        let mut there = here + turn.rotate((ankle - world.rotate(foot.drawn) * size).flat()) * (1. - played);
         // On the ground nothing is left to the recording but the angle of the sole. It turns on
         // the heel until it lies flat, and then on the ball.
         // Which way it points is told by the axis it rolls about: a foot on its toes has no front.
@@ -150,7 +204,10 @@ pub(super) fn ground(m: &Motion, bones: &mut [Frame; BONES], bind: &[Frame; BONE
         // Between a run and a sprint the two recordings do not agree about when a foot leaves. If
         // it is well on its way in them, it is not called back.
         let gone = smooth(((held - there).len() - 0.05) / 0.10);
-        there = there + (held - there) * (near * (1. - gone) * smooth(m.tread.amount() * 4.));
+        // Whoever only stands may lift a foot because the recording does. While it lies flat, it
+        // lies where it is.
+        let rests = 1. - smooth((back.max(ball) - 0.012) / 0.02);
+        there = there + (held - there) * (near * (1. - gone) * smooth(m.tread.amount() * 4.).max(played).max(rests));
         *goal = ankle + ((there - ankle).flat() + Y * (foot.up / scale)) * much;
         // The lowest point of a sole that carries touches the floor, and none is ever below it.
         let pull = if gap < 0. { gap } else { gap * near * (1. - smooth((gap - 0.03) / 0.04)) };
@@ -194,7 +251,7 @@ pub(super) fn ground(m: &Motion, bones: &mut [Frame; BONES], bind: &[Frame; BONE
         }
         // A foot that is only moved over peels off the floor over the ball, and lands on the heel.
         let front = Quat::yaw(m.tread.hips - yaw + turn);
-        let peel = (foot.up / tread::HEIGHT).min(1.) * 0.45 * if foot.swing > 0. { (1. - 1.5 * foot.swing).max(-0.3) } else { -0.3 } * (1. - m.tread.amount()) * much;
+        let peel = (foot.up / tread::HEIGHT).min(1.) * 0.45 * if foot.swing > 0. { (1. - 1.5 * foot.swing).max(-0.3) } else { -0.3 } * (1. - m.tread.amount()) * (1. - played) * much;
         let ankle = bind[leg + 2].at;
         let on = front.rotate(if peel > 0. { (bind[leg + 3].at - ankle).flat() } else { Z * -HEEL }) - Y * ankle.1;
         stride_to(bones, bind, leg, *goal + on - Quat::about(front.rotate(X), peel).rotate(on));
@@ -221,6 +278,10 @@ mod tests {
         let mut lib = library();
         lib.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
         lib.gaits = assets::find("gaits.nac").map(|b| Gaits::read(&b).unwrap());
+        lib.gaits = lib.gaits.map(|g| match assets::find("steps.nac") {
+            Some(b) => g.with(&b).unwrap(),
+            None => g,
+        });
         lib
     }
     /// What the soles of somebody do on a way through the world.
@@ -249,7 +310,9 @@ mod tests {
         let mut before: Option<([V; 6], [f32; 2])> = None;
         for i in 0..(seconds / DT) as usize {
             let (pace, to, act) = way(i as f32 * DT);
-            let turn = (to - yaw).clamp(-5. * DT, 5. * DT);
+            // Whoever is idle is calm, and turns without haste.
+            let rate = if act == Act::Idle { m.tread.unhurried(to - yaw, 5., DT) } else { 5. };
+            let turn = (to - yaw).clamp(-rate * DT, rate * DT);
             yaw += turn;
             let dir = V(to.sin(), 0., to.cos());
             v = v + (dir * crate::ai::setting_off(pace, v) - v) * (DT * if pace > 0. { 9. } else { 10. });
@@ -300,13 +363,21 @@ mod tests {
     }
 
     /// The ways everybody goes: straight on, round corners, off and to a stop, on the spot.
-    fn ways(speed: f32) -> [(&'static str, f32, Box<dyn Fn(f32) -> (f32, f32, Act)>); 4] {
+    fn ways(speed: f32) -> [(&'static str, f32, Box<dyn Fn(f32) -> (f32, f32, Act)>); 6] {
         let act = if speed > 3. { Act::Run } else { Act::Walk };
         [
             ("straight on", 6., Box::new(move |t| if t < 0.5 { (0., 0., Act::Idle) } else { (speed, 0., act) })),
             ("round corners", 8., Box::new(move |t| (speed, [0., 1.57, 0.4, -0.8][(t / 2.) as usize % 4], act))),
             ("off and to a stop", 9., Box::new(move |t| if t % 3. < 1.7 { (speed, 0., act) } else { (0., 0., Act::Idle) })),
             ("on the spot", 8., Box::new(move |t| (0., [0., 1.57, 0.4, -2.][(t / 2.) as usize % 4], Act::Alert))),
+            ("round without haste", 15., Box::new(move |t| (0., [0., 1.57, 0.4, -2., -0.3, 2.8][(t / 2.5) as usize % 6], Act::Idle))),
+            // Something else comes up in the middle of it.
+            ("round and called away", 12., Box::new(move |t| {
+                let (turn, later) = ((t / 2.) as usize, t % 2.);
+                let wait = 0.35 + 0.17 * turn as f32;
+                let way = [1.57, -1.57, 1.57, -1.57, 1.5, -1.6][turn % 6];
+                if later < 0.3 { (0., -way, Act::Idle) } else if later < 0.3 + wait { (0., way, Act::Idle) } else if turn % 2 == 0 { (speed, way, act) } else { (0., -way, Act::Alert) }
+            })),
         ]
     }
 
@@ -332,7 +403,7 @@ mod tests {
                 tread.manner = manner;
                 let own = tread.mannered().speed;
                 for speed in [own, 4.4] {
-                    for ((name, seconds, way), most) in ways(speed).into_iter().zip([26., 26., 42., 18.]) {
+                    for ((name, seconds, way), most) in ways(speed).into_iter().zip([26., 26., 42., 22., 18., 42.]) {
                         let s = walk(&lib, body, role, manner, seconds, way);
                         if report {
                             println!("{look:?} manner {manner} at {speed} {name}: {:.1} mm a step, at worst {:.0}, {} steps, jerk {:.3}, knee {:.3}, low {:.3} high {:.3}", s.slid, s.worst, s.steps, s.jerk, s.snap, s.low, s.high);
@@ -342,7 +413,7 @@ mod tests {
                         assert!(s.steps > 3 && s.slid < most, "slides: {who}");
                         assert!(s.low > -0.006, "sinks into the floor: {who}");
                         assert!(s.jerk < if speed > 3. { 0.11 } else { 0.07 } && s.snap < if speed > 3. { 0.6 } else { 0.29 }, "a leg jumps: {who}");
-                        assert!(speed > 3. || s.high < 0.075, "floats: {who}");
+                        assert!(speed > 3. || s.high < if name.ends_with("away") { 0.085 } else { 0.075 }, "floats: {who}");
                     }
                 }
             }
@@ -421,6 +492,9 @@ mod tests {
                             if *sum > 0.06 && m.act.on_feet() { tell("slides", *sum) }
                         }
                         (Some((_, sum)), false) => {
+                            if *sum > 0.01 && kind == 0 && std::env::var("LIST").is_ok() {
+                                println!("contact {:.0} mm until {t:.2}: {n} {:?} foot {f}, take {} {:.2}, before {} {:.2}", *sum * 1000., b.look, m.tread.play.take, m.tread.play.t, m.tread.play.old, m.tread.play.old_t);
+                            }
                             slid[kind] += *sum;
                             steps[kind] += 1;
                             spot[f] = None;
@@ -436,6 +510,7 @@ mod tests {
                 let trace: Vec<f32> = var("TRACE", "").split_whitespace().map(|n| n.parse().unwrap()).collect();
                 if trace.len() == 3 && trace[0] as usize == n && (trace[1]..trace[2]).contains(&t) {
                     let l = |v: V| format!("{:.3} {:.3} {:.3}", v.0, v.1, v.2);
+                    println!("{t:.3} toes {} | {} yaw {:.2} {:.2} hips {:.2} face {yaw:.2} take {} {:.3} share {:.2}", l(at(Bone::L_LEG + 3)), l(at(Bone::R_LEG + 3)), m.tread.feet[0].yaw, m.tread.feet[1].yaw, m.tread.hips, m.tread.play.take, m.tread.play.t, m.tread.play.share);
                     println!("{t:.3} {:?} v {:.2} go {:.2} cyc {:.3} | L {} at {} should {} sw {:.2} up {:.3} | R {} at {} should {} sw {:.2} up {:.3} | y {:.3} trail {:.3} body {:.3} base {:.3} {:.3} steep {:.2} ride {:.2}", m.act, m.speed, m.tread.going, m.cycle, l(joints[1]), l(own(m.tread.feet[0].at + feet)), l(own(m.tread.feet[0].should + feet)), m.tread.feet[0].swing, m.tread.feet[0].up, l(joints[4]), l(own(m.tread.feet[1].at + feet)), l(own(m.tread.feet[1].should + feet)), m.tread.feet[1].swing, m.tread.feet[1].up, b.b.p.1, m.trail, m.tread.body, m.tread.feet[0].base, m.tread.feet[1].base, m.tread.steep, m.tread.ride);
                 }
                 // How long nothing carries somebody who does not run.

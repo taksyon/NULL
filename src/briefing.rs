@@ -8,15 +8,16 @@ const SHOWN: (f32, f32) = (2.5, 24.);
 /// Seconds it takes to slide in or out.
 const SLIDE: f32 = 0.5;
 /// How far its left side is from the edge of the screen, and its first line.
-const PLACE: (f32, f32) = (322., 114.);
-const STEP: f32 = 21.;
+const PLACE: (f32, f32) = (322., 108.);
+const STEP: f32 = 19.;
 
 /// What to press, written like in keys.rs, and what it does.
-const CARD: [(&str, &str); 12] = [
+const CARD: [(&str, &str); 13] = [
     ("[CROUCH]", "CROUCH, STAND UP"),
     ("[LEAN LEFT]  [LEAN RIGHT]", "LEAN"),
     ("[USE]", "USE, TAKE, CARRY"),
-    ("[USE] + WHEEL", "LOOK CLOSER"),
+    ("[SPRINT]+WHEEL", "LOOK CLOSER"),
+    ("[FIRE]", "FIRE LAUNCHER"),
     ("[BLADE]", "BLADE"),
     ("[SUBDUE]", "SUBDUE FROM BEHIND"),
     ("[AIM GLITCH]", "AIM GLITCH"),
@@ -34,7 +35,8 @@ fn presence(clock: f32) -> f32 {
 }
 
 pub(super) unsafe fn card(g: &Game, set: &Settings, width: f32) {
-    let there = presence(g.clock);
+    // It makes room for the lens, whose scale stands in the same place.
+    let there = presence(g.clock) * (1. - g.optic.clamp(0., 1.));
     // In a document, a fight or a camera there are more important things to see.
     if there <= 0. || g.alarm > 0. {
         return;

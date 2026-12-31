@@ -1,13 +1,13 @@
 # NULL roadmap
 
-## Where things stand (30 December 2026, eighth playtest build)
+## Where things stand (30 December 2026, ninth playtest build)
 
-The mission can be played from the street to the roof and back. After the seventh build the wish was for a blade on the key X that swings fast and hard, hands that hold it firmly, and people who move less primitively. The cuts are new and throw the whole arm and the view, the thumb closes across the fingers, everybody has a way of walking of their own with feet that stay where they land, and guards carry, startle, strike and stagger with the whole body. The [README](README.md) says how to try it.
+The mission can be played from the street to the roof and back. After the eighth build the wish was for a launcher that is visibly aimed and fired by the fist, a lens that is also its scope, cuts as swift as the one at the end of a fall, a tackle for whoever drops on somebody without wanting to kill, and an undercity whose ceiling stays shut. All of that is in. Beyond it, pictures between two steps of the simulation make movement even on fast displays, the player's own hands play the piano, guards work as a team, and the director has an evening of his own. The [README](README.md) says how to try it.
 
 **Next**
 
 1. Whatever the playtest shows. So far only scripts, tests and pictures have judged this build. Nobody has played it with a mouse or listened to it.
-2. Speed in the street. The processor is the limit there now, with about 1900 draw calls in a picture: litter alone is 416 of them, walls 900. Drawing many small things with one call would help more than fewer pixels.
+2. Speed in the street. The processor is the limit there now, with about 1850 draw calls in a picture: litter alone is about 310 of them, walls 900. Drawing many small things with one call would help more than fewer pixels.
 3. The size of the models, 1.6 GB. Eight models are packed twice, and the photographs of people are larger than most views need.
 4. Steam, servers, fans, showers and running water are still recordings in a loop. Sirens, rain and wind no longer are, and the same trick would fit (`Wander` in `beds.rs`), but somebody should listen first.
 5. A telescope. It needs a window with something worth seeing behind it.
@@ -17,18 +17,20 @@ The mission can be played from the street to the roof and back. After the sevent
 
 - Judged by numbers and pictures only: how the claw falls and sounds, the shimmer of the mist (`LEVEL` in `src/audio/shimmer.rs`), the stations of the radios, how hard MOTH is, whether guards are too hard to see from afar now (`src/beacon.rs`), and the steps of AUTO on a real display.
 - How hard a cut throws the view: 2.5 to 4 times as much as in the seventh build. HEAD MOVEMENT in the options scales it (`src/headwork.rs`).
-- A cut decides at the press of the key, the blade arrives four pictures later. Letting the victim fall only then would look better, but the rules must not wait for the picture.
+- A cut decides at the press of the key, and the victim is hit 0.05 s later, when the edge arrives. The word on the display comes at the press.
+- The round leaves the launcher 0.067 s after the press, because the arm has to come up first (`REACH` in `src/trigger.rs`). Through the lens it leaves at once.
+- The roll after a high fall takes about 1.5 s, at least half a second longer than a drop assassination, and only happens where there is level floor for it. Otherwise it is the blow of before.
+- Bottle, glass and book appear in the director's hand and vanish from it. His round takes about 100 s longer than before.
+- The rafters of the undercity and the other low ceilings are solid now. A search of the whole mission (`src/blindspots.rs`) still finds about 170 places where somebody who stands still can get an eye into something wide, mostly girders and ducts, and many more where a jump touches thin things such as hoses and wires.
 - Patrols are about 4 % slower than in the seventh build, because people slow down before they stop.
-- Starts, stops and turns are made from the walks by code. The recorded ones of the library (`*_walk_start`, `*_turn_left_90` and so on) are not used yet.
-- Voss hardly moves at his desk.
+- Calm people set off, stop and turn with recorded movements. Turns below 50 degrees, sudden stops and everybody in a hurry still have steps made by code (`src/footwork.rs`).
+- Flashes of shots cast shadows now, but only explosions and fires are bright enough for one to notice. LOW and LIGHTNING / SOFT have none.
+- A shot just above the helmet of a guard who aims still counts, because rounds are tested against an upright box.
+- Impulse on a ladder has no gesture.
 - Somebody startled and hit within a few hundredths of a second has arms that jump, because `Motion` can mix only two poses.
-- Guards may catch somebody who runs more often than before: 57 instead of 50 % in random walks. The comparison is not clean, because the guards walk other ways now, too.
+- Guards who work together recognise fewer of the random walks through the building than in the eighth build and take less health in them, but a hunt costs a little more in the scripted fights. Whether fights feel harder or easier is a question for the playtest.
 - Two of five falling claws catch something in a test all over the town, the others hang over a drop and come home. The sign says which it will be.
-- At the lens, everything that waits for USE to come up has a list in `waits` of `src/optic.rs`.
-- The strings of the piano do not visibly vibrate. Tried: from the seat the music stand and the dampers hide it even at twice the true width. No hands are shown on the keys.
-- Up close at eight times, raindrops near the eye are thick streaks.
-- The left hand is out of the picture for most of a cut.
-- A drop kill on somebody behind you turns the view by half a circle, up to 740 degrees a second.
+- The strings of the piano do not visibly vibrate. Tried: from the seat the music stand and the dampers hide it even at twice the true width.
 - The way through the canteen and the west alley is safe: seven of seven scripted walks went unseen. Whether that is too easy is a question for the playtest.
 - The first guard cannot be seen from where you start. He stands behind the cargo of the crane on purpose, so that the first view stays calm.
 - One unlit room on the fourth floor (14, 21.6, -50) is nearly black. It is a place to hide.

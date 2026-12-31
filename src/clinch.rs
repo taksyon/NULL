@@ -11,6 +11,7 @@
 use super::*;
 use crate::render::streak::{moments, only_fast, Row, LOW, TIP};
 use crate::finisher::{Blow, Finish, IN, OUT, SPIKE};
+use crate::tackle::{RISE, STAND};
 use crate::poise::wrap;
 
 /// Where the victim is, in the world.
@@ -22,6 +23,8 @@ pub(super) struct Marks {
     spine: V,
     /// The ankle closer to the player.
     ankle: V,
+    /// Where the arms begin, their left one first.
+    arms: [V; 2],
     /// Where the second victim's chest is.
     second: Option<V>,
 }
@@ -57,7 +60,7 @@ impl Cast {
             return real;
         }
         let neck = raised::target(view(g));
-        let air = Marks { neck, head: neck + Y * 0.06, spine: Y, ankle: neck, second: None };
+        let air = Marks { neck, head: neck + Y * 0.06, spine: Y, ankle: neck, arms: [neck; 2], second: None };
         let Some(real) = real else { return Some(air) };
         let mix = |a: V, b: V| lerp(a, b, found);
         Some(Marks { neck: mix(air.neck, real.neck), head: mix(air.head, real.head), spine: mix(air.spine, real.spine).unit(), ..real })
@@ -73,7 +76,7 @@ impl Cast {
             // Without strength their joints decide where the neck is, not a clip.
             let motion = Motion { limp: g.drooping(i), ..b.motion };
             let p = model.place(&self.library, &motion, &role, b.b.p, b.face, None);
-            Some([Bone::NECK, Bone::HEAD, 0, Bone::CHEST, Bone::L_LEG + 2, Bone::R_LEG + 2].map(|bone| {
+            Some([Bone::NECK, Bone::HEAD, 0, Bone::CHEST, Bone::L_LEG + 2, Bone::R_LEG + 2, Bone::L_ARM + 1, Bone::R_ARM + 1].map(|bone| {
                 let q = model.bind[bone].at;
                 let row = |r: usize| {
                     let m = p[bone * 3 + r];
@@ -82,11 +85,11 @@ impl Cast {
                 V(row(0), row(1), row(2))
             }))
         };
-        let [neck, head, hips, _, l, r] = joints(g.clasped()?)?;
+        let [neck, head, hips, _, l, r, la, ra] = joints(g.clasped()?)?;
         let second = g.finish.and_then(|f| f.second).and_then(joints).map(|j| j[3]);
         let eye = g.eye();
         let ankle = if (l - eye).len() < (r - eye).len() { l } else { r };
-        Some(Marks { neck, ankle, head, spine: (neck - hips).unit(), second })
+        Some(Marks { neck, ankle, head, spine: (neck - hips).unit(), arms: [la, ra], second })
     }
 }
 
@@ -106,7 +109,7 @@ fn coming(g: &Game) -> V {
 fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> (Grab, Frame) {
     // Two clocks: the blow goes through while the world stands still (finisher.rs).
     let (t, since, blow) = scene.map_or((-1., -1., Blow::Blade), |f| (f.t, f.since, f.blow));
-    let lethal = scene.map_or(g.blade_out(), |f| f.blow != Blow::Choke);
+    let lethal = scene.map_or(g.blade_out(), |f| !f.blow.bare());
     let from = |v: V| eye.at + eye.turn.rotate(v);
     let along = |v: V| eye.turn.rotate(v);
     let ahead = scene.map_or(g.dir().flat().unit(), |f| f.ahead);
@@ -148,6 +151,9 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
         };
     }
 
+    if !lethal && (scene.is_some_and(|f| f.rolls()) || g.pounce.is_some_and(|p| g.steep(p.0))) {
+        return embrace(g, m, eye, scene, whole);
+    }
     if !lethal {
         // The right fist comes down beside the neck with the whole weight behind it. Then
         // both hands keep them on the floor for a moment.
@@ -219,6 +225,96 @@ fn plan(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> 
     let away = smooth((t - OUT - 0.08) / 0.18);
     left.at = lerp(left.at, from(V(0.24, -0.30, 0.34)), away);
     (left, blade)
+}
+
+/// The open right hand as [`arms`] wants it.
+fn palm(g: Grab) -> Frame {
+    let side = armor::cross(g.fingers, g.back * -1.).unit();
+    Frame { turn: Quat::from_axes([g.fingers, armor::cross(side, g.fingers), side]), at: g.at }
+}
+/// Both arms around somebody, for the roll after a high fall (tackle.rs): one hand hooked
+/// in over each shoulder. Halfway round they push, then one of them finds
+/// the floor, and the player gets up.
+fn embrace(g: &Game, m: &Marks, eye: Frame, scene: Option<Finish>, whole: bool) -> (Grab, Frame) {
+    let from = |v: V| eye.at + eye.turn.rotate(v);
+    let along = |v: V| eye.turn.rotate(v);
+    let mix = |a: Grab, b: Grab, t: f32| Grab { at: lerp(a.at, b.at, t), fingers: lerp(a.fingers, b.fingers, t).unit(), back: lerp(a.back, b.back, t).unit() };
+    // Wide open during the leap. `s` is 1 for the left hand.
+    let open = |s: f32| {
+        let q = raised::reach(whole);
+        Grab { at: from(V(s * (q.0 + 0.07), q.1 + 0.03, q.2 - 0.02)), fingers: along(V(-0.10 * s, 0.25, 1.)).unit(), back: along(V(0.55 * s, 0.75, -0.25)).unit() }
+    };
+    let (t, since) = scene.map_or((-1., -1.), |f| (f.t, f.since));
+    let ahead = scene.map_or(g.dir().flat().unit(), |f| f.ahead);
+    // Up is towards their head, out is from them to the player, side is the player's left.
+    let (up, out) = scene.map_or((Y, ahead * -1.), |f| {
+        let p = f.pair(f.t);
+        (p.up, p.out)
+    });
+    let side = armor::cross(up, out * -1.);
+    let more = if scene.is_none() { coming(g) } else { O };
+    // Whichever shoulder is on that side.
+    let [a, b] = m.arms;
+    let (l, r) = if (a - b).dot(side) >= 0. { (a + more, b + more) } else { (b + more, a + more) };
+    // Over the shoulder, the fingers hooked in behind the collarbone.
+    let over = Grab {
+        at: r + out * 0.115 - up * 0.075 + side * 0.015,
+        fingers: (up * 0.86 - out * 0.46 + side * 0.20).unit(),
+        back: (out * 0.86 + up * 0.46 - side * 0.20).unit(),
+    };
+    // Around the other one, farther out and lower, the thumb inside.
+    let around = Grab {
+        at: l + side * 0.045 + out * 0.105 - up * 0.095,
+        fingers: (up * 0.72 - out * 0.64 - side * 0.28).unit(),
+        back: (out * 0.72 + up * 0.55 + side * 0.42).unit(),
+    };
+    let (mut over, mut around) = (over, around);
+    if !whole && scene.is_some() && g.nodding < crate::tackle::FULL {
+        // The eyes stay above them (HEAD MOVEMENT), so the hands do as well: they turn over
+        // whoever is below, like a log.
+        let mid = (l + r) * 0.5 - up * 0.06;
+        let out = (eye.at - mid).unit();
+        let side = along(X);
+        let rolled = smooth(t / 0.18);
+        let hand = |s: f32| Grab {
+            at: mid + side * (0.15 * s) + out * 0.19,
+            fingers: (armor::cross(side, out) * 0.85 - out * 0.45 - side * (0.25 * s)).unit(),
+            back: (out * 0.85 + armor::cross(side, out) * 0.45 + side * (0.2 * s)).unit(),
+        };
+        (over, around) = (mix(over, hand(-1.), rolled), mix(around, hand(1.), rolled));
+    }
+    let strike = if scene.is_none() { g.striking() } else { 1. };
+    let close = smooth(strike) * if scene.is_none() { 0.75 } else { 0.75 + 0.25 * smooth(since / 0.05) };
+    let (mut left, mut right) = (mix(open(1.), around, close), mix(open(-1.), over, close));
+    if let Some(f) = scene {
+        // Away with them: both arms stretched, the palms against them for as long as they reach.
+        let k = smooth((f.round(t) - 0.56) / 0.12);
+        let p = f.pair(t);
+        let calm = !whole && g.nodding < crate::tackle::FULL;
+        let (up, out, side) = if calm { (f.ahead, Y, along(X)) } else { (up, out, side) };
+        // Seen from outside straight away from the chest, for the eyes a bit higher.
+        let (far, high) = if whole { (0.46, 0.02) } else { (0.36, 0.34) };
+        let chest = if whole { p.neck + out * 0.27 } else { eye.at - up * 0.05 + out * -0.10 };
+        let push = |s: f32| Grab {
+            at: chest + side * (0.15 * s) - out * far + up * high,
+            fingers: (up * 0.88 - out * 0.45 - side * (0.12 * s)).unit(),
+            back: (out * 0.88 + up * 0.45 + side * (0.25 * s)).unit(),
+        };
+        (left, right) = (mix(left, push(1.), k), mix(right, push(-1.), k));
+        // The left hand on the floor takes the weight, the right one comes up again.
+        let down = smooth((t - RISE + 0.04) / 0.16) * (1. - smooth((t - STAND) / 0.16));
+        let spot = from(V(0.26, 0., 0.36));
+        let floor = V(spot.0, g.b.p.1 + 0.075, spot.2);
+        // Only as far as an arm reaches.
+        let shoulder = from(V(0.20, -0.20, 0.));
+        let way = floor - shoulder;
+        let lean = Grab { at: shoulder + way * (0.60 / way.len().max(0.60)), fingers: (f.tumble.wish - Y * 0.25 + side * 0.2).unit(), back: Y };
+        left = mix(left, lean, down);
+        let rest = |s: f32| Grab { at: from(V(0.21 * s, -0.30, 0.37)), fingers: along(V(-0.15 * s, 0.35, 0.9)).unit(), back: along(V(0.5 * s, 0.8, -0.3)).unit() };
+        right = mix(right, rest(-1.), smooth((t - RISE) / 0.18));
+        left = mix(left, rest(1.), smooth((t - STAND) / 0.16));
+    }
+    (left, palm(right))
 }
 
 /// The blade in the right fist, with the tip pointing somewhere. The hand is turned so that the
@@ -371,17 +467,48 @@ pub(super) fn arms<const N: usize>(
 
 /// Seen from outside, the whole back bends over the victim.
 pub(super) fn stoop(g: &Game, parents: &[usize; BONES], pose: &mut Pose) {
-    let Some(f) = g.finish else { return };
+    let Some(f) = g.finish.filter(|f| !f.rolls()) else { return };
     let w = smooth(f.since / 0.12) * f.weight * if f.blow == Blow::Glance { 0.5 } else { 1. };
     for (bone, by) in [(Bone::SPINE, 0.34), (Bone::SPINE1, 0.36), (Bone::CHEST, 0.28), (Bone::HEAD, -0.35)] {
         pose.bend(parents, bone, Quat::about(X, by * w));
     }
 }
 
+/// The same for the roll: stretched out in the dive, the legs pulled up a bit and one of them
+/// swinging over, then one knee on the floor.
+pub(super) fn tuck(g: &Game, parents: &[usize; BONES], pose: &mut Pose, idle: &Pose, kneel: &Pose) {
+    let Some((_, w)) = g.sprawl() else { return };
+    let f = g.rolling();
+    let lying = f.map_or(0., |f| smooth(f.t / 0.12)) * w;
+    let mut flat = idle.clone();
+    let swing = f.map_or(0., |f| (f.round(f.t) * std::f32::consts::TAU).sin());
+    for (leg, thigh, knee) in [(Bone::L_LEG, 0.42 + 0.30 * swing, 0.75), (Bone::R_LEG, 0.20 - 0.25 * swing, 0.45)] {
+        flat.bend(parents, leg, Quat::about(X, -thigh));
+        flat.bend(parents, leg + 1, Quat::about(X, knee));
+        flat.bend(parents, leg + 2, Quat::about(X, 0.6));
+    }
+    for (bone, by) in [(Bone::SPINE1, 0.10), (Bone::CHEST, 0.12), (Bone::HEAD, -0.45)] {
+        flat.bend(parents, bone, Quat::about(X, by));
+    }
+    *pose = pose.mix(&flat, lying.max(w * smooth(g.folded())));
+    let knee = f.map_or(0., |f| f.on_a_knee());
+    if knee > 0. {
+        *pose = pose.mix(kneel, knee);
+    }
+}
+
+/// The same for a body that lies there or dives head first: it looks past its own forehead.
+pub(super) fn gaze(g: &Game) -> Frame {
+    let Some(([feet, left, up, front], w)) = g.sprawl() else { return view(g) };
+    let ahead = (up * 0.90 + front * 0.44).unit();
+    let own = Frame { turn: Quat::from_axes([left, armor::cross(ahead, left), ahead]), at: feet + up * 1.60 + front * 0.12 };
+    let w = if g.pounce.is_some() { g.folded() } else { w };
+    view(g).mix(own, w)
+}
 /// The frame of the view, for [`arms`].
 pub(super) fn view(g: &Game) -> Frame {
     let f = g.dir().flat().unit();
-    let turn = Quat::yaw(f.0.atan2(f.2)).then(Quat::about(X, -g.pitch));
+    let turn = Quat::yaw(f.0.atan2(f.2)).then(Quat::about(X, -g.pitch)).then(Quat::about(Z, g.upset()));
     Frame { turn, at: g.eye() }
 }
 
@@ -417,7 +544,7 @@ mod tests {
             g.tick(1. / 120., &[0; 512]);
             let Some(f) = g.finish.filter(|f| (IN + 0.03..OUT - 0.05).contains(&f.t)) else { continue };
             let up = Y;
-            let marks = Marks { neck: f.neck, head: f.neck + up * 0.06, spine: up, ankle: O, second: None };
+            let marks = Marks { neck: f.neck, head: f.neck + up * 0.06, spine: up, ankle: O, arms: [O; 2], second: None };
             let eye = view(&g);
             let world = Frame { turn: eye.turn, at: eye.at - eye.turn.rotate(own.head()) };
             let mut bones = body.bones(own.parents(), &own.pose(&street, None).pose);
@@ -453,7 +580,7 @@ mod tests {
                     continue;
                 }
                 let neck = g.finish.map_or(g.guards[0].b.p + Y * 1.434, |f| f.neck);
-                let marks = Marks { neck, head: neck + Y * 0.06, spine: Y, ankle: O, second: None };
+                let marks = Marks { neck, head: neck + Y * 0.06, spine: Y, ankle: O, arms: [O; 2], second: None };
                 let eye = view(&g);
                 let world = Frame { turn: eye.turn, at: eye.at - eye.turn.rotate(own.head()) };
                 let mut bones = own.body.bones(own.parents(), &own.pose(&street, None).pose);

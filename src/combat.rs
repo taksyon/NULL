@@ -193,6 +193,8 @@ impl Game {
     /// Raise the blade. The first moments count as a parry.
     pub fn guard_up(&mut self, up: bool) {
         if up && !self.block && self.carry.is_none() {
+            self.trigger.lowers();
+            self.poise.cuts.asked = false;
             self.parry = 0.24;
         }
         self.block = up && self.carry.is_none();
@@ -305,18 +307,24 @@ impl Game {
         let (d, r) = (self.dir(), self.right());
         let up = V(d.1 * -r.2, r.2 * d.0 - r.0 * d.2, r.0 * d.1);
         match self.third {
-            true => self.eye() + d * 0.56 - r * 0.20 - Y * 0.24,
+            true => self.eye() + d * 0.58 - r * 0.08 - Y * 0.10,
             // The arms have their own lens. This is where the port is on the screen.
-            false => self.eye() + d * 0.42 - r * 0.202 - up * 0.087,
+            false => self.eye() + d * 0.42 - r * 0.110 - up * 0.052,
         }
     }
-    /// Swing the blade (`blade`) or fire the launcher.
+    /// Swing the blade (`blade`), or a round leaves the launcher right now. The key for FIRE
+    /// goes through `fire` in trigger.rs, which thrusts the arm at the target first.
     pub fn attack(&mut self, blade: bool) {
         // In the air the blade goes up and waits for somebody to land on (plunge.rs).
         if blade && self.pressed(true) {
             return;
         }
-        if self.cool > 0. || self.grab.is_some() || self.hurry() || self.intent() {
+        // A press of FIRE that came first gets the arm.
+        if blade && self.trigger.pulled() {
+            return;
+        }
+        let wait = if blade { self.blade_waits() } else { self.cool };
+        if wait > 0. || self.grab.is_some() || self.hurry() || self.intent() {
             return;
         }
         if self.held.is_some() {
@@ -351,6 +359,7 @@ impl Game {
         let mut who = None;
         if blade {
             self.slash = 0.34;
+            self.trigger.lowers();
             self.next_cut();
         } else {
             if self.ammo[self.round] <= 0 {
@@ -359,11 +368,12 @@ impl Game {
                 return;
             }
             self.ammo[self.round] -= 1;
-            self.poise.shoots();
+            self.poise.fires();
             self.poise.drum += 1.;
         }
         self.cool = match blade {
-            true => 0.4,
+            // The launcher is not ready any sooner because of a cut in between.
+            true => cuts::BEAT.max(self.cool),
             false if self.has(Upgrade::Cycle) => 0.28,
             false => 0.55,
         };
@@ -391,11 +401,16 @@ impl Game {
             }
             let v = g.b.p + Y * g.size().1 - e;
             let mut s = self.figure(i).ray(e, d);
+            // Whoever sits is half inside the solid of their chair, and that covers nobody.
+            let sits = seats::sits(g.motion.act) && (v.len() < 3.5 || s < 80.);
+            let chair = |b: &Block| b.overlaps(bounds(g.b.p, HUMAN)) && b.h.0.max(b.h.2) < 0.9;
+            let open: Option<Vec<Block>> = sits.then(|| w.iter().filter(|b| !chair(b)).copied().collect());
+            let (w, t_here) = open.as_ref().map_or((&w, t), |o| (o, if who.is_none() { wall(o, e, d).min(if blade { 2.7 } else { 80. }) } else { t }));
             // The blade is generous: anyone in front and in reach counts.
-            if blade && v.unit().dot(d) > 0.63 && visible(&w, e, g.b.p + Y) {
+            if blade && v.unit().dot(d) > 0.63 && visible(w, e, g.b.p + Y) {
                 s = s.min((v.len() - if diving { 0.9 } else { 0. }).max(0.))
             }
-            if s < t {
+            if s < t_here {
                 t = s;
                 who = Some(i)
             }
@@ -470,7 +485,10 @@ impl Game {
         }
         for c in &mut self.cams {
             let to = c.p - e;
-            if to.unit().dot(d) > 0.9996 - 0.004 / to.len().max(1.) && to.len() < t + 0.5 {
+            // From the wrist nobody aims better than by a hand's width. Through the lens the
+            // round goes where the middle points and nowhere else.
+            let close = if self.optic > 0.5 { (to - d * to.dot(d)).len() < 0.24 } else { to.unit().dot(d) > 0.9996 - 0.004 / to.len().max(1.) };
+            if close && to.dot(d) > 0. && to.len() < t + 0.5 {
                 c.dead = true;
                 self.sounds.push(Cue::Spark(c.p));
             }
@@ -511,7 +529,9 @@ impl Game {
     fn pulse(&mut self, e: V, d: V, t: f32, p: V) {
         for c in &mut self.cams {
             let near = (c.p - p).len() < 8.;
-            let direct = (c.p - e).unit().dot(d) > 0.993 && (c.p - e).len() < t + 1.;
+            // Through the lens the round goes where the middle points and nowhere else.
+            let straight = self.optic <= 0.5 && (c.p - e).unit().dot(d) > 0.993;
+            let direct = straight && (c.p - e).len() < t + 1.;
             if near || direct {
                 c.off = 9999.;
                 c.mine = 0.;
@@ -615,7 +635,15 @@ impl Game {
         if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {
             self.cloak = self.cloak.min(1.5);
         }
-        self.strike(i, if silent { 4 } else { 1 }, d * 4. + Y * 2., true);
+        let (damage, push) = (if silent { 4 } else { 1 }, d * 4. + Y * 2.);
+        if self.poise.cuts.due && self.poise.swing == 0. {
+            // The cut has only just begun. What it does to the body waits for the edge.
+            let g = &self.guards[i];
+            self.poise.cuts.owed = Some(cuts::Owed { who: i, push, bleeds: g.hp > 0 && !g.machine(), dead: g.hp <= damage });
+            self.batter(i, damage, O, true);
+        } else {
+            self.strike(i, damage, push, true);
+        }
         self.report_hit(i, silent);
         self.harvest(i);
     }
@@ -699,10 +727,10 @@ impl Game {
             "VOSS DOWN   /   REACH EXTRACTION"
         } else if g.civilian() {
             "CIVILIAN KILLED"
-        } else if silent {
-            "SILENT KILL"
         } else if g.machine() {
             "DESTROYED"
+        } else if silent {
+            "SILENT KILL"
         } else {
             "GUARD DOWN"
         };
@@ -753,5 +781,47 @@ impl Game {
                 let far = |i: usize| (self.guards[i].b.p - self.b.p).len();
                 far(*a).total_cmp(&far(*b))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The solid of a chair is larger than what is seen of it, and whoever sits is inside it.
+    #[test]
+    fn a_chair_covers_nobody_who_sits_in_it_and_a_wall_still_does() {
+        let mut tried = 0;
+        for (blade, far) in [(true, 1.3), (false, 1.3), (false, 1.9)] {
+            let here = Game::new();
+            for i in (0..here.guards.len()).filter(|&i| seats::sits(here.guards[i].motion.act) && here.guards[i].up()) {
+                let mut g = Game::new();
+                g.menu = false;
+                let (p, f) = (g.guards[i].b.p, g.guards[i].face.flat().unit());
+                g.b = body(p + f * far + Y * 0.02);
+                // Not where a desk or a wall stands in between.
+                let free = |g: &Game| !g.scene().iter().any(|b| !b.overlaps(bounds(p, HUMAN)) && (b.overlaps(bounds(g.b.p, HUMAN)) || b.ray(g.b.p + Y, f * -1.) < far));
+                if !free(&g) { continue }
+                let aim = |g: &mut Game| {
+                    let d = (p + Y * 0.95 - g.eye()).unit();
+                    (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());
+                };
+                aim(&mut g);
+                g.attack(blade);
+                assert!((0..g.guards.len()).any(|k| g.guards[k].hp < here.guards[k].hp), "{blade} {i} at {p:?}");
+                tried += 1;
+                // The same with a thin wall in between.
+                let mut g = Game::new();
+                g.menu = false;
+                g.b = body(p + f * far + Y * 0.02);
+                aim(&mut g);
+                let east = f.0.abs() > f.2.abs();
+                let half = V(if east { 0.03 } else { 2. }, 2., if east { 2. } else { 0.03 });
+                g.w.push(Block::new(p + f * (far * 0.7) + Y, half));
+                g.attack(blade);
+                assert_eq!(g.guards[i].hp, here.guards[i].hp, "{blade} {i} through a wall at {p:?}");
+            }
+        }
+        assert!(tried > 6, "{tried}");
     }
 }

@@ -18,7 +18,9 @@ happened before in the same step.
   doors and broken glass. `g.scene()` adds crates.
 - Damage to people always goes through `strike`, sleep through `subdue`, damage to the player
   through `wounded`. Statistics, armour, blocking and sounds hang on those.
-- Names that mislead: `attack(true)` is the blade, `attack(false)` FIRE, `choke()` SUBDUE.
+- Names that mislead: `attack(true)` is the blade, `choke()` SUBDUE. FIRE is `fire()`
+  (`src/trigger.rs`): it puts the arm out, and the round leaves a moment later by `attack(false)`. A test
+  that is about the key calls `fire()` and steps on, one that is about the round calls `attack(false)`.
 - `self.say("...")` shows a line, `self.sounds.push(Cue::...)` plays a sound,
   `self.noise.push((place, metres))` is what guards hear. A sound alone alerts nobody.
 - Nothing here may ask for the picture, the frame rate or the real time. Animation reads the rules
@@ -55,6 +57,15 @@ fight on and search.
 - After the first alarm (`Game::heat` above 0) a noise leads to a full search, not to a quick look.
 - `speak` drops a line when the same person spoke within the last three seconds. Never time
   anything by what is said.
+- Two to five guards in one fight are a team (`src/teamwork.rs`, `Game.team`, `Guard.duty`). `muster` shares
+  out the parts ten times a second, `play_part` acts on them, and nobody sets off before he has called it out.
+  All of them work with the place where one of THEM last saw the player, never with where the player is.
+  `team.off = true` gives the old guards, each for himself, to compare with.
+- One search for a way per step for the whole team, or the longest step grows. Doors and stair landings come
+  from `gates()`, found once at the start.
+- How hard are they? `GAMES=16 dev/test -v duel_against` lets three kinds of player fight 1, 2, 3 and 5 guards, with
+  `ALONE=1` in front the old way. `dev/test -v one_fight_told` tells one of those fights line by line
+  (`src/duel.rs`). `dev/test -v who_gets_caught` walks through the whole mission.
 - Noises come from the player's doings only. A door that a colleague opens is silent for them
   (`Door::ours`), and new things that move by themselves need the same thought.
 
@@ -82,13 +93,17 @@ fight on and search.
    `dev/test -v saves_in_the_middle_of_everything` whether a loaded game goes on in exactly the same
    way, `dev/test -v longest_step` which single steps take too long. FIRST chooses other games. These tests are switched off
    and run only with `-v`.
-   `src/missions.rs` plays whole missions. New states belong into `prepare` and `busy` of stress.rs,
+   Two searches in `src/meetings.rs` print their worst findings: `ONLY=ladder dev/test -v where_two_keys_meet`
+   (every pair of keys within a tenth of a second in 24 situations; all of them take 90 s) and
+   `dev/test -v what_everybody_makes_of_it` (blade, spike, SUBDUE and Impulse at everybody; 4 minutes).
+   `src/missions.rs` plays whole missions, with `-v` also what the display says on the way. New states belong into `prepare` and `busy` of stress.rs,
    or nobody ever tries them.
 
 ## Traps
 
 - A tap that comes a moment too early or too late should still count. The blade, the jump and the
-  drop kill each remember a press for a few hundredths of a second (`jump_buffer`, `asked`).
+  drop kill each remember a press for a few hundredths of a second (`jump_buffer`, `asked`). The blade is also remembered for the
+  first moment after a shot (`KICK` in `src/trigger.rs`). Whatever takes the hands away has to clear `asked`, or a cut comes out of nowhere.
 - An action that starts must know what it interrupts. Look at `drop_everything` in
   `src/cheats.rs`: it lists all the things hands and feet can be busy with.
 - Anything that lasts needs an end for every case: death, menu, loading, falling out of the world.

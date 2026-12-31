@@ -59,6 +59,8 @@ mod score;
 mod arteries;
 // What a drop assassination looks like.
 mod finisher;
+// The roll at the end of a high fall with bare hands.
+mod tackle;
 // Bodies without strength, and throwing them.
 mod ragdoll;
 mod heave;
@@ -77,6 +79,7 @@ use physics::*;
 // Feet that step when somebody turns on the spot.
 mod soles;
 mod tread;
+mod footwork;
 mod motion;
 use motion::*;
 mod gait;
@@ -97,6 +100,7 @@ mod alphabet;
 mod latch;
 // The grand piano in the penthouse, for whoever wants to play.
 mod piano;
+mod pianist;
 mod moth;
 mod cabinet;
 mod airways;
@@ -111,6 +115,7 @@ mod outskirts;
 mod abilities;
 use abilities::*;
 mod ai;
+mod teamwork;
 mod vigil;
 mod assets;
 mod audio;
@@ -128,6 +133,9 @@ mod cracks;
 // Ordinary people, and hiding among them.
 mod crowd;
 mod game;
+// Pictures between two steps, for fast displays.
+mod between;
+use between::Between;
 // The kinds of glass, for the picture and for the splinters.
 #[allow(dead_code)]
 mod glazing;
@@ -135,8 +143,11 @@ mod glitch;
 mod grapple;
 mod stray;
 mod optic;
+mod trigger;
 // Feet on narrow things.
 mod footing;
+// Eyes below low ceilings.
+mod headroom;
 // What glows because Ghostwire could take it.
 mod glimmer;
 mod hunter;
@@ -305,6 +316,8 @@ data! {
         /// seconds spent on the back of a colleague who is on his way (vigil.rs).
         aloft: Option<Block>,
         cover: f32,
+        /// The part in a plan with others (teamwork.rs).
+        duty: teamwork::Duty,
     }
 }
 impl Guard {
@@ -466,6 +479,8 @@ data! {
         ways: i32,
         /// What the player broke and no guard has seen yet: where it was (vigil.rs).
         changes: Vec<vigil::Change>,
+        /// Guards who fight or search together (teamwork.rs).
+        team: teamwork::Team,
         /// Countdown to the next radio roll call.
         rollcall: f32,
         /// Where the player walked, oldest first, and whether water or rain washed
@@ -496,6 +511,8 @@ data! {
         foothold: footing::Foothold,
         /// -1 left, 1 right.
         lean: f32,
+        /// Metres by which the head gives way to what is above it (headroom.rs).
+        duck: f32,
         /// Climb in progress: where it ends, and whether in a crouch.
         mantle: Option<(V, bool)>,
         /// The pipe or ladder in the player's hands (pipes.rs).
@@ -544,6 +561,8 @@ data! {
         /// The lens in the mask (optic.rs), and how far it is in front of the eye, 0..1.
         oculus: optic::Oculus,
         optic: f32,
+        /// Between the key for FIRE and the shot (trigger.rs).
+        trigger: trigger::Trigger,
         round: usize,
         slow: f32,
         cloak: f32,
@@ -829,6 +848,8 @@ fn main() {
     render::run()
 }
 
+#[cfg(test)]
+mod duel;
 #[cfg(test)]
 mod incidents;
 #[cfg(test)]

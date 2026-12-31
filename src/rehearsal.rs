@@ -14,8 +14,8 @@
 //!   look 90 -10      turn the head at once: degrees to the right of north, degrees up
 //!   turn 90 -10 0.4  the same within 0.4 seconds, as a hand on the mouse would. Keys
 //!                    can be added: turn 90 -10 0.4 W+SHIFT
-//!   wheel 3 F        turn the mouse wheel three notches up, one in each picture, with these
-//!                    keys held. wheel -1 is one down. F 1 afterwards keeps F down
+//!   wheel 3 SHIFT    turn the mouse wheel three notches up, one in each picture, with these
+//!                    keys held. wheel -1 is one down. SHIFT 1 afterwards keeps SHIFT down
 //!   at 0 0 19        stand there: x to the east, height of the feet, z to the south
 //!   place LOBBY      one of the places on the page TESTING, by the start of its name
 //!   way 0 5 -40      can a guard walk from here to there? If not, how far do they get?
@@ -26,6 +26,7 @@
 //!   round ARC        choose a round of the launcher
 //!   rich             all upgrades, all rounds
 //!   god, unseen, endless, calm     test functions; calm is FLASHES OFF
+//!   fov 100          the field of view from the options page, 56 to 100
 //!   photo            one picture of this moment
 //!   film 0.05 8      eight pictures from now on, 0.05 s apart, while the script goes on
 //!   stalk guard 3 90     from now on the pictures show the closest guard from three metres away,
@@ -76,6 +77,7 @@ enum Step {
     Unseen,
     Endless,
     Calm,
+    Fov(f32),
     /// Pictures: seconds between two, how many.
     Film(f32, usize),
     /// Name everybody who is armed within so many metres in every report from now on.
@@ -135,6 +137,7 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
             "unseen" => Step::Unseen,
             "endless" => Step::Endless,
             "calm" => Step::Calm,
+            "fov" => Step::Fov(number(1)?.clamp(56., 100.)),
             "photo" => Step::Film(0., 1),
             "who" => Step::Who(number(1)?),
             "eyes" => Step::Eyes,
@@ -239,6 +242,7 @@ impl Eyes {
         };
         let mut by = turn - before;
         by.0 = (by.0 + 540.).rem_euclid(360.) - 180.;
+        by.2 = (by.2 + 540.).rem_euclid(360.) - 180.;
         for (k, step) in [p - q, by].into_iter().enumerate() {
             let pace = step * (1. / FRAME);
             let jolt = (pace - std::mem::replace(&mut self.pace[k], pace)).len();
@@ -296,7 +300,7 @@ impl Rehearsal<'_> {
         self.g.nodding = self.view.settings.nodding as f32 / 100.;
         self.g.boom.length = self.view.settings.distance;
         if !self.g.frozen() {
-            self.g.advance(&mut self.remainder, FRAME as f64, &held);
+            self.g.advance(&mut self.remainder, FRAME as f64, &held, |_| {});
         } else if self.g.hp <= 0. && !self.g.menu {
             self.g.collapse(FRAME);
         }
@@ -381,6 +385,8 @@ impl Rehearsal<'_> {
             }
             Step::Wheel(notches, held) => {
                 self.hands(held);
+                // The game has to see the keys before the wheel turns, as with a real hand.
+                self.frame();
                 for _ in 0..notches.abs() {
                     if !self.g.frozen() {
                         self.g.wheel(notches.signum());
@@ -435,6 +441,7 @@ impl Rehearsal<'_> {
             Step::Unseen => self.g.toggle_unseen(),
             Step::Endless => self.g.toggle_endless(),
             Step::Calm => self.view.settings.flashes = false,
+            Step::Fov(degrees) => self.view.settings.fov = *degrees,
             Step::Film(step, count) => {
                 self.film = (self.time + FRAME, *step, *count);
                 // One picture is of this moment. A film goes on during the next steps.
@@ -474,7 +481,8 @@ impl Rehearsal<'_> {
             (g.block, "blocking"),
             (g.plunge.armed.is_some(), "blade raised"),
             (g.pounce.is_some(), "leaping at somebody"),
-            (g.finish.is_some(), "drop kill"),
+            (g.finish.is_some() && g.rolling().is_none(), "drop kill"),
+            (g.rolling().is_some(), "rolling over with somebody"),
             (g.grab.is_some(), "choking somebody"),
             (g.carry.is_some(), "carrying a body"),
             (g.held.is_some(), "holding a thing"),
@@ -528,7 +536,7 @@ impl Rehearsal<'_> {
         line + &self.crowd(self.who) + &self.eyes.as_mut().map(Eyes::tell).unwrap_or_default()
     }
     /// The whole script. Returns the report.
-    fn run(&mut self, script: &str) -> Result<Vec<String>, String> {
+    pub(super) fn run(&mut self, script: &str) -> Result<Vec<String>, String> {
         let steps = parse(script)?;
         let mut lines = Vec::new();
         for (text, step) in &steps {
@@ -643,7 +651,7 @@ fn a_photo_shows_the_moment_at_which_it_was_asked_for() {
 #[test]
 fn a_script_turns_the_wheel_with_and_without_a_key() {
     let mut r = Rehearsal::new();
-    let lines = r.run("alone, wheel 2 F, F .8, wait .8, wheel -1").unwrap();
+    let lines = r.run("alone, wheel 2 SHIFT, SHIFT .8, wait .8, wheel -1").unwrap();
     assert!(lines[0].contains("lens 3.0x") && !lines[1].contains("lens"), "{lines:#?}");
     assert!(r.g.round == 1 && r.g.optic == 0.);
 }

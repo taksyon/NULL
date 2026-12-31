@@ -81,6 +81,8 @@ data! {
         index: usize,
         /// Seconds on the same thing, and where that began.
         dwell: f32,
+        /// Seconds until the fist is closed and it may begin to burn.
+        due: f32,
         since: V,
         /// It burns. `down` is the trigger during the last step, `armed` means that the
         /// press began while this tool was in use and is good for an arc.
@@ -104,6 +106,7 @@ impl Default for Arc {
             normal: Y,
             index: 0,
             dwell: 0.,
+            due: 0.,
             since: O,
             lit: false,
             down: false,
@@ -229,7 +232,15 @@ impl Game {
                 self.say("BATTERY EMPTY   /   IT CHARGES BY ITSELF");
             }
         }
-        if self.arc.armed && steady && !self.arc.lit && self.cool <= 0. {
+        // The arm is thrust at the target and the fist closes before anything burns, as with
+        // every other round (trigger.rs).
+        if fresh && self.arc.armed && steady && self.cool <= 0. && self.arc.charge >= SPARE {
+            let need = self.reach_time();
+            self.poise.raises(trigger::REACH - need);
+            self.arc.due = need;
+        }
+        self.arc.due -= dt;
+        if self.arc.armed && steady && !self.arc.lit && self.cool <= 0. && self.arc.due < 0.0005 {
             if self.arc.charge < SPARE {
                 self.arc.armed = false;
                 self.sounds.push(Cue::Denied);

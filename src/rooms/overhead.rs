@@ -7,18 +7,11 @@
 //! nozzles of sprinkle.rs, which hang 3.6 m apart, are always in the middle between two of them.
 use super::parts::*;
 use super::*;
+use level::plans::soffits::{beams, APART, DEEP, FIRST, TOP};
 use mesh::cross;
 
-/// Where the ceiling is, and how far the beams hang down. Below them there is still enough air
-/// for somebody who crouches on a duct.
-const TOP: f32 = level::FLOOR[4] - 0.4;
-const DEEP: f32 = 0.26;
+/// The undersides of the beams.
 const LOW: f32 = TOP - DEEP;
-/// Distance between two beams, and where the first one is.
-const APART: f32 = 1.2;
-const FIRST: f32 = -17.3;
-/// Shorter beams across, which keep the long ones from bending.
-const ACROSS: [f32; 5] = [-38., -42., -49.8, -53.4, -66.6];
 /// Grey concrete below eighty years of dust.
 const CAST: Paint = Paint(CONCRETE, 0x4d5356, 1.);
 
@@ -271,43 +264,6 @@ fn sheet(k: &mut Bench, mid: V, (w, d): (f32, f32), tub: V) {
     k.drum(low + Y * 0.02, low - Y * 0.07, (0.055, 0.016), plain(0x24507e, 0.5), 12);
     k.cuff(low - Y * 0.055, low - Y * 0.075, 0.021, BRUSHED);
     k.hose(&[low - Y * 0.05, low - V(-0.01, 0.5, 0.02), low - V(0.05, 1.3, -0.04), V(tub.0 - 0.10, tub.1 + 0.62, tub.2 + 0.10), V(tub.0 - 0.02, tub.1 + 0.30, tub.2 + 0.02), tub], 0.0125, plain(0x77898a, 0.15));
-}
-
-/// Is there a floor above this point that rests on beams?
-fn carried(l: &Level, x: f32, z: f32) -> bool {
-    l.w.iter().any(|s| (s.p.1 - s.h.1 - TOP).abs() < 0.02 && s.h.1 < 0.3 && (x - s.p.0).abs() < s.h.0 && (z - s.p.2).abs() < s.h.2)
-}
-/// Every beam of the storey, by the two ends of its upper side. They stop where the stairs, the
-/// lift and the hole in the middle are.
-fn beams(l: &Level) -> Vec<(V, V)> {
-    const STEP: f32 = 0.1;
-    let mut out = Vec::new();
-    let mut row = |from: V, way: V, long: f32| {
-        let side = cross(Y, way) * 0.1;
-        let mut start = None;
-        for i in 0..=(long / STEP) as i32 + 1 {
-            let p = from + way * (i as f32 * STEP);
-            let good = i as f32 * STEP <= long && [-1., 1.].iter().all(|s| carried(l, p.0 + side.0 * s, p.2 + side.2 * s));
-            match (good, start) {
-                (true, None) => start = Some(p),
-                (false, Some(a)) => {
-                    let z = p - way * STEP;
-                    if (z - a).len() > 0.5 {
-                        out.push((a, z));
-                    }
-                    start = None;
-                }
-                _ => {}
-            }
-        }
-    };
-    for i in 0..30 {
-        row(V(FIRST + APART * i as f32, TOP, -69.85), Z, 35.7);
-    }
-    for z in ACROSS {
-        row(V(-17.85, TOP, z), X, 35.7);
-    }
-    out
 }
 
 /// A beam between the ends `a` and `z` of its upper side: how wide it is below and above, and

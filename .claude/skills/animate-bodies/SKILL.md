@@ -16,6 +16,7 @@ description: Animate the player's arms and hands in first person, blade cuts, la
 | Everybody else | `tools/pack_actors.py` | `src/actor.rs` | `clips.nac` |
 | What they do while they wait | `tools/actor_habits.py` | `src/habit.rs` | `habits.nac` |
 | How everybody walks, runs and turns | `tools/actor_gaits.py` | `src/tread.rs` (feet), `src/gaits.rs` (picture) | `gaits.nac` |
+| How they set off, stop and turn round | `tools/actor_steps.py` | `src/footwork.rs` (feet), `src/gaits.rs` (picture) | `steps.nac` |
 
 Two arms never fight over one file, so two people can work on them at the same time.
 
@@ -23,13 +24,19 @@ Three layers, each easy to change alone:
 
 1. **When**: timers in `src/poise.rs`, `src/lefthand.rs`, `src/cuts.rs`. They advance with the
    simulation and never feed back into the rules. A cut hits at the press of the key, the
-   edge crosses the picture 0.09 s later (`CROSS`), and the sound waits for the picture.
+   edge crosses the picture 0.05 s later (`CROSS`). Sound, blood, push and jerk of the body wait for
+   it (`Game::cut_lands`). The next cut may come after 0.31 s (`BEAT`).
 2. **What**: a clip is a list of key poses in Python. Say where the fist is, where the blade points
    and where the elbow is. The rest is worked out.
+   The launcher is the exception: its round leaves when the fist closes, and that delay is a rule
+   (`src/trigger.rs`, `REACH`). The clips `fire` and `dry` in `tools/arm_left.py` close the fist at
+   the same moment (`SHUT`). Change both or neither. `Poise::shot` counts from the key,
+   `Poise::fired` from the round: smoke, sparks, light and kick follow `fired`.
 3. **How much**: `pose.lay(clip, arm, weight)` in `src/arm_*.rs`, from the least to the most urgent.
 
 Some gestures are made of code because they depend on the place: Impulse (`shove.rs`), throwing
-(`heft.rs`), choking (`headlock.rs`), drop kills (`clinch.rs`), rungs and edges (`holds.rs` says where,
+(`heft.rs`), choking (`headlock.rs`), drop kills and the roll after a high fall
+(`finisher.rs` and `tackle.rs` say when and where, `clinch.rs` bends the arms and in the roll the whole body), rungs and edges (`holds.rs` says where,
 `grasp.rs` bends the arm).
 
 ## From the rule to the picture
@@ -92,6 +99,12 @@ format. To change one you need no build:
   the same at every frame rate. Sparks and blood of a cut fly from `Game::cut_lands`, when the edge
   arrives. The views `hands-cut-flesh` and `hands-cut-steel` do not show them, this does:
   `dev/play "alone, at 5.3 0 15, look 90 0, wait .3, X, film .0167 12, wait .3"`.
+- What makes a cut swift, measured on the one at the end of a fall (`PATH` in `src/raised.rs`), which the player
+  likes best: the fist itself crosses the view at 8 to 10 m/s about half a metre ahead, the point turns at 2400
+  degrees a second in the middle and less than 1500 before and after, all of it within 0.06 s. Then the arm *stands in
+  the picture* on the other side. No wind-up that one could see as a pose of its own, and no exit past the edge.
+- Six cuts, each another direction: `hands-cut-a` to `-f` are `cut_a` to `cut_f`, and each ends (`END_A` ...) where the next begins.
+  See the whole series with `dev/film hands-combo 0.0167 115`. If you turn an end, turn the next beginning as well.
 - The hand leads, the blade follows, and the forearm rolls. Speed comes from a short wind-up, one or two
   pictures at full speed, and a slow end. Quick is good, sudden is not.
 - Nothing starts or ends at once: `smooth(t / 0.04)` in, `fading(t, length, 0.2)` out. When one
@@ -108,6 +121,8 @@ format. To change one you need no build:
 
 - Jumps and sliding feet in the real mission: `SECONDS=40 dev/test -v everybody_in_the_real_mission` (also `PLACE="0 .3 -44"`,
   `NOISE=30 GOD=1` for an alarm) names the person, the place and the worst step. Then film that one with `stalk`.
+- Hand signals and kneeling beside a sleeper: `dev/shot folk-signs folk-signs-side` (`Wits.sign`, `Wits.kneel`, `signal` in
+  `src/bearing.rs`).
 - Upper bodies: `drill-chat`, `drill-moods` (`-side`, `-far`), `drill-wall`.
 - Look at them alive: `COLS=4 dev/film folk-men 3 12`, also `folk-women`, `folk-crowd`, `folk-guards`, `folk-talk`,
   `folk-walk`, `folk-turn-low`, `folk-phone-men`. Up close: `dev/shot people-near- people-face-`. Cameras, guns and
@@ -116,11 +131,22 @@ format. To change one you need no build:
   mood and the time. It is a pure function, so nothing is saved and nobody does what the neighbour does.
   All standing habits begin and end in the same posture. A new one goes into `tools/actor_habits.py`
   and into the lists of `src/habit.rs`, then `tools/pack_actors.py -- SOURCE habits` (2 min).
+- The director's evening in his rooms (desk, shelf, drink, window) is `src/evening.rs`: a body from habits.nac, and
+  lists of moments for the hands. What he holds hangs on a hand and has the slot of the weapon. Look at
+  `dev/film evening-desk 2.5 16`, `evening-shelf 1 16`, `evening-drink 1.1 16`, `evening-window`. An act with an end says
+  how long it takes in `Act::span`, and the round (`src/level.rs`, `people`) waits for it.
 - Nobody walks like the neighbour: `src/tread.rs` gives every number a manner, with recordings from slow to
   fast, and keeps each foot where it landed. `tools/pack_actors.py -- SOURCE gaits` prints the table `PACES`,
   which goes into `src/tread.rs`. Look at `folk-gaits`, `folk-start`, `folk-spot`, `folk-corner`, `folk-rush`.
-  `SLIDES=1 TAIL=400 dev/test -v feet_stand_still` prints how far soles slide. Setting off, stopping and
-  turning on the spot are steps made by the code, not recordings.
+  `SLIDES=1 TAIL=400 dev/test -v feet_stand_still` prints how far soles slide.
+- Setting off, planned stops and turns of more than 50 degrees by somebody calm (`Mind::Routine`) are recordings
+  too: `src/footwork.rs`. The rules say where somebody is and which way they look, the recording follows by metres
+  and by angle. Small turns, sudden stops, starts out of a movement and everybody in a hurry have steps made by the
+  code in `src/tread.rs`. Which part of which recording: `TAKES` in `tools/actor_steps.py`. Then
+  `tools/pack_actors.py -- SOURCE steps` (5 s) writes `steps.nac` and prints the table for `src/footwork.rs`.
+  `dev/test -v who_turns_and_who_sets_off` lists who does what, when and where in the mission. `SECONDS=40 dev/test -v
+  everybody_in_the_real_mission` tells how far soles slide there, with `NOISE=30 GOD=1` in a fight, with `LIST=1` one
+  line for every sole that slid.
 - Guards: shapes in `tools/guard_shapes.py`, paint in `tools/guard_paint.py`, all six ranks in one file.
   Try with `tools/pack_guards.py -- SOURCE --quick` (8 min), pack without it at the end (20 min).
 - One more civilian: an entry in `assets/actors.json`, one in `MODELS`, one in `role()`, 1 minute of packing.
@@ -148,7 +174,9 @@ format. To change one you need no build:
 - `dev/test arm_ hands cuts together` includes `no_hand_ever_jumps`: random keys, and no hand may move
   more than a hand's width between two steps. When it fails, `dev/test -v where_hands_jump` tells
   which two gestures meet.
-- Films of both hands: names with `both-`. From outside: `hero-`. Own body when looking down: `body-`.
+- Films of both hands: names with `both-`. The shot: `hands-left-shot`, `hands-left-again`, `hands-left-empty`,
+  through the lens `zoom-shot`, from outside `hero-shot`. From outside: `hero-`. Own body when looking down: `body-`.
+  The roll after a high fall: `tackle-` through the eyes, `hero-tackle` from outside, `tackle-calm` with little HEAD MOVEMENT.
 - Every gesture also from odd states: while sprinting, crouched, carrying, on a ladder, right after
   a cut, with an empty launcher.
 - A wide and a narrow field of view: `hands-wide`, `hands-narrow`. For a narrow corridor there is

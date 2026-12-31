@@ -56,7 +56,9 @@ tells after how many milliseconds a recording is loudest.
 
 Lines are in `assets/script.txt`, which explains its own format, and appear as subtitles. The voices are
 made offline by `tools/pack_voices.py` with Piper. A line lasts as long as its recording. Short barks of
-guards are `Bark` in `src/audio.rs`.
+guards are `Bark` in `src/audio.rs`. For new ones `tools/pack_voices.py --new` speaks only what is missing, and
+`tools/pack_sounds.py --new` adds only the clips that are missing from the bank and leaves the rest byte for
+byte. Look at how long each take is: Piper sometimes stumbles, and a stumble is much longer than its neighbours.
 
 ## Check
 

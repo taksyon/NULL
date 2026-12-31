@@ -10,9 +10,11 @@
 //! * **Walking**: the way covered drives the steps, as before, but the length of a step belongs to
 //!   the person and to the pace. `PACES` says what the recordings of gaits.nac do with the feet,
 //!   and src/gaits.rs plays those recordings.
-//! * **Setting off** starts with the weight on one leg and the other one about to lift.
+//! * **Setting off** starts with the weight on one leg and the other one about to lift. From a
+//!   posture at rest it is a recording, and so is a wide turn of somebody calm (footwork.rs).
 //! * **Stopping** leaves the feet where they are. The one in the air comes down, then the one
-//!   that was left behind is put beside it.
+//!   that was left behind is put beside it. Whoever knows where they will stop puts the last two
+//!   down right there, and how the body comes to rest is a recording.
 //! * **Turning on the spot**: the body twists above the feet until one of them has to follow.
 //! * **Stairs**: every foot knows the height of the floor it stands on, and goes from one stair to
 //!   another. The body is carried between the two. Whoever walks takes shorter steps there.
@@ -22,7 +24,8 @@
 //! the foot lands. So the feet belong into a save like everything else.
 //! Whoever has no manner (`manner == 0`), like the player, is left to motion.rs and soles.rs.
 use super::*;
-use std::f32::consts::{PI, TAU};
+use footwork::{between, Playing};
+use std::f32::consts::PI;
 
 /// What one recording does with the feet, as tools/actor_gaits.py measured it, on a body whose
 /// pelvis is 0.895 m high. Metres and shares of a double step.
@@ -204,6 +207,8 @@ const CREEP: f32 = 0.12;
 /// Ankles in the posture in which everybody stands (habits.nac), left and then right.
 const MAN: [V; 2] = [V(0.095, 0., -0.017), V(-0.146, 0., 0.040)];
 const WOMAN: [V; 2] = [V(0.045, 0., -0.032), V(-0.119, 0., -0.027)];
+/// How far the toes point outwards in that posture, against the feet of somebody who walks.
+const TOES: [[f32; 2]; 2] = [[0.17, -0.38], [0.26, -0.20]];
 /// The same for whoever fires or has struck: one foot ahead, against the kick of the weapon.
 const BRACED: [V; 2] = [V(0.130, 0., 0.170), V(-0.160, 0., -0.170)];
 
@@ -274,13 +279,16 @@ struct Tread {
     steep: f32,
     /// Metres that a lift has carried them up or down.
     ride: f32,
+    /// The recorded turn or start they are in the middle of (footwork.rs).
+    play: Playing,
+    /// How far somebody who is calm still wants to turn, in radians. The rules say so in every
+    /// step in which it is true.
+    ask: f32,
+    /// Metres to the place where they are going to stop, as far as the rules know it. Or 0.
+    left: f32,
 }
 }
 
-/// The short way from one direction to another.
-fn between(from: f32, to: f32) -> f32 {
-    (to - from + PI).rem_euclid(TAU) - PI
-}
 fn smooth(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -359,9 +367,11 @@ impl Tread {
     /// pace and the direction of the way against the body. `cycle` is the place in the double step.
     pub fn advance(&mut self, act: Act, step: V, facing: f32, speed: f32, heading: f32, back: bool, cycle: &mut f32, dt: f32) {
         self.landed = false;
+        let (ask, left) = (std::mem::take(&mut self.ask), std::mem::take(&mut self.left));
         let step = step.flat();
         if !self.known || step.len() > 0.5 {
             (self.known, self.hips, self.spin, self.going) = (true, facing, 0., 0.);
+            self.play = Playing::default();
             let stance = self.stance();
             for (foot, at) in self.feet.iter_mut().zip(stance) {
                 let at = turned(at, facing);
@@ -378,9 +388,63 @@ impl Tread {
         let slowest = PACES[self.mannered().row[0] as usize].speed;
         let moving = speed > CREEP && free(act);
 
+        // Recordings of what lies between standing and walking.
+        let calm = free(act) && act != Act::Run && self.braced < 0.05 && self.hold > 0.9;
+        let stopping = if self.play.stops() { self.play.amount() } else { 1. };
+        if self.play.turns() {
+            self.play.advance(between(self.before[1], facing), ask, dt);
+        } else {
+            let way = turned(Z, facing);
+            self.play.advance(step.dot(way), 0., dt);
+        }
+        if self.play.stops() && (!calm || back || left == 0. && speed > 0.9) {
+            self.play.end();
+        }
+        if self.play.turns() && (moving || !calm) || self.play.starts() && (!moving || act != Act::Walk || !calm || back || heading.abs() > 0.8) {
+            self.play.end();
+        }
+        let done = !self.play.plays() || self.play.stops() && self.play.settled();
+        if calm && self.going < 0.02 && done && footwork::recorded() {
+            if !moving && ask.abs() > footwork::LEAST && self.rests(facing, 0.10) {
+                self.play.turn(facing, ask, self.woman());
+            } else if moving && act == Act::Walk && !self.play.plays() && (left == 0. || left > 0.6) && !back && heading.abs() < 0.5 && self.rests(facing, 0.07) {
+                self.play.start(facing, self.reach(), self.woman());
+            }
+        }
+
+        if self.play.stops() {
+            // The foot that has landed for good points where it will point then, and it does not
+            // turn on the floor while the picture changes from one recording to the other.
+            let more = (self.play.amount() - stopping).max(0.);
+            let toes = TOES[self.woman() as usize];
+            for (foot, toes) in self.feet.iter_mut().zip(toes).filter(|(f, _)| f.swing <= 0.) {
+                foot.yaw -= toes * more;
+            }
+        }
+
         // From standing to walking and back.
-        let goal = if moving { (speed / slowest).sqrt().min(1. - 0.46 * self.steep) } else { 0. };
-        if moving && self.going < 0.02 {
+        let stops = self.play.stops();
+        let goal = if moving && !stops { (speed / slowest).sqrt().min(1. - 0.46 * self.steep) } else { 0. };
+        if let Some((t, ahead)) = self.play.setting_off() {
+            // The walk will take over when the second step is due, at the moment of it at which
+            // the right foot is where it really is. A free arm swings by the same clock (bearing.rs).
+            // Or as soon as the leg behind cannot reach any farther.
+            let far = |f: usize| (self.feet[f].at - turned(self.stance()[f], facing)).flat().len();
+            let off = self.play.off() || self.play.settled_first() && far(0) > 0.36;
+            let ahead = if off { self.feet[1].at.dot(turned(Z, facing)) } else { ahead };
+            let phase = ((blend.get(|p| p.ahead) - ahead) / blend.get(|p| p.stride)).clamp(0., duty) + 0.5;
+            *cycle = (phase - 0.3 * (1. - t)).rem_euclid(1.);
+            if off {
+                self.going = goal;
+                self.play.end();
+                for f in 0..2 {
+                    let own = self.pictured(f, (*cycle + 0.5 * f as f32).rem_euclid(1.), blend);
+                    self.feet[f].should = turned(own, self.hips);
+                }
+            }
+        }
+        let starts = self.play.starts();
+        if moving && self.going < 0.02 && !starts && !stops {
             // The weight goes onto one leg first. The foot that is farther behind sets off.
             let way = turned(Z, facing + heading) * if back { -1. } else { 1. };
             let behind = |f: usize| self.feet[f].at.dot(way) - self.feet[f].swing;
@@ -391,7 +455,9 @@ impl Tread {
             *cycle = (if back { 0.04 } else { duty + (middle - duty).max(0.) * 0.6 } + 0.5 * first as f32).rem_euclid(1.);
         }
         // The first steps are short ones, or the leg that stays would be stretched far behind.
-        self.going += (goal - self.going).clamp(-dt * 2.9, dt * (1.6 + 0.5 * speed));
+        if !starts {
+            self.going += (goal - self.going).clamp(-dt * 2.9, dt * (1.6 + 0.5 * speed));
+        }
         let was = *cycle;
         let stride = blend.get(|p| p.stride) * self.amount().max(0.45);
         // Nobody's legs go faster than that. Whoever dashes off is ahead of them for a moment.
@@ -406,6 +472,8 @@ impl Tread {
         // The hips come after the head. Standing, they are held between the feet.
         let goal = if moving || self.going > 0.3 {
             facing + heading
+        } else if self.play.turns() {
+            self.play.hips()
         } else {
             let [a, b] = self.feet.map(|f| between(facing, f.yaw));
             facing + (a + b) * 0.25
@@ -433,8 +501,12 @@ impl Tread {
             *lean += (want - *lean) * ease(5.);
         }
 
-        let walking = moving && self.going > 0.;
+        let walking = moving && self.going > 0. && !starts && !stops;
+        // Where they are going to stand, seen from here.
+        let there = turned(Z * if stops { self.play.left() } else { left }, facing + heading);
+        let posts = walking && !back && left > 0. && left < 0.8 && calm && footwork::recorded();
         let amount = self.amount();
+        let toes = TOES[self.woman() as usize];
         let aloft = self.feet.map(|f| f.swing > 0.);
         for f in 0..2 {
             let phase = (*cycle + 0.5 * f as f32).rem_euclid(1.);
@@ -451,6 +523,20 @@ impl Tread {
             let aim = if walking { should } else { turned(stance, lead) };
             let away = between(self.hips, foot.yaw);
             let off = (foot.at - foot.should).flat().len();
+            let due = self.play.due(f, foot.swing > 0.);
+            let (lead, aim) = match due.map(|d| d.to) {
+                Some(Some((at, yaw))) if starts => (facing + yaw, turned(at, facing)),
+                Some(Some((at, yaw))) => (yaw, at),
+                Some(None) => (self.play.goal(), turned(stance, self.play.goal())),
+                None => (lead, aim),
+            };
+            let (lead, aim) = if stops { (facing, turned(stance, facing) + there) } else { (lead, aim) };
+            // The last steps are as long as they have to be: one of them ends where the foot
+            // is going to stay.
+            let post = turned(stance, facing) + there - foot.land;
+            let posted = posts && old > 0. && post.flat().len() < 0.20;
+            let (lead, aim) = if posted { (lead + toes[f] * smooth(foot.swing * 1.3), aim + post.flat() * smooth(foot.swing)) } else { (lead, aim) };
+            let gap = if due.is_some() { foot.at - aim } else { gap };
             let through = if back { (1. - phase) / (1. - duty) } else { (phase - duty) / (1. - duty) };
             if walking && old <= 0. && !aloft[1 - f] && off > STRAIN {
                 // Round a sharp corner the leg behind is pulled along before its time.
@@ -460,6 +546,8 @@ impl Tread {
                 // One that set off early waits in the air for the others.
                 // And nobody skips the beginning, or the knee would snap.
                 foot.swing = through.max(old).min(old + 7. * dt).clamp(1e-4, 0.97);
+            } else if let Some(due) = due {
+                foot.swing = due.swing.max(old).min(old + 10. * dt);
             } else if old > 0. {
                 let hurry = 1. + 0.5 * self.braced + self.veer.abs().min(5.) * 0.2 + (away.abs() - LIMIT).max(0.) * 1.5 + (off - 0.25).max(0.) * 2.;
                 foot.swing += dt / STEP * hurry;
@@ -476,7 +564,7 @@ impl Tread {
                 let by = to - foot.at;
                 // Whoever sets off in the middle of a small step takes the foot along, it does
                 // not jump to where the longer step would have it by now.
-                let most = if walking { FLING + 1.4 * speed } else { FLING };
+                let most = if walking || due.is_some() { FLING + 1.4 * speed } else { FLING };
                 foot.at = foot.at + by * (most * dt / by.len().max(1e-6)).min(1.);
                 foot.land = if walking {
                     turned(stance + (V([1., -1.][f] * blend.get(|p| p.wide), 0., blend.get(|p| p.ahead)) - stance) * amount, lead)
@@ -485,7 +573,8 @@ impl Tread {
                     aim
                 };
                 // Nor does it spin when the hips have another opinion than the head.
-                foot.yaw += between(foot.yaw, lead - between(foot.yaw, lead) * keep).clamp(-SPIN * dt, SPIN * dt);
+                let spin = if due.is_some() { SPIN * 1.6 } else { SPIN } * dt;
+                foot.yaw += between(foot.yaw, lead - between(foot.yaw, lead) * keep).clamp(-spin, spin);
                 // In the air it may run ahead of the hips, but never point backwards: there the
                 // short way round changes its side, and the knee with it.
                 foot.yaw = self.hips + between(self.hips, foot.yaw).clamp(-MOST - 0.35, MOST + 0.35);
@@ -493,6 +582,9 @@ impl Tread {
                 let far = ((away.abs() / LIMIT).max(off / 0.2) + 0.35).clamp(0.35, 1.);
                 // The recording lifts a foot only when it is due.
                 let own = if walking && phase >= duty { 1. - self.going } else { 1. };
+                // A recording lifts it as well. But boots that only brush over the floor look as if
+                // they slid.
+                let own = own * (1. - if self.play.turns() || stops { 0.35 } else { 1. } * self.play.amount());
                 let up = HEIGHT * (foot.swing.min(1.) * PI).sin().max(0.).sqrt() * far * own.max(0.12);
                 foot.up += (up - foot.up) * ease(40.);
                 if !walking && (foot.at - aim).len() > 0.02 {
@@ -516,9 +608,18 @@ impl Tread {
         }
         if self.landed {
             self.since = 0.;
+            let last = (0..2).find(|&f| aloft[f] && self.feet[f].swing <= 0.);
+            if let Some(f) = last.filter(|_| posts && !self.play.plays()) {
+                let off = self.feet[f].at - turned(self.stance()[f], facing) - there;
+                if off.flat().len() < 0.07 && self.feet[1 - f].swing <= 0. {
+                    self.play.stop(facing, left, 1 - f, self.woman());
+                }
+            }
         }
 
         if walking || !free(act) {
+            self.waited = 0.;
+        } else if self.play.plays() {
             self.waited = 0.;
         } else if self.feet.iter().all(|f| f.swing <= 0.) {
             // Standing: is a foot in the wrong place?
@@ -536,6 +637,38 @@ impl Tread {
                 self.feet[first].swing = 1e-4;
             }
         }
+    }
+
+    /// Whether both feet are where they belong while somebody stands. That is where the
+    /// recordings begin.
+    fn rests(&self, facing: f32, off: f32) -> bool {
+        let stance = self.stance();
+        (0..2).all(|f| {
+            let foot = &self.feet[f];
+            foot.swing <= 0. && between(facing, foot.yaw).abs() < 0.35 && (foot.at - turned(stance[f], facing)).flat().len() < off
+        })
+    }
+    /// How long the steps of somebody are, against those of the people who were recorded.
+    fn reach(&self) -> f32 {
+        let usual = Tread { pace: self.mannered().speed, ..*self };
+        (usual.blend().get(|p| p.stride) / 1.5).clamp(0.65, 1.1)
+    }
+    /// The rules turn somebody who is calm, with `gap` radians left before this step and `rate`
+    /// as the fastest they may. Returns how fast it goes.
+    pub fn unhurried(&mut self, gap: f32, rate: f32, dt: f32) -> f32 {
+        if self.manner == 0 || !footwork::recorded() || self.going > 0.3 {
+            return rate;
+        }
+        // One thing after the other: first both feet on the floor and the
+        // body at rest, and then round. But nobody waits for ever because somebody pushes them.
+        let busy = self.play.stops() && !self.play.settled() || !self.play.turns() && (self.feet.iter().any(|f| f.swing > 0.) || self.before[0] > CREEP && self.since < 0.7);
+        let rate = if busy && gap.abs() > footwork::LEAST { 0. } else { footwork::unhurried(gap, self.veer, rate) };
+        self.ask = gap - gap.clamp(-rate * dt, rate * dt);
+        rate
+    }
+    /// Whether somebody is still turning round, and should not walk off yet.
+    pub fn turning(&self) -> bool {
+        self.play.turns() && !self.play.settled()
     }
 
     /// Find the floor under the feet. `p` is where the rules have the body, `rise` how far they
@@ -589,7 +722,7 @@ impl Tread {
     /// other foot takes a step that leads nowhere.
     pub fn shift(&self) -> f32 {
         let [l, r] = self.feet.map(|f| (f.swing.min(1.) * PI).sin());
-        (r - l) * 0.035 * (1. - self.amount())
+        (r - l) * 0.035 * (1. - self.amount()) * (1. - self.play.amount())
     }
     /// How far the knees give after a landing, in metres.
     pub fn dip(&self) -> f32 {
@@ -597,9 +730,9 @@ impl Tread {
         if t >= 1. { 0. } else { 0.017 * self.mannered().heavy * (t * PI).sin() * self.amount() }
     }
     /// Everything the picture depends on.
-    pub fn numbers(&self) -> [u32; 15] {
+    pub fn numbers(&self) -> [u32; 17] {
         let [a, b] = self.feet;
-        [self.going, a.at.0 + a.yaw, a.at.2 + a.up, b.at.0 + b.yaw, b.at.2 + b.up, self.hips, self.lean[0], self.lean[1], self.since.min(1.), self.hold, self.pace, a.swing - b.swing + self.lap as u8 as f32 * 4., a.base, b.base, self.body]
+        [self.going, a.at.0 + a.yaw, a.at.2 + a.up, b.at.0 + b.yaw, b.at.2 + b.up, self.hips, self.lean[0], self.lean[1], self.since.min(1.), self.hold, self.pace, a.swing - b.swing + self.lap as u8 as f32 * 4., a.base, b.base, self.body, self.play.t + self.play.take as f32 * 2. + self.play.share * 0.1, self.play.old_t + self.play.old as f32 * 2. + self.play.old_share * 0.1]
             .map(f32::to_bits)
     }
 }

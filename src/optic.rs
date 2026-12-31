@@ -1,19 +1,18 @@
-//! The lens in the mask: hold USE and turn the wheel to look closer, up to eight times.
+//! The lens in the mask: hold SPRINT and turn the wheel to look closer, up to eight times.
 //!
-//! The wheel chooses a step, the glass glides there, and letting go of USE folds it away.
+//! The wheel chooses a step, the glass glides there, and letting go of SPRINT folds it away.
 //! Everything that needs both eyes or throws the head about folds it away as well: a cut
-//! of the blade, a grip, a climb, a wound, aiming a Glitch, a menu. Firing is allowed and
-//! goes exactly where the lens looks.
+//! of the blade, a grip, a climb, a wound, aiming a Glitch, a menu.
 //!
-//! USE has a life of its own, so there is one rule about who gets the key. What only picks
-//! something up or moves a door happens at the press, as ever. Everything that puts down,
-//! switches, breaks or pays waits until the key comes up, or until it has been down for
-//! almost half a second, and does not happen at all if the wheel was turned meanwhile. And
-//! a door that this very press has set in motion swings back.
+//! It is the scope of the launcher. The middle of the glass is the crosshair: a round goes
+//! exactly there, at every step of the wheel and every distance, and firing does not fold
+//! the lens. The arm is up already, so the round leaves at once (trigger.rs).
+//!
+//! Nobody runs while they look through it. Whoever turns the wheel on the run slows down to
+//! a stroll, and does not run on before SPRINT has been let go and pressed again.
 //!
 //! `Game::optic` says how far the module is in front of the eye, 0..1. The mask of the
 //! body and the arms look only at that number. The picture is oculus.rs.
-use super::world::Use;
 use super::*;
 
 /// The steps of the wheel.
@@ -24,10 +23,8 @@ const FIRST: usize = 2;
 const GLIDE: (f32, f32) = (15., 24.);
 /// Seconds until the module is in front of the eye, and until it is folded away.
 const SWING: (f32, f32) = (0.17, 0.20);
-/// So long USE can be down before it does what waits.
-const PATIENCE: f32 = 0.45;
-/// A door that was pushed so many seconds ago still belongs to the same press.
-const SECOND_THOUGHT: f32 = 1.;
+/// Metres per second behind the lens.
+pub const STROLL: f32 = 2.6;
 
 data! {
     #[derive(Debug, Default)]
@@ -36,13 +33,10 @@ data! {
         /// so that nothing at all is a plain look.
         step: usize,
         closer: f32,
-        /// USE is down since so many seconds, if it is, and the wheel was turned since.
-        down: Option<f32>,
-        turned: bool,
-        /// Something waits for the key to come up.
-        later: bool,
-        /// The door this press has moved, and how long it wanted to stay open before that.
-        door: Option<(usize, f32)>,
+        /// SPRINT is down, and it has opened the lens since: it does not make anybody run any
+        /// more.
+        down: bool,
+        spent: bool,
         /// Seconds since the last turn, for the display.
         still: f32,
     }
@@ -52,6 +46,11 @@ impl Oculus {
     pub fn power(&self) -> f32 {
         1. + self.closer
     }
+    /// For tests: open, and that many times closer.
+    #[cfg(test)]
+    pub fn set_to(zoom: f32) -> Self {
+        Self { step: 1, closer: zoom - 1., ..Self::default() }
+    }
     /// On its way back into the mask, or there already.
     pub fn folds(&self) -> bool {
         self.step == 0
@@ -60,40 +59,25 @@ impl Oculus {
     pub fn still(&self) -> f32 {
         self.still
     }
-}
-
-/// Things that wait until the key comes up.
-fn waits(what: Use) -> bool {
-    !matches!(what, Use::Take(_) | Use::Grasp(_) | Use::Door(_))
+    /// SPRINT belongs to the lens until it is let go.
+    pub fn walks(&self) -> bool {
+        self.spent
+    }
+    /// Somebody looks through it and takes care not to shake.
+    pub fn steady(&self) -> bool {
+        self.step > 0
+    }
 }
 
 impl Game {
-    /// The key for USE goes down.
-    pub fn use_pressed(&mut self) {
-        let what = self.target_use();
-        self.oculus.down = Some(0.);
-        (self.oculus.turned, self.oculus.door) = (false, None);
-        self.oculus.later = what.is_some_and(waits);
-        if self.oculus.later {
-            return;
-        }
-        if let Some(Use::Door(i)) = what {
-            self.oculus.door = Some((i, self.doors[i].hold));
-        }
-        self.interact();
-    }
-    /// The wheel, one notch up (1) or down (-1). With USE down it belongs to the lens, and
-    /// otherwise it chooses the next round.
+    /// The wheel, one notch up (1) or down (-1). With SPRINT down it belongs to the lens, and
+    /// otherwise it chooses the next round. At the piano and in flight it has work of its own.
     pub fn wheel(&mut self, up: i32) {
-        if self.oculus.down.is_none() {
-            return if self.cheats.fly { self.change_speed(up) } else { self.cycle(-up) };
+        if self.cheats.fly {
+            return self.change_speed(up);
         }
-        let o = &mut self.oculus;
-        (o.turned, o.later) = (true, false);
-        if let Some((i, hold)) = o.door.take() {
-            if o.down.is_some_and(|t| t < SECOND_THOUGHT) {
-                self.doors[i].hold = hold;
-            }
+        if !self.oculus.down || self.at_play() {
+            return self.cycle(-up);
         }
         if !self.eye_is_free() {
             return;
@@ -109,7 +93,7 @@ impl Game {
         if o.step == was {
             return;
         }
-        o.still = 0.;
+        (o.still, o.spent) = (0., true);
         self.sounds.push(match (was, o.step) {
             (0, _) => Cue::Optic(true),
             (_, 0) => Cue::Optic(false),
@@ -130,27 +114,19 @@ impl Game {
             self.sounds.push(Cue::Optic(false));
         }
     }
-    /// At once: a menu, or the player is somebody else for a while. Whatever waited for the
-    /// key is forgotten with it.
+    /// At once: a menu, or the player is somebody else for a while. A shot whose fist is not
+    /// closed yet is forgotten with it, and so is a cut that waits for its turn.
     pub fn fold_now(&mut self) {
+        self.trigger = Default::default();
+        self.poise.cuts.asked = false;
         self.oculus = Oculus::default();
         self.optic = 0.;
     }
     /// One step of the player's own time.
     pub fn look_closer(&mut self, dt: f32, keys: &[u8]) {
-        if let Some(t) = self.oculus.down {
-            let up = keys[8] == 0;
-            if self.oculus.later {
-                // To put something down is the one thing that has all the time in the world.
-                let patient = matches!(self.target_use(), Some(Use::Drop));
-                if up || t > PATIENCE && !patient {
-                    self.oculus.later = false;
-                    self.interact();
-                }
-            }
-            self.oculus.down = if up { None } else { Some(t + dt) };
-        }
-        if self.oculus.down.is_none() || !self.eye_is_free() {
+        self.oculus.down = keys[225] != 0;
+        self.oculus.spent &= self.oculus.down;
+        if !self.oculus.down || !self.eye_is_free() {
             self.fold();
         }
         let o = &mut self.oculus;
@@ -180,9 +156,10 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::world::Use;
     use super::*;
     const DT: f32 = 1. / 120.;
-    const USE: usize = 8;
+    const SPRINT: usize = 225;
 
     impl Game {
         /// Time passes with these keys down.
@@ -193,12 +170,11 @@ mod tests {
                 self.tick(DT, &down);
             }
         }
-        /// USE goes down and the wheel turns.
+        /// SPRINT goes down and the wheel turns.
         fn closer(&mut self, notches: i32) {
-            self.key(8);
-            self.stare(0.05, &[USE]);
+            self.stare(0.05, &[SPRINT]);
             (0..notches.abs()).for_each(|_| self.wheel(notches));
-            self.stare(1., &[USE]);
+            self.stare(1., &[SPRINT]);
         }
     }
     /// Alone in the street, far from anything one could use.
@@ -214,25 +190,25 @@ mod tests {
     }
 
     #[test]
-    fn the_wheel_zooms_only_while_use_is_down_and_leaves_the_round_alone() {
+    fn the_wheel_zooms_only_while_sprint_is_down_and_leaves_the_round_alone() {
         let mut g = street();
         let round = g.round;
         g.wheel(1);
-        assert!(g.round != round && g.optic == 0., "without USE it chooses a round");
+        assert!(g.round != round && g.optic == 0., "without SPRINT it chooses a round");
         let round = g.round;
         g.closer(1);
         assert!(g.oculus.power() == 2. && g.optic == 1. && g.round == round);
         (0..20).for_each(|_| g.wheel(1));
-        g.stare(1., &[USE]);
+        g.stare(1., &[SPRINT]);
         assert!(g.oculus.power() == 8. && g.round == round);
         // Back to nothing with the wheel alone, and further down there is nothing.
         (0..20).for_each(|_| g.wheel(-1));
-        g.stare(1., &[USE]);
+        g.stare(1., &[SPRINT]);
         assert!(g.oculus.power() == 1. && g.optic == 0. && g.round == round);
     }
 
     #[test]
-    fn letting_go_of_use_brings_the_naked_eye_back_quickly_and_without_a_jump() {
+    fn letting_go_of_sprint_brings_the_naked_eye_back_quickly_and_without_a_jump() {
         let mut g = street();
         g.closer(9);
         let (mut last, mut steps) = (g.oculus.power(), 0);
@@ -247,72 +223,46 @@ mod tests {
     }
 
     #[test]
-    fn a_door_that_was_only_in_the_way_swings_back_and_a_plain_press_opens_it() {
-        let door = level().doors.iter().position(|d| d.lock == Lock::Free).unwrap();
-        let before = |zoom: bool| {
-            let mut g = street();
-            let shut = g.doors[door].shut;
-            let ahead = if shut.h.0 < shut.h.2 { X } else { Z };
-            g.b.p = shut.p - Y * (shut.h.1 - 0.02) + ahead * 1.3;
-            let to = (g.doors[door].shut.p - g.eye()).unit();
-            (g.yaw, g.pitch) = (to.0.atan2(-to.2), to.1.asin());
-            g.stare(DT, &[]);
-            assert_eq!(g.target_use(), Some(Use::Door(door)));
-            g.key(8);
-            assert!(g.doors[door].hold > 0., "a door answers at the press");
-            if zoom {
-                g.stare(0.2, &[USE]);
-                g.wheel(1);
-                g.stare(1.2, &[USE]);
-                assert!(g.optic == 1.);
-            } else {
-                g.stare(1.4, &[]);
-            }
-            g.doors[door].open
-        };
-        assert!(before(false) > 0.9 && before(true) < 0.05);
-    }
-
-    #[test]
-    fn whoever_carries_somebody_puts_them_down_with_a_tap_and_not_by_looking_closer() {
+    fn use_acts_at_the_press_again_even_with_somebody_on_the_shoulder() {
         let mut g = street();
         g.guards[0].sleep = true;
         g.carry = Some(0);
         assert_eq!(g.target_use(), Some(Use::Drop));
+        // Looking closer has nothing to do with it any more.
         g.closer(3);
         assert!(g.optic == 1. && g.carry.is_some());
-        g.stare(1., &[]);
-        assert!(g.carry.is_some(), "put down by zooming");
-        // However long USE is down, nothing falls before it comes up.
         g.key(8);
-        g.stare(1., &[USE]);
-        assert!(g.carry.is_some());
-        g.stare(DT, &[]);
         assert!(g.carry.is_none());
     }
 
     #[test]
-    fn nothing_is_bought_or_switched_while_the_wheel_turns() {
-        for zoom in [true, false] {
-            let mut g = street();
-            let unit = vending::machines().next().unwrap();
-            let front = vending::front(unit);
-            let away = unit.at(0., 0., 1.) - unit.at(0., 0., 0.);
-            g.b.p = V(front.0, unit.at.1 + 0.02, front.2) + away * 1.1;
-            let to = (front - g.eye()).unit();
-            (g.yaw, g.pitch) = (to.0.atan2(-to.2), to.1.asin());
-            g.stare(DT, &[]);
-            assert!(matches!(g.target_use(), Some(Use::Vend(_))), "{:?}", g.target_use());
-            g.credits = 500;
-            g.key(8);
-            if zoom {
-                g.stare(0.1, &[USE]);
-                g.wheel(1);
-            }
-            g.stare(0.2, &[USE]);
-            g.stare(0.5, &[]);
-            assert_eq!(g.credits < 500, !zoom);
-        }
+    fn whoever_turns_the_wheel_on_the_run_strolls_until_sprint_is_pressed_anew() {
+        const W: usize = 26;
+        let mut g = street();
+        g.stare(0.8, &[W, SPRINT]);
+        let speed = |g: &Game| g.b.v.flat().len();
+        assert!(speed(&g) > 7.);
+        g.wheel(1);
+        g.stare(0.5, &[W, SPRINT]);
+        assert!(g.optic == 1. && speed(&g) < STROLL + 0.1, "{}", speed(&g));
+        // Back to the naked eye with the wheel alone: at an ordinary pace, not on the run.
+        (0..3).for_each(|_| g.wheel(-1));
+        g.stare(0.4, &[W, SPRINT]);
+        assert!(g.optic == 0. && (4.9..5.2).contains(&speed(&g)), "{}", speed(&g));
+        g.stare(DT, &[W]);
+        g.stare(0.5, &[W, SPRINT]);
+        assert!(speed(&g) > 7.);
+    }
+
+    #[test]
+    fn in_flight_and_at_the_piano_the_wheel_keeps_its_own_work() {
+        let mut g = street();
+        g.toggle_fly();
+        g.stare(0.1, &[SPRINT]);
+        let round = g.round;
+        g.wheel(1);
+        g.stare(0.3, &[SPRINT]);
+        assert!(g.optic == 0. && g.round == round);
     }
 
     #[test]
@@ -334,29 +284,59 @@ mod tests {
             g.closer(5);
             assert_eq!(g.optic, 1.);
             end(&mut g);
-            g.stare(0.6, &[USE]);
+            g.stare(0.6, &[SPRINT]);
             assert!(g.optic == 0. && g.oculus.power() == 1., "{name}: {} {:?}", g.optic, g.oculus);
         }
     }
 
+    /// The middle of the lens in the picture that is drawn: a place and a direction. With the
+    /// head at rest this has to be the line of the shot.
+    fn middle(g: &Game) -> (V, V) {
+        let (e, yaw, pitch, _) = g.sight();
+        (e, V(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()))
+    }
+
     #[test]
-    fn a_round_fired_through_the_lens_hits_what_is_in_the_middle_of_it() {
-        let mut g = street();
-        g.closer(9);
-        // Half a metre beside the chest of somebody forty metres away, and then on it.
-        let to = g.eye() + g.dir() * 30.;
-        g.guards[0].b.p = V(to.0, 0.02, to.2);
-        for (aside, hit) in [(1.0, false), (0., true)] {
-            let q = g.guards[0].b.p + Y * 1.2 + g.right() * aside;
-            let d = (q - g.eye()).unit();
-            (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());
-            assert_eq!(g.sighted().1.is_some(), hit);
-            let hp = g.guards[0].hp;
-            g.cool = 0.;
-            g.attack(false);
-            assert_eq!(g.guards[0].hp < hp, hit);
-            g.stare(DT, &[USE]);
-            assert!(g.optic == 1., "firing is allowed");
+    fn at_eight_times_every_round_lands_where_the_middle_of_the_lens_points() {
+        const CROUCH: usize = 224;
+        // Standing, crouched, and leaning to both sides.
+        for (pose, keys) in [("standing", &[][..]), ("crouched", &[CROUCH]), ("leaning left", &[29]), ("leaning right", &[27])] {
+            for metres in [10., 20., 40., 60., 78.] {
+                for round in [0, SEDATIVE] {
+                    let mut g = crate::tests::arena();
+                    g.b.p = V(0., 0.02, 39.);
+                    g.round = round;
+                    g.toggle_unseen();
+                    let held: Vec<usize> = keys.iter().copied().chain([SPRINT]).collect();
+                    g.stare(0.6, &held);
+                    (0..9).for_each(|_| g.wheel(1));
+                    g.stare(1., &held);
+                    assert_eq!((g.oculus.power(), g.optic), (8., 1.));
+                    // The edge of a shoulder at that distance: once just on it, once just beside.
+                    let far = g.eye() - Z * metres;
+                    g.guards[1].b.p = V(far.0, g.b.p.1, far.2);
+                    let chest = g.guards[1].b.p + Y * 1.2;
+                    let on = |g: &mut Game, aside: f32| {
+                        let d = (chest + X * aside - g.eye()).unit();
+                        (g.yaw, g.pitch) = (d.0.atan2(-d.2), d.1.asin());
+                        g.figure(1).ray(g.eye(), g.dir()) < 81.
+                    };
+                    let edge = (0..100).map(|i| i as f32 * 0.01).find(|a| !on(&mut g, *a)).unwrap();
+                    for (aside, hit) in [(edge + 0.03, false), (edge - 0.03, true)] {
+                        on(&mut g, aside);
+                        let (e, d) = middle(&g);
+                        assert!((e - g.eye()).len() < 1e-4 && d.dot(g.shot()) > 1. - 1e-6, "{pose}: the head has moved");
+                        assert_eq!(g.sighted().1.is_some(), hit, "{pose} {metres} m, {aside} aside");
+                        let hp = g.guards[1].hp;
+                        g.cool = 0.;
+                        g.fire();
+                        let hurt = g.guards[1].hp < hp || g.guards[1].sleep;
+                        assert_eq!(hurt, hit, "{pose}, round {round}, {metres} m, {aside} aside");
+                    }
+                    g.stare(DT, &held);
+                    assert!(g.optic == 1., "firing is allowed");
+                }
+            }
         }
     }
 

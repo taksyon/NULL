@@ -10,6 +10,7 @@
 //! somebody will come to see who it is. Being found out or hurt ends the concert.
 use super::*;
 use audio::Touch;
+use pianist::Hand;
 use std::f32::consts::FRAC_PI_2;
 
 /// The front edge of the keyboard on the floor, in the middle. The player sits in the east and looks
@@ -65,6 +66,8 @@ data! {
         /// Health at the last look. Less of it ends the concert.
         hp: f32,
         fingers: Fingers,
+    /// The left and the right hand on the keys (pianist.rs).
+    hands: [Hand; 2],
         pedal: bool,
         /// How far every key is down, from the lowest: 0 to 1.
         down: Vec<f32>,
@@ -94,6 +97,7 @@ impl Default for Piano {
             third: false,
             hp: 0.,
             fingers: Fingers::default(),
+            hands: pianist::ready(48),
             pedal: false,
             down: vec![0.; 88],
             base: 48,
@@ -185,6 +189,7 @@ impl Game {
         (p.seated, p.gaze, p.third, p.hp) = (true, (self.yaw, self.pitch), self.third, self.hp);
         (p.changed, p.pedal) = (9., false);
         p.fingers.0.clear();
+        p.hands = pianist::ready(p.base);
         self.third = false;
         self.hands_down();
         self.sounds.push(Cue::Creak(FOOT + X * 0.5 + Y * 0.45));
@@ -244,6 +249,10 @@ impl Game {
         let base = (p.base + 12 * by.signum()).clamp(12, 84);
         if base != p.base {
             (p.base, p.changed) = (base, 0.);
+            // The hands move over, and what they still hold stays down without them.
+            for (hand, new) in p.hands.iter_mut().zip(pianist::ready(base)) {
+                (hand.to, hand.holds) = (new.to, [false; 5]);
+            }
         }
     }
 
@@ -258,6 +267,8 @@ impl Game {
         self.sounds.push(Cue::Piano(HEART, Touch::Down(key, force)));
         let p = &mut self.piano;
         p.fingers.0.push((code, key));
+        let hand = pianist::hand_of(code);
+        p.hands[hand].strike(key, [-1., 1.][hand]);
         p.notes += 1;
         p.recent.push(key);
         if p.recent.len() > TUNE.len() {
@@ -287,6 +298,7 @@ impl Game {
         if !p.fingers.0.iter().any(|f| f.1 == key) {
             self.sounds.push(Cue::Piano(HEART, Touch::Up(key)));
         }
+        self.piano.hands[pianist::hand_of(k)].lift(key);
     }
 
     /// One step: the body sits down or gets up, the keys move, and those who listen have their say.
@@ -305,6 +317,7 @@ impl Game {
         let p = &mut self.piano;
         p.lean = (p.lean + if p.seated { dt } else { -dt * 1.4 } / SIT).clamp(0., 1.);
         p.changed += dt;
+        pianist::advance(&mut p.hands, dt);
         for (i, d) in p.down.iter_mut().enumerate() {
             let held = p.fingers.0.iter().any(|f| f.1 as usize == i + 21);
             *d = if held { *d + dt / 0.030 } else { *d - dt / 0.070 }.clamp(0., 1.);
@@ -356,7 +369,7 @@ impl Game {
 
     /// How far the hands and what they hold have been lowered, in metres.
     pub fn sunk(&self) -> f32 {
-        0.75 * ease((self.piano.lean / HANDS).max(self.cabinet.lean / 0.6).min(1.))
+        0.75 * ease((if self.piano.lean > HANDS { 0. } else { self.piano.lean / HANDS }).max(self.cabinet.lean / 0.6).min(1.))
     }
 
     /// The eyes on the way to the keys, blended with where they would be otherwise.

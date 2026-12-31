@@ -63,6 +63,10 @@ seen through, `Fitting` is drawn by whoever placed it.
   seconds, Act)`. One post with `Act::Sit` puts them on the nearest chair.
 - **Clutter**: lists of `(item, x, z, direction)` in `furnish`. Heights are found by themselves,
   furniture slides to its wall. `dev/peek Piece` has the names.
+- **Ceilings that hang lower than their slab** (vaults, tiles, slats, beams, thick pipes above a way) need a
+  solid in `src/rooms/soffits.rs`, with the numbers the drawing uses. Otherwise whoever jumps on a girder
+  looks into the hollow above them. Those solids come last in `l.w`; whatever hangs or draws things on what
+  is built asks `l.built()`, which leaves them out. `src/headroom.rs` lowers the head in front of them.
 - **Emergency lights** hang by the doors of the tower by themselves, wherever a piece of wall is
   left for them (`spares` in `src/fixtures.rs`).
 - **Ways up**: `ROUTES` in `src/pipes.rs`, ropes in `src/lines.rs`, crawlways in `src/airways.rs`.
@@ -199,6 +203,9 @@ stands on something, dirt runs down from edges, people left traces of what they 
    safest.
    Two searches find what no fixed test does: `dev/test -v who_is_stuck` (who does not get round
    his patrol within minutes) and `dev/test -v promises` (Glitch marks that lie).
+   `WIDE=.35 dev/test -v where_eyes_are_inside` lists where the eyes of the player would be inside of
+   something drawn, `FROM=-1.9 PLACE="-38 -19 -30 1" dev/test -v what_hangs` draws how far things hang
+   below a ceiling (`src/blindspots.rs`).
 3. Walk it yourself: `dev/play "at -7 0 2, look 270 0, W 3, look 180 0, W 2"`. Try to get stuck
    between furniture. Jump, crouch and Glitch into corners.
 4. Pictures from eye height, from above, and back towards where you came from, on one page.

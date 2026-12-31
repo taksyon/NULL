@@ -7,6 +7,9 @@
 //! the victim can walk away under a roof. Who can be reached in the middle of a
 //! fall, and what happens if there is nobody, is decided in plunge.rs.
 //!
+//! With bare hands and from high up (tackle.rs) the two of them roll over each other, which
+//! takes longer and leaves the player open for as long.
+//!
 //! The other way round, whoever stands at an open edge just above the player can be
 //! pulled off it by the ankles. Railings save them.
 use super::*;
@@ -230,7 +233,7 @@ impl Game {
             // They never get to stand: caught in the fall and thrown to the floor. The hands
             // are on them already.
             self.leap = 1.;
-            self.stage(i, if lethal { Blow::Blade } else { Blow::Choke }, None);
+            self.stage(i, if lethal { Blow::Blade } else { Blow::Choke }, None, None);
             self.haul = None;
             // Whoever comes down like this is pushed to the ground from above.
             if let Some(f) = &mut self.finish {
@@ -268,16 +271,19 @@ impl Game {
             (_, true) => Blow::Blade,
             _ => Blow::Choke,
         };
+        // From high up two bodies roll, if there is room for it (tackle.rs).
+        let strip = if blow == Blow::Choke && self.steep(i) { self.landing_strip(g.b.p, self.drop_way(i)) } else { None };
+        let blow = if strip.is_some() { Blow::Tackle } else { blow };
         // One spike from the wrist for whoever stands right next to them.
         let second = if blow == Blow::Blade && self.ammo[0] > 0 { self.neighbour(i) } else { None };
         if let Some(j) = second {
             self.guards[j].stun = 1.5;
         }
-        self.stage(i, blow, second);
+        self.stage(i, blow, second, strip);
         // The slice has everything in it, the two bodies too. Nothing else at that moment.
         match blow {
             Blow::Glance => self.sounds.extend([Cue::Tackle, Cue::Clang]),
-            Blow::Choke => self.sounds.extend([Cue::Tackle, Cue::Seize]),
+            Blow::Choke | Blow::Tackle => self.sounds.extend([Cue::Tackle, Cue::Seize]),
             _ => self.sounds.push(Cue::Slice),
         }
         if self.cloak > 0. && !self.has(Upgrade::VeilStrike) {

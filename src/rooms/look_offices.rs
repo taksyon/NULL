@@ -17,7 +17,7 @@ const VENEER: Paint = Paint(WOOD, 0x35291f, 3.6);
 const FILING: [u32; 4] = [0x5e6257, 0x5e6257, 0x7b7462, 0x4b5257];
 /// The top of the tiles, and the height of the boards in a carriage of the archive (the files
 /// on them are models from tools/shape_ground.py, which has the same numbers).
-const CEILING: f32 = 9.42;
+const CEILING: f32 = level::plans::soffits::TILES;
 const BOARDS: [f32; 5] = [0.14, 0.56, 0.98, 1.4, 1.82];
 
 pub fn draws(b: &mut Builder, _l: &Level, s: &Block) -> bool {

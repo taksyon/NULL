@@ -263,6 +263,49 @@ impl Nav {
         best
     }
 
+    /// Places to stand on the same floor, less than `far` metres to each side of `p`.
+    pub fn beside(&self, p: V, far: i32) -> Vec<V> {
+        let (x, z) = (p.0.round() as i32, p.2.round() as i32);
+        let all = (-far..=far).flat_map(|i| (-far..=far).map(move |j| (x + i, z + j)));
+        all.filter_map(|key| self.columns.get(&key)).flatten().map(|&n| self.nodes[n as usize]).filter(|q| (q.1 - p.1).abs() < 0.6).collect()
+    }
+    /// Where stairs begin and end: the flat ground at both ends of every flight that is worth
+    /// the name.
+    pub fn landings(&self) -> Vec<V> {
+        let steep = |i: usize| self.links[i].iter().any(|&j| (self.nodes[i].1 - self.nodes[j as usize].1).abs() > 0.2);
+        let mut done = vec![false; self.nodes.len()];
+        let mut out: Vec<V> = Vec::new();
+        for start in 0..self.nodes.len() {
+            if done[start] || !steep(start) {
+                continue;
+            }
+            // One flight: everything steep that hangs together, and the level places next to it.
+            let (mut open, mut ends, mut low, mut high) = (vec![start], Vec::new(), f32::MAX, f32::MIN);
+            done[start] = true;
+            while let Some(i) = open.pop() {
+                (low, high) = (low.min(self.nodes[i].1), high.max(self.nodes[i].1));
+                for &j in &self.links[i] {
+                    let j = j as usize;
+                    if !steep(j) {
+                        ends.push(self.nodes[j]);
+                    } else if !done[j] {
+                        done[j] = true;
+                        open.push(j);
+                    }
+                }
+            }
+            if high - low < 1.5 {
+                continue;
+            }
+            for p in ends {
+                if out.iter().all(|q| (*q - p).len() > 2.6) {
+                    out.push(p);
+                }
+            }
+        }
+        out
+    }
+
     /// Every place where somebody can stand, with the number of its region. Two places
     /// are connected if they have the same number. `dev/plan -n` draws it.
     pub fn regions(&self) -> impl Iterator<Item = (V, u32)> + '_ {
@@ -289,6 +332,12 @@ impl Nav {
     }
     /// The same, but not through any of these places (middle and radius).
     pub fn path_around(&self, from: V, to: V, shun: &[(V, f32)]) -> Option<Vec<V>> {
+        self.path_within(from, to, shun, 1e6)
+    }
+    /// The same, for whoever does not want to walk more than `most` metres. Finding out that there is
+    /// no such way is quick, while otherwise the whole town would have to be looked through.
+    pub fn path_within(&self, from: V, to: V, shun: &[(V, f32)], most: f32) -> Option<Vec<V>> {
+        let most = (most * 100.) as u32;
         // Whoever stands too close already may still walk away.
         let shun: Vec<(V, f32)> = shun.iter().copied().filter(|(p, r)| (from - *p).flat().len() >= *r).collect();
         let bad = |q: V| shun.iter().any(|(p, r)| (q.1 - p.1).abs() < 1.2 && (q - *p).flat().len() < *r);
@@ -322,7 +371,7 @@ impl Nav {
                 let hop = (self.nodes[i as usize] - self.nodes[j as usize]).len() * 100.;
                 let next = so_far + hop as u32 + if stubs >> k.min(31) & 1 == 1 { DETOUR } else { 0 };
                 // Obstacles last: there are many of them, and most ways are no shorter.
-                if next < cost[j as usize].0 && !bad(self.nodes[j as usize]) {
+                if next < cost[j as usize].0 && next + guess(j as usize) <= most && !bad(self.nodes[j as usize]) {
                     cost[j as usize] = (next, i);
                     open.push(Reverse((next + guess(j as usize), j)));
                 }

@@ -50,9 +50,9 @@ pub(super) struct Litter {
     shapes: Vec<Mesh>,
     /// Which of them are only plain boxes, because the file with the model is missing.
     bare: Vec<bool>,
-    /// A square on the ground, one metre wide.
-    shade: Mesh,
-    /// The same on a wall: lamplight around a painting.
+    /// Draws the soft shadows on the ground.
+    under: u32,
+    /// A square on a wall, one metre wide: lamplight around a painting.
     halo: Mesh,
     things: Vec<Placed>,
 }
@@ -198,11 +198,10 @@ impl Litter {
             shade_light: find(b"shadeLight\0"),
             shapes,
             bare,
-            shade: Mesh::build(legacy, |b| {
-                b.normal(0., 1., 0.);
-                b.tag([0., 0., -1., 1.]);
-                b.quad(V(-0.5, 0., -0.5), Z, X);
-            }),
+            under: compile(
+                "#version 120\nvarying vec4 at;varying float high;void main(){at=gl_MultiTexCoord0;high=gl_Normal.x;gl_Position=ftransform();}",
+                include_str!("underneath.frag"),
+            ),
             halo: Mesh::build(legacy, |b| {
                 b.normal(0., 0., 1.);
                 for (u, v) in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)] {
@@ -290,7 +289,7 @@ impl Litter {
         }
     }
 
-    pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera) {
+    pub unsafe fn draw(&self, g: &Game, camera: &hall::Camera, stream: &mut geometry::Stream, legacy: bool) {
         glUseProgram(self.program);
         glUniform3f(self.eye, camera.eye.0, camera.eye.1, camera.eye.2);
         glUniform3f(self.stretch, 1., 1., 1.);
@@ -363,7 +362,8 @@ impl Litter {
                 glDisable(3042);
             }
         }
-        // A soft shadow where each of them touches the ground.
+        // A soft shadow where each of them touches the ground. There are hundreds in the street,
+        // and one call for all of them costs the processor hardly more than one of them did.
         glEnable(3042);
         glBlendFunc(770, 771);
         glDepthMask(0);
@@ -372,12 +372,19 @@ impl Litter {
             if matches!(t.thing.item.rest(), Rest::Hung(_) | Rest::Flat) || shadowless {
                 continue;
             }
-            let (p, size) = (t.thing.p, t.thing.item.size());
-            glUniform4f(self.place, p.0, t.ground + 0.007, p.2, t.thing.turn);
-            glUniform4f(self.bulk, size.0, size.1, size.2, 0.);
-            glUniform3f(self.stretch, size.0 + 0.3, 1., size.2 + 0.3);
-            self.shade.draw();
+            let (p, size, (s, c)) = (t.thing.p, t.thing.item.size(), t.thing.turn.sin_cos());
+            let (x, z) = ((size.0 + 0.3) * 0.5, (size.2 + 0.3) * 0.5);
+            stream.batch.normal(size.1, 0., 0.);
+            for (x, z) in [(-x, -z), (-x, z), (x, z), (x, -z)] {
+                stream.batch.tag([x, z, size.0, size.2]);
+                stream.batch.vertex(V(p.0 + c * x + s * z, t.ground + 0.007, p.2 + c * z - s * x));
+            }
         }
+        stream.batch.normal(0., 1., 0.);
+        stream.batch.tex(0., 0., 0.);
+        glUseProgram(self.under);
+        stream.flush(legacy);
+        glUseProgram(self.program);
         // And the light of the little lamps on the wall around the paintings: what is there
         // already, times one and a bit.
         glBlendFunc(774, 1);

@@ -204,7 +204,7 @@ fn window(l: &Level, row: &[(usize, Sheet)]) -> Window {
     let mut deep = (0.3f32, 0.3f32);
     for frame in [false, true] {
         for q in [p + u * (w + 0.03), p - u * (w + 0.03), p + v * (h + 0.03), p - v * (h + 0.03)] {
-            for b in l.w.iter().filter(|b| if frame { b.kind == Kind::Fitting } else { solid(b) }).filter(|b| b.holds(q)) {
+            for b in l.built().iter().filter(|b| if frame { b.kind == Kind::Fitting } else { solid(b) }).filter(|b| b.holds(q)) {
                 let to = (b.p - p).dot(n);
                 let half = b.h.dot(n);
                 // The wall of a room that ends at the glass is not the wall the glass sits in.

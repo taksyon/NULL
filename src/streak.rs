@@ -111,7 +111,7 @@ impl Streak {
     }
     /// Add it to the picture, over the finished blade. `rows` begin with the present.
     /// `light` is what the steel has to reflect here. Leaves no program behind.
-    pub(super) unsafe fn draw(&self, stream: &mut geometry::Stream, legacy: bool, rows: &[Row], light: V, low: bool) {
+    pub(super) unsafe fn draw(&self, stream: &mut geometry::Stream, legacy: bool, rows: &[Row], light: V, low: bool, calm: bool) {
         if rows.iter().all(|r| r.fast <= 0.) {
             return;
         }
@@ -127,7 +127,7 @@ impl Streak {
             }
         }
         glUseProgram(self.program);
-        glUniform3f(self.quality, !low as u8 as f32, 0., 0.);
+        glUniform3f(self.quality, !low as u8 as f32, calm as u8 as f32, 0.);
         glEnable(3042);
         glBlendFunc(1, 1);
         glDepthMask(0);

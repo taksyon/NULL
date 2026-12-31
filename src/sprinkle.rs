@@ -58,16 +58,18 @@ pub fn heads() -> &'static [Head] {
                 for j in 0..=rows {
                     let from = V(z.min.0 + 1.3 + i as f32 * GRID, z.min.1 + 1.95, z.min.2 + 1.5 + j as f32 * GRID);
                     let inside = Block { p: from, h: V(0.28, 0.1, 0.28), kind: Kind::Body };
-                    if !z.holds(from) || l.w.iter().any(|b| b.overlaps(inside)) {
+                    if !z.holds(from) || l.built().iter().any(|b| b.overlaps(inside)) {
                         continue;
                     }
-                    let up = l.w.iter().map(|b| (b.ray(from, Y), b)).min_by(|a, b| a.0.total_cmp(&b.0));
+                    let up = l.built().iter().map(|b| (b.ray(from, Y), b)).min_by(|a, b| a.0.total_cmp(&b.0));
                     let Some((t, b)) = up else { continue };
                     let down = below(&l.w, from, 9.);
                     if !(0.4..3.3).contains(&t) || down > 2.9 || !matches!(b.kind, Kind::Concrete | Kind::Panel | Kind::Tile | Kind::Steel | Kind::Carpet | Kind::Wood | Kind::Marble) {
                         continue;
                     }
-                    let p = from + Y * t;
+                    // Below tiles and slats they hang at the end of a longer pipe.
+                    let lid = wall(&l.w[l.soffits..], from, Y);
+                    let p = from + Y * t.min(lid);
                     // Lamps were there first, and the ceiling has to be wide enough.
                     let lamp = l.lamps.iter().chain(&l.dead).any(|q| (q.p - p).flat().len() < 0.75 && (q.p.1 - p.1).abs() < 1.);
                     let edge = (p.0 - b.p.0).abs() > b.h.0 - 0.15 || (p.2 - b.p.2).abs() > b.h.2 - 0.15;

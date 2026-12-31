@@ -94,6 +94,8 @@ slots! {
     PAVING 63 + 4, 1036 + 4;
     /// What stands behind the place where a Glitch would end (mist.rs).
     MARKER 67 + 1, 1040 + 0;
+    /// Shadows people throw on themselves (ownshade.rs).
+    OWN 73 + 1, 1100 + 1;
     /// Letters of the overlay (letters.rs). They are only ever used through unit 0.
     LETTERS 0 + 0, 980 + 1;
 }

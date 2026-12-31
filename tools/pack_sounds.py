@@ -5,6 +5,9 @@ Run with FFmpeg on PATH:
     python3 -B tools/fetch_assets.py --check
     python3 -B tools/pack_sounds.py
 
+`--new` behind it only makes sounds that the bank does not have yet, in seconds instead of minutes,
+and leaves all others in it byte for byte as they are. After changing an old one leave it out.
+
 How a sound is made
 -------------------
 A finished game sound is rarely one recording. A guard's boot on a metal deck,
@@ -1252,7 +1255,10 @@ CUES |= {
 RADIO_RATE = 11025
 RADIO = {f"bark_{kind}_{i}": f"voices/{kind}_{i}" for i in range(3) for kind in (
     "curious", "investigate", "spotted", "lost", "search", "allclear",
-    "bodyfound", "missing", "powerout", "report")}
+    "bodyfound", "missing", "powerout", "report", "left", "right", "stairs", "exit", "push", "hold",
+    "go", "shifts", "alone", "room", "call", "here", "silent", "wake")}
+# The first takes of these three went wrong.
+RADIO |= {f"bark_{kind}_0": f"voices/{kind}_3" for kind in ("right", "go")} | {"bark_wake_0": "voices/wake_5"}
 RADIO |= {"bark_pain_0": "strain/slightscream-06", "bark_pain_1": "strain/slightscream-03",
           "bark_pain_2": "strain/slightscream-14"}
 
@@ -1642,17 +1648,37 @@ def write_bank(clips, path):
     print(f"{len(clips)} clips, {path.stat().st_size / 1e6:.2f} MB")
 
 
+def read_bank(path):
+    """The clips of a finished bank by name: rate and samples."""
+    data = path.read_bytes()
+    count, = struct.unpack_from("<I", data, 4)
+    body, clips = 8 + 36 * count, {}
+    for i in range(count):
+        label, rate, first, length = struct.unpack_from("<24s3I", data, 8 + 36 * i)
+        samples = array("h", data[body + 2 * first:body + 2 * (first + length)])
+        if sys.byteorder != "little":
+            samples.byteswap()
+        clips[label.rstrip(b"\0").decode()] = rate, samples
+    return clips
+
+
 if __name__ == "__main__":
-    fetch(check_only=True)
-    clips = {}
-    for name, layers in CUES.items():
-        clips[name] = RATE, quantize(combine(layers), RATE, BALANCE.get(family(name)))
-    for name, source in RADIO.items():
-        clips[name] = RADIO_RATE, quantize(radio(source), RADIO_RATE)
-    for name, (source, rate, low, start, length, loops) in BEDS.items():
-        clips[name] = rate, quantize(bed(source, rate, low, start, length, loops, CLEAN.get(name), SPLICE.get(name)), rate, BALANCE.get(name))
-    for name, (source, rate, *how) in FAR.items():
-        clips[name] = rate, quantize(far(source, rate, *how), rate, BALANCE.get(name, BALANCE.get(family(name))))
     destination = ROOT / "sfx"
+    done = read_bank(destination / "bank.bin") if "--new" in sys.argv[1:] else {}
+    if not done:
+        fetch(check_only=True)
+    clips = {}
+
+    def make(name, rate, samples):
+        clips[name] = done.get(name) or (rate, samples())
+
+    for name, layers in CUES.items():
+        make(name, RATE, lambda: quantize(combine(layers), RATE, BALANCE.get(family(name))))
+    for name, source in RADIO.items():
+        make(name, RADIO_RATE, lambda: quantize(radio(source), RADIO_RATE))
+    for name, (source, rate, low, start, length, loops) in BEDS.items():
+        make(name, rate, lambda: quantize(bed(source, rate, low, start, length, loops, CLEAN.get(name), SPLICE.get(name)), rate, BALANCE.get(name)))
+    for name, (source, rate, *how) in FAR.items():
+        make(name, rate, lambda: quantize(far(source, rate, *how), rate, BALANCE.get(name, BALANCE.get(family(name)))))
     destination.mkdir(exist_ok=True)
     write_bank(clips, destination / "bank.bin")

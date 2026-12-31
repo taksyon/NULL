@@ -6,7 +6,8 @@
 //! The rods go to the graphics card as a small texture, one row per body. For every
 //! draw call a few rows are picked (`near`), and shades.glsl works out for every spot
 //! how much of a lamp is hidden behind them. No picture of the scene from the lamp is
-//! needed, and nothing has jagged edges.
+//! needed, and nothing has jagged edges. Rods are too coarse for the shadow of an arm on its
+//! own chest: that one is in ownshade.rs, and what a shot or an explosion throws in flashshade.rs.
 //!
 //! This is only about the picture. How well guards see the player is decided by
 //! `light_at` and does not know about these shadows.
@@ -52,7 +53,7 @@ thread_local! {
 }
 
 /// The ball around some rods.
-fn around(rods: &[Rod]) -> (V, f32) {
+pub(super) fn around(rods: &[Rod]) -> (V, f32) {
     let ends = || rods.iter().flatten();
     let least = ends().fold(V(9e9, 9e9, 9e9), |m, (p, _)| V(m.0.min(p.0), m.1.min(p.1), m.2.min(p.2)));
     let most = ends().fold(V(-9e9, -9e9, -9e9), |m, (p, _)| V(m.0.max(p.0), m.1.max(p.1), m.2.max(p.2)));

@@ -212,7 +212,7 @@ fn home(l: &mut Level) {
     // The table and the kitchen.
     shade(l, CROWN + Y * 0.42, 0xffcf9c, 7.5, 0.70, LIVING);
     for p in HOODS {
-        glow(l, p + Y * 0.02, 0xffc890, 6., 0.60, LIVING);
+        glow(l, p + Y * 0.02, 0xffc890, 6., 0.40, LIVING);
     }
     glow(l, V(10.52, Y5 + 1.50, -44.7), 0xffc890, 3., 0.35, LIVING);
     // The study and the bedroom.
@@ -250,7 +250,7 @@ pub fn furnish(l: &mut Level) {
         (Extinguisher, 6.6, -57.6, S), (Firealarm, 7.0, -57.8, S), (Drinkscabinet, 9.85, -57.6, S), (Wines, 9.75, -57.78, S), (Goblets, 9.95, -57.5, 5.),
         // The study.
         (RugRed, 0.9, -60.6, 180.), (Bankerlamp, 2.0, -62.2, 200.), (Notebook, 0.9, -61.75, N), (Horse, -0.03, -61.75, 200.),
-        (Photo, 0.45, -62.35, 130.), (Books, 1.35, -62.35, 186.), (Swivelchair, 2.3, -60.7, 150.),
+        (Photo, 0.45, -62.35, 130.), (Books, 1.35, -62.35, 186.), (Swivelchair, 1.0, -61.25, 180.),
         (Wingchair, -1.9, -60.2, 60.), (Reedlamp, -2.55, -61.1, 0.), (Nesttables, -2.4, -59.1, 90.),
         (Vanitas, -2.8, -60.2, E), (Elephant, 4.75, -61.2, W), (Pier, 4.75, -60.3, W), (Quill, 2.9, -58.3, N),
         // The bedroom.

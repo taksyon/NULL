@@ -20,7 +20,7 @@ const EAST: f32 = -19.2;
 const NORTH: f32 = -29.8;
 const SOUTH: f32 = 0.3;
 /// Where the vaults begin, and how thick the girders are that carry them.
-const SPRING: f32 = -1.46;
+use level::plans::soffits::{BOW, RISE, SPRING};
 const GIRDER: (f32, f32) = (0.4, 0.52);
 /// Top of the rails.
 pub const HEAD: f32 = FLOOR - 0.76;
@@ -71,7 +71,7 @@ fn vaults(b: &mut Builder) {
     for (i, w) in lines.windows(2).enumerate() {
         // Whitewash, black with the soot of a hundred years and brown where water comes through.
         let tint = [0x55504a, 0x4c4842, 0x575149, 0x4a4640, 0x534e46][i];
-        barrel(b, V(WEST, SPRING, w[0]), X * (EAST - WEST), Z * (w[1] - w[0]), 0.42, 10, Paint(CONCRETE, tint, 1.05));
+        barrel(b, V(WEST, SPRING, w[0]), X * (EAST - WEST), Z * (w[1] - w[0]), RISE, 10, Paint(CONCRETE, tint, 1.05));
     }
     let paint = Paint(PLATE, 0x2e2822, 1.1);
     let (wide, tall) = GIRDER;
@@ -505,9 +505,6 @@ fn cloth_flat(b: &mut Builder, [x0, x1, z0, z1]: [f32; 4], (n, m): (usize, usize
 }
 
 // ---------------------------------------------------------------- the tunnels
-
-/// Where the round part of a tunnel begins, and how high it is.
-const BOW: (f32, f32) = (FLOOR + 1.12, 2.28);
 
 fn tunnels(b: &mut Builder) {
     let (x0, x1) = BORE;

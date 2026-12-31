@@ -373,7 +373,7 @@ LEDGE = 1.9
 
 
 def attacks(stand):
-    """The blade at the side, five cuts, and the guard. The cuts go the same ways as in
+    """The blade at the side, seven cuts, and the guard. The cuts go the same ways as in
     front of the player's own eyes, see arm_right.py and src/cuts.rs."""
     low = stand.copy()
     bend(low, 6)
@@ -402,26 +402,36 @@ def attacks(stand):
                   swing(-2, 12, (-0.07, 1.36, 0.54), (0.02, 0.14, 0.99), (-0.95, 0.15, 0.0), off=(0.30, 1.14, 0.22)),
                   swing(-58, 4, (-0.54, 1.44, 0.06), (-0.76, 0.34, -0.56), (-0.4, 0.2, -0.9), off=(0.22, 1.20, 0.34)),
                   swing(-30, 7, (-0.44, 1.26, 0.22), (-0.60, 0.76, 0.05), (-0.5, 0.2, 0.8), off=(0.28, 1.16, 0.26))],
-        # Over the head and down in front, the knees giving way a little.
-        "cut_c": [swing(-24, -13, (-0.22, 1.88, -0.06), (-0.06, 0.20, -0.98), (0.05, 0.98, 0.2), off=(0.24, 1.36, 0.32), pole=(-1, 0.4, 0.4)),
-                  swing(2, 14, (-0.10, 1.48, 0.54), (0.08, 0.40, 0.91), (0.1, -0.9, 0.4), off=(0.34, 1.14, 0.12), drop=-0.02, pole=(-1, 0, 0)),
-                  swing(22, 40, (0.10, 0.80, 0.40), (0.34, -0.88, 0.30), (0.0, -0.4, -0.9), off=(0.42, 1.02, 0.00), drop=-0.09),
-                  swing(14, 20, (0.02, 0.94, 0.42), (0.62, -0.20, 0.76), (0.1, -0.95, 0.0), off=(0.38, 1.04, -0.02), drop=-0.03)],
+        # Low from the right to the left with the point hanging down, as at the end of a fall.
+        "cut_c": [swing(-50, 4, (-0.48, 1.52, 0.04), (-0.62, -0.50, -0.30), (0.5, 0.0, 0.85), off=(0.24, 1.20, 0.34), pole=(-1, 0.3, -0.2)),
+                  swing(6, 24, (-0.06, 1.16, 0.55), (0.10, -0.55, 0.83), (0.95, -0.1, -0.1), off=(0.36, 1.08, 0.10), drop=-0.05, pole=(-1, 0.2, 0)),
+                  swing(60, 26, (0.38, 0.98, 0.22), (0.84, -0.42, -0.30), (-0.2, 0.3, -0.9), off=(0.44, 1.04, -0.20), drop=-0.06),
+                  swing(40, 18, (0.27, 1.00, 0.32), (0.92, -0.28, 0.20), (0.0, 0.3, 0.9), off=(0.41, 1.05, -0.10), drop=-0.03)],
         # From the left hip up past the right ear.
         "cut_d": [swing(52, 23, (0.28, 0.90, 0.26), (0.80, -0.55, -0.22), (0.3, 0.2, 0.9), off=(0.40, 1.02, -0.06), drop=-0.04),
                   swing(-2, 10, (-0.07, 1.26, 0.54), (0.16, 0.10, 0.98), (-0.75, 0.65, 0.0), off=(0.30, 1.12, 0.20)),
                   swing(-52, -9, (-0.48, 1.78, 0.06), (-0.54, 0.66, -0.52), (-0.5, 0.0, -0.85), off=(0.22, 1.16, 0.32), pole=(-1, -0.3, 0)),
                   swing(-26, 2, (-0.40, 1.42, 0.20), (-0.44, 0.88, -0.16), (0.1, 0.2, 0.97), off=(0.28, 1.14, 0.24))],
+        # Over the head and down in front, the knees giving way a little.
+        "cut_e": [swing(-24, -13, (-0.22, 1.88, -0.06), (-0.06, 0.20, -0.98), (0.05, 0.98, 0.2), off=(0.24, 1.36, 0.32), pole=(-1, 0.4, 0.4)),
+                  swing(2, 14, (-0.10, 1.48, 0.54), (0.08, 0.40, 0.91), (0.1, -0.9, 0.4), off=(0.34, 1.14, 0.12), drop=-0.02, pole=(-1, 0, 0)),
+                  swing(22, 40, (0.10, 0.80, 0.40), (0.34, -0.88, 0.30), (0.0, -0.4, -0.9), off=(0.42, 1.02, 0.00), drop=-0.09),
+                  swing(14, 20, (0.02, 0.94, 0.42), (0.62, -0.20, 0.76), (0.1, -0.95, 0.0), off=(0.38, 1.04, -0.02), drop=-0.03)],
+        # The wrist rolls, and it falls from over the left shoulder to the right hip.
+        "cut_f": [swing(44, 0, (0.24, 1.58, 0.18), (0.62, 0.62, -0.48), (0.5, 0.0, 0.85), off=(0.38, 1.08, 0.02)),
+                  swing(0, 14, (-0.07, 1.34, 0.54), (0.06, 0.20, 0.98), (-0.75, -0.65, 0.0), off=(0.30, 1.12, 0.20)),
+                  swing(-54, 22, (-0.50, 0.96, 0.16), (-0.72, -0.60, -0.34), (-0.3, -0.5, -0.8), off=(0.24, 1.18, 0.32), drop=-0.04),
+                  swing(-32, 14, (-0.42, 1.02, 0.26), (-0.60, -0.10, 0.78), (-0.6, -0.7, 0.1), off=(0.28, 1.14, 0.24), drop=-0.02)],
         # Straight ahead with the whole shoulder behind it.
         "thrust": [swing(-48, 4, (-0.36, 1.24, 0.08), (0.10, 0.10, 0.99), (0.9, -0.3, 0.0), off=(0.20, 1.24, 0.36), pole=(-1, 0, -0.6)),
                    swing(36, 20, (-0.04, 1.36, 0.76), (0.02, 0.06, 1.0), (0.95, -0.2, 0.0), off=(0.40, 1.08, -0.16), drop=-0.03, pole=(-1, -0.2, 0)),
                    swing(26, 16, (-0.05, 1.35, 0.68), (0.03, 0.05, 1.0), (0.95, -0.2, 0.0), off=(0.40, 1.08, -0.16), drop=-0.03, pole=(-1, -0.2, 0)),
                    swing(-4, 10, (-0.24, 1.18, 0.36), (0.10, 0.30, 0.95), (0.6, -0.7, 0.2), off=(0.34, 1.12, 0.10))],
     }
-    # The edge is at the enemy after 0.09 seconds, as CROSS in src/cuts.rs says. The same beat
-    # as in arm_right.py: coiled in three pictures, across in three, home in one snap.
-    cuts = [tween([(0, ready), (0.046, a, "out"), (0.088, b, "in"), (0.130, c, "out"), (0.17, c),
-                   (0.37, d), (0.56, ready), (0.70, ready)], 0.70, 120) for a, b, c, d in out.values()]
+    # The edge is at the enemy after 0.05 seconds, as CROSS in src/cuts.rs says. The same beat
+    # as in arm_right.py: coiled and across in five pictures, held for a blink, home in one snap.
+    cuts = [tween([(0, ready), (0.022, a, "out"), (0.050, b, "in"), (0.080, c, "out"), (0.16, c),
+                   (0.34, d), (0.50, ready), (0.60, ready)], 0.60, 120) for a, b, c, d in out.values()]
     guard = stand.copy()
     bend(guard, 9, -12, head=-4)
     guard.rotate("Head", (0, 1, 0), 10)
@@ -539,7 +549,7 @@ def library(source, scale):
     out |= {"rise": hold(rise), "drop": hold(drop), "land": hold(landed(stand, feet)),
             "slide": hold(slide(stand)), "climb": climb(stand, feet)}
     base = ready[0]
-    (out["armed"], out["cut_a"], out["cut_b"], out["cut_c"], out["cut_d"], out["thrust"],
+    (out["armed"], out["cut_a"], out["cut_b"], out["cut_c"], out["cut_d"], out["cut_e"], out["cut_f"], out["thrust"],
      out["guard"]) = attacks(base)
     out["aim"], out["cast"], out["fire"] = powers(base)
     out["choke"], out["carry"], out["flinch"] = handling(base, feet)

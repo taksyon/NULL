@@ -22,8 +22,10 @@ pub(super) enum Play {
     Dash,
     Down,
     Back,
-    Over,
+    Sweep,
     Up,
+    Over,
+    Cross,
     Thrust,
     Guard,
     Choke,
@@ -33,9 +35,9 @@ pub(super) enum Play {
     /// One finger after the other, for pictures.
     Wave,
 }
-pub(super) const NAMES: [&str; 17] = [
-    "rest", "ripple", "roll", "creep", "ready", "low", "dash", "cut_a", "cut_b", "cut_c", "cut_d", "thrust", "guard",
-    "choke", "bottle", "can", "wave",
+pub(super) const NAMES: [&str; 19] = [
+    "rest", "ripple", "roll", "creep", "ready", "low", "dash", "cut_a", "cut_b", "cut_c", "cut_d", "cut_e", "cut_f",
+    "thrust", "guard", "choke", "bottle", "can", "wave",
 ];
 
 /// Whether the hand does something small out of boredom at this moment: which clip, and how
@@ -58,6 +60,8 @@ fn stroke(s: Stroke) -> Play {
         Stroke::Over => Play::Over,
         Stroke::Up => Play::Up,
         Stroke::Thrust => Play::Thrust,
+        Stroke::Sweep => Play::Sweep,
+        Stroke::Cross => Play::Cross,
     }
 }
 
@@ -95,13 +99,16 @@ impl Arms {
         }
         pose
     }
+    /// How much of a trace the edge leaves `t` seconds into a cut, 0..1. While the arm winds up
+    /// there is nothing to see yet.
+    pub(in super::super) fn edge(t: f32) -> f32 {
+        smooth((t - 0.026) / 0.010) * (1. - smooth((t - 0.092) / 0.035))
+    }
     /// Where the edge was during the last moments of a cut, the present first. `place` puts
     /// the blade into the world, given the bones. Nothing when there is no cut.
     pub(in super::super) fn streak(&self, g: &Game, place: impl Fn(&[Frame; JOINTS]) -> Frame) -> Vec<Row> {
         let p = &g.poise;
-        // While the arm winds up there is nothing to see yet.
-        let edge = |t: f32| smooth((t - 0.048) / 0.012) * (1. - smooth((t - 0.135) / 0.045));
-        if p.swing > 0.40 || !p.hand.blade || p.tossed < 0.5 || g.slays() {
+        if p.swing > 0.25 || !p.hand.blade || p.tossed < 0.5 || g.slays() {
             return Vec::new();
         }
         let deeds = Deeds::of(g);
@@ -109,7 +116,7 @@ impl Arms {
             .map(|ago| {
                 let blade = place(&self.body.bones(self.parents(), &self.right_arm(g, &deeds, ago)));
                 let point = |p: V| blade.at + blade.turn.rotate(p);
-                Row { low: point(LOW), tip: point(TIP), fast: edge(p.swing - ago), ago }
+                Row { low: point(LOW), tip: point(TIP), fast: Self::edge(p.swing - ago), ago }
             })
             .collect();
         only_fast(&mut rows);
@@ -153,7 +160,7 @@ mod tests {
     fn the_thumb_lies_across_the_fingers_around_the_handle() {
         let (arms, _) = arms::tests::arms();
         let bind = &arms.body.bind;
-        for play in [Play::Rest, Play::Roll, Play::Creep, Play::Ready, Play::Dash, Play::Down, Play::Back, Play::Over, Play::Up, Play::Thrust, Play::Guard] {
+        for play in [Play::Rest, Play::Roll, Play::Creep, Play::Ready, Play::Dash, Play::Down, Play::Back, Play::Sweep, Play::Up, Play::Over, Play::Cross, Play::Thrust, Play::Guard] {
             for i in 0..8 {
                 let bones = arms.body.bones(arms.parents(), &arms.right(play).seconds(i as f32 * 0.08));
                 // Points along the two outer bones of a finger. Its end has no joint: it goes on

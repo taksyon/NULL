@@ -90,6 +90,10 @@ fn part(v: V, axis: usize) -> f32 {
 }
 
 impl Tracer {
+    /// Everything that stops light.
+    pub(super) fn solids(&self) -> &[Solid] {
+        &self.solids
+    }
     pub fn new(solids: Vec<Solid>, lights: &[level::Lamp]) -> Self {
         let mut low = V(1e9, 1e9, 1e9);
         let mut high = V(-1e9, -1e9, -1e9);

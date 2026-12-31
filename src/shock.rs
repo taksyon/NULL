@@ -104,22 +104,31 @@ impl Glare {
     pub const NONE: Glare = Glare { p: O, line: O, reach: 0., color: O, low: O, high: O };
 }
 
+/// From nothing up to 1 and back to nothing while `t` goes from 0 to 1, without a jump: the calm
+/// shape of whatever would be a flash.
+pub fn swell(t: f32) -> f32 {
+    (t.clamp(0., 1.) * std::f32::consts::PI).sin().powi(2)
+}
+
 impl Game {
     /// The one flash that matters most to somebody at `eye`: explosions, burning
     /// fuel, the front of an Impulse, the player's launcher, or a bolt in the air.
-    pub fn glare(&self, eye: V) -> Option<Glare> {
+    /// With `calm` (LIGHTNING / SOFT) nothing appears at once or stutters: it swells and goes.
+    pub fn glare(&self, eye: V, calm: bool) -> Option<Glare> {
         const FIRE: V = V(17., 5.6, 1.3);
         const COLD: V = V(1.2, 13.5, 12.6);
         let mut all: Vec<(V, f32, V)> = Vec::new();
         for w in &self.waves {
             match w.kind {
                 Blow::Fire if w.age < 0.55 => {
-                    all.push((w.p + Y * 0.5, 17., FIRE * (7. * (1. - w.age / 0.55).powi(2))));
+                    let bright = if calm { 1.1 * swell(w.age / 0.55) } else { 7. * (1. - w.age / 0.55).powi(2) };
+                    all.push((w.p + Y * 0.5, 17., FIRE * bright));
                 }
                 Blow::Pulse if w.age < 0.5 => {
                     // It stutters, like anything electric that is dying.
                     let flicker = 0.55 + 0.45 * (w.age * 90.).sin();
-                    all.push((w.p, 12., V(3., 9., 17.) * (2.6 * (1. - w.age / 0.5).powi(2) * flicker)));
+                    let bright = if calm { 0.5 * swell(w.age / 0.5) } else { 2.6 * (1. - w.age / 0.5).powi(2) * flicker };
+                    all.push((w.p, 12., V(3., 9., 17.) * bright));
                 }
                 Blow::Push | Blow::Pull if w.age < 0.36 => {
                     let t = w.age / 0.36;
@@ -151,13 +160,14 @@ impl Game {
         for ((low, high), left) in level().pools.iter().zip(&self.charged) {
             if *left > 0. {
                 let mid = (*low + *high) * 0.5;
-                let flicker = 0.6 + 0.4 * (self.clock * 71.).sin() * (self.clock * 23.).cos();
+                let flicker = if calm { 0.6 } else { 0.6 + 0.4 * (self.clock * 71.).sin() * (self.clock * 23.).cos() };
                 all.push((V(mid.0, high.1 + 0.4, mid.2), 8., V(3., 9., 17.) * (0.5 * flicker)));
             }
         }
-        if self.poise.shot < 0.07 {
+        if self.poise.fired < 0.07 {
             let from = self.muzzle() + self.shot() * 0.3;
-            all.push((from, 6., V(17., 9., 2.8) * (0.5 * (1. - self.poise.shot / 0.07))));
+            let bright = if calm { 0.12 } else { 0.5 };
+            all.push((from, 6., V(17., 9., 2.8) * (bright * (1. - self.poise.fired / 0.07))));
         }
         for b in self.bolts.iter().filter(|b| (b.p - eye).len() < 40.) {
             all.push((b.p, 5., if b.friendly { COLD } else { V(17., 1.9, 0.8) } * 0.32));
@@ -258,18 +268,40 @@ mod tests {
     }
 
     #[test]
+    fn with_soft_lightning_a_blast_and_a_pulse_swell_instead_of_flashing() {
+        for kind in [Blow::Fire, Blow::Pulse] {
+            let light = |calm: bool| -> Vec<f32> {
+                let mut g = Game::new();
+                let p = g.eye() + V(0., 0., -3.);
+                g.waves.push(Wave { p, d: Y, age: 0., kind });
+                (0..80).map(|i| {
+                    g.waves[0].age = i as f32 / 120.;
+                    g.glare(p, calm).map_or(0., |f| f.color.0 + f.color.1 + f.color.2)
+                }).collect()
+            };
+            let top = |all: &[f32]| all.iter().fold(0f32, |a, b| a.max(*b));
+            let (loud, soft) = (light(false), light(true));
+            assert!(top(&soft) > 1. && top(&soft) < top(&loud) * 0.25, "{} of {}", top(&soft), top(&loud));
+            // No step of a 120th of a second changes more than a twentieth of the whole.
+            assert!(soft[0] == 0. && soft.windows(2).all(|w| (w[1] - w[0]).abs() < top(&soft) * 0.06));
+            // Once it falls it does not rise again.
+            let high = soft.iter().position(|x| *x == top(&soft)).unwrap();
+            assert!(soft[high..].windows(2).all(|w| w[1] <= w[0]));
+        }
+    }
+    #[test]
     fn a_flash_stays_in_its_room() {
         let mut g = Game::new();
         g.menu = false;
-        assert!(g.glare(g.eye()).is_none());
+        assert!(g.glare(g.eye(), false).is_none());
         // In the lobby, under a ceiling four metres up.
         let p = V(-8., FLOOR[0] + 1., -48.);
         g.shock(p, O, Blow::Fire);
-        let f = g.glare(p).unwrap();
+        let f = g.glare(p, false).unwrap();
         assert!(f.reach > 10. && f.color.0 > f.color.2 * 5., "an explosion is not blue");
         assert!(f.low.1 > FLOOR[0] - 0.6 && f.high.1 < FLOOR[1] + 0.2, "{:?} {:?}", f.low, f.high);
         // It is over soon.
         g.spread(0.6);
-        assert!(g.glare(p).is_none());
+        assert!(g.glare(p, false).is_none());
     }
 }

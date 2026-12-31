@@ -67,6 +67,18 @@ fn afar(s: &mut Scenery, away: f32) {
     s.g.b.p = MIDDLE - X * (away + 2.);
     s.targets.lens = Some((MIDDLE + V(-away, 1.62, 0.), std::f32::consts::FRAC_PI_2, -0.09));
 }
+/// The director at one stop of his evening, seen from `eye`, from the moment he begins.
+fn at_home(s: &mut Scenery, stop: usize, eye: V) {
+    let post = crate::level::level().cast[0].route[stop];
+    row(s, &[(Look::Voss, post.act)], 1., 1, post.face);
+    let seat = crate::level::level().seats.iter().find(|q| q.post == post.p);
+    let a = &mut s.targets.actors[0];
+    (a.p, a.facing) = seat.map_or((post.p, post.face), |q| (q.p, q.face));
+    let to = a.p + Y * if seat.is_some() { 1.0 } else { 1.25 } - eye;
+    // The player waits behind the camera.
+    s.g.b.p = eye - to.flat().unit() * 2.4 - Y * 0.7;
+    s.targets.lens = Some((eye, to.0.atan2(-to.2), to.1.atan2(to.flat().len())));
+}
 /// Two people with a telephone, after `time` seconds of waiting, from up close.
 fn callers(s: &mut Scenery, looks: [Look; 2], time: f32) {
     row(s, &looks.map(|l| (l, Act::Idle)), 0.75, 1, X * -1.);
@@ -77,6 +89,25 @@ fn callers(s: &mut Scenery, looks: [Look; 2], time: f32) {
         first = a.motion.life.who + 1;
     }
     s.targets.lens = Some((MIDDLE + V(-1.25, 1.62, 0.), std::f32::consts::FRAC_PI_2, -0.24));
+}
+/// What guards say without a word (teamwork.rs): over there, over there on the other side, wait, and
+/// down beside somebody who sleeps. From in front, or from the side.
+fn signs(s: &mut Scenery, facing: V) {
+    use crate::teamwork::Sign;
+    let all = [(Look::Guard, Act::Aim), (Look::Warden, Act::Alert), (Look::Guard, Act::Alert), (Look::Marksman, Act::Alert)];
+    row(s, &all, 0.95, 21, facing);
+    s.targets.actors.iter_mut().for_each(|a| a.p = a.p - Z * 0.9);
+    let left = V(facing.2, 0., -facing.0);
+    let what = [
+        (drill::Mood::Fight, facing, Some((Sign::Point, facing * 0.35 + left)), 0.),
+        (drill::Mood::Seek, facing, Some((Sign::Point, facing - left * 0.45)), 0.),
+        (drill::Mood::Seek, facing, Some((Sign::Halt, facing)), 0.),
+        (drill::Mood::Calm, facing * 0.8 - Y, Some((Sign::Point, facing * 0.8 - Y)), 1.),
+    ];
+    for (n, (a, (mood, look, sign, kneel))) in s.targets.actors.iter_mut().zip(what).enumerate() {
+        a.motion.drill = drill::Drill::of(21 + n as u8, drill::Wits { mood, look: Some(look), keen: 1., sign, kneel, windup: 0.45, ..Default::default() });
+        (0..200).for_each(|_| a.motion.advance(O, a.facing, 1. / 120.));
+    }
 }
 /// Three people who have noticed somebody to their left, to their right and straight ahead, in
 /// the moment in which only the eyes have arrived there (`habit::gaze`).
@@ -127,7 +158,9 @@ fn drill(a: &mut Actor, dt: f32) {
     if let Some((yaw, rate)) = turn {
         // Yaw 0 is where the picture begins: along the row, towards the south.
         let have = a.facing.0.atan2(a.facing.2);
-        let next = have + (yaw - have).clamp(-rate * dt, rate * dt);
+        let gap = crate::footwork::between(have, yaw);
+        let rate = if a.drill.0 == Drill::Spot { a.motion.tread.unhurried(gap, rate, dt) } else { rate };
+        let next = have + gap.clamp(-rate * dt, rate * dt);
         a.facing = V(next.sin(), 0., next.cos());
     }
     let way = match (a.drill.0, turn) {
@@ -184,6 +217,8 @@ pub(super) fn shots() -> Vec<Shot> {
         shot("folk-crowd", |s| row(s, &[Civilian(0), Civilian(1), Civilian(2), Civilian(3), Civilian(4), Civilian(5)].map(|l| (l, Idle)), 0.72, 71, X * -1.)),
         shot("folk-women", |s| row(s, &[Civilian(1), Executive(1), Civilian(4), Subject(0), Scientist(1)].map(|l| (l, Idle)), 0.8, 11, X * -1.)),
         shot("folk-guards", |s| row(s, &[Guard, Enforcer, Marksman, Warden].map(|l| (l, Idle)), 0.95, 21, X * -1.)),
+        shot("folk-signs", |s| signs(s, X * -1.)),
+        shot("folk-signs-side", |s| signs(s, Z)),
         Shot { name: "folk-four", camera: None, fov: 72., play: |s| afar(s, 3.8) },
         Shot { name: "folk-eight", camera: None, fov: 72., play: |s| afar(s, 8.2) },
         shot("folk-talk", |s| row(s, &[(Civilian(1), Talk), (Civilian(2), Talk), (Executive(0), Talk), (Executive(1), Talk)], 0.9, 31, X * -1.)),
@@ -213,6 +248,12 @@ pub(super) fn shots() -> Vec<Shot> {
         }),
         shot("folk-corner", |s| drilled(s, &[Guard, Civilian(1)], 41, Drill::Corner, -1.2, Z * -1.3 - X * 0.2, (V(-3.4, 1.9, 0.6), -0.30))),
         shot("folk-turn", |s| row(s, &[(Guard, Alert), (Civilian(1), Alert), (Enforcer, Alert)], 1.1, 51, X * -1.)),
+        // The director in his own rooms (evening.rs), where he really does it.
+        shot("evening-desk", |s| at_home(s, 0, V(-0.62, 26.5, -62.45))),
+        shot("evening-desk-back", |s| at_home(s, 0, V(2.3, 26.65, -59.9))),
+        shot("evening-shelf", |s| at_home(s, 1, V(0.15, 26.75, -61.9))),
+        shot("evening-drink", |s| at_home(s, 2, V(7.75, 26.75, -44.7))),
+        shot("evening-window", |s| at_home(s, 3, V(-8.9, 26.7, -49.6))),
         shot("folk-phone-men", |s| callers(s, [Civilian(0), Executive(0)], 9.)),
         shot("folk-phone-women", |s| callers(s, [Civilian(1), Executive(1)], 9.)),
         Shot { name: "folk-eyes", camera: None, fov: 17., play: noticed },

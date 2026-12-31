@@ -63,6 +63,8 @@ fn light(l: &mut Level) {
         l.lamps.push(lamp(c, V(x, y + 2.9, z), 0xb4dce4, 5., 0.62, Form::Glow, 0., y, [9.4, 17.6, -58., -46.]));
     }
     l.lamps.push(lamp(c, V(11.2, high, -56.2), 0xa8dbe6, 6., 0.40, Form::Tube, 0., y, core));
+    // Enough to see the wall one walks along.
+    l.lamps.push(lamp(c, V(11.0, high, -49.6), 0xa8dbe6, 6.5, 0.46, Form::Tube, 0., y, core));
 }
 
 pub fn furnish(l: &mut Level) {

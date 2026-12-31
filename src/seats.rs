@@ -1,7 +1,7 @@
 //! People on chairs.
 //!
 //! Whoever has a single post with `Act::Sit` or `Act::Desk` spends the mission on
-//! the chair next to it. The post itself is a free spot beside the chair: that is
+//! the chair next to it. On a longer round a chair is one stop among others. The post itself is a free spot beside the chair: that is
 //! where they get up to when something happens, and where they come back to. In
 //! between they glide, because nobody watches the feet of somebody getting up.
 //!
@@ -15,7 +15,7 @@ use crate::clutter::Piece;
 fn high(item: Piece) -> Option<f32> {
     Some(match item {
         Piece::Monobloc | Piece::Dining | Piece::Lounge => 0.44,
-        Piece::Chair | Piece::Taskchair | Piece::Execchair | Piece::PlainChair => 0.5,
+        Piece::Chair | Piece::Taskchair | Piece::Swivelchair | Piece::Execchair | Piece::PlainChair => 0.5,
         Piece::ClerkChair | Piece::GuestChair | Piece::CafeChair => 0.48,
         Piece::Boardchair | Piece::Tuftchair => 0.5,
         Piece::Barseat => 0.66,
@@ -45,7 +45,7 @@ pub struct Seat {
 }
 /// Find the chairs for everybody who wants to sit.
 pub fn assign(l: &Level) -> Vec<Seat> {
-    let posts = l.cast.iter().filter(|s| s.route.len() == 1 && sits(s.route[0].act)).map(|s| s.route[0].p);
+    let posts = l.cast.iter().flat_map(|s| &s.route).filter(|p| sits(p.act)).map(|p| p.p);
     posts
         .filter_map(|post| {
             let far = |t: &&clutter::Thing| (t.p - post).len();
@@ -59,7 +59,7 @@ pub fn assign(l: &Level) -> Vec<Seat> {
         .collect()
 }
 pub fn sits(act: Act) -> bool {
-    matches!(act, Act::Sit | Act::Desk)
+    matches!(act, Act::Sit | Act::Desk | Act::Write)
 }
 
 impl Game {
@@ -68,18 +68,28 @@ impl Game {
     pub fn sit(&mut self, i: usize, dt: f32) -> bool {
         let g = &self.guards[i];
         let route = &level().cast[g.spawn].route;
-        if route.len() > 1 || !sits(route[0].act) {
-            return false;
-        }
-        let Some(seat) = level().seats.iter().find(|s| s.post == route[0].p) else {
+        let post = route[g.leg % route.len()];
+        // Whoever is about to leave still has the chair of the stop before.
+        let to = if g.seated > 0. || route.len() == 1 { None } else { Some(post.p) };
+        let theirs = |s: &&Seat| if let Some(p) = to { s.post == p } else { route.iter().any(|r| r.p == s.post) };
+        let near = |s: &&Seat| (s.p - g.b.p).len();
+        let seat = level().seats.iter().filter(theirs).min_by(|a, b| near(a).total_cmp(&near(b)));
+        let Some(seat) = seat.copied().filter(|_| g.seated > 0. || sits(post.act)) else {
             return false;
         };
+        if g.seated > 0. && (g.b.p - seat.p).len() > REACH + 0.3 {
+            // Somebody has carried them off, and the chair with it.
+            self.guards[i].seated = 0.;
+            return false;
+        }
+        let stays = post.p == seat.post;
         let held = self.carry == Some(i) || self.poise.victim == Some(i);
-        let calm = g.up() && g.mind == Mind::Routine && g.stun <= 0. && g.turned <= 0. && !g.freed && !held;
+        let easy = g.up() && g.mind == Mind::Routine && g.stun <= 0. && g.turned <= 0. && !g.freed && !held;
+        let calm = stays && easy;
         let before = g.seated;
         let home = before > 0. || (g.b.p - seat.post).len() < 0.45;
         let g = &mut self.guards[i];
-        g.seated = if calm && home { (before + dt * 1.5).min(1.) } else { (before - dt * 4.).max(0.) };
+        g.seated = if calm && home { (before + dt * 1.5).min(1.) } else { (before - dt * if easy { 1. } else { 4. }).max(0.) };
         if before.max(g.seated) <= 0. {
             return false;
         }
@@ -90,12 +100,22 @@ impl Game {
             g.b.v = O;
             let turn = (dt * 5.).min(1.);
             g.face = (g.face + (seat.face - g.face) * turn + X * 1e-4).unit();
-            g.motion.set(route[0].act);
+            g.motion.set(post.act);
+        } else if easy {
+            // Nobody jumps up to fetch a book.
+            g.b.v = O;
+            g.motion.set(Act::Idle);
         }
         g.gait.advance(O, g.face, true, false, dt);
         // Whoever gets up has feet already, or they would jump to their place.
         g.motion.tread.suit(g.look, (i % 255) as u8 + 1);
         g.motion.advance(O, g.face, dt);
+        if route.len() > 1 && calm && g.seated >= 1. {
+            g.wait -= dt;
+            if g.wait <= 0. {
+                self.next_post(i);
+            }
+        }
         true
     }
 }
@@ -134,5 +154,45 @@ mod tests {
             let inside = g.w.iter().find(|s| s.overlaps(bounds(b.b.p + Y * 0.02, V(0.25, 0.8, 0.25))));
             assert!(inside.is_none(), "stuck at {:?} in {inside:?}", b.b.p);
         }
+    }
+
+    #[test]
+    fn the_director_has_an_evening_of_his_own_and_comes_back_to_his_desk() {
+        use Act::*;
+        let mut g = Game::new();
+        g.menu = false;
+        g.cheats.unseen = true;
+        g.guards.truncate(1);
+        let (mut seen, mut stood) = (vec![g.guards[0].motion.act], 0.);
+        assert!(g.guards[0].seated == 1. && seen[0] == Write);
+        for _ in 0..700 * 4 {
+            run(&mut g, 0.25);
+            let v = &g.guards[0];
+            assert!(v.mind == Mind::Routine && v.up(), "{:?} at {:?}", v.mind, v.b.p);
+            stood = if v.b.v.flat().len() < 0.05 { stood + 0.25 } else { 0. };
+            assert!(stood < 50., "stands at {:?} for ever, {:?}", v.b.p, v.motion.act);
+            if v.motion.act != *seen.last().unwrap() {
+                seen.push(v.motion.act);
+            }
+            if v.seated == 1. && seen.len() > 3 {
+                break;
+            }
+        }
+        // Between two things he stands for a moment, turns round, and walks.
+        seen.retain(|a| !matches!(a, Walk | Idle));
+        seen.dedup();
+        assert_eq!(seen, [Write, Browse, Pour, Gaze, Talk, Work, Talk, Write]);
+    }
+    #[test]
+    fn a_start_goes_through_the_director_before_he_runs() {
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        let at = g.guards[0].b.p;
+        g.panic(0, at + Z * 4.);
+        run(&mut g, 0.45);
+        assert!((g.guards[0].b.p - at).flat().len() < REACH && g.guards[0].b.v.flat().len() < 0.3);
+        run(&mut g, 2.);
+        assert!((g.guards[0].b.p - at).flat().len() > 2., "he is still there");
     }
 }

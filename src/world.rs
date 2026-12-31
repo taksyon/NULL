@@ -51,6 +51,9 @@ pub enum Use {
     Tune(usize),
 }
 
+/// Farther apart than this (metres, from feet to feet) nobody holds anybody by the throat.
+const GRIP: f32 = 2.4;
+
 impl Game {
     // --- power and light ----------------------------------------------------
 
@@ -217,7 +220,7 @@ impl Game {
     }
 
     /// May this character open that lock?
-    fn cleared(role: Role, lock: Lock) -> bool {
+    pub fn cleared(role: Role, lock: Lock) -> bool {
         match lock {
             Lock::Free => true,
             Lock::Staff => !matches!(role, Role::Civilian | Role::Subject),
@@ -699,6 +702,17 @@ impl Game {
         }
         // Whoever dies in the grip, of a stray shot for example, falls down like all the others.
         self.grab = self.grab.filter(|(i, _)| self.guards[*i].up());
+        // Nobody is held at arm's length and longer: a Glitch, or anything else that carries one
+        // of the two away, opens the grip. Whoever was in it knows very well what that was.
+        if let Some((i, _)) = self.grab.filter(|(i, _)| (self.guards[*i].b.p - self.b.p).len() > GRIP) {
+            self.grab = None;
+            if !self.cheats.unseen {
+                let at = self.guards[i].b.p;
+                let g = &mut self.guards[i];
+                (g.alert, g.known) = (g.alert.max(0.9), at - g.face * 1.2);
+                self.speak(i, Bark::Pain);
+            }
+        }
         if let Some((i, left)) = self.grab {
             let g = &mut self.guards[i];
             g.motion.set(Act::Stagger);
@@ -780,6 +794,7 @@ impl Game {
                 self.say("BLUEPRINT   /   ONE WEAPON MODIFICATION");
             }
             Item::Note => {
+                self.fold_now();
                 self.reading = Some(l.id);
                 self.notes.push(l.id);
                 if l.id == NOTE_VOSS_ROUTINE {
@@ -872,5 +887,29 @@ impl Game {
         self.tally.rescued += 1;
         self.sounds.push(Cue::Objective);
         self.say("SUBJECT FREED");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::arena;
+
+    #[test]
+    fn a_glitch_opens_the_grip_and_whoever_was_held_does_not_fall_asleep_alone() {
+        let mut g = arena();
+        let (p, f) = (g.guards[1].b.p, g.guards[1].face);
+        g.b = body(p - f * 1.1);
+        g.yaw = f.0.atan2(-f.2);
+        g.energy = 100.;
+        g.key(10);
+        assert!(g.grab.is_some_and(|(i, _)| i == 1));
+        (0..20).for_each(|_| g.tick(1. / 120., &[0; 512]));
+        assert!(g.grab.is_some());
+        g.yaw += std::f32::consts::PI;
+        g.power(0);
+        assert!((g.b.p - p).len() > 4., "{:?}", g.b.p);
+        (0..300).for_each(|_| g.tick(1. / 120., &[0; 512]));
+        assert!(g.grab.is_none() && g.guards[1].up() && g.guards[1].mind != Mind::Routine, "{:?}", g.guards[1].mind);
     }
 }

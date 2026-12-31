@@ -5,8 +5,8 @@ Needs Blender 4.2 or newer and ImageMagick 7. Run from the project root:
     blender -b --factory-startup --disable-autoexec -P tools/pack_actors.py -- [SOURCE] [name ...]
 
 SOURCE is the directory filled by tools/fetch_actors.py. Without names, every
-model in assets/actors.json and the clip library are rebuilt. "clips", "habits" and
-"gaits" are also valid names, and "gaits" is only made when it is the only one. See actor_rig.py for how the character tools fit together.
+model in assets/actors.json and the clip library are rebuilt. "clips", "habits", "gaits" and
+"steps" are also valid names, and the last two are only made when they are the only one. See actor_rig.py for how the character tools fit together.
 
 Output, all little endian:
 
@@ -49,6 +49,7 @@ from actor_habits import habits  # noqa: E402
 from actor_poses import library  # noqa: E402
 from actor_rig import (  # noqa: E402
     BONES, G, HIP, PARENTS, Pose, Skeleton, bones_world, load, orthonormal, runtime_bone, sample)
+from actor_steps import takes  # noqa: E402
 from actor_shape import comb, round_off  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -325,11 +326,13 @@ def settle(clip, avatar, lift):
 
 def main():
     """Convert the avatars, ground the clips on them, and write both."""
-    if ONLY == {"gaits"}:
-        # How people walk and run (actor_gaits.py). They stop in the posture of habits.nac.
+    if ONLY in ({"gaits"}, {"steps"}):
+        # How people walk and run (actor_gaits.py), and how they set off and turn round
+        # (actor_steps.py). They stand in the posture of habits.nac before and after.
         still = {s: sample(SOURCE / "Assets/Animations/all_animations_max_motextr_static" / f"{n}.max.fbx", 3)
                  for s, n in (("m", "m_idle_neutral_02"), ("f", "f_idle_neutral_01"))}
-        return write_clips(gaits(SOURCE, still), (np.eye(3), np.zeros(3)), "gaits.nac")
+        make = gaits if ONLY == {"gaits"} else takes
+        return write_clips(make(SOURCE, still), (np.eye(3), np.zeros(3)), f"{ONLY.copy().pop()}.nac")
     clips, grip = library(SOURCE)
     if not ONLY or "habits" in ONLY:
         write_clips(habits(SOURCE, clips), grip, "habits.nac")

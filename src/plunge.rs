@@ -517,7 +517,9 @@ impl Game {
     }
     /// How much of the arms belongs to the falling cut, 0..1.
     pub fn slicing(&self) -> f32 {
-        1. - soft((self.plunge.cut - CUT + 0.24) / 0.24)
+        // An ordinary cut that began after it takes the arms away at once.
+        let newer = if self.poise.swing < self.plunge.cut { soft(self.poise.swing / 0.024) } else { 0. };
+        (1. - soft((self.plunge.cut - CUT + 0.24) / 0.24)) * (1. - newer)
     }
     /// How close the impact of a leap is: 0 is far away, 1 is now.
     pub fn hush(&self) -> f32 {
@@ -1130,6 +1132,45 @@ mod tests {
                     assert!((r - turn).abs() < 1.1, "{up} m, {since:?}: {turn} {r}");
                 }
                 (last, speed, turn) = (now, v, r);
+            }
+        }
+    }
+    /// Somebody straight behind the player: the view comes round at a pace the eye can
+    /// follow, never the long way, and the leap takes as long as one straight ahead.
+    #[test]
+    fn a_leap_at_somebody_behind_swings_the_view_round_without_a_whirl_and_without_delay() {
+        for lethal in [true, false] {
+            for up in [2.8, 4.5, 8.] {
+                let mut usual = 0.;
+                for behind in [0., 1.6, 2.4, -2.4, 3.1, -3.1] {
+                    let mut g = ledge(up, 2.);
+                    g.nodding = 0.;
+                    g.w.truncate(1);
+                    g.guards.truncate(1);
+                    g.guards[0].b.p = V(0., 0., -20.);
+                    g.b.p = V(0., up, -18.5);
+                    g.b.ground = false;
+                    (g.yaw, g.pitch) = (behind, -0.5);
+                    step_on(&mut g, &[]);
+                    g.pounce = Some((0, lethal));
+                    (g.leap, g.plunge.turning) = (0., O);
+                    let (mut took, mut fastest, mut swung) = (0., 0f32, 0.);
+                    while g.finish.is_none() {
+                        let was = (g.yaw, g.pitch);
+                        step_on(&mut g, &[]);
+                        let turn = V(poise::wrap(g.yaw - was.0), g.pitch - was.1, 0.);
+                        fastest = fastest.max(turn.len() / DT);
+                        swung += turn.0;
+                        took += DT;
+                        assert!(took < 2., "never arrived from {up} m, {behind}");
+                    }
+                    if behind == 0. {
+                        usual = took;
+                    }
+                    assert!((took - usual).abs() < 0.05, "{up} m, {behind}: {took} s, straight ahead {usual} s");
+                    assert!(fastest < 7.5, "{up} m, {behind}: {} degrees a second", fastest.to_degrees());
+                    assert!(swung.abs() < 3.4 && swung * behind <= 0.01, "{up} m, {behind}: {swung}");
+                }
             }
         }
     }

@@ -1,8 +1,7 @@
 #version 120
 #extension GL_EXT_texture_array : require
-// Bins, boxes, tools and paperwork, drawn by litter.rs. Also the soft shadow
-// underneath each of them, which is a plain square with a negative picture number,
-// and the lamplight on the wall around a painting (picture number -2).
+// Bins, boxes, tools and paperwork, drawn by litter.rs. Also the lamplight on the wall around
+// a painting (picture number -2). The soft shadow underneath is underneath.frag.
 varying vec3 p,n;     // world position and normal
 varying vec3 local;   // position before turning, 0 at the ground
 varying vec3 uv;      // place on the picture, and which picture
@@ -26,17 +25,6 @@ void main(){
         // litter.rs multiplies it with what is there: walnut stays brown in the light, and only
         // a white wall turns white.
         gl_FragColor=vec4(shadeLight*2.4*pictureLamp()*smoothstep(0.,.16,uv.x)*smoothstep(1.,.84,uv.x)*smoothstep(0.,.2,uv.y),1.);
-        return;
-    }
-    if(uv.z<-.5){
-        // Darkest under the middle, gone a hand's width outside the outline.
-        vec2 d=abs(local.xz)-bulk.xz*.5;
-        float edge=max(.03,min(.14,bulk.y*.35));
-        float out_=length(max(d+edge*.35,0.))/edge;
-        // What is as thin as paper hardly casts any.
-        float a=.72*mix(.2,1.,smoothstep(.012,.07,bulk.y))*(1.-smoothstep(0.,1.,out_));
-        if(a<.01)discard;
-        gl_FragColor=vec4(0.,0.,0.,a);
         return;
     }
     vec4 base,skin;

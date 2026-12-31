@@ -7,6 +7,8 @@ uniform sampler2D picture;
 uniform vec2 size;
 uniform vec4 lens;      // middle, radius, and how far the iris is open
 uniform vec4 state;     // how many times closer, how far it has swung in, clock, 1 for calm eyes
+uniform float fire;     // a shot from the launcher, below on the left: 1 when it leaves, then less
+uniform float tint;     // how much light the glass keeps back while something blows up in it
 uniform float full;     // 0: there is no copy of the picture, only what lies over it
 const float PI=3.14159265;
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -57,6 +59,9 @@ void main(){
             float grain=hash(floor(gl_FragCoord.xy*.5)+beat*vec2(17.,31.))-.5;
             c+=grain*.034*smoothstep(.25,1.,much)*(1.-.6*max(c.r,max(c.g,c.b)));
             c*=1.-.55*smoothstep(.86,1.,r);
+            // Dark glass takes a little more from what is brightest, but never so much that the
+            // middle of a fire would be darker than its rim.
+            c*=1.-tint*vec3(1.08,.96,1.04)*(.62+.38*max(c.r,max(c.g,c.b)));
             // Cool glass: a breath of cyan where the rim mirrors the display.
             float gleam=smoothstep(.93,.985,r)*pow(max(0.,cos(a-2.25)),6.);
             c+=vec3(.10,.42,.50)*gleam*.55;
@@ -64,7 +69,7 @@ void main(){
         }else{
             // Without a copy of the picture: a soft dark edge and the same gleam.
             float gleam=smoothstep(.93,.985,r)*pow(max(0.,cos(a-2.25)),6.);
-            cover=.62*smoothstep(.84,1.,r)*(1.-gleam*.4);
+            cover=max(.62*smoothstep(.84,1.,r)*(1.-gleam*.4),tint);
             rgb=vec3(.05,.21,.25)*gleam*.55;
         }
         // Dark steel, each blade a little brighter towards its edge.
@@ -105,6 +110,10 @@ void main(){
             }
         }
     }
+    // From the lower left, where the arm is: a warm blink that never reaches the middle.
+    float from=length(at-vec2(-1.55,-.85));
+    vec3 blink=vec3(1.,.62,.26)*fire*(.75*exp(-from*from*2.6)+.35*smoothstep(.10,.0,abs(r-1.02))*exp(-from*1.3));
+    rgb+=blink;
     // Colours here are already multiplied by their cover.
     gl_FragColor=vec4(rgb,cover);
 }

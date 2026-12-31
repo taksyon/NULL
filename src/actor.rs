@@ -40,6 +40,8 @@ mod gaits;
 /// Weapon, head and back of people on duty.
 #[path = "bearing.rs"]
 mod bearing;
+#[path = "evening.rs"]
+mod evening;
 #[path = "roots.rs"]
 mod roots;
 #[path = "telephone.rs"]
@@ -557,7 +559,8 @@ impl Library {
                 p
             }
             Act::Talk => own(TALK).seconds(time),
-            Act::Sit => own(SIT).seconds(time),
+            Act::Sit | Act::Write => own(SIT).seconds(time),
+            Act::Browse | Act::Pour | Act::Gaze => own(IDLE).seconds(time),
             Act::Desk => {
                 let mut p = own(SIT).seconds(time);
                 p.carry_upper(&self.clips[WORK].seconds(time));
@@ -651,7 +654,7 @@ fn falls_back(m: &Motion, usual: bool) -> bool {
 fn halfway_down(from: Act, back: bool) -> f32 {
     match from {
         Act::Cower => if back { 0.56 } else { 0.80 },
-        Act::Sit | Act::Desk => if back { 0.48 } else { 0.68 },
+        Act::Sit | Act::Desk | Act::Write => if back { 0.48 } else { 0.68 },
         _ => 0.,
     }
 }
@@ -659,7 +662,7 @@ fn halfway_down(from: Act, back: bool) -> f32 {
 fn in_hands(act: Act) -> bool {
     !matches!(
         act,
-        Act::Sit | Act::Desk | Act::Work | Act::Cower | Act::Repair | Act::Fall | Act::Held | Act::Slung
+        Act::Sit | Act::Desk | Act::Write | Act::Browse | Act::Pour | Act::Gaze | Act::Work | Act::Cower | Act::Repair | Act::Fall | Act::Held | Act::Slung
     )
 }
 
@@ -1062,6 +1065,7 @@ impl Body {
             pose.bend(&lib.parents, bone, Quat::yaw(side * share).then(Quat::about(X, down * share)));
         }
         let busy = bearing::before(lib, &mut pose, m, cast);
+        evening::before(lib, &mut pose, m);
         // The feet stay where they are while the body turns above them (soles.rs).
         // Whoever has a manner of walking has feet that remember more (tread.rs).
         let treads = lib.walks(m);
@@ -1122,6 +1126,7 @@ impl Body {
             gaits::ground(m, &mut bones, &self.bind, yaw, self.hip, cast.scale);
         }
         self.arms(lib, &mut bones, m, cast, busy);
+        self.chores(&mut bones, m);
         for ((turn, up), leg) in feet.into_iter().zip([Bone::L_LEG, Bone::R_LEG]) {
             step(&mut bones, leg, Quat::yaw(turn - hips), up / cast.scale);
         }
@@ -1322,8 +1327,7 @@ fn dying(m: &Motion) -> f32 {
     // Whoever was thrown had been lying there for a while. Knocked over is not dead. Whoever
     // still holds a weapon was struck from above, and alive until then.
     if let Some(e) = &m.dying {
-        // An umbrella goes on glowing in the street, whoever it belonged to.
-        return if m.umbrella > 0.02 { 0. } else { throes::dark(e) };
+        return throes::dark(e);
     }
     if let Some(d) = m.limp {
         return if d.awake { 0. } else if d.grip { crate::finisher::last_light(d.age, lamps::calm()) } else { 0.96 };
@@ -1611,7 +1615,7 @@ struct Model {
     maps: [u32; 2],
     /// Where the body map ends in U, so the dye skips faces and hair.
     clothes: f32,
-    /// Colour of its umbrella's glowing shaft.
+    /// The light below its umbrella, if it carries one.
     lantern: Option<u32>,
 }
 
@@ -1625,6 +1629,9 @@ pub(super) fn modelled() -> bool {
 pub(super) struct Cast {
     main: Program,
     shadow: Program,
+    /// For what a lamp nearby sees of one body (ownshade.rs), and whether that is being drawn.
+    lamp: Program,
+    for_lamp: std::cell::Cell<bool>,
     library: Library,
     /// The light of the telephone of the next person that is drawn, and its colour.
     display: std::cell::Cell<Option<(V, u32)>>,
@@ -1633,6 +1640,8 @@ pub(super) struct Cast {
     hero: Option<hero::Hero>,
     /// What the gear of guards needs besides, by the name of their mesh.
     kits: Vec<(u32, squad::Kit)>,
+    /// What the director holds in his own rooms (evening.rs).
+    things: Vec<(evening::Prop, u32, i32)>,
     /// Cameras, sentry guns and drones, if the file is there.
     machines: Option<machines::Machines>,
     /// Status lights of everybody drawn since `halos` was last called.
@@ -1646,7 +1655,7 @@ pub(super) struct Cast {
 }
 
 /// Who stands where, and how: while all of this is the same, the pose is the same.
-type Stand = (Look, [Act; 2], motion::Life, [u32; 15], [u32; 15], crate::drill::Drill);
+type Stand = (Look, [Act; 2], motion::Life, [u32; 15], [u32; 17], crate::drill::Drill);
 
 /// Texture unit where steady.rs leaves the average of the last pictures.
 const BEFORE: i32 = steady::PAST_UNIT as i32;
@@ -1743,7 +1752,7 @@ impl Cast {
         let mut library = Library::read(&assets::read("clips.nac")).expect("invalid clips.nac");
         // A copy that lacks this file still starts, with calmer people.
         library.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
-        library.gaits = assets::find("gaits.nac").and_then(|b| gaits::Gaits::read(&b).ok());
+        library.gaits = gaits::Gaits::packed();
         let vertex = include_str!("actor.vert");
         let main = Program::build(vertex, &text().1);
         let shadow = Program::build(
@@ -1755,6 +1764,10 @@ impl Cast {
                 ),
                 1,
             ),
+            "#version 120\nvoid main(){}",
+        );
+        let lamp = Program::build(
+            &vertex.replacen("#version 120", concat!("#version 120\n#define SUN_PASS\n#define LAMP_PASS\n", include_str!("ownshade.glsl")), 1),
             "#version 120\nvoid main(){}",
         );
         glUseProgram(main.id);
@@ -1841,7 +1854,7 @@ impl Cast {
                 count: avatar.indices.len() as i32,
                 maps,
                 clothes: avatar.size.1 as f32 / avatar.size.0 as f32,
-                lantern: umbrella.map(|k| armor::SHAFTS[k % armor::SHAFTS.len()]),
+                lantern: umbrella.map(|_| armor::BELOW),
                 body: Body {
                     bind: avatar.bind,
                     offset: avatar.offset,
@@ -1855,16 +1868,24 @@ impl Cast {
             hero
         });
         let machines = machines::Machines::load(FIRST_MAP + 62);
+        let things = evening::PROPS.map(|prop| {
+            let (vertices, indices) = evening::mesh(prop);
+            (prop, upload_mesh(&vertices, &indices), indices.len() as i32)
+        });
+        let things = things.to_vec();
         MODELLED.store(true, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(glGetError(), 0, "character upload failed");
         Cast {
             main,
             shadow,
+            lamp,
+            for_lamp: Default::default(),
             library,
             display: Default::default(),
             models,
             hero,
             kits,
+            things,
             machines,
             shining: Default::default(),
             lenses: Default::default(),
@@ -1935,6 +1956,18 @@ impl Cast {
         self.shadow.id
     }
 
+    /// The same for what a lamp nearby sees of one body (ownshade.rs).
+    pub(super) fn lamp_program(&self) -> u32 {
+        self.lamp.id
+    }
+    /// Draw somebody the way that lamp sees them: with the same mesh as in the picture, or
+    /// the body would lie half inside of its own shadow.
+    pub(super) unsafe fn draw_for_lamp(&self, a: &stage::Actor, eye: V) {
+        self.for_lamp.set(true);
+        self.draw(a.look, &a.motion, a.p, a.facing, eye, true);
+        self.for_lamp.set(false);
+    }
+
     /// How long the game has been running, for the drops that run down on people, and how hard
     /// it rains. Once per picture.
     pub(super) unsafe fn weather(&self, seconds: f32, rain: f32) {
@@ -1994,6 +2027,22 @@ impl Cast {
             glDrawElements(4, count, 0x1405, std::ptr::null());
             glBindVertexArray(0);
         }
+        if shadow || role.armed {
+            return;
+        }
+        for (prop, rows) in model.body.holds(motion, &palette) {
+            // Each has the place where others have a weapon.
+            let mut palette = palette;
+            palette[WEAPON * 3..].copy_from_slice(&rows);
+            glUniform4fv(self.main.bones, palette.len() as i32, palette.as_ptr().cast());
+            glUniform4fv(self.main.lantern, 1, [0f32; 4].as_ptr().cast());
+            for &(_, vao, count) in self.things.iter().filter(|t| t.0 == prop) {
+                glBindVertexArray(vao);
+                meter::drew(1, count);
+                glDrawElements(4, count, 0x1405, std::ptr::null());
+            }
+            glBindVertexArray(0);
+        }
     }
 
     /// The body as a few rods, for its shadow (shades.rs).
@@ -2045,7 +2094,8 @@ impl Cast {
     /// has come apart in the middle of a jump, a number that keeps changing, and how
     /// far the lights on their armour have gone out.
     unsafe fn submit(&self, model: &Model, palette: &[[f32; 4]], dye: V, eye: V, shadow: bool, torn: [f32; 3], alive: [f32; 4]) {
-        let program = if shadow { &self.shadow } else { &self.main };
+        let near = self.for_lamp.get();
+        let program = if near { &self.lamp } else if shadow { &self.shadow } else { &self.main };
         glUseProgram(program.id);
         glUniform4fv(program.bones, palette.len() as i32, palette.as_ptr());
         glUniform3f(program.torn, torn[0], torn[1], torn[2]);
@@ -2085,11 +2135,11 @@ impl Cast {
                 glBindTexture(3553, map);
             }
         }
-        // A coarser mesh is enough for shadows and for whoever stands far away.
+        // A coarser mesh is enough for the moon's shadows and for whoever stands far away.
         let kit = self.kit(model);
         // The player exists only once and may keep all plates for twice as many steps.
         let share = if model.clothes == hero::SUIT { 0.5 } else { 1. };
-        let away = if shadow { thin::SHADOW } else { closer::looks((carried(palette, 0, model.body.bind[0].at) - eye).len()) * share };
+        let away = if shadow && !near { thin::SHADOW } else { closer::looks((carried(palette, 0, model.body.bind[0].at) - eye).len()) * share };
         let mesh = |vao: u32, (first, count): (i32, i32)| {
             glBindVertexArray(vao);
             meter::drew(1, count);
@@ -2226,7 +2276,7 @@ mod tests {
     fn whoever_is_taken_while_walking_does_not_jump_into_another_pose() {
         let mut lib = library();
         lib.habits = assets::find("habits.nac").and_then(|b| habit::Habits::read(&b).ok());
-        lib.gaits = assets::find("gaits.nac").and_then(|b| gaits::Gaits::read(&b).ok());
+        lib.gaits = gaits::Gaits::packed();
         let mut game = Game::new();
         game.menu = false;
         let keys = [0u8; 512];
@@ -2417,7 +2467,7 @@ mod tests {
         // Walk everyone up and down the stairwell and measure from the outside:
         // soles never deep inside a tread, and one of them always near one.
         let mut lib = library();
-        lib.gaits = assets::find("gaits.nac").map(|b| gaits::Gaits::read(&b).unwrap());
+        lib.gaits = gaits::Gaits::packed();
         let nav = &level().nav;
         each(|look, role, _, body| {
             if role.scale < 0.5 {

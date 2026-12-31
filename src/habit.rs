@@ -188,8 +188,13 @@ impl Habits {
         // Whoever stops somewhere looks round first. Whoever speaks begins to speak.
         let (list, first) = match act {
             Act::Idle => (standing(nature, cast.female), if luck(who, mood, 5) < 0.6 { 1 } else { 0 }),
+            // He is used to being listened to.
+            Act::Talk if cast.look == Look::Voss => ((named!["m_talk1", "m_talk3", "m_talk2"], named!["m_hear2", "m_talk2"]), 0),
             Act::Talk => (talking(cast.female), 0),
             Act::Sit => (sitting(cast.female), 0),
+            // The hands have something to do (evening.rs), so the body only waits.
+            Act::Write => ((named!["m_sit1", "m_sit2"], named![]), 0),
+            Act::Browse | Act::Pour | Act::Gaze => ((named!["m_calm1", "m_calm2", "m_calm3", "m_calm4"], named![]), 0),
             // Those who stand at a fire have nothing to type.
             Act::Work if matches!(cast.look, Look::Civilian(_)) => ((named![], named![]), 0),
             _ => return None,
@@ -200,7 +205,7 @@ impl Habits {
         let entry = |k: u32| {
             let turn = k + first;
             // Something short follows something long three times out of four.
-            let short = turn % 2 == 1;
+            let short = turn % 2 == 1 && !list.1.is_empty();
             if short && luck(who, mood, k * 3 + 1) > 0.75 && k > 0 {
                 return None;
             }
@@ -271,7 +276,7 @@ impl Habits {
 /// Acts in which somebody is at ease, so that all of this applies.
 fn at_ease(act: Act) -> bool {
     use Act::*;
-    matches!(act, Idle | Walk | Talk | Sit | Desk | Work | Alert)
+    matches!(act, Idle | Walk | Talk | Sit | Desk | Work | Alert | Write | Browse | Pour | Gaze)
 }
 
 /// Seconds an arm takes to come down when an act is over.

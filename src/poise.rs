@@ -21,6 +21,12 @@ data! {
         shot: f32,
         cast: f32,
         landed: f32,
+        /// A shot begins with the key, and the round leaves when the fist closes (trigger.rs):
+        /// how much of the beginning was left out because the arm was up already, whether there
+        /// was no round at all, and the seconds since one really left.
+        skip: f32,
+        dud: bool,
+        fired: f32,
         /// Which power was cast last (0 Glitch, 3 Impulse), and whether it pulled.
         power: usize,
         inward: bool,
@@ -114,6 +120,9 @@ impl Default for Poise {
             swing: PAST,
             shot: PAST,
             cast: PAST,
+            skip: 0.,
+            dud: false,
+            fired: PAST,
             power: 0,
             inward: false,
             landed: PAST,
@@ -196,7 +205,7 @@ impl Game {
         let p = &mut self.poise;
         p.air = if self.b.ground { 0. } else { p.air + dt };
         // On somebody's shoulders one crouches, although there is no floor.
-        let perched = self.staged();
+        let perched = self.staged() && self.floored();
         let leisure = self.at_leisure();
         let p = &mut self.poise;
         let act = if perched {
@@ -221,7 +230,7 @@ impl Game {
         self.motion.set(act);
         self.motion.advance(moved, facing, dt);
 
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.fired, &mut p.cast, &mut p.click, &mut p.landed, &mut p.tossed, &mut p.hurled, &mut p.tuck] {
             *t = (*t + dt).min(PAST);
         }
         p.clock += dt;
@@ -300,7 +309,7 @@ impl Game {
         p.clock += dt;
         // A cut, a shot or a power runs out, too: the arm, the smear behind the blade and
         // the head would otherwise stop halfway and stay there.
-        for t in [&mut p.swing, &mut p.shot, &mut p.cast, &mut p.click] {
+        for t in [&mut p.swing, &mut p.shot, &mut p.fired, &mut p.cast, &mut p.click] {
             *t = (*t + dt).min(PAST);
         }
         p.velocity = O;
@@ -309,6 +318,11 @@ impl Game {
         }
         p.lean = O;
         p.turn = 0.;
+        // Nobody stays upside down either (tackle.rs).
+        if let Some(f) = self.finish.as_mut().filter(|f| f.rolls()) {
+            f.over = true;
+            f.weight = (f.weight - dt / 0.4).max(0.);
+        }
         self.change_hands(dt);
     }
 }

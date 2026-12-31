@@ -371,7 +371,7 @@ impl Game {
         }
         self.ammo[HOOK] -= 1;
         self.tally.casts[5] += 1;
-        self.poise.shoots();
+        self.poise.fires();
         self.poise.drum += 1.;
         self.cool = if self.has(Upgrade::Cycle) { 0.28 } else { 0.55 };
         self.block = false;
@@ -1083,7 +1083,8 @@ impl Game {
                 let speed = ramp(DRAGS, 46.).min(2.5 + (far - FEET).max(0.) * 5. + if bent { 6. } else { 0. });
                 (g.speed, g.load) = (speed, 0.7);
                 if far < FEET + 0.1 && to.1.abs() < 2. && !bent || stuck {
-                    if what == Catch::Person && !bent {
+                    // The blade may have been quicker, and nobody strikes the dead.
+                    if what == Catch::Person && !bent && self.guards[i].up() {
                         self.say("REELED IN   /   STRIKE NOW");
                     }
                     return self.wind_in(false);

@@ -8,6 +8,7 @@
 //! goes on for a few hundredths of a second while the new gesture takes over. So the arm
 //! never jumps, no matter which key follows which.
 use super::*;
+use crate::trigger::REACH;
 use lefthand::{Deed, ROLL};
 
 /// Order of the clips in null_left.nac.
@@ -36,7 +37,7 @@ pub(super) enum Play {
     /// Small things a hand does when it has nothing to do. The order is that of
     /// lefthand.rs.
     Roll,
-    /// The launcher clicks, but it is empty.
+    /// The same as Fire up to the closing of the fist, but the launcher is empty.
     Dry = 19,
     Choke,
     /// One finger after the other, for pictures.
@@ -65,18 +66,18 @@ fn fading(t: f32, length: f32, release: f32) -> f32 {
 /// this is over neither a block nor a cut gets it.
 fn urgent(was: &Deed) -> f32 {
     let cast = if was.power == 3 { fading(was.cast, shove::SHOVE, 0.24) } else { fading(was.cast, 0.65, 0.2) };
-    fading(was.shot, 0.60, 0.25).max(cast)
+    fading(was.shot, REACH + 0.60, 0.25).max(cast)
 }
 
 /// How much of the arm a cut may take that began `swing` seconds ago. Nothing if the shot or
 /// the power came later: the arm would dip away once more on its way back to rest.
 fn yields(was: &Deed, swing: f32) -> f32 {
-    if was.shot.min(was.cast) < swing {
+    if was.age() < swing {
         return 0.;
     }
     // Once the best part of the gesture is over, the blade does not have to wait for the rest.
     let hold = [0.28, 0.45, 0.45, 0.36, 0.50][was.power.min(4)];
-    1. - fading(was.shot, 0.42, 0.2).max(fading(was.cast, hold, 0.2))
+    1. - fading(was.shot, REACH + 0.40, 0.2).max(fading(was.cast, hold, 0.2))
 }
 
 /// How much the left hand is busy with a shot, with a power other than Impulse, and with
@@ -89,11 +90,11 @@ pub(super) fn busy(p: &Poise) -> [f32; 3] {
     let of = |d: &Deed| {
         let cast = smooth(d.cast / 0.04) * fading(d.cast, 0.65, 0.2);
         let shove = pulse(d.cast, 0.06, shove::SHOVE, 0.24);
-        let shot = smooth(d.shot / 0.02) * fading(d.shot, 0.60, 0.25);
+        let shot = smooth((d.shot - d.skip) / 0.02) * fading(d.shot, REACH + 0.60, 0.25);
         if d.power == 3 { [shot, 0., shove] } else { [shot, cast, 0.] }
     };
     let (now, was) = (of(&Deed::of(p)), of(&p.before));
-    let left = 1. - smooth(p.shot.min(p.cast) / 0.10);
+    let left = 1. - smooth(Deed::of(p).age() / 0.10);
     std::array::from_fn(|i| 1. - (1. - now[i]) * (1. - was[i] * left))
 }
 
@@ -117,10 +118,11 @@ impl Arms {
     /// want of it, and `swing` how long ago the cut was.
     fn deed(&self, pose: &ArmPose, was: &Deed, dash: f32, wait: [f32; 3]) -> ArmPose {
         let mut out = pose.clone();
-        for shot in if was.shot <= was.cast { [false, true] } else { [true, false] } {
+        for shot in if was.shoots() { [false, true] } else { [true, false] } {
             if shot {
-                let hurry = dash * smooth((was.shot - 0.35) / 0.35);
-                out.lay(&self.left(Play::Fire).seconds(was.shot), LEFT, fading(was.shot, SHOT, 0.3) * (1. - hurry));
+                let hurry = dash * smooth((was.shot - REACH - 0.35) / 0.35);
+                let clip = self.left(if was.dud { Play::Dry } else { Play::Fire });
+                out.lay(&clip.seconds(was.shot), LEFT, fading(was.shot, SHOT, 0.3) * (1. - hurry));
             } else if let Some((clip, length)) = self.gesture(was.power) {
                 out.lay(&clip.seconds(was.cast), LEFT, fading(was.cast, length, 0.2));
             } else if was.cast < shove::SHOVE {
@@ -140,7 +142,7 @@ impl Arms {
     /// So this looks only once, at the beginning, how far each bone is from where the
     /// gesture starts, and lets that distance melt away on top of the gesture.
     fn takeover(&self, pose: &ArmPose, under: &ArmPose, now: &Deed, dash: f32, wait: [f32; 3]) -> ArmPose {
-        let start = self.deed(pose, &now.later(-now.shot.min(now.cast)), dash, wait);
+        let start = self.deed(pose, &now.later(-now.age()), dash, wait);
         let mut out = self.deed(pose, now, dash, wait);
         let left = 1. - now.takeover();
         for b in arm_bones::<JOINTS>(LEFT, 0) {
@@ -174,8 +176,6 @@ impl Arms {
             show.bend(self.parents(), LEFT + 3, Quat::about(X, shake * 0.12));
             pose.lay(&show, LEFT, smooth(p.look) * (1. - d.dash));
         }
-        // The two middle fingers pull, but nothing happens.
-        pose.lay(&self.left(Play::Dry).seconds(p.click), LEFT, smooth(p.dry));
         // The ARC has let go: the hand is shaken out once.
         if p.spent < SHAKE {
             pose.lay(&self.left(Play::Shake).seconds(p.spent), LEFT, p.strain * fading(p.spent, SHAKE, 0.2));
@@ -191,7 +191,7 @@ impl Arms {
         pose = if now.takeover() < 1. {
             // `before` stands still at the moment of the key, so the cut has to as well.
             let was = &p.before;
-            let then = [wait[0], wait[1], wait[2] - now.shot.min(now.cast)];
+            let then = [wait[0], wait[1], wait[2] - now.age()];
             let mut under = self.deed(&pose, was, d.dash, then);
             if was.takeover() < 1. {
                 under = self.takeover(&pose, &self.deed(&pose, &was.earlier(), d.dash, then), was, d.dash, then);
@@ -286,7 +286,7 @@ impl Arms {
     pub(super) fn left_spare(g: &Game) -> f32 {
         let (now, was) = (Deed::of(&g.poise), &g.poise.before);
         let (t, swing) = (now.takeover(), g.poise.swing);
-        Self::unhurried(g) * (yields(&now, swing) * t + yields(was, swing - now.shot.min(now.cast)) * (1. - t))
+        Self::unhurried(g) * (yields(&now, swing) * t + yields(was, swing - now.age()) * (1. - t))
     }
 
     /// The gesture of Overclock, Ghostwire or Blackout for the body as others see it, and
@@ -296,6 +296,13 @@ impl Arms {
         let over = clip.seconds(p.cast);
         let w = smooth(p.cast / 0.09) * fading(p.cast, length, 0.35);
         Some((Pose { turn: std::array::from_fn(|i| over.turn[i]), root: over.root }, w))
+    }
+
+    /// The same for a shot: the arm that is thrust at the target and the fist that closes.
+    pub(in super::super) fn shot_outside(&self, p: &Poise) -> (Pose, f32) {
+        let over = self.left(if p.dud { Play::Dry } else { Play::Fire }).seconds(p.shot);
+        let w = smooth((p.shot - p.skip + 0.01) / 0.045) * fading(p.shot, SHOT, 0.7);
+        (Pose { turn: std::array::from_fn(|i| over.turn[i]), root: over.root }, w)
     }
 
     /// How much the left hand has to do that cannot wait, even on a ladder.
@@ -353,7 +360,7 @@ mod tests {
         let (arms, _) = arms::tests::arms();
         // What can happen: a shot, each power, another round, the ARC on and off.
         let begin = |g: &mut Game, what: usize| match what {
-            0 => g.poise.shoots(),
+            0 => g.fire(),
             1..=5 => g.poise.casts(what - 1, false),
             6 => g.cycle(1),
             _ => {}
@@ -377,8 +384,8 @@ mod tests {
                 hold(&mut g, &[], DT * 1.5, |_| {});
                 let now = bones(&arms, &g)[HAND];
                 let (way, turn) = ((now.at - last.at).len(), last.turn.inverse().then(now.turn).0[3].abs().min(1.).acos() * 2.);
-                // Only a shot may whip the hand round.
-                let (far, most) = if g.poise.shot < 0.06 { (0.15, 2.2) } else { (0.085, 0.9) };
+                // Only a shot may whip the hand round: out to the target, and back with the blow.
+                let (far, most) = if g.poise.shot < 0.14 { (0.15, 2.2) } else { (0.085, 0.9) };
                 assert!(way < far && turn < most, "{first} then {second} after {gap}, step {i}: {way} m, {turn} rad");
                 last = now;
             }
@@ -399,14 +406,14 @@ mod tests {
         // A shot and a jump in a sprint, then a shot out of a block.
         for i in 0..420 {
             match i {
-                20 | 230 => g.poise.shoots(),
+                20 | 230 => g.fire(),
                 200 => g.guard_up(true),
                 _ => {}
             }
             let keys: &[usize] = if (110..125).contains(&i) { &[W, SHIFT, SPACE] } else { &[W, SHIFT] };
             hold(&mut g, if i < 180 { keys } else { &[] }, DT * 1.5, |_| {});
             let now = bones(&arms, &g)[HAND];
-            assert!((now.at - last.at).len() < if g.poise.shot < 0.06 { 0.09 } else { 0.06 }, "step {i}: {} m", (now.at - last.at).len());
+            assert!((now.at - last.at).len() < if g.poise.shot < 0.14 { 0.15 } else { 0.06 }, "step {i}: {} m", (now.at - last.at).len());
             last = now;
             if i == 105 {
                 assert!(g.poise.shot > 0.65 && last.at.1 < -0.10, "the arm should be running again, not {:?}", last.at);

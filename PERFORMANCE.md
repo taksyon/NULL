@@ -1,3 +1,16 @@
+# Ninth playtest build, 2026-12-30
+
+2560×1600, no visible window, 240 pictures per mode, eighth build and this one in turns, three rounds, load 2 to 3. RTX 4090.
+
+| GPU | Build | FULL FPS | LOW FPS | ROOMS FPS |
+| --- | --- | ---: | ---: | ---: |
+| RTX 4090 | eighth | 211, 214, 216 | 318, 317, 318 | 322, 322, 319 |
+| RTX 4090 | this one | 211, 211, 208 (-2 %) | 308, 308, 306 (-3 %) | 313, 312, 312 (-3 %) |
+
+New in FULL are shadows of bodies on themselves, shadows of explosions and fires, and floors that mirror more. The soft shadows below all small things go to the card in one call now, which saves about a hundred calls in the street and about 1 % of the processor's time there.
+
+An older program has to be measured with the packed files of its own time (`NULL_ASSETS=/folder/packed`). With newer ones it does not know the animations, falls back to the plain arms and looks 5 to 8 % faster than it was.
+
 # Eighth playtest build, 2026-12-30
 
 2560×1600, no visible window, 240 pictures per mode, two rounds, RTX 4090: FULL 215, 215, LOW 310, 304, ROOMS 321, 315 FPS. That is the seventh build within the noise, although every person now has feet that are followed and every guard springs for weapon and head: 2.4 instead of 1.7 microseconds for each person in a picture.
@@ -154,7 +167,7 @@ These tables were made before the blood (`splatter.rs`) was merged in.
 - **The image in puddles** leaves out what no puddle can show, and is skipped when no road is in view.
 - Names of uniforms are looked up once. Lamps are only sent when they change.
 
-Tried and dropped: opening the puddle image only where the road lies (saves about 0.35 ms on the 890M but costs 0.3 on the RTX). Slower or no clear difference: asking the card early for its answers (makes the processor wait), leaving out faces that point away while noting distances (0.05 ms), texture lookups without explicit slopes, baking large chunks first and keeping lamp colours (light at start-up still takes 1.5 to 2 s here), and the threaded mode of the NVIDIA driver.
+Tried and dropped: opening the puddle image only where the road lies (saves about 0.35 ms on the 890M but costs 0.3 on the RTX). Slower or no clear difference: asking the card early for its answers (makes the processor wait), leaving out faces that point away while noting distances (0.05 ms), texture lookups without explicit slopes, baking large chunks first and keeping lamp colours (light at start-up still takes 1.5 to 2 s here), and the threaded mode of the NVIDIA driver. Tried again for the ninth build on the RTX 4090, all without a gain: remembering the values already sent to each program, giving up on far shadow casters earlier, and the threaded mode once more (it is slower by a tenth to a fifth). Over 60 % of the processor's time in the street is spent inside the driver, so only fewer draw calls can help there.
 
 ## Is it the same picture? (first version)
 

@@ -47,6 +47,10 @@ pub struct Wits {
     pub talk: Option<bool>,
     /// A wall in front of the muzzle, 0..1.
     pub wall: f32,
+    /// A hand signal, and its direction in the world.
+    pub sign: Option<(teamwork::Sign, V)>,
+    /// Down beside somebody on the floor, 0..1.
+    pub kneel: f32,
 }
 
 /// Something heavy on a spring.
@@ -141,6 +145,12 @@ pub struct Drill {
     pub wave: Springs,
     /// How far the weapon is pulled in, because there is a wall where the barrel would be.
     pub tuck: Spring,
+    /// How far the left hand is on its way to a signal, which one, and how far to the left and
+    /// down it points.
+    pub sign: Spring,
+    pub signs: teamwork::Sign,
+    pub points: [Spring; 2],
+    pub kneel: Spring,
     /// Seconds since a shot, since a blow began, since a blade stopped it, since a wound.
     pub shot: f32,
     pub swing: f32,
@@ -163,7 +173,7 @@ impl Default for Drill {
         Self {
             who: 0, wits: Wits::default(), clock: 0., roused: NEVER, raise: none, run: none, grab: none, head: [none; 2], chest: [none; 2],
             muzzle: [none; 2], lag: Springs::default(), tip: Springs::default(), nod: Springs::default(), low: none, daze: none,
-            fear: none, flight: none, talk: none, wave: Springs::default(), tuck: none, shot: NEVER, swing: NEVER, parried: NEVER, hurt: NEVER, windup: 0.45, forward: false, hp: 0, act: Act::Idle, yaw: 0.,
+            fear: none, flight: none, talk: none, wave: Springs::default(), tuck: none, sign: none, signs: teamwork::Sign::Point, points: [none; 2], kneel: none, shot: NEVER, swing: NEVER, parried: NEVER, hurt: NEVER, windup: 0.45, forward: false, hp: 0, act: Act::Idle, yaw: 0.,
             pace: O, known: false,
         }
     }
@@ -322,6 +332,15 @@ impl Drill {
                 look[0] += 0.55 * (l(26) - 0.5).signum();
             }
         }
+        if let Some((sign, to)) = w.sign {
+            self.signs = sign;
+            // Across the chest an arm does not get far.
+            let left = between(yaw, to.0.atan2(to.2)).clamp(-0.9, 2.);
+            self.points[0].pull(left, 16., 0.9, dt);
+            self.points[1].pull((-to.1).atan2(to.flat().len().max(0.3)).clamp(-0.9, 1.1), 16., 0.9, dt);
+        }
+        self.sign.pull(w.sign.is_some() as u8 as f32, if w.sign.is_some() { 10. } else { 7. }, 0.85, dt);
+        self.kneel.pull(w.kneel, 5., 0.95, dt);
         self.tuck.pull(w.wall, if w.wall > 0. { 9. } else { 4.5 }, 0.95, dt);
         self.talk.pull(says * (1. - ease(self.raise.at)), 6., 0.95, dt);
         // What is behind somebody they do not look at, or the head would flip from side to side.
@@ -459,11 +478,13 @@ impl Game {
             }
             _ => {}
         }
+        self.posture(i, &mut w);
         if !armed {
             w.mood = if g.hostile() && !beast { w.mood } else { Mood::Calm };
         }
         if g.boss {
-            w.fear *= 0.35;
+            // The hands come up for a moment, and then he is the director again.
+            w.fear *= if g.since < ai::START { 0.9 } else { 0.35 };
         }
         if armed {
             // A wall is still there a moment later, so not everybody looks in every step.

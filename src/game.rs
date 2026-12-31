@@ -6,6 +6,9 @@
 //! is active, `delta` (world time) is smaller than `dt` (player time).
 use super::*;
 
+/// Seconds of real time between two steps of the world.
+pub const STEP: f64 = 1. / 120.;
+
 impl Game {
     pub fn new() -> Self {
         let l = level();
@@ -72,6 +75,7 @@ impl Game {
                     drill: false,
                     aloft: None,
                     cover: 0.,
+                    duty: teamwork::Duty::default(),
                 }
             })
             .collect::<Vec<_>>();
@@ -84,6 +88,8 @@ impl Game {
                 g.motion.set(l.cast[g.spawn].route[0].act);
             }
         }
+        // Worked out once, and not in the middle of the first fight.
+        teamwork::gates();
         Self {
             w: l.w.clone(),
             boxes: l.boxes.iter().map(|p| body(*p)).collect(),
@@ -97,6 +103,7 @@ impl Game {
             dark: vec![false; l.lamps.len()],
             ways: 0,
             changes: Vec::new(),
+            team: teamwork::Team::default(),
             props: vec![true; PROPS.len()],
             lures: Vec::new(),
             steam: vec![0.; steam::VALVES.len()],
@@ -141,6 +148,7 @@ impl Game {
             slide: 0.,
             foothold: Default::default(),
             lean: 0.,
+            duck: 0.,
             mantle: None,
             climber: pipes::Climber::default(),
             ledge: holds::Ledge::default(),
@@ -170,6 +178,7 @@ impl Game {
             grapple: Default::default(),
             oculus: Default::default(),
             optic: 0.,
+            trigger: Default::default(),
             round: 0,
             slow: 0.,
             cloak: 0.,
@@ -262,8 +271,12 @@ impl Game {
     pub fn eye(&self) -> V {
         // On stairs the eyes rise evenly although the body jumps from tread to tread.
         let height = 1.62 - 0.62 * self.low + self.motion.trail;
-        let usual = self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5);
+        let usual = self.unbowed(height) - Y * self.duck;
         self.leaning_eye(self.seated_eye(self.slay_eye(self.staged_eye(usual))))
+    }
+    /// The eyes as high as the body wants them, whatever is above.
+    fn unbowed(&self, height: f32) -> V {
+        self.b.p + Y * (height - 0.07 * self.lean.abs()) + self.right() * (self.lean * 0.5)
     }
     /// Collision size. Crouching and sliding make the player shorter.
     pub fn stance(&self) -> V {
@@ -290,13 +303,14 @@ impl Game {
 
     /// Run as many fixed steps as fit into the elapsed real time. The rest is
     /// carried over, so results do not depend on the frame rate.
-    pub fn advance(&mut self, remainder: &mut f64, elapsed: f64, keys: &[u8]) {
-        const STEP: f64 = 1. / 120.;
+    /// `before` sees the game before every step (between.rs).
+    pub fn advance(&mut self, remainder: &mut f64, elapsed: f64, keys: &[u8], mut before: impl FnMut(&Self)) {
         // A test function changes the speed of time. Slower means smaller steps, which
         // stays smooth, and faster means more of them. Normally the rate is 1.
         let rate = self.cheats.rate();
         *remainder += elapsed.min(0.1) * rate.max(1.);
         while *remainder >= STEP {
+            before(self);
             self.tick((STEP * rate.min(1.)) as f32, keys);
             *remainder -= STEP;
         }
@@ -335,7 +349,7 @@ impl Game {
         }
         self.veil.follow(self.cloak, self.poise.swing <= self.poise.shot, dt);
         self.cipher.follow(self.aim, self.yaw, self.pitch, self.b.p, dt);
-        if self.poise.cuts.asked && self.cool <= 0. {
+        if self.poise.cuts.asked && self.blade_waits() <= 0. && !self.trigger.pulled() {
             self.poise.cuts.asked = false;
             self.attack(true);
         }
@@ -353,6 +367,7 @@ impl Game {
         let dt = if hang { dt * 0.25 } else { dt };
         // When the player lands on somebody, the world stands still for a moment (finisher.rs).
         let dt = dt * self.stretch(dt);
+        self.close_fist(dt);
         let delta = dt * self.world_rate();
         self.clock += delta;
         self.energy = (self.energy + dt * 9.).min(100.);
@@ -439,7 +454,8 @@ impl Game {
             || (keys[26] | keys[22] | keys[4] | keys[7] == 0 && self.slays()) || self.intent();
         let key = |k: usize| !away && keys[k] != 0;
         let (forward, back, left, right) = (key(26), key(22), key(4), key(7));
-        let sprint = key(225);
+        // Behind the lens in the mask one walks, and goes on walking until SPRINT is pressed anew.
+        let sprint = key(225) && !self.oculus.walks();
         // A Space that closed a document or a camera feed is not a jump as well.
         self.stale &= keys[44] != 0;
         let jump = key(44) && !self.stale;
@@ -461,11 +477,17 @@ impl Game {
         // Looking through a camera, the body stays the way it was.
         let watching = self.remote.is_some() && self.crouch;
         // An assassination is done standing, and afterwards the player crouches again.
-        let low = (key(224) || key(6) || self.sneak || watching || self.staged()) && !self.slays();
+        let low = (key(224) || key(6) || self.sneak || watching || self.staged() && self.floored()) && !self.slays();
 
+        let f = self.dir().flat().unit();
+        let side = V(-f.2, 0., f.0);
         // Stand up only where there is headroom.
         let was = self.crouch;
-        self.crouch = low || (self.crouch || self.slide > 0.) && !room;
+        // Nor does anybody run their forehead into a beam: the head goes down in front of it.
+        // Whoever jumps wants to get on top of it instead.
+        let along = f * (forward as i32 - back as i32) as f32 + side * (right as i32 - left as i32) as f32;
+        let stoops = self.b.ground && !away && !jump && headroom::stoop(w, self.b.p, along.unit());
+        self.crouch = low || (self.crouch || self.slide > 0.) && !room || stoops;
         // With a knee on a ledge (holds.rs) the eyes have to be quick, or they would run
         // ahead of the hands. Over somebody on the floor (plunge.rs) there is time.
         // Right before landing on somebody the body folds up at once.
@@ -473,8 +495,6 @@ impl Game {
         self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(kneels).max(self.kneel()).max(folds) - self.low)
             * (dt * if kneels.max(folds) > self.low { 28. } else { 14. }).min(1.);
 
-        let f = self.dir().flat().unit();
-        let side = V(-f.2, 0., f.0);
         let mut pace: f32 = if self.crouch {
             2.3
         } else if self.block {
@@ -484,6 +504,9 @@ impl Game {
         } else {
             5.
         };
+        if self.oculus.steady() {
+            pace = pace.min(optic::STROLL);
+        }
         if self.has(Upgrade::Fleet) {
             pace *= 1.12;
         }
@@ -559,8 +582,7 @@ impl Game {
         let mut lean = (key(27) as i32 - key(29) as i32) as f32;
         if lean != 0. {
             let from = self.b.p + Y * (1.5 - 0.55 * self.low);
-            let room = wall(w, from, self.right() * lean) - 0.22;
-            lean *= (room / 0.5).clamp(0., 1.);
+            lean *= headroom::beside(w, from, self.right() * lean);
         }
         self.lean += (lean - self.lean) * (dt * 11.).min(1.);
 
@@ -643,6 +665,8 @@ impl Game {
             }
             self.hold_feet(before, keys, w, dt);
         }
+        let eye = self.unbowed(1.62 - 0.62 * self.low + self.motion.trail);
+        self.duck = headroom::duck(&near(w, self.b.p, HUMAN, 0.9), self.b.p, eye);
         let moved = self.b.p - before.p;
         self.gait.advance(moved, f, self.b.ground, self.crouch, dt);
         self.perform(moved, dt);
@@ -868,13 +892,20 @@ impl Game {
             keys::SNEAK => self.sneak = !self.sneak,
             25 => self.third = !self.third,
             5 => self.swap_shoulder(),
-            8 => self.use_pressed(),
+            8 => {
+                self.poise.cuts.asked = false;
+                self.interact()
+            }
             9 => {
                 // A moment too early: the next cut begins as soon as the rules allow it.
-                self.poise.cuts.asked = self.cool > 0. && self.cool <= cuts::EAGER;
+                let wait = self.blade_waits();
+                self.poise.cuts.asked = wait > 0. && wait <= cuts::EAGER || self.after_the_shot();
                 self.attack(true)
             }
-            10 => self.choke(),
+            10 => {
+                self.poise.cuts.asked = false;
+                self.choke()
+            }
             13 => self.journal = !self.journal,
             _ => {}
         }
@@ -887,6 +918,7 @@ impl Game {
         if self.at_cabinet() {
             return;
         }
+        self.hurry_shot();
         let n = AMMO.len() as i32;
         self.round = (self.round as i32 + by).rem_euclid(n) as usize;
         self.picked = 1.8;

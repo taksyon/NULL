@@ -48,7 +48,7 @@ impl<'a> Face<'a> {
             at,
             y,
             back: l.w.iter().filter(|s| wall(s) && s.holds(V(0., s.p.1, 0.) + u * s.p.dot(u) + n * (at - 0.04))).collect(),
-            front: l.w.iter().copied().chain(things).chain(lamps).filter(|s| s.overlaps(zone)).collect(),
+            front: l.built().iter().copied().chain(things).chain(lamps).filter(|s| s.overlaps(zone)).collect(),
             taken: Vec::new(),
         }
     }

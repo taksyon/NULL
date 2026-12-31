@@ -188,6 +188,13 @@ float neglect(out float up,out float storey){
 }
 // SHARED_PRINTS
 
+// The film on floors: how rough it may be until nothing is left of it, and where it is whole.
+// Then the share it mirrors at the flattest angle, and how soon that begins.
+#define FILM_DULL .78
+#define FILM_CLEAR .45
+#define FILM_DAMP .16           // below ground everything is a little wet
+#define FILM_MOST .75
+#define FILM_FLAT 2.4
 void main(){
     vec3 v=eye-p;
     float dist=length(v);
@@ -529,16 +536,21 @@ void main(){
         // too scratched for that, and upright stone shows it only at a slant. Asking anyway took
         // a quarter of a millisecond at the gates of the lobby.
         bool lies=N.y>.5;
-        if(echoEye.w>0.&&laid>-.1&&rough<.62&&dist<30.&&(lies||(N.y>-.5&&((wall&&metal>.4)||i==2)))){
+        // Floors under a roof were polished or are damp: a thin, smooth layer on top of what is
+        // rough. From above one hardly sees it. The flatter one looks, the more of the room lies
+        // in it upside down: lamps, windows, and people who seem to stand on their own feet.
+        float film=lies&&floor_&&i!=3?shelter*smoothstep(FILM_DULL,FILM_CLEAR,rough-(p.y<-.2?FILM_DAMP:0.)):0.;
+        if(echoEye.w>0.&&laid>-.1&&(rough<.62||film>0.)&&dist<30.&&(lies||(N.y>-.5&&((wall&&metal>.4)||i==2)))){
             float nv=clamp(dot(N,v),0.,1.);
             float f0=mix(.04,dot(linearColor(base),vec3(.33)),metal);
             float mirror=(f0+(1.-f0)*slim*pow(1.-nv,5.))*(1.-smoothstep(.30,.62,rough))*smoothstep(30.,22.,dist);
+            mirror=max(mirror,film*(.02+FILM_MOST*pow(1.-nv,FILM_FLAT))*smoothstep(30.,22.,dist));
             if(mirror>(lies||i!=2?.03:.11)){
                 vec3 r=reflect(-v,N);
                 // Bumps can point the mirrored line into the surface itself.
                 vec3 flat_=normalize(n);
                 r=normalize(r+flat_*max(0.,.03-dot(r,flat_)));
-                vec4 seen_=echoLight(p+flat_*.01,r,rough,dist);
+                vec4 seen_=echoLight(p+flat_*.01,r,rough*mix(1.,.42,film),dist);
                 // A puddle also shows what the last picture does not know.
                 if(pond>0.)seen_=vec4(mix(roomAround(p+flat_*.02,r),seen_.rgb,seen_.w),max(seen_.w,pond));
                 vec3 glint=mix(vec3(1.),linearColor(base)/max(.02,dot(linearColor(base),vec3(.33))),metal);

@@ -86,7 +86,7 @@ fn mash(rounds: std::ops::Range<u32>, mut look: impl FnMut(&Game, [Seen; 3], &dy
                 let mut say = |s: &str| story.push((i, s.to_string()));
                 match what {
                     0..=2 => { g.key(9); say("cut") }
-                    3 | 4 => { g.attack(false); say("shot") }
+                    3 | 4 => { g.fire(); say("shot") }
                     5 => { g.poise.casts(0, false); g.aim = false; say("glitch") }
                     6 => { g.power(1); say("overclock"); g.slow = 0. }
                     7 => { g.poise.casts(2, false); say("ghostwire") }
@@ -123,9 +123,9 @@ fn mash(rounds: std::ops::Range<u32>, mut look: impl FnMut(&Game, [Seen; 3], &dy
 }
 
 /// How hard hand `n` was thrown out of its way between two pictures, in metres and degrees.
-/// None while it strikes or shoots: then it may whip.
+/// None while it strikes, or is thrust at the target and kicks back: then it may whip.
 fn jolt(g: &Game, [now, b, a]: &[Seen; 3], n: usize) -> Option<(f32, f32)> {
-    if if n == 0 { g.poise.shot < 0.07 } else { g.poise.swing < 0.24 } {
+    if if n == 0 { g.poise.shot < 0.14 } else { g.poise.swing < 0.24 } {
         return None;
     }
     let turned = |x: &Seen, y: &Seen| x.hand[n].turn.inverse().then(y.hand[n].turn).0[3].abs().min(1.).acos().to_degrees() * 2.;
@@ -324,15 +324,19 @@ fn a_cut_crosses_the_whole_picture_and_waits_where_the_next_one_begins() {
             way.push((points[3] * 0.73 + points[2] * 0.27, points[0]));
         }
         let at = |t: f32| way[(t / DT) as usize - 1];
-        let (from, to) = (at(0.055), at(0.130));
+        let (from, to) = (at(0.030), at(0.085));
         let far = (to.0 - from.0).len();
         let turned = (from.1 - from.0).unit().dot((to.1 - to.0).unit()).clamp(-1., 1.).acos().to_degrees();
-        assert!(far > if stroke == Stroke::Thrust { 0.30 } else { 0.38 }, "{stroke:?}: the fist moves only {far} m");
+        assert!(far > if stroke == Stroke::Thrust { 0.30 } else { 0.35 }, "{stroke:?}: the fist moves only {far} m");
         assert!(turned > 95. || stroke == Stroke::Thrust, "{stroke:?}: turns only by {turned} degrees");
-        let (fist, point) = at(0.4);
+        let (fist, point) = at(crate::cuts::BEAT);
         match stroke {
-            Stroke::Down | Stroke::Over => assert!(fist.0 > -0.16 && point.0 > 0.2, "{stroke:?}: {fist:?} {point:?}"),
+            Stroke::Down | Stroke::Sweep | Stroke::Over => assert!(fist.0 > -0.16 && point.0 > 0.2, "{stroke:?}: {fist:?} {point:?}"),
             _ => assert!(fist.0 < -0.20, "{stroke:?}: {fist:?}"),
         }
     }
 }
+
+/// Two keys within a tenth of a second, in every position a body can be in.
+#[path = "meetings.rs"]
+mod meetings;
