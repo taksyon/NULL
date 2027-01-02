@@ -656,7 +656,7 @@ pub fn furnish(l: &mut Level) {
     put(l, 0., &[
         (Plants, 6.62, -6.62, W), (Plants, 7.24, 1.35, W), (Letterboxes, 12.75, 17.06, S), (Bells, 19.45, 17.06, S),
         (Dustbin, -5.93, 0.98, E), (Meters, -6.4, -0.52, E), (Curfew, 6.1, -4.6, W),
-        (Potplant, 6.55, -5.2, 40.), (Crate, 7.2, -0.8, 85.), (Crate, 7.2, -0.8, 95.), (Bag, 7.1, 7.4, 60.),
+        (Potplant, 6.55, -5.2, 40.), (Crate, 7.2, -0.8, 85.), (Crate, 7.2, -0.8, 95.), (Bag, 7.15, 5.9, 60.),
         (Missing, 7.3, 6.9, W),
     ]);
     // Fish Lane and the yard: what a kitchen throws away.

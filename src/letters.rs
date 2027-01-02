@@ -120,7 +120,11 @@ pub(super) fn measure(s: &str, z: f32) -> f32 {
 /// Write a line. `y` is the upper edge of its capital letters, which are about
 /// 7 * `z` high.
 pub(super) unsafe fn text(x: f32, y: f32, s: &str, z: f32, c: u32) {
-    color(c, 1.);
+    faded(x, y, s, z, c, 1.);
+}
+/// The same, as strong as `a` says: for a line that comes and goes softly.
+pub(super) unsafe fn faded(x: f32, y: f32, s: &str, z: f32, c: u32, a: f32) {
+    color(c, a);
     let Some(Some(font)) = FONT.get() else {
         glyphs(V(x, y, 0.), s, z, z, |p, u, v| quad(p, u, v));
         return;

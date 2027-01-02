@@ -11,8 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")/assets"
 
 # Written by dev/bundle: the archive that belongs to this version of the game.
-release=playtest-9
-sum=cff82e9b8bc7ebd14e451eca510d4f5924a9c838b2f5b78b189276ba19a009ef
+release=playtest-12
+sum=8d826881d43c8737420dc82328233962b580647f44b289d65f92822b40af0176
 archive=null-assets-$release.tar.xz
 from=https://github.com/taksyon/NULL/releases/download/$release/$archive
 

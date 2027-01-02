@@ -22,6 +22,10 @@ struct Seen {
     tips: [V; 2],
     /// How far each hand is bent from the line of its forearm, in degrees.
     bent: [f32; 2],
+    /// The right elbow, and the blade: where the fist holds it, and where its edge looks.
+    elbow: V,
+    hilt: V,
+    edge: V,
 }
 
 /// Turns a direction in the world into one in the picture.
@@ -51,7 +55,8 @@ fn seen(g: &Game, f: &Figure, arms: &arms::Arms) -> Seen {
     });
     let b = &f.blade;
     let tip = V(b[12], b[13], b[14]) + V(b[4], b[5], b[6]) * 0.6;
-    Seen { hand, tips: [bone(LEFT + 6).at, view.rotate(tip - eye)], bent }
+    let (hilt, edge) = (view.rotate(V(b[12], b[13], b[14]) - eye), view.rotate(V(b[8], b[9], b[10])).unit());
+    Seen { hand, tips: [bone(LEFT + 6).at, view.rotate(tip - eye)], bent, elbow: bone(RIGHT + 2).at, hilt, edge }
 }
 
 /// Numbers without a pattern, always the same.
@@ -272,6 +277,7 @@ fn the_right_hand_changes_things_out_of_sight() {
         let mut down = [0; 512];
         keys.iter().for_each(|&k| down[k] = 1);
         let mut last: Vec<(Held, Vec<V>)> = Vec::new();
+        let mut still = 0;
         for i in 0..TAKEN + 150 {
             if i == TAKEN - 12 { begin(&mut g) }
             if i == TAKEN { take(&mut g, Junk::Bottle) }
@@ -286,7 +292,10 @@ fn the_right_hand_changes_things_out_of_sight() {
                 assert!(old.iter().chain(&points).all(|p| hidden(p, 1.) && hidden(p, 0.7)), "changes in plain sight: {}", tell());
             }
             // One picture is two steps. The end of a cut is still fast by itself: the blade snaps home.
-            if let Some((_, old)) = last.iter().rev().nth(1).filter(|l| l.0 == what && g.poise.swing > 0.24) {
+            // So is the flip of the blade at the beginning and the end of a sprint, and that one is
+            // meant to be seen: its point goes half round the hand in a twentieth of a second.
+            still = if g.poise.grip > 0. && g.poise.grip < 1. { 0 } else { still + 1 };
+            if let Some((_, old)) = last.iter().rev().nth(1).filter(|l| l.0 == what && g.poise.swing > 0.24 && still > 2) {
                 let far = old.iter().zip(&points).filter(|(a, b)| !hidden(a, 1.) || !hidden(b, 1.)).map(|(a, b)| (*a - *b).len()).fold(0., f32::max);
                 assert!(far < if g.poise.swing < 0.52 { 0.20 } else { 0.15 }, "{far} m in one picture: {}", tell());
             }
@@ -340,3 +349,310 @@ fn a_cut_crosses_the_whole_picture_and_waits_where_the_next_one_begins() {
 /// Two keys within a tenth of a second, in every position a body can be in.
 #[path = "meetings.rs"]
 mod meetings;
+
+/// The blade used to lie low and point ahead in a sprint and in a slide, and a plain mix with
+/// the pose of the air carried its point straight up through the middle. Now it lies back
+/// along the forearm in both and stays there in the air. Either way: seen from the eye, the
+/// line from the fist to the point stays away from the crosshair for the whole jump.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn a_jump_out_of_a_sprint_or_a_slide_never_carries_the_blade_over_the_crosshair() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for (name, before) in [("sprint", &[(&[W, SHIFT][..], 1.3)][..]), ("slide", &[(&[W, SHIFT], 1.15), (&[W, SHIFT, CTRL], 0.3), (&[W, CTRL], 0.1)])] {
+        let mut g = street();
+        g.b.p = V(0., 0., 15.);
+        for (keys, long) in before {
+            tests::hold(&mut g, keys, *long, |_| {});
+        }
+        let mut f = Figure::default();
+        let (mut near, mut t) = (9f32, 0.);
+        for (keys, long) in [(&[W, SPACE][..], 0.1), (&[W], 0.45)] {
+            tests::hold(&mut g, keys, long, |g| {
+                hero.raise(arms, g, g.eye(), &mut f);
+                let s = seen(g, &f, arms);
+                // Both ends as they lie in the picture, the crosshair at nothing.
+                let gap = clear(&s);
+                t += DT;
+                assert!(gap > GAP, "out of a {name}, {t:.2} s after the jump, the blade passes the crosshair at {gap:.2}");
+                near = near.min(gap);
+            });
+        }
+        assert!(g.poise.air > 0.3, "{name}: no jump");
+        println!("{name}: nearest {near:.2}");
+    }
+}
+/// The end of a sprint on the ground is the way back to standing upright beside the picture:
+/// the blade is flipped to the front again. Letting go of every key, or of SPRINT alone, once
+/// took the point through the middle for three pictures. It goes round the outside.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn the_end_of_a_sprint_never_carries_the_blade_over_the_crosshair() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for (name, after) in [("stop", &[][..]), ("walk", &[W]), ("back", &[22])] {
+        let mut g = street();
+        g.b.p = V(0., 0., 15.);
+        tests::hold(&mut g, &[W, SHIFT], 1.15, |_| {});
+        let mut f = Figure::default();
+        let (mut near, mut t) = (9f32, 0.);
+        tests::hold(&mut g, after, 0.6, |g| {
+            hero.raise(arms, g, g.eye(), &mut f);
+            let s = seen(g, &f, arms);
+            let gap = clear(&s);
+            t += DT;
+            assert!(gap > GAP, "{name}: {t:.2} s after the sprint the blade passes the crosshair at {gap:.2}");
+            near = near.min(gap);
+        });
+        assert!(g.poise.rush < 0.05, "{name}: still a sprint");
+        println!("{name}: nearest {near:.2}");
+    }
+}
+/// At a sprint the blade is held the other way round: it leaves the fist at the little finger
+/// and lies back along the forearm, close to it, the point past the elbow and the edge turned
+/// away from the arm. At every moment of the arm's pumping.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn at_a_sprint_the_blade_lies_back_along_the_forearm_with_its_edge_outside() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    let mut g = street();
+    g.b.p = V(0., 0., 15.);
+    tests::hold(&mut g, &[W, SHIFT], 1.0, |_| {});
+    let mut f = Figure::default();
+    tests::hold(&mut g, &[W, SHIFT], 0.8, |g| {
+        hero.raise(arms, g, g.eye(), &mut f);
+        let s = seen(g, &f, arms);
+        assert_eq!(g.poise.grip, 1.);
+        let (arm, blade) = (s.elbow - s.hand[1].at, s.tips[1] - s.hilt);
+        let apart = arm.unit().dot(blade.unit()).clamp(-1., 1.).acos().to_degrees();
+        assert!(apart < 16., "the blade stands {apart} degrees away from the forearm");
+        assert!(blade.dot(arm.unit()) > arm.len() + 0.15, "the point is not past the elbow");
+        // The middle of the forearm, and the blade beside it.
+        let beside = s.hilt + blade * (arm.len() * 0.5 / blade.len()) - (s.hand[1].at + arm * 0.5);
+        assert!((0.03..0.11).contains(&beside.len()), "the blade is {} m from the middle of the forearm", beside.len());
+        assert!(s.edge.dot(beside.unit()) > 0.8, "the edge looks at the arm: {}", s.edge.dot(beside.unit()));
+        assert!(s.bent[1] < 42., "the wrist is bent by {} degrees", s.bent[1]);
+    });
+}
+
+/// The flip into that grip and out of it is there to be seen, but not in the way: from
+/// standing or walking into a sprint and back, the blade never passes the crosshair, and the
+/// whole of it takes no longer than [`poise::FLIP`].
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn the_flip_of_the_blade_goes_round_the_outside_of_the_picture() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for before in [&[][..], &[W]] {
+        let mut g = street();
+        g.b.p = V(0., 0., 15.);
+        tests::hold(&mut g, before, 0.6, |_| {});
+        let mut f = Figure::default();
+        let (mut busy, mut flips) = (0., 0);
+        for (keys, long) in [(&[W, SHIFT][..], 0.9), (before, 0.8)] {
+            tests::hold(&mut g, keys, long, |g| {
+                hero.raise(arms, g, g.eye(), &mut f);
+                let gap = clear(&seen(g, &f, arms));
+                assert!(gap > GAP, "{before:?}: flipped by {}, the blade passes the crosshair at {gap:.2}", g.poise.grip);
+                let turning = g.poise.grip > 0. && g.poise.grip < 1.;
+                flips += (turning && busy == 0.) as usize;
+                busy = if turning { busy + DT } else { 0. };
+                assert!(busy < crate::poise::FLIP + 2. * DT, "{before:?}: the flip takes {busy} s");
+            });
+            assert_eq!(g.poise.grip, (keys.len() == 2) as u8 as f32, "{before:?} {keys:?}");
+        }
+        assert_eq!(flips, 2, "{before:?}");
+    }
+}
+
+/// A cut does not wait for the blade to come round: when the edge crosses the picture, it is
+/// held as always, point ahead of the fist. Afterwards the sprint takes it back along the arm.
+/// A slide and a jump out of a sprint leave it where it is: no flip on the way in or out.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn a_cut_out_of_a_sprint_finds_the_blade_in_front_and_a_slide_or_a_jump_leaves_it_along_the_arm() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    let mut g = street();
+    g.b.p = V(0., 0., 15.);
+    tests::hold(&mut g, &[W, SHIFT], 1.2, |_| {});
+    assert_eq!(g.poise.grip, 1.);
+    g.key(9);
+    tests::hold(&mut g, &[W, SHIFT], crate::cuts::CROSS, |_| {});
+    let mut f = Figure::default();
+    hero.raise(arms, &g, g.eye(), &mut f);
+    let s = seen(&g, &f, arms);
+    assert!(g.poise.grip < 0.05, "{} of the flip left when the edge crosses", g.poise.grip);
+    assert!(s.tips[1].2 > s.hilt.2 + 0.2, "the point is not ahead of the fist: {:?} {:?}", s.tips[1], s.hilt);
+    tests::hold(&mut g, &[W, SHIFT], 1.2, |_| {});
+    assert_eq!(g.poise.grip, 1.);
+    for (keys, long) in [(&[W, SHIFT, CTRL][..], 0.3), (&[W, SHIFT], 0.8), (&[W, SHIFT, SPACE], 0.1), (&[W, SHIFT], 0.9)] {
+        tests::hold(&mut g, keys, long, |g| assert_eq!(g.poise.grip, 1., "{keys:?}"));
+    }
+}
+
+/// How far from the crosshair, as a part of the distance to the picture. It was 0.01.
+const GAP: f32 = 0.15;
+/// How near the line from the fist to the point of the blade comes to the crosshair, as it
+/// lies in the picture. At a sprint the blade lies back along the forearm and its point is
+/// beside or behind the eye: only what is in front of the eye is in the picture at all.
+fn clear(s: &Seen) -> f32 {
+    const FRONT: f32 = 0.05;
+    let (a, mut b) = (s.hand[1].at, s.tips[1]);
+    if a.2 < FRONT {
+        return 9.;
+    }
+    if b.2 < FRONT {
+        b = a + (b - a) * ((a.2 - FRONT) / (a.2 - b.2));
+    }
+    let [a, b] = [a, b].map(|p| V(p.0 / p.2, p.1 / p.2, 0.));
+    let along = ((O - a).dot(b - a) / (b - a).dot(b - a)).clamp(0., 1.);
+    (a + (b - a) * along).len()
+}
+
+/// The flip is a trick to be watched: from the moment three fingers let go of the handle
+/// until they are shut again, some of the blade is in front of the eye and inside the
+/// picture, and the fingers are shut again once it lies along the forearm. Into a sprint and
+/// out of it. Caught on the way into the sprint, it lies on the outer side of the forearm as
+/// the eye sees it, not behind it: the arm is a line here, so film it all the same.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn the_blade_stays_in_the_picture_through_the_flip_and_the_fingers_are_shut_when_it_lies_along_the_forearm() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    let mut g = street();
+    g.b.p = V(0., 0., 15.);
+    tests::hold(&mut g, &[], 0.6, |_| {});
+    let mut f = Figure::default();
+    let mut open = 0;
+    for (keys, long) in [(&[W, SHIFT][..], 0.9), (&[][..], 0.8)] {
+        tests::hold(&mut g, keys, long, |g| {
+            let grip = g.poise.grip;
+            if arms::whirled(grip) >= 1. {
+                assert!(arms::parted(grip) < 0.02, "flipped by {grip}: the blade has arrived and the fingers are open");
+            }
+            if arms::whirled(grip) >= 1. && grip < 1. && keys.len() == 2 {
+                hero.raise(arms, g, g.eye(), &mut f);
+                let s = seen(g, &f, arms);
+                // In the picture: how far a quarter along the blade is from the line of the
+                // forearm, to the side where it shows. The forearm is about 0.1 thick there.
+                let flat = |p: V| (p.0 / p.2.max(0.02), p.1 / p.2.max(0.02));
+                let (hand, elbow, blade) = (flat(s.hand[1].at), flat(s.elbow), flat(s.hilt + (s.tips[1] - s.hilt) * 0.25));
+                let line = (elbow.0 - hand.0, elbow.1 - hand.1);
+                let beside = ((blade.0 - hand.0) * line.1 - (blade.1 - hand.1) * line.0) / (line.0 * line.0 + line.1 * line.1).sqrt();
+                assert!(beside > 0.09, "flipped by {grip}: the blade is behind the forearm, {beside:.2} beside its line");
+            }
+            // On the way back the arm comes up out of the run with the blade on that same side.
+            if keys.is_empty() && g.poise.flips < 0. && grip > arms::WHIRL.1 && grip < 0.8 {
+                hero.raise(arms, g, g.eye(), &mut f);
+                let s = seen(g, &f, arms);
+                let flat = |p: V| (p.0 / p.2.max(0.02), p.1 / p.2.max(0.02));
+                let (hand, elbow, blade) = (flat(s.hand[1].at), flat(s.elbow), flat(s.hilt + (s.tips[1] - s.hilt) * 0.25));
+                let line = (elbow.0 - hand.0, elbow.1 - hand.1);
+                let beside = ((blade.0 - hand.0) * line.1 - (blade.1 - hand.1) * line.0) / (line.0 * line.0 + line.1 * line.1).sqrt();
+                assert!(beside > 0.09, "flipped back to {grip}: the blade is behind the forearm, {beside:.2} beside its line");
+            }
+            if arms::parted(grip) < 0.02 {
+                return;
+            }
+            open += 1;
+            hero.raise(arms, g, g.eye(), &mut f);
+            let s = seen(g, &f, arms);
+            // Half the picture is about 1 wide and 0.56 high, one metre ahead.
+            let inside = (1..=6).any(|i| {
+                let p = s.hilt + (s.tips[1] - s.hilt) * (i as f32 / 6.);
+                p.2 > 0.05 && (p.0 / p.2).abs() < 0.95 && (p.1 / p.2).abs() < 0.52
+            });
+            assert!(inside, "flipped by {grip}: the hand is open and no blade is in the picture");
+        });
+    }
+    assert!(open > 12, "the fingers were open for {open} steps only: was there a flip?");
+}
+
+
+/// How well the blade shows beside the fist and the forearm, as the eye has them. The first
+/// number is how far the middle of the blade is from the centre of the fist in the picture,
+/// in widths of the fist (FIST): under 1 the fist may cover it. The second is how far that
+/// middle lies beside the line of the forearm, to the side where it shows, in the same
+/// widths. The third says whether that middle is in front of the eye and inside the picture.
+fn shows(s: &Seen) -> (f32, f32, bool) {
+    /// How wide a fist in a glove is, in metres.
+    const FIST: f32 = 0.09;
+    let flat = |p: V| (p.0 / p.2.max(0.02), p.1 / p.2.max(0.02));
+    let mid = s.hilt + (s.tips[1] - s.hilt) * 0.5;
+    let wide = FIST / s.hand[1].at.2.max(0.02);
+    let (hand, elbow, blade) = (flat(s.hand[1].at), flat(s.elbow), flat(mid));
+    let away = ((blade.0 - hand.0).powi(2) + (blade.1 - hand.1).powi(2)).sqrt();
+    let line = (elbow.0 - hand.0, elbow.1 - hand.1);
+    let beside = ((blade.0 - hand.0) * line.1 - (blade.1 - hand.1) * line.0) / (line.0 * line.0 + line.1 * line.1).sqrt();
+    let inside = mid.2 > 0.05 && blade.0.abs() < 0.95 && blade.1.abs() < 0.52;
+    (away / wide, beside / wide, inside)
+}
+
+/// The blade is there to be seen through the whole flip, both ways, and not behind the fist
+/// or the forearm: from the moment a sprint ends and the feet slow down until the blade is
+/// held as always again. Along the arm its middle is beside the line of the forearm (the arm
+/// is a line here and the blade too, so film it all the same: dev/play "alone, W+SHIFT 1.5,
+/// film .0167 24, W .5"); on its way round it is further from the fist than the fist is wide.
+#[test]
+#[cfg_attr(not(packed), ignore = "needs assets/packed")]
+fn the_fist_and_the_forearm_do_not_hide_the_blade_in_a_flip() {
+    /// How far beside the forearm the middle of the blade is at the least while it lies along
+    /// the arm, in widths of the fist. At a sprint it is 1.85 to 2.8. Before the arm was kept
+    /// in the run the way back went down to 0.33 before the blade had begun to turn, which in
+    /// the film was a fist and no blade; what is left is the moment before the whirl back, where it is a sliver (0.03 to 0.6).
+    const BESIDE: f32 = 0.;
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    for before in [&[][..], &[W]] {
+        let mut g = street();
+        g.b.p = V(0., 0., 15.);
+        tests::hold(&mut g, before, 0.6, |_| {});
+        let mut f = Figure::default();
+        let mut thin = [0; 2];
+        for (way, (keys, long)) in [(&[W, SHIFT][..], 1.5), (before, 0.8)].into_iter().enumerate() {
+            tests::hold(&mut g, keys, long, |g| {
+                let grip = g.poise.grip;
+                if grip == 0. {
+                    return;
+                }
+                hero.raise(arms, g, g.eye(), &mut f);
+                let (away, beside, _) = shows(&seen(g, &f, arms));
+                let tell = || format!("{before:?} way {way}, flipped by {grip}");
+                assert!(away > 1., "{}: the middle of the blade is {away:.2} widths of the fist from its centre", tell());
+                if arms::whirled(grip) >= 1. {
+                    assert!(beside > BESIDE, "{}: the blade is behind the forearm, {beside:.2} widths of the fist beside its line", tell());
+                    thin[way] += (beside < 0.8) as usize;
+                }
+            });
+        }
+        // Less than a fist's width beside the arm it is a sliver: for a moment only.
+        assert!(thin[0] == 0 && thin[1] <= 20, "{before:?}: a sliver of a blade for {thin:?} steps");
+    }
+}
+
+/// `dev/test -v how_the_blade_shows`: every second step of the flip, both ways.
+#[test]
+#[ignore]
+fn how_the_blade_shows() {
+    let (hero, _) = hero();
+    let arms = hero.arms.as_ref().unwrap();
+    let mut g = street();
+    g.b.p = V(0., 0., 15.);
+    tests::hold(&mut g, &[W], 0.6, |_| {});
+    let mut f = Figure::default();
+    let mut n = 0;
+    for (keys, long) in [(&[W, SHIFT][..], 1.5), (&[W][..], 0.6)] {
+        tests::hold(&mut g, keys, long, |g| {
+            n += 1;
+            if n % 2 == 0 && (g.poise.flips != 0. || keys.len() == 1) {
+                hero.raise(arms, g, g.eye(), &mut f);
+                let s = seen(g, &f, arms);
+                let (away, beside, inside) = shows(&s);
+                let flat = |p: V| (p.0 / p.2.max(0.02), p.1 / p.2.max(0.02));
+                println!("{n:4} step {:.2} grip {:.2} rush {:.2} speed {:.1} hand {:5.2?} z {:.2} mid {:5.2?} away {away:5.2} beside {beside:5.2} {inside}", g.motion.cycle.fract(), g.poise.grip, g.poise.rush, g.motion.speed, flat(s.hand[1].at), s.hand[1].at.2, flat(s.hilt + (s.tips[1] - s.hilt) * 0.5));
+            }
+        });
+    }
+}

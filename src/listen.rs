@@ -7,6 +7,8 @@ use super::*;
 use audio::{Ambience, Hum};
 use std::sync::OnceLock;
 
+/// How much of the wind of a fall a flat-out sprint has in the ears (audio/rush.rs).
+const SPRINT_WIND: f32 = 0.22;
 /// Machines farther away than this are not worth mixing.
 const EARSHOT: f32 = 15.;
 /// Most machines heard at once. More would blur into noise.
@@ -195,11 +197,12 @@ impl Game {
             tuned: self.radio_fills(ear),
             rush: if paused { 0. } else { self.rush() },
             winch: if paused { None } else { self.winch_runs() },
+            skid: if paused { None } else { self.skidding() },
             mist: if paused || self.energy < self.glitch_cost() { 0. } else { self.cipher.heard() },
         }
     }
 
-    /// How fast the air goes past the ears: falling, or riding down a rope.
+    /// How fast the air goes past the ears: falling, riding down a rope, or running hard.
     fn rush(&self) -> f32 {
         let ease = |a: f32, b: f32, x: f32| {
             let t = ((x - a) / (b - a)).clamp(0., 1.);
@@ -208,7 +211,19 @@ impl Game {
         if self.climber.line.is_some() {
             return 0.7 * ease(1., 13., self.climber.pace);
         }
-        if self.b.ground || self.climber.on.is_some() {
+        if self.b.ground {
+            // A sprint is fast enough to hear the air: it swells as the run gets up to speed.
+            // In a slide the head is down behind the knees and out of it, and the ground is
+            // what one hears. Only the own legs count: a lift or a car carries the body
+            // without giving it speed, and the claw that drags it along the floor has its
+            // own sound.
+            if self.grapple.pulls() {
+                return 0.;
+            }
+            let run = SPRINT_WIND * ease(5.6, 8.4, self.b.v.flat().len());
+            return if self.slide > 0. { 0.35 * run } else { run };
+        }
+        if self.climber.on.is_some() {
             return 0.;
         }
         if self.grapple.pulls() || self.grapple.free > 0. {
@@ -309,6 +324,27 @@ mod tests {
         }
     }
     #[test]
+    fn being_carried_over_the_ground_is_no_sprint_and_has_no_wind() {
+        // A lift at full speed: the body stands, the floor moves it.
+        let mut g = Game::new();
+        g.menu = false;
+        (g.b.ground, g.b.v) = (true, Y * 9.);
+        assert_eq!(g.ambience(false).rush, 0., "a lift");
+        // A sling load or a car moves whoever stands on it without giving him speed.
+        let before = g.b.p;
+        for _ in 0..60 {
+            g.b.p = g.b.p + V(9. / 120., 0., 0.);
+            assert_eq!(g.ambience(false).rush, 0., "carried");
+        }
+        assert!((g.b.p - before).len() > 4.);
+        // The claw drags the body over the floor at more than a sprint.
+        g.b.v = V(0., 0., -9.);
+        assert!(g.ambience(false).rush > 0.12, "a sprint");
+        g.grapple.phase = grapple::Phase::Pull;
+        assert!(g.grapple.pulls());
+        assert_eq!(g.ambience(false).rush, 0., "dragged by the claw");
+    }
+    #[test]
     fn wind_is_for_falling_and_ropes_not_for_jumps() {
         let mut g = Game::new();
         g.b.ground = false;
@@ -319,6 +355,16 @@ mod tests {
         assert!(falling > 0.4 && g.ambience(true).rush == 0., "{falling}");
         g.b.ground = true;
         assert_eq!(g.ambience(false).rush, 0.);
+        // On foot only a sprint is fast enough, and a slide ducks under most of it.
+        g.b.v = V(0., 0., -4.8);
+        assert_eq!(g.ambience(false).rush, 0., "a jog");
+        g.b.v = V(0., 0., -8.);
+        let sprint = g.ambience(false).rush;
+        assert!(sprint > 0.12 && sprint < 0.3, "{sprint}");
+        g.slide = 0.5;
+        let slide = g.ambience(false);
+        assert!(slide.rush < 0.5 * sprint && slide.rush > 0. && slide.skid.is_some());
+        (g.slide, g.b.v) = (0., V(0., 0., 0.));
         g.climber.line = Some((0, 9.));
         g.climber.pace = 12.;
         assert!(g.ambience(false).rush > 0.5);

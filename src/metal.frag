@@ -13,7 +13,39 @@ varying vec2 meshUV;
 uniform sampler2D wear,hideColor,hideSurface;
 uniform bool imported;
 uniform float blood;     // on the steel of the player's blade, 0..1
+uniform vec2 whirl;      // the same blade flipped: how much light it catches, and where along it
 float red=0.;            // and how much of this pixel it covers
+float keen=0.;           // the honed last millimetre of the blade, 0..1
+float along=0.;          // 0 at the guard of the blade, 1 at its point
+// How much of the lamps' light lands on the wet street and the walls that polished steel
+// mirrors (MIRROR), how bright the honed edge is in it (LINE), and the glint that a single
+// lamp leaves on that edge (GLINT).
+const float MIRROR=.22,LINE=1.1,GLINT=2.2;
+// The light that the lamps and the neon of this place throw on a spot, from whatever side:
+// steel that faces the ground or a wall shows the ground or the wall, and those are lit by
+// them. `from` is the blade itself, which says in whose room we are. `glint` is what one
+// lamp leaves on a thin round edge that runs along `way`: a short bright place where the
+// lamp, the edge and the eye agree. It moves along the edge as the fist moves.
+vec3 lampsAround(vec3 from,vec3 spot,vec3 way,vec3 v,out vec3 glint){
+    vec3 sum=vec3(0.);
+    glint=vec3(0.);
+    for(int i=0;i<LAMPS;i++){
+        float reach=lampAt[i].w;
+        if(reach<=0.)break;
+        if(any(lessThan(from,lampLow[i]))||any(greaterThan(from,lampHigh[i])))continue;
+        vec3 delta=lampAt[i].xyz-spot;
+        float d2=dot(delta,delta);
+        float fade=clamp(1.-d2*d2/(reach*reach*reach*reach),0.,1.);
+        float strength=fade*fade*2.49/(.6+d2);
+        if(strength<.0002)continue;
+        vec3 L=delta*inversesqrt(max(.0001,d2));
+        strength*=sends(lampColor[i].w,L.y);
+        sum+=lampColor[i].rgb*strength;
+        float off=dot(way,normalize(normalize(lampAt[i].xyz-from)+v));
+        glint+=lampColor[i].rgb*strength*pow(max(1.-off*off,0.),40.);
+    }
+    return sum;
+}
 // Project in model space. Blend at curved seams, flipping the image V
 // direction when converting OpenGL normal maps from top-down rows.
 void leather(inout vec3 base, inout vec3 N, inout float rough){
@@ -68,6 +100,8 @@ void steel(inout vec3 base,inout vec3 N,inout float rough,inout float metal,floa
     float edge=smoothstep(.0118,.0130,z+.0022*t);
     base=mix(vec3(.150,.162,.180),vec3(.46,.49,.52),ground);
     base=mix(base,vec3(.70,.73,.75),edge);
+    keen=edge;
+    along=min(t,1.);
     // Scratches: long ones from the sheath, short ones across from other blades.
     float along=smoothstep(.60,.78,fine.b);
     float slant=(p.y*.55+z)*900.;
@@ -185,9 +219,46 @@ void main(){
         // only as strong as the light of the place.
         float streak=pow(max(dot(R,normalize(vec3(-.62,.42,-.66))),0.),mix(6.,2.5,rough));
         float here=mix(.55,.16,room.a)+.45*clamp(6.*dot(rgb,vec3(.3,.5,.2)),0.,1.);
+        // The sides that look down or sideways mirror the wet street and the walls, which
+        // are as bright as the lamps and the neon make them. Without this the flat that faces
+        // the eyes at a sprint shows a black sky that is not there.
+        vec3 down=toWorld*R,at=cameraPos+toWorld*vp,glint;
+        float height=clamp(at.y-cameraPos.y+1.5,.2,1.6);
+        vec3 spot=at+down*min(height/max(-down.y,.2),2.5);
+        vec3 way=toWorld*normalize(gl_NormalMatrix*vec3(0.,1.,0.));
+        vec3 lamps=lampsAround(at,spot,way,toWorld*V,glint);
+        // Steel has no colour of its own to give: half of the lamps' colour is left. The sky
+        // above the street is in the puddles too, so there is a little even far from a lamp.
+        vec3 dusk=mix(vec3(.060,.075,.105),room.rgb,room.a);
+        lamps=mix(lamps,vec3(dot(lamps,vec3(.3,.5,.2))),.5)+dusk*.6;
+        // The dark back shows less of it than the ground part, and the far end more than
+        // the end at the fist, where the hand is in the way of what could be mirrored.
+        vec3 mirror=lamps*MIRROR*2.*base*mix(.45,1.,along*along)
+            *smoothstep(.30,-.20,down.y)*(.35+.65*fres)*(1.-.7*rough)*(1.-.6*red);
+        rgb+=mirror/(1.+16.*mirror);        // a mirror of a dim street, never a lamp
+        // The honed edge is a round thing a hair wide. It catches a little of everything
+        // and shows as a thin line even when both flats are dark.
+        vec3 line=keen*keen*(1.-red)*(lamps*LINE+glint*GLINT);
+        rgb+=line/(1.+4.*line);
+        if(whirl.x>0.){
+            // Flipped, a flat passes the angle at which it throws a lamp at the eye: a short
+            // bright run (RUN, as a share of the blade) that travels out to the point, the
+            // edge in it brightest. It is the light of this place and no lamp of its own,
+            // so in a dark room there is little. Below 0 there is no run, the whole
+            // blade is a little lighter (for LOW and for LIGHTNING / SOFT).
+            const float RUN=.13,FLASH=1.1;
+            float d=(along-whirl.y)/RUN;
+            float run=whirl.y<0.?.5:.1+.9*exp(-d*d);
+            vec3 caught=(lamps+vec3(.10,.115,.13)*here)*mix(base,vec3(.6),.5)
+                *(whirl.x*run*FLASH*(.55+.45*keen)*(1.-.8*red));
+            rgb+=caught/(1.+1.3*caught);
+        }
         // Steel takes on less of the neon than paint would.
         rgb=mix(rgb,vec3(dot(rgb,vec3(.33,.5,.17))),.38*(1.-red));
         vec3 lit=vec3(2.6,2.95,3.2)*mix(base,vec3(.030),red*.65)*streak*here*(1.15-rough);
+        // A flat that lies open to the sky is no white bar: the streak has its place two
+        // thirds along the blade and fades towards the fist.
+        lit*=mix(.42,1.,smoothstep(.05,.70,along))*(1.-.25*smoothstep(.80,1.,along));
         rgb+=lit/(1.+2.4*lit);             // bright, but never a lamp
         if(red>0.)rgb=mix(rgb,crimson(rgb,vec3(.44,.003,.060),1.3,.5),red);
     }

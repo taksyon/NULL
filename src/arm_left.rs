@@ -17,6 +17,7 @@ pub(super) enum Play {
     Rest,
     Low,
     Dash,
+    Slide,
     /// Sneaking: closer to the body.
     Creep,
     /// Out of the way of a cut.
@@ -38,13 +39,13 @@ pub(super) enum Play {
     /// lefthand.rs.
     Roll,
     /// The same as Fire up to the closing of the fist, but the launcher is empty.
-    Dry = 19,
+    Dry = 20,
     Choke,
     /// One finger after the other, for pictures.
     Wave,
 }
-pub(super) const NAMES: [&str; 22] = [
-    "rest", "low", "dash", "creep", "aside", "guard", "fire", "show", "aim", "cast", "grab", "thread", "curtain",
+pub(super) const NAMES: [&str; 23] = [
+    "rest", "low", "dash", "slide", "creep", "aside", "guard", "fire", "show", "aim", "cast", "grab", "thread", "curtain",
     "arc", "shake", "roll", "stretch", "rub", "glance", "dry", "choke", "wave",
 ];
 const _: () = assert!(Play::Roll as usize + ROLL.len() == Play::Dry as usize);
@@ -97,6 +98,16 @@ pub(super) fn busy(p: &Poise) -> [f32; 3] {
     let left = 1. - smooth(Deed::of(p).age() / 0.10);
     std::array::from_fn(|i| 1. - (1. - now[i]) * (1. - was[i] * left))
 }
+
+/// How far the left arm pumps at a sprint, in radians: the upper arm, the forearm, and how
+/// much lower the forearm is held all the while. The forearm turns against the upper arm, so
+/// the launcher goes fore and aft more than up and down: a swing that lifted it laid it over
+/// the bars of VITAL, FLUX and LIGHT at the top of every second step.
+const PUMP: (f32, f32, f32) = (0.22, -0.16, 0.09);
+/// How much lower the forearm is held while a sprint is in the air, in radians. A falling
+/// body lets its arms trail upwards, and the launcher rose large into the lower left just
+/// before the hand went down to brace a slide.
+const AIRBORNE: f32 = 0.22;
 
 impl Arms {
     fn left(&self, p: Play) -> &ClipOf<JOINTS> {
@@ -163,7 +174,8 @@ impl Arms {
             let clip = &self.left.clips[Play::Roll as usize + whim];
             pose.lay(&clip.seconds(t), LEFT, smooth(t / 0.2) * fading(t, *length, 0.2) * p.leisure);
         }
-        pose.lay(&self.left(Play::Dash).at(0.), LEFT, d.dash);
+        pose.lay(&self.left(Play::Dash).at(0.), LEFT, d.dash.max(Self::flight(g)));
+        pose.lay(&self.left(Play::Slide).at(0.), LEFT, d.slide);
         let [shot, cast, _] = busy(p);
 
         // Choosing a round turns the wrist to show the lights of the launcher, with a short
@@ -225,6 +237,13 @@ impl Arms {
         pose
     }
 
+    /// How much of a sprint is in the air, 0..1. The legs let go of the run there, but the
+    /// arm with the launcher stays where the run held it: on its way up to rest it filled the
+    /// lower left of the picture, only to go down again for the landing.
+    fn flight(g: &Game) -> f32 {
+        smooth(((g.motion.speed - 5.6) / 1.6).clamp(0., 1.)) * (1. - g.poise.footing) * (1. - smooth(g.poise.hung))
+    }
+
     /// The arm hangs from the shoulder like something that has weight. The forearm swings
     /// a little later than the step, the hand later still, and the fingers last. Turning
     /// round leaves it behind for a moment. In a sprint it pumps against the other arm.
@@ -233,7 +252,8 @@ impl Arms {
         let step = m.cycle * std::f32::consts::TAU;
         let pace = (m.speed / 6.).min(1.) * p.footing * w;
         let drag = (p.turn * 0.022).clamp(-0.12, 0.12) * w;
-        let fall = (p.rise * -0.010).clamp(-0.08, 0.10) * w;
+        let air = d.dash.max(Self::flight(g)) * (1. - p.footing) * (1. - d.slide);
+        let fall = (p.rise * -0.010).clamp(-0.08, 0.10 * (1. - air)) * w;
         let bones = self.parents();
         let late = |by: f32| ((step - by).sin() * pace, ((step - by) * 2.).cos() * pace);
         let (a, b) = late(1.0);
@@ -247,9 +267,23 @@ impl Arms {
         }
         if d.dash > 0.001 {
             // Down and back while the other fist is in front (PUMP in tools/arm_right.py).
-            let pump = (step - FRONT).cos() * d.dash * w;
-            pose.bend(bones, LEFT + 1, Quat::about(X, pump * 0.14));
-            pose.bend(bones, LEFT + 2, Quat::about(X, pump * 0.13 - 0.05 * d.dash));
+            let pump = (step - FRONT).cos() * d.dash * w * (1. - d.slide) * p.footing;
+            // Less far than the fist with the blade, and lower: at the top of a larger swing
+            // the forearm with the launcher filled the lower left corner on every second
+            // step and lay over the bars of VITAL and FLUX.
+            pose.bend(bones, LEFT + 1, Quat::about(X, pump * PUMP.0));
+            pose.bend(bones, LEFT + 2, Quat::about(X, pump * PUMP.1 - PUMP.2 * d.dash - AIRBORNE * air * w));
+        }
+        if d.slide > 0.001 {
+            // The floor rattles the hand that skims it: two paces that never meet, and the
+            // fingers a moment after the wrist.
+            let rattle = |late: f32| ((p.lain - late) * 31.).sin() * 0.6 + ((p.lain - late) * 19.7).sin() * 0.4;
+            let k = d.slide * w * smooth(p.lain / 0.12);
+            pose.bend(bones, LEFT + 2, Quat::about(X, rattle(0.) * 0.012 * k));
+            pose.bend(bones, LEFT + 3, Quat::about(X, rattle(0.02) * 0.030 * k));
+            for finger in &fingers::<JOINTS>(LEFT)[1..] {
+                pose.bend(bones, finger[0], Quat::about(X, rattle(0.045) * 0.04 * k));
+            }
         }
         // Even an arm at rest is never quite still.
         let w = w * (1. - pace) * (1. - p.guard);

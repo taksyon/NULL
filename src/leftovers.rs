@@ -70,8 +70,10 @@ fn lobby(l: &mut Level) {
         (Crate, -2.9, -65.9, 4.), (Chess, -2.9, -65.9, 20.), (Foldchair, -2.9, -65.1, S), (Foldchair, -2.95, -66.75, 170.),
         (Thermos, -3.4, -65.7, 0.),
     ]);
-    // The front door: it rains, and nobody takes a wet umbrella past the guard.
-    put(l, LOBBY, &[(Umbrellas, 2.45, -34.6, 20.), (Wetfloor, 2.2, -35.9, 150.)]);
+    // The front door: it rains, and nobody takes a wet umbrella past the guard. The second sign
+    // stood out in the rain once, where everything is wet anyway; now it warns of what the shoes
+    // bring in through the other leaf of the door.
+    put(l, LOBBY, &[(Umbrellas, 2.45, -34.6, 20.), (Wetfloor, 2.2, -35.9, 150.), (Wetfloor, -2.7, -35.2, 20.)]);
     // The donors' benches: one of them went up and has not come back for his things.
     put(l, LOBBY, &[(Suitcase, 14.2, -41.2, 84.), (Thermos, 16.4, -42.8, 0.), (Boots, 14.1, -40.3, 200.)]);
     // The back stairs: who sprayed the wall left in a hurry.

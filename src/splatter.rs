@@ -131,13 +131,20 @@ impl Splatter {
             // Never thinner than a pixel, but then it covers only a part of it. Right in front
             // of the eye it is out of focus.
             let blur = 0.0022 * (0.42 / far.max(0.05) - 1.).max(0.);
+            // Water that a slide or a boot throws up passes the eyes, and a soft grey disc
+            // on the lens is not what rain on a visor looks like: within arm's length it
+            // thins out to nothing, and it is sharp all the way. Blood keeps its blur.
+            let (blur, close) = if water { (0., ((far - 0.55) / 0.45).clamp(0., 1.)) } else { (blur, 1.) };
+            if close <= 0. {
+                return;
+            }
             let wide = (size + blur).max(far * 0.0006);
             let (pace, way) = (v.len(), v.unit());
             // The thread is as long as the way it has fallen behind, until it breaks.
             let went = pace * shutter / wide;
             let thread = (0.085 * pace * age).min(size * (5. + 9. * luck)) / wide;
             let side = armor::cross(way, p - camera.eye).unit();
-            let thin = (size / wide.min(size + blur * 0.4)).powi(2).max(0.25);
+            let thin = (size / wide.min(size + blur * 0.4)).powi(2).max(0.25) * close;
             let l = lamps::scatter(g, &light, p);
             b.tint([l.0 * 1.6 + 0.02, l.1 * 1.6 + 0.02, l.2 * 1.6 + 0.02, thin]);
             b.normal(went, thread, side.1.atan2(way.1));

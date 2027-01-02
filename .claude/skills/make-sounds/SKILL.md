@@ -78,6 +78,10 @@ byte. Look at how long each take is: Piper sometimes stumbles, and a stumble is 
   cut, two seconds each. It showed at once that a kick had been louder than the blade.
 - `NULL_DEMO=/tmp/weigh.wav dev/test -v demo_weigh` writes one sound after the other into a file, to
   compare loudness: `ffmpeg -i /tmp/weigh.wav -af astats -f null -`. Similar things should be similar.
+- `NULL_DEMO=/tmp/score.wav dev/test -v demo_score` writes the music alone: calm until 170 s, noticed until 195 s, searching
+  until 245 s, combat until 305 s, calm again. Each of the four recordings begins again once in it (at 151.6, 180, 240 and
+  300 s). `tools/pack_music.py` says how they are cut, `src/audio/score.rs` how loud each is (`LEVEL`, measured in LUFS with
+  `ffmpeg -af ebur128`) and how they are blended (`PLAN`). The music is recorded, not calculated: a new piece is a new file.
 - `NULL_DEMO=/tmp/piano.wav dev/test -v demo_piano` plays a scale, chords and a short piece on the grand piano
   (`src/audio/piano.rs`). Its notes are real ones, made small by `tools/pack_piano.py`. New ones need no other format.
 - Record it from a real game as well, with rain, walls and distance: `demo_glass` in `src/audio/tests.rs`

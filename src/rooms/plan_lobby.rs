@@ -260,7 +260,7 @@ fn lobby(l: &mut Level) {
         // Donors: a stand with forms, and a bin for those who thought better of it.
         (Forms, 10.2, -45.64, S), (SlimBin, 11.05, -45.6, S), (Suitcase, 16.95, -41.35, 24.), (LaptopBag, 14.5, -40.05, 60.),
         // The gates. A lamp shows what is in the bag on the belt.
-        (XrayScreen, 5.32, -37.3, E), (LaptopBag, 5., -35.6, 84.), (SlimBin, 3.75, -36.6, 90.),
+        (XrayScreen, 5.32, -37.3, E), (LaptopBag, 5., -35.6, 84.), (SlimBin, 4.46, -35.8, 90.),
         (Potplant, -8.4, -45.4, 0.), (Potplant, 8.4, -45.4, 70.), (Potplant, -3.6, -34.7, 20.), (OfficeTree, 3.6, -34.7, 140.),
         // The founder, a banner, and the machines that were to replace the reception.
         (Bust, -9.2, -42.6, 24.), (RollUp, -4.45, -43.9, 7.), (Kiosk, 8.35, -38.75, 4.), (KioskDead, 9.45, -38.7, -7.),

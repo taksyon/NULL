@@ -698,6 +698,11 @@ impl Ledge {
     fn gap(&self, p: V) -> f32 {
         ((self.edge - p).dot(self.ahead) - NEAR).max(0.)
     }
+    /// The right hand held on to this ledge and has pushed off: from here on it may take
+    /// the blade out again (poise.rs).
+    pub fn let_go(&self) -> bool {
+        self.tall > 0. && self.high() && self.done(RIGHT)
+    }
     /// Has this hand nothing left to do?
     fn done(&self, hand: usize) -> bool {
         if hand == RIGHT && !self.high() {

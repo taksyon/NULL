@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# record NAME "STEPS": play a script as dev/play does and make a film of all of it, with sound:
+# 60 pictures a second, every one drawn, and the sound mixed picture by picture so that it fits.
+# Build first. Needs ffmpeg.
+#   dev/record jump "cut, alone, rich, wait 3, roll, W+SHIFT 1.2, SPACE .2, wait 1"
+#   MODE=--large dev/record ...      2560x1440 instead of 1280x720
+#   OUT=1920x1080 dev/record ...     size of the film (default: as drawn)
+#   SHEET=4 dev/record ...           pictures per second on the pages for looking through (default 2)
+# In the script, `cut` leaves out what follows and `roll` keeps it again; `fresh` begins the mission anew.
+# Writes into /tmp/null-record/NAME: film.mp4, sheet-1.jpg ... (pages of small pictures with their
+# time in the film), report.txt (the lines of dev/play). Several can run side by side under different names.
+cd "$(dirname "$0")/.." || exit 1
+dev/fresh || exit 1
+name=$1; shift
+dir=/tmp/null-record/$name
+rm -rf "$dir"; mkdir -p "$dir"; mkfifo "$dir/video.rgba"
+size=1280x720; case " ${MODE:-} " in *" --large "*) size=2560x1440;; esac
+ffmpeg -v error -y -f rawvideo -pix_fmt rgba -s $size -r 60 -i "$dir/video.rgba" \
+  -vf "vflip${OUT:+,scale=${OUT/x/:}:flags=lanczos}" -c:v libx264 -preset fast -crf 14 -pix_fmt yuv420p "$dir/silent.mp4" &
+encoder=$!
+export NULL_PLAY="$*" NULL_RECORD="$dir" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=offscreen
+dev/slot gpu 3 dev/inside "timeout ${LIMIT:-900} target/release/null ${MODE:-} --play 2>&1" > "$dir/report.txt"
+wait $encoder
+rm -f "$dir/video.rgba"
+[ -s "$dir/sound.wav" ] || { cat "$dir/report.txt"; echo "no film: the play did not finish"; exit 1; }
+ffmpeg -v error -y -i "$dir/silent.mp4" -i "$dir/sound.wav" -c:v copy -c:a aac -b:a 256k -movflags +faststart "$dir/film.mp4" \
+  && rm "$dir/silent.mp4"
+length=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$dir/film.mp4")
+# Pages of 6 by 6 small pictures, each with its time in the film.
+ffmpeg -v error -y -i "$dir/film.mp4" -vf "fps=${SHEET:-2},scale=320:-1,drawtext=text='%{pts\:hms}':x=4:y=4:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.6,tile=6x6" \
+  -q:v 4 "$dir/sheet-%d.jpg" 2>/dev/null
+cat "$dir/report.txt"
+echo "$dir/film.mp4  ($length s)   pages: $(ls "$dir"/sheet-*.jpg | tr '\n' ' ')"

@@ -1029,8 +1029,7 @@ fn streets(l: &mut Level) {
         (Barrier, -17.4, -24.6, 5.), (Barrier, 17.2, -24.4, -6.), (Barrier, 19.4, -30.6, 88.),
         // Lights for the scaffolding, which nobody has switched on for months.
         (Floodlight, 21.6, -37.2, 215.), (Floodlight, 21.4, -46.6, -40.), (Toolchest, 19.3, -47.4, 80.), (Ladder, 19.4, -36.9, 95.),
-        (Manhole, 27.4, -35.6, 30.), (Manhole, -4.2, -29.4, 0.), (Payphone, 19.0, -34.9, E),
-        (Wetfloor, 3.4, -32.2, 20.),
+        (Manhole, 27.4, -35.6, 30.), (Manhole, -4.2, -28.3, 0.), (Payphone, 19.0, -34.9, E),
     ]);
     // What stands on the roofs of the stacks is in westside.rs and eastside.rs.
 }

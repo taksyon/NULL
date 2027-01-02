@@ -64,7 +64,7 @@ impl<const N: usize> PoseOf<N> {
     pub(super) fn lay_fingers(&mut self, over: &Self, arm: usize, w: f32) {
         self.lay_from(over, arm, 4, w);
     }
-    fn lay_from(&mut self, over: &Self, arm: usize, from: usize, w: f32) {
+    pub(super) fn lay_from(&mut self, over: &Self, arm: usize, from: usize, w: f32) {
         if w > 0.001 {
             for b in arm_bones::<N>(arm, from) {
                 self.turn[b] = self.turn[b].mix(over.turn[b], w);
@@ -76,6 +76,106 @@ impl<const N: usize> PoseOf<N> {
 /// Where in the cycle of the steps the right fist is in front, in radians. The left one is
 /// at the back then, whether the legs jog or sprint.
 pub(super) const FRONT: f32 = 0.38;
+
+/// The blade held the other way round (`Poise.grip`, TURNED in tools/arm_right.py): how far the
+/// handle has turned on the palm, in degrees, the point going forward and down, and the middle
+/// of the handle in the blade's own frame, which it turns about.
+const TURNED: f32 = 205.;
+const MIDDLE: V = V(0., -0.008, 0.);
+
+/// Where the blade is in the hand while it is flipped, seen from the blade held as always.
+/// `share` is how much of the flip is done, 0..1, at an even pace. The turn itself is over
+/// before half of that: the rest is the arm going where it carries the blade.
+///
+/// A knife handler's trick: three fingers let go, and the blade swings about the two small
+/// ones with its point going down past the outside of the hand, the back of it, never past
+/// the palm, which would be through the middle of the picture. Where it arrives the handle
+/// lies steeper across the palm. The way back is the same film backwards.
+pub(super) fn turned(share: f32) -> Frame {
+    let swing = whirled(share);
+    // On its way it also rolls about its own length (FLAT), or the eye sees it edge-on: a thin line.
+    let flat = Quat::about(Y, FLAT.to_radians() * 4. * swing * (1. - swing));
+    let turn = Quat::about(X, (TURNED - 180.).to_radians() * swing).then(Quat::about(Z, std::f32::consts::PI * swing)).then(flat);
+    // It goes round the hand and not through it: half way the handle is outside the knuckles.
+    let out = 4. * swing * (1. - swing) * ROOM;
+    Frame { turn, at: MIDDLE - turn.rotate(MIDDLE) - X * out }
+}
+/// Between which shares of the flip the blade whirls round: six pictures at 60 a second. The
+/// hand is up before and the fist shut after, so the blade is watched all the way.
+pub(super) const WHIRL: (f32, f32) = (0.05, 0.42);
+/// How much of the half turn is done, 0..1. It gathers speed and is caught at speed: the
+/// sudden grab is what makes it a trick and not a hand turning something over.
+pub(super) fn whirled(share: f32) -> f32 {
+    let u = ((share - WHIRL.0) / (WHIRL.1 - WHIRL.0)).clamp(0., 1.);
+    u * u * (1.6 - 0.6 * u)
+}
+/// The light that the steel catches while it whirls: how bright, 0..1, and where along the
+/// blade the bright place is, 0 at the guard and 1 at the point. A flat that turns through
+/// half a circle in six pictures passes the one angle at which it throws a lamp into the eye,
+/// and a hollow grind throws it from one place that runs out to the point. Nothing before
+/// the whirl and nothing after the catch: a blade held still does not flash.
+pub(crate) fn glint(share: f32) -> (f32, f32) {
+    let swing = whirled(share);
+    (GLEAM * (4. * swing * (1. - swing)).powf(0.7), 0.15 + 0.8 * swing)
+}
+/// How strong that light is at its best. metal.frag says what it looks like (whirl).
+const GLEAM: f32 = 1.;
+/// How far the handle leaves the palm half way through a flip, in metres.
+const ROOM: f32 = 0.02;
+/// How far thumb, index and middle finger stand off the handle during that flip, as a share of
+/// the clip "loose": only as far as the handle needs to pass (OPEN), or the stretched fingers
+/// read as a hand that points. Open before it turns, shut with a snap as it arrives.
+pub(super) fn parted(share: f32) -> f32 {
+    OPEN * smooth((share - 0.03) / 0.07) * (1. - smooth((share - (WHIRL.1 - 0.09)) / 0.06))
+}
+const OPEN: f32 = 0.45;
+/// From where on in the flip the fingers are those around the blade held the other way. They
+/// are all off the handle at that moment, so nobody sees one fist become the other.
+pub(super) const OVER: f32 = 0.25;
+/// How much the arm is where it carries the blade along itself, 0..1. It follows the flip: in
+/// the pose of the run a blade still held as always would point at the middle of the picture.
+pub(super) fn carried(share: f32) -> f32 {
+    smooth((share - WHIRL.1) / (1. - WHIRL.1))
+}
+/// How much the body stands, 0..1, from its ground speed in m/s (`Motion.speed`, which follows
+/// the true one within a tenth of a second): what the right arm goes by when a sprint ends
+/// at a wall, so that its swing dies with the feet and not a flip of the blade later.
+pub(super) fn stood(speed: f32) -> f32 {
+    1. - smooth(speed / STANDS)
+}
+/// Below which speed the arm begins to count the body as standing, in m/s.
+const STANDS: f32 = 4.;
+/// How much the hand is held up and in for the flip, 0..1, so that it is seen: it rises
+/// while the blade leans out, stays there through the whirl and the catch, and only then
+/// sinks into the run. Not earlier: the blade still upright would lean towards the crosshair.
+/// It sinks late (SINK): the run begins with the fist low and near the eye, where the back of
+/// it covers the blade, so the hand stays up until the arm is nearly in the pose of the run.
+pub(super) fn shown(share: f32) -> f32 {
+    smooth((share - 0.10) / 0.18) * (1. - smooth((share - SINK) / (1. - SINK)))
+}
+
+/// From which share of the flip on the hand sinks from where it is shown into the run.
+const SINK: f32 = 0.75;
+/// How far the blade is rolled about its own length half way through the whirl, in degrees.
+const FLAT: f32 = 70.;
+/// How much the arm is rolled and its elbow dropped for the flip (FLIP_ROLL in hero.rs), 0..1:
+/// all of it as the blade is caught, so that it lands on the side of the forearm that the eye
+/// sees, and gone again when the arm is in the run, where the blade shows anyway.
+///
+/// The same both ways, so a flip that turns round half way does not twitch the arm: when a
+/// sprint ends the arm stays in the run until the blade turns back (arm_right.rs), so it
+/// needs no roll of its own there.
+pub(super) fn rolled(share: f32) -> f32 {
+    smooth((share - 0.10) / 0.34) * (1. - smooth((share - UNROLL) / (1. - UNROLL)))
+}
+/// From which share of the flip on the roll of the arm fades.
+const UNROLL: f32 = 0.6;
+
+/// How much the arms go along with the steps, 0..1: not at all in a slide, where the legs
+/// lie still although the body is as fast as in a sprint.
+pub(super) fn strides(p: &Poise) -> f32 {
+    1. - smooth(p.slid)
+}
 
 /// The small movements of an arm that has nothing to do: up and down, left and right, about
 /// -1..1 each. Slow, and without any pattern that one could notice. `k` makes a difference
@@ -90,8 +190,13 @@ struct Deeds {
     /// Running fast, sneaking.
     dash: f32,
     sneak: f32,
+    /// Sliding over the floor. A slide is as fast as a sprint, so `dash` stays what it was and
+    /// the slide lies on top of it: the arms then go straight from one to the other.
+    slide: f32,
     /// Hanging on something: arms out of the way, unless they have something to do.
     hang: f32,
+    /// The same for the right hand alone, which comes back from a ledge sooner and slower.
+    sunk: f32,
     /// One cut, one shot, one power (but not Impulse, which has its own gesture).
     cut: f32,
     shot: f32,
@@ -105,8 +210,13 @@ impl Deeds {
         let [shot, cast, shove] = left::busy(p);
         Self {
             dash: smooth(p.rush),
+            // In at once, out as slowly as the head comes up (`Poise.sunk`, 0.4 s): the blade
+            // has a long way from lying across to the crouch or to the air, and on a short
+            // clock it swept through the middle of the picture.
+            slide: smooth(p.slid).max(smooth(p.sunk)),
             sneak: smooth(p.crept),
             hang: smooth(p.hung),
+            sunk: smooth(p.sunk_hand),
             cut: p.cuts.weight(p.swing),
             shot,
             cast,
@@ -230,6 +340,20 @@ impl Arms {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+
+    #[test]
+    fn the_blade_only_catches_light_while_it_whirls_and_the_bright_place_runs_to_the_point() {
+        for share in [0., WHIRL.0, WHIRL.1, 0.7, 1.] {
+            assert!(glint(share).0 == 0., "a blade that is held still flashes at {share}: {}", glint(share).0);
+        }
+        let (mut best, mut before) = (0f32, 0f32);
+        for i in 1..60 {
+            let (much, at) = glint(WHIRL.0 + (WHIRL.1 - WHIRL.0) * i as f32 / 60.);
+            assert!(much > 0. && much <= 1. && at > before && at < 1., "picture {i}: {much} at {at}");
+            (best, before) = (best.max(much), at);
+        }
+        assert!(best > 0.9, "it never gets bright: {best}");
+    }
 
     /// The arms without a graphics card, and the vertices of their mesh.
     pub(in super::super) fn arms() -> (Arms, Vec<Vertex>) {

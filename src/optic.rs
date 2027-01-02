@@ -2,7 +2,7 @@
 //!
 //! The wheel chooses a step, the glass glides there, and letting go of SPRINT folds it away.
 //! Everything that needs both eyes or throws the head about folds it away as well: a cut
-//! of the blade, a grip, a climb, a wound, aiming a Glitch, a menu.
+//! of the blade, a grip, a climb, a slide, a wound, aiming a Glitch, a menu.
 //!
 //! It is the scope of the launcher. The middle of the glass is the crosshair: a round goes
 //! exactly there, at every step of the wheel and every distance, and firing does not fold
@@ -104,12 +104,13 @@ impl Game {
             (_, n) => Cue::Zoom(n),
         });
     }
-    /// Is there an eye for the lens? Not while the arms or the whole body are busy.
+    /// Is there an eye for the lens? Not while the arms or the whole body are busy. A slide
+    /// is the whole body: the head comes down and tilts, and the ground goes by at a run.
     fn eye_is_free(&self) -> bool {
         !(self.slash > 0. || self.hit > 0. || self.aim || self.block || self.grab.is_some() || self.pounce.is_some()
             || self.haul.is_some() || self.windup.is_some() || self.mantle.is_some() || self.climber.on.is_some()
             || self.climber.line.is_some() || self.grapple.pulls() || self.remote.is_some() || self.staged() || self.slays()
-            || self.at_play() || self.warp.1 > 0. || self.frozen())
+            || self.at_play() || self.warp.1 > 0. || self.frozen() || self.slide > 0.)
     }
     /// Put the glass away. It takes a moment to fold.
     fn fold(&mut self) {
@@ -295,6 +296,18 @@ mod tests {
             g.stare(0.6, &[SPRINT]);
             assert!(g.optic == 0. && g.oculus.power() == 1., "{name}: {} {:?}", g.optic, g.oculus);
         }
+    }
+
+    #[test]
+    fn the_wheel_does_not_open_the_lens_in_the_middle_of_a_slide_and_the_run_goes_on_after_it() {
+        let mut g = street();
+        g.stare(0.1, &[SPRINT]);
+        g.slide = 0.5;
+        g.wheel(1);
+        assert!(g.oculus.step == 0 && !g.oculus.spent, "the lens opened in a slide: {:?}", g.oculus);
+        g.slide = 0.;
+        g.wheel(1);
+        assert!(g.oculus.step > 0, "after the slide the wheel opens the lens again");
     }
 
     /// The middle of the lens in the picture that is drawn: a place and a direction. With the

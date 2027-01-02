@@ -474,3 +474,7 @@ Fruit, pots, radios, tools, tins, bins and paper on the counters and stalls (the
 ## The window on Windows
 
 `assets/windows/SDL2.dll` is the official build of [SDL](https://libsdl.org) 2.32.10 for 64-bit Windows, by Sam Lantinga and the SDL contributors, under the [zlib licence](https://www.libsdl.org/license.php). It travels with the Windows build (`dev/windows`).
+
+## Music
+
+The four pieces of the score (`assets/sfx/music.bin`: calm, noticed, searching, combat) were written for NULL by the maker of the game. `tools/pack_music.py` cut each of them to go round.

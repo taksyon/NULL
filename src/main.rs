@@ -55,6 +55,7 @@ mod lines;
 // Which rung each hand and foot is on, and where a ledge is gripped.
 mod holds;
 // Attacks from above.
+mod glide;
 mod plunge;
 mod pounce;
 // Assassinations from close behind: the rules, the notes of every movement, the blood.
@@ -83,6 +84,7 @@ mod rift;
 use rift::Rift;
 use physics::*;
 // Feet that step when somebody turns on the spot.
+mod skid;
 mod soles;
 mod tread;
 mod footwork;
@@ -520,6 +522,16 @@ data! {
         low: f32,
         /// Seconds of slide left.
         slide: f32,
+        /// Seconds left in which the legs find their run again after a slide (skid.rs).
+        regain: f32,
+        /// The speed the soft start is holding back at this moment: what the legs would
+        /// have on top without it. A slide that begins meanwhile gets it (skid.rs).
+        owed: V,
+        /// What a slide leaves hanging in the air: mist on the wet street, dust indoors.
+        /// Only for the eye (skid.rs).
+        wake: Vec<(V, V, f32, u32)>,
+        /// How far the body is down in it, for the picture only (glide.rs).
+        glide: glide::Glide,
         /// Feet that have just come up near an edge hold on to it (footing.rs).
         foothold: footing::Foothold,
         /// -1 left, 1 right.
@@ -541,6 +553,13 @@ data! {
         /// Held since pushing off, and the second jump in midair already used.
         leapt: bool,
         stepped: bool,
+        /// In the air from a jump at a sprint: it may land in a slide (skid.rs).
+        dashed: bool,
+        /// A CROUCH key was down in the last step, so that a new press in a slide is known.
+        knelt: bool,
+        /// Seconds since a slide was ended by that press in which a new one gets no push, or
+        /// tapping the key would be a faster way to run (skid.rs).
+        dug: f32,
         /// Distance walked since the last footstep sound.
         tread: f32,
         hp: f32,

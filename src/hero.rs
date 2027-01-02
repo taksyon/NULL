@@ -56,7 +56,7 @@ mod knifework;
 
 /// The arms in front of the camera, with five real fingers per hand.
 #[path = "arms.rs"]
-pub(super) mod arms;
+pub(in super::super) mod arms;
 /// Hands and feet on rungs and ledges.
 #[path = "grasp.rs"]
 mod grasp;
@@ -93,6 +93,8 @@ enum Play {
     Choke,
     Carry,
     Flinch,
+    /// The blade arm of a sprint.
+    Dash,
 }
 /// The clip of the whole body for a cut.
 fn swing(s: Stroke) -> Play {
@@ -106,9 +108,9 @@ fn swing(s: Stroke) -> Play {
         Stroke::Cross => Play::Cross,
     }
 }
-const NAMES: [&str; 27] = [
+const NAMES: [&str; 28] = [
     "idle", "walk", "run", "jog", "sprint", "prowl", "lurk", "rise", "drop", "land", "slide",
-    "climb", "armed", "cut_a", "cut_b", "cut_c", "cut_d", "cut_e", "cut_f", "thrust", "guard", "aim", "cast", "fire", "choke", "carry", "flinch",
+    "climb", "armed", "cut_a", "cut_b", "cut_c", "cut_d", "cut_e", "cut_f", "thrust", "guard", "aim", "cast", "fire", "choke", "carry", "flinch", "dash",
 ];
 /// Cloth colour. The maps are stored brighter than they should look, because texture
 /// compression has only a handful of steps close to black.
@@ -136,6 +138,9 @@ pub(super) const HERO_SLOTS: usize = TURRET + 1;
 const TURRET_SEAT: (V, V) = (V(-0.03318, 1.612, 0.13571), V(-0.23092, 0.01525, 0.97285));
 /// Size of the cells that make up the coarser mesh of the player, in metres (thin.rs).
 const COARSE: f32 = 0.014;
+/// How far the forearm with the blade swings out half way between the sprint and the pose of
+/// the air, in radians: to the right (which is negative here), and down.
+const ROUND: (f32, f32) = (-0.65, 0.1);
 /// How far it turns when the optic goes from its widest to its narrowest lens, in radians.
 const TURRET_SWEEP: f32 = -2.16;
 /// Passed to actor.frag in place of the border between body and head: the player's suit has
@@ -553,7 +558,12 @@ impl Hero {
                 }
                 fall
             }
-            Act::Slide => self.clip(Play::Slide).at(0.),
+            // The slide itself is laid over this in `slid`, by weights that never jump. Under
+            // it is the drop: low, so that nobody stands up on the way in or out.
+            // Under a slide the legs go on as they ran. `slid` lays the slide over them, part by
+            // part. A pose of its own here would pull the whole body into it at once, as a plank,
+            // and throw the rear foot ahead at 30 m/s.
+            Act::Slide => steps(Play::Sprint, idle(), 1.),
             Act::Climb if g.holding() => self.hanging(g),
             Act::Climb => {
                 // The frame whose hands are at the height of the ledge.
@@ -580,6 +590,150 @@ impl Hero {
         }
     }
 
+    /// A sprint stopped dead. The rules take the speed away within a tenth of a second, and
+    /// legs that only follow the speed are side by side and upright before anybody saw a
+    /// stop. So the body catches itself: the leg that was in front is planted ahead, nearly
+    /// straight, the other folds under hips that sit back and down, the back leans against
+    /// the way for a moment, and while that lean eases out the rear foot is already lifted and
+    /// set down beside the other: nothing is held.
+    fn braced(&self, g: &Game, base: Pose, down: f32) -> Pose {
+        let p = &g.poise;
+        let w = self.brace(g);
+        if w < 0.001 {
+            return base;
+        }
+        let bones = &self.clips.parents;
+        let idle = self.clip(Play::Idle).at(0.);
+        // Legs as they stand, hips back and down. `planted` puts the feet where they belong.
+        let mut stance = idle.clone();
+        stance.root = stance.root + V(0., -BRACE_SIT.0, -BRACE_SIT.1);
+        // The back and the arms leave the run with the planting, not a tenth of a second
+        // later when the legs are drawn as slow: until then a runner stood on braced legs.
+        let early = p.halted * pulse(p.halt, BRACE_BACK.0, poise::HALT, BRACE_OUT) * (1. - down) * p.footing;
+        let mut pose = staged(&base, &stance, w, w, BRACE_BACK.1 * early, &idle);
+        // Lean back against the way and the chest stays over the feet. The lean comes over
+        // seven pictures and goes at once: swung back within two and then held, the figure
+        // snapped and stood like a statue.
+        let lean = BRACE_LEAN * p.halted * pulse(p.halt, BRACE_EASE.0, BRACE_EASE.0 + BRACE_EASE.1, BRACE_EASE.1) * (1. - down) * p.footing;
+        pose.turn[0] = Quat::about(X, -lean).then(pose.turn[0]);
+        pose.bend(bones, Bone::SPINE1, Quat::about(X, 0.4 * lean));
+        pose
+    }
+    /// How much of that stance shows at this moment, 0..1. Running on at a lower pace is no
+    /// stop: it comes as the feet come to rest.
+    fn brace(&self, g: &Game) -> f32 {
+        let (m, p) = (&g.motion, &g.poise);
+        let slow = 1. - smooth((m.speed - 1.5) / 3.);
+        p.halted * pulse(p.halt, BRACE_IN, poise::HALT, BRACE_OUT) * slow * (1. - smooth(g.glide.down)) * p.footing
+    }
+    /// How much of the push-off from standing into a sprint shows, 0..1: it opens over six
+    /// pictures, as a first step does, and only at a pace that walking off never reaches.
+    fn kick(&self, g: &Game) -> f32 {
+        let (m, p) = (&g.motion, &g.poise);
+        // The pace as it is in this step decides. The one the legs are drawn by is smoothed
+        // over a twelfth of a second, and going by that the body stood upright for four
+        // pictures and then leaned with both legs still together.
+        let now = smooth((p.velocity.flat().len() - KICK_PACE.0) / KICK_PACE.1);
+        pulse(p.kick - KICK_WAIT, KICK_IN, poise::KICK - KICK_WAIT, 0.2) * now.max(smooth((m.speed - 5.) / 2.)) * (1. - smooth(g.glide.down)) * p.footing
+    }
+    /// The legs of that push-off: the one behind the hips drives farther back, the one ahead
+    /// of them comes up higher. Both by where the foot is, so nothing changes sides at once.
+    fn driven(&self, g: &Game, bones: &mut [Frame; BONES]) {
+        let k = self.kick(g);
+        if k < 0.001 {
+            return;
+        }
+        // The foot that drives stays flat on the floor until it has pushed, and only then
+        // trails as in a run.
+        let held = 1. - smooth((g.poise.kick - KICK_PUSH.0) / KICK_PUSH.1);
+        let press = KICK_PRESS * k + (1. - KICK_PRESS * k) * held;
+        let mut goals = [Bone::L_LEG, Bone::R_LEG].map(|leg| {
+            let (hip, ankle) = (bones[leg].at, bones[leg + 2].at);
+            let ahead = ankle.2 - hip.2;
+            let back = smooth(-ahead / 0.25);
+            let fore = smooth(ahead / 0.25);
+            let mut goal = ankle + V(0., KICK_KNEE * fore * k - (ankle.1 - KICK_FLOOR).max(0.) * back * press, (KICK_KNEE * fore - KICK_DRIVE * back) * k);
+            // No farther behind the hips than a leg is long, or the foot hangs in the air.
+            goal.2 += (hip.2 - KICK_REACH - goal.2).max(0.) * held;
+            // The front foot comes down on the floor, not into it.
+            goal.1 += (KICK_FLOOR * 0.7 - goal.1).max(0.) * k;
+            goal
+        });
+        // A first step is shorter than a stride at full pace: what the feet are apart beyond
+        // that is taken from both.
+        let wide = goals[0].2 - goals[1].2;
+        let over = (wide.abs() - KICK_STRIDE).max(0.) * 0.5 * wide.signum() * k;
+        goals[0].2 -= over;
+        goals[1].2 += over;
+        for (leg, goal) in [Bone::L_LEG, Bone::R_LEG].into_iter().zip(goals) {
+            stride_to(bones, &self.body.body.bind, leg, goal);
+        }
+    }
+    /// The feet of that stance: the one that was in front when the stop came stands ahead, the
+    /// other behind, on its way back lifted off the floor.
+    fn planted(&self, g: &Game, bones: &mut [Frame; BONES]) {
+        let w = self.brace(g);
+        if w < 0.001 {
+            return;
+        }
+        let p = &g.poise;
+        let then = self.body.body.bones(&self.clips.parents, &self.clip(Play::Sprint).cycle(p.stride));
+        let left = then[Bone::L_LEG + 2].at.2 > then[Bone::R_LEG + 2].at.2;
+        let (lead, rear) = if left { (Bone::L_LEG, Bone::R_LEG) } else { (Bone::R_LEG, Bone::L_LEG) };
+        let back = ((p.halt - (poise::HALT - BRACE_OUT)) / BRACE_OUT).clamp(0., 1.);
+        let lift = (back * std::f32::consts::PI).sin() * BRACE_LIFT;
+        for (leg, ahead, up) in [(lead, BRACE_FEET.0, 0.), (rear, -BRACE_FEET.1, lift)] {
+            let ankle = bones[leg + 2].at;
+            stride_to(bones, &self.body.body.bind, leg, ankle + V(0., up, ahead * w));
+        }
+    }
+
+    /// The slide over whatever the legs did: down through the drop, lying back for as long as
+    /// it lasts, and up through one of two poses (glide.rs has the weights). Five pictures of
+    /// the clip: lying back at speed, sitting up when slow, the drop, up into the run, up
+    /// into the crouch.
+    fn slid(&self, g: &Game, base: Pose) -> Pose {
+        let (s, m) = (&g.glide, &g.motion);
+        if s.down <= 0. {
+            return base;
+        }
+        let clip = self.clip(Play::Slide);
+        // With the blade drawn and turned in the hand (as it is after a sprint) the right arm
+        // comes from the second five pictures: there the blade lies back along the outside of
+        // the forearm. With the wrist of the first five it pointed ahead like a lance.
+        let turned = g.poise.armed * arms::carried(g.poise.grip);
+        let picture = |t: f32| {
+            let mut a = clip.at(t);
+            a.lay(&clip.at(t + 5.), RIGHT, turned);
+            a
+        };
+        // The faster, the flatter: the body sits up as the slide runs out.
+        let settle = 1. - smooth((m.speed - 4.6) / 3.4);
+        let mut lying = picture(settle);
+        // The hand on the floor is dragged and shaken by it, the faster the more, and the
+        // hips ride over what the floor is made of. Never a rhythm one could count.
+        let t = g.poise.clock;
+        let rough = (m.speed / 8.).min(1.);
+        let shake = ((t * 43.).sin() * (t * 17.3).sin() + 0.5 * (t * 71.).sin()) * rough;
+        lying.turn[Bone::L_ARM + 1] = lying.turn[Bone::L_ARM + 1].then(Quat::about(X, 0.035 * shake));
+        lying.turn[Bone::L_ARM + 2] = lying.turn[Bone::L_ARM + 2].then(Quat::about(X, -0.05 * shake));
+        lying.root = lying.root + Y * (0.006 * (t * 29.).sin() * (t * 11.7).sin() * rough);
+        let mut via = picture(2.).mix(&picture(4. - s.run), smooth(s.leave));
+        // Feet first along the way it goes, wherever the eyes look.
+        let way = m.heading.clamp(-1.3, 1.3);
+        lying.twist(way);
+        via.twist(way);
+        // Not as one plank: the legs are first, the hips fall behind them, and the back
+        // gives way last. On the way up it is the other way round, the back comes up first.
+        let d = s.down;
+        let rest = self.clip(Play::Idle).at(0.);
+        let part = staged(&base, &via, smooth(d / 0.5), smooth((d - 0.08) / 0.7), smooth((d - 0.3) / 0.6), &rest);
+        let w = smooth((d - 0.3) / 0.7);
+        let mut out = part.mix(&lying, w);
+        steady(&mut out, &part, &lying, w, &rest);
+        out
+    }
+
     /// Everything the player is doing, as one pose. +Z is the view direction. `ago` is how many
     /// seconds in the past to look at a cut, for the smear behind the edge.
     fn pose(&self, lib: &Library, g: &Game, ago: f32) -> Pose {
@@ -595,6 +749,17 @@ impl Hero {
         }
         if m.act == Act::Fall {
             return pose;
+        }
+        pose = self.slid(g, pose);
+        let down = smooth(g.glide.down);
+        pose = self.braced(g, pose, down);
+        // Pushing off, the legs stride at once: mixed in from standing over a fifth of a
+        // second, they were still side by side when the body was at full speed.
+        let kick = self.kick(g);
+        if kick > 0.001 {
+            let mut run = self.clip(Play::Sprint).cycle(m.cycle);
+            run.twist(m.heading);
+            pose = staged(&pose, &run, kick, 0., 0., &self.clip(Play::Idle).at(0.));
         }
         if g.slaughter() > 0. {
             // No walking on the spot while both hands are on somebody.
@@ -617,7 +782,16 @@ impl Hero {
         let hands_free = !matches!(m.act, Act::Climb);
         let calm = 1. - 0.45 * smooth((m.speed - 2.) / 4.);
         if hands_free {
-            pose.layer(&self.clip(Play::Armed).at(0.), 0., [0., p.armed * calm]);
+            // Sliding, the blade lies back along the thigh (the slide has it in its own poses).
+            pose.layer(&self.clip(Play::Armed).at(0.), 0., [0., p.armed * calm * (1. - 0.85 * down)]);
+            // At a sprint it is held the other way round, along the forearm (`Poise.grip`).
+            let rush = smooth((m.speed - 6.2) / 1.4) * (1. - down) * p.footing;
+            let along = p.armed * arms::carried(p.grip) * (1. - down);
+            pose.layer(&self.clip(Play::Dash).at(0.), 0.25 * p.armed * rush, [0., 0.3 * along]);
+            // The hand sits on the forearm as that pose has it, all of it: the blade lies
+            // back along the arm, which pumps as the recording of the run does. A slide has
+            // wrists of its own for this (`slid`), made for where its arm lies.
+            pose.lay_from(&self.clip(Play::Dash).at(0.), RIGHT, 3, p.armed * arms::carried(p.grip) * (1. - down));
         }
         let guard = p.guard;
         pose.layer(&self.clip(Play::Guard).at(0.), guard * 0.8, [guard; 2]);
@@ -671,7 +845,7 @@ impl Hero {
             let eye = self.body.body.bones(bones, &pose)[Bone::HEAD].at + V(0., 0.06, 0.06);
             pose = heft::heft(&self.body.body, bones, &pose, open, eye, -up, 0., p);
         }
-        let nod = (up - chest).clamp(-0.75, 0.62) * if m.act == Act::Slide { 0.4 } else { 0.8 };
+        let nod = (up - chest).clamp(-0.75, 0.62) * (0.8 - 0.4 * down);
         pose.bend(bones, Bone::HEAD, Quat::about(X, nod));
 
         // Lean into speeding up, stopping and curves, and around corners.
@@ -680,9 +854,31 @@ impl Hero {
         let curve = p.turn * m.speed * if g.b.ground { 0.010 } else { 0. };
         let ahead = (push.2 * 0.006).clamp(-0.13, 0.13);
         let aside = (push.0 * 0.005 - curve).clamp(-0.13, 0.13);
+        // Hard pushes, as into a sprint and out of one, are more than a lean. Setting off, the
+        // body is thrown ahead over a deep first step. Stopping, the hips sit back and down
+        // against the way, and the chest stays over the feet. Walking off never pushes that hard.
+        let drive = smooth((push.2 - 7.) / 12.) * (1. - down);
+        let brake = smooth((-push.2 - 7.) / 12.) * (1. - down);
+        // The lean above grows over a fifth of a second, and by then a sprint from standing
+        // is at full speed with the body still upright. The push-off has a lean of its own
+        // that is there in the second picture, and the head stays up to see the way.
+        let kick = self.kick(g);
+        let drive = drive * (1. - (1. - KICK_EASE) * pulse(g.poise.kick, 0.001, poise::KICK + 0.2, 0.3));
+        // A sprint stopped dead has a stance of its own (`braced`) that sits back and leans
+        // back by itself. With the whole of this lean on top, the back swung from the run to
+        // far behind within three pictures and the hips dropped twice as deep as the stance.
+        let halt = p.halted * pulse(p.halt, 0.001, poise::HALT, BRACE_OUT) * p.footing;
+        let brake = brake * (1. - (1. - HALT_EASE) * halt);
+        let ahead = ahead + 0.24 * drive - 0.17 * brake + KICK_LEAN * kick;
         let tilt = Quat::about(X, ahead).then(Quat::about(Z, -aside));
         pose.turn[0] = tilt.then(pose.turn[0]);
-        pose.root = tilt.rotate(pose.root);
+        pose.root = tilt.rotate(pose.root) - Y * (0.07 * drive + 0.10 * brake + KICK_SINK * kick);
+        if kick > 0.001 {
+            pose.bend(bones, Bone::HEAD, Quat::about(X, -0.5 * KICK_LEAN * kick));
+        }
+        if brake > 0.001 {
+            pose.bend(bones, Bone::SPINE1, Quat::about(X, 0.16 * brake));
+        }
         if g.lean.abs() > 0.01 {
             pose.bend(bones, Bone::SPINE1, Quat::about(Z, g.lean * 0.38));
             pose.bend(bones, Bone::HEAD, Quat::about(Z, g.lean * -0.20));
@@ -719,6 +915,8 @@ impl Hero {
         if g.b.ground && sprawl.is_none_or(|s| s.1 < 0.05) {
             body.plant(&mut bones, &level().nav, &g.motion, world.at, turn, 1., g.b.p.1);
         }
+        self.planted(g, &mut bones);
+        self.driven(g, &mut bones);
         self.cling(g, world, &mut bones);
         let gripped = out.marks.map(|m| clinch::arms(g, &m, world, clinch::gaze(g), self.clips.grip, &body.bind, &mut bones, true));
         let gripped = out.held.as_ref().map(|h| {
@@ -736,12 +934,29 @@ impl Hero {
             swing_at(&mut bones, way, w * shot_share(&g.poise), g.poise.fired);
         }
         towed::body(g, world, &mut bones);
-        if g.slide > 0. {
+        if g.glide.down > 0. {
+            // Between running and lying the poses are mixed, and a mixed leg is as long as ever
+            // while the hips are already low: the boot that swings through went 19 cm under
+            // the street. So a boot that would sink is lifted, and the knee bends for it.
+            if sprawl.is_none() {
+                for leg in [Bone::L_LEG, Bone::R_LEG] {
+                    let (ankle, toe) = (bones[leg + 2].at, bones[leg + 3].at);
+                    let sunk = (ANKLE_UP - ankle.1).max(-toe.1);
+                    if sunk > 0. {
+                        stride_to(&mut bones, &body.bind, leg, ankle + Y * sunk);
+                    }
+                }
+            }
             // Lying back on one arm takes more room than the rules give (aside.rs).
             let base = g.b.p + Y * g.motion.trail;
-            let joints: Vec<V> = bones.iter().map(|b| world.at - base + world.turn.rotate(b.at)).collect();
-            // Seconds of slide left: getting up, the body goes back without a jerk.
-            world.at = world.at + aside::shift(&hem::around(g, base), &joints) * (g.slide / 0.12).min(1.);
+            let mut joints: Vec<V> = bones.iter().map(|b| world.at - base + world.turn.rotate(b.at)).collect();
+            // The handle of the blade stands out over the right shoulder, farther than any joint.
+            let handle = self.razor(g, &bones).0;
+            for along in [0., -0.14] {
+                joints.push(world.at - base + world.turn.rotate(handle.at + handle.turn.rotate(Y) * along));
+            }
+            // Going down and getting up, the body moves over and back without a jerk.
+world.at = world.at + aside::shift(&hem::around(g, base), &joints) * smooth(g.glide.down);
         }
         for (slot, bone) in bones.iter().enumerate() {
             put(&mut out.palette, slot, world.then(bone.then(body.bind[slot].inverse())), 1.);
@@ -785,7 +1000,7 @@ impl Hero {
         if !g.third || p.swing > 0.25 || !p.hand.blade || p.tossed < 0.5 || g.slays() {
             return Vec::new();
         }
-        let at = |ago: f32| self.body.body.bones(&self.clips.parents, &self.pose(lib, g, ago))[Bone::R_HAND].then(self.clips.grip);
+        let at = |ago: f32| self.body.body.bones(&self.clips.parents, &self.pose(lib, g, ago))[Bone::R_HAND].then(self.clips.grip).then(arms::turned(g.poise.gripped(ago)));
         // Feet that look for the floor have moved the whole body a little.
         let off = blade.at - at(0.).at;
         let mut rows: Vec<streak::Row> = streak::moments(p.swing)
@@ -804,7 +1019,7 @@ impl Hero {
         let w = if g.held.is_some() { 0. } else { g.poise.armed.max(g.poise.guard) };
         if w > 0.5 {
             // It unfolds as it is drawn, which also hides the jump from the back.
-            return (bones[Bone::R_HAND].then(self.clips.grip), 0.4 + 0.6 * smooth((w - 0.5) * 3.));
+            return (bones[Bone::R_HAND].then(self.clips.grip).then(arms::turned(g.poise.grip)), 0.4 + 0.6 * smooth((w - 0.5) * 3.));
         }
         let [x, y, z] = armor::SHEATH.1;
         let sheath = Frame { turn: Quat::from_axes([x, y, z]), at: armor::SHEATH.0 };
@@ -870,7 +1085,7 @@ impl Hero {
         // The arms trail the view, bob with the steps and dip on landing.
         let calm = 1. - 0.75 * p.aim.max(p.guard);
         let step = m.cycle * std::f32::consts::TAU;
-        let pace = (m.speed / 8.).min(1.) * p.footing * calm;
+        let pace = (m.speed / 8.).min(1.) * p.footing * calm * arms::strides(p);
         let breath = (p.clock * 1.7).sin() * 0.0022;
         let dip = p.impact * pulse(p.landed, 0.06, 0.40, 0.32);
         let bob = V(
@@ -894,6 +1109,21 @@ impl Hero {
             .then(Quat::about(Z, late.sin() * 0.030 * pace + drag.0 * 0.6))
             // A blow against steel rings through the wrist.
             .then(Quat::about(X, p.cuts.ringing(p.swing) * 0.075));
+        // A jump out of a sprint or a slide: between the blade lying low and pointing ahead and
+        // the pose of the air, which holds it upright, a plain mix carries the point straight up through the middle of the
+        // picture, over the crosshair. So half way the forearm swings out to the right and the
+        // point goes round the outside.
+        let dash = smooth(p.rush);
+        // Not while the hand is down to take something else: there it has to stay out of sight.
+        // Off the ground, and on it when a sprint ends: coming up from the sprint to rest the
+        // point crossed the crosshair in the same way (`stops` is 1 while the feet are slower
+        // than the arms still show). The first steps of a sprint take the blade down fast
+        // enough as they are, so nothing is added on the way in.
+        let wanted = ((m.speed - 5.6) / 1.6).clamp(0., 1.) * p.footing;
+        let stops = ((p.rush - wanted) * 4.).clamp(0., 1.) * (1. - smooth(p.slid).max(smooth(p.sunk)));
+        // Not with the blade along the arm: there is no point up front that could cross anything.
+        let round = 4. * dash * (1. - dash) * (1. - cut) * (1. - p.hand.low()) * (1. - p.footing * p.footing * (1. - stops)) * (1. - arms::carried(p.grip));
+        let heavy = heavy.then(Quat::yaw(round * ROUND.0)).then(Quat::about(X, round * ROUND.1));
         // A hand on a rung stays where it is.
         let heavy = Quat::NONE.mix(heavy, 1. - climb);
         let elbow = bones[RIGHT + 2].at;
@@ -919,7 +1149,40 @@ impl Hero {
         // Down to take something else, and up again with it. There nothing of the hand and
         // of what it holds is in the picture, not even at the smallest SIZE OF YOUR HANDS.
         let fetch = V(0., -0.29, -0.05) * p.hand.low();
-        let right = Frame { at: right.at + view.rotate((jog + fetch) * (1. - climb.max(p.grab))), ..right };
+        // The flip of the blade is for the eye: the hand comes in and up for it (FLIP_AT), far
+        // enough in that the blade whirls above the forearm and not behind it.
+        // Sneaking it stays lower and further out (FLIP_LOW): after a slide that ended in a
+        // crouch the blade turns back, and nothing bright should pass near the crosshair of
+        // somebody who is hiding.
+        const FLIP_AT: V = V(0.11, 0.06, 0.04);
+        const FLIP_LOW: V = V(0.04, 0.01, 0.04);
+        // A sprint that a wall stops dead: the feet stand, and a hand that rose all that way
+        // before the blade turns back read as one more pump of the run. It rises less there
+        // (FLIP_STOP), still far enough in for the whirl to be seen beside the forearm.
+        const FLIP_STOP: V = V(0.075, 0.02, 0.04);
+        let high = FLIP_AT + (FLIP_STOP - FLIP_AT) * arms::stood(m.speed);
+        // The blade on its way back after a cut at a sprint or in a slide (`Poise::returns`):
+        // a small flip, over sooner, and the hand rises only part of the way (FLIP_CUT), enough
+        // for the blade to be seen turning beside the forearm and landing on it.
+        const FLIP_CUT: f32 = 0.5;
+        let high = high * if p.returns() { FLIP_CUT } else { 1. };
+        let flip = (high + (FLIP_LOW - high) * smooth(p.crept)) * (arms::shown(p.grip) * (1. - p.stroke()));
+        let right = Frame { at: right.at + view.rotate((jog + fetch + flip) * (1. - climb.max(p.grab))), ..right };
+        // Caught, the blade would lie under the forearm and be gone from the picture. So for the
+        // flip the whole arm turns about the wrist: rolled about the forearm (FLIP_ROLL), which
+        // brings the blade to its outer edge with the broad side to the eye, and the elbow down
+        // and out (FLIP_ELBOW), so that the forearm covers less.
+        const FLIP_ROLL: f32 = 120.;
+        const FLIP_ELBOW: (f32, f32) = (-25., 30.);
+        let show = arms::rolled(p.grip) * (1. - p.stroke()) * (1. - climb.max(p.grab));
+        let wrist = bones[Bone::R_HAND].at;
+        let along = (bones[RIGHT + 2].at - wrist).unit();
+        let whole = Quat::about(Y, FLIP_ELBOW.1.to_radians()).then(Quat::about(X, FLIP_ELBOW.0.to_radians())).then(Quat::about(along, FLIP_ROLL.to_radians()));
+        let whole = Quat::NONE.mix(whole, show);
+        for i in arm_bones::<JOINTS>(RIGHT, 0) {
+            let b = bones[i];
+            bones[i] = Frame { turn: whole.then(b.turn), at: wrist + whole.rotate(b.at - wrist) };
+        }
         let [left, right] = if music { [keywork::seat(eye, head); 2] } else { [left, right] };
         if music {
             keywork::hands(g, left, &body.bind, &mut bones);
@@ -930,18 +1193,20 @@ impl Hero {
         if let Some(t) = &out.throat {
             headlock::hold(g, t, [left, right], &body.bind, &mut bones);
         }
-        let grip = arms.grip().then(Frame { turn: Quat::NONE, at: X * Arms::thicker(g) });
+        // The blade may be held the other way round, or be on its way there.
+        let held = arms.grip().then(Frame { turn: Quat::NONE, at: X * Arms::thicker(g) });
+        let grip = held.then(arms::turned(p.grip));
         let blade = match (&out.held, out.marks) {
             (Some(h), _) => knifework::arms(g, h, [left, right], grip, &body.bind, &mut bones, false),
             (_, Some(m)) => clinch::arms(g, &m, right, clinch::view(g), grip, &body.bind, &mut bones, false),
             _ => bones[Bone::R_HAND].then(grip),
         };
         // The same arm a moment ago, for the smear behind the edge.
-        out.streak = arms.streak(g, |bones| {
+        out.streak = arms.streak(g, |bones, ago| {
             let fist = bones[Bone::R_HAND];
             let elbow = bones[RIGHT + 2].at;
             let fist = Frame { turn: heavy.then(fist.turn), at: elbow + heavy.rotate(fist.at - elbow) };
-            right.then(fist.then(grip))
+            right.then(fist.then(held.then(arms::turned(p.gripped(ago)))))
         });
         if out.streak.is_empty() {
             out.streak = clinch::smear(g);
@@ -1118,6 +1383,96 @@ impl Cast {
             self.wounded([0.; 4]);
         }
     }
+}
+
+/// Catching a sprint that was stopped dead (`Hero::braced`): seconds into the stance and out
+/// of it, how far ahead and behind the two feet stand and how high the rear one is lifted on
+/// its way back, in metres, how far the hips sit down and back in metres, and how far the back leans, in
+/// radians.
+const BRACE_IN: f32 = 0.08;
+const BRACE_OUT: f32 = 0.50;
+const BRACE_FEET: (f32, f32) = (0.40, 0.22);
+const BRACE_LIFT: f32 = 0.07;
+const BRACE_SIT: (f32, f32) = (0.10, 0.10);
+const BRACE_LEAN: f32 = 0.20;
+/// How much of the general lean and sink against a hard stop (`brake` in `Hero::pose`) is
+/// left while that stance carries the stop, 0..1.
+const HALT_EASE: f32 = 0.25;
+/// Seconds over which that lean comes, and over which it goes again straight after.
+const BRACE_EASE: (f32, f32) = (0.12, 0.36);
+/// Seconds after the stop until the back leans and the arms have left the run, and how much
+/// of the run the back and the arms give up for standing, 0..1.
+const BRACE_BACK: (f32, f32) = (0.04, 0.6);
+/// Pushing off from standing into a sprint (`Hero::kick`): seconds until it shows, how far the
+/// body leans into it in radians and sinks in metres, how much farther back the rear foot
+/// drives and how much higher and farther ahead the front foot comes, in metres.
+const KICK_IN: f32 = 0.10;
+/// Seconds the pace needs to get there after the key. Counted from then, or the first
+/// picture of the step would already hold a third of it.
+const KICK_WAIT: f32 = 0.03;
+/// The pace in m/s above which it shows, and over how many m/s more it grows to its whole:
+/// just above the fastest walk, which a sprint passes four hundredths of a second after the key.
+const KICK_PACE: (f32, f32) = (5.05, 0.6);
+const KICK_LEAN: f32 = 0.16;
+const KICK_SINK: f32 = 0.02;
+const KICK_DRIVE: f32 = 0.06;
+const KICK_KNEE: f32 = 0.10;
+/// The rear foot of the push-off presses against the floor instead of trailing in the air as
+/// in the recording of a run at full pace: the height of an ankle that stands, in metres,
+/// and how much of what it has above that is taken away.
+const KICK_FLOOR: f32 = 0.10;
+const KICK_PRESS: f32 = 0.75;
+/// Until how many seconds after the start that foot stays flat on the floor, and over how
+/// many more it comes off. And how far apart the ankles are at most in that first step, in
+/// metres: a stride at full pace measures 1.2.
+const KICK_PUSH: (f32, f32) = (0.11, 0.06);
+const KICK_STRIDE: f32 = 0.85;
+/// How far behind the hips the foot that stays on the floor can stand, in metres.
+const KICK_REACH: f32 = 0.36;
+/// How much of the deep lean of a hard push ahead is left while the first step shows, 0..1:
+/// with all of it the hips were a third of a metre ahead of the feet and a hand lower.
+const KICK_EASE: f32 = 0.40;
+/// How far above the floor the ankle of a sliding body stays at least: a boot lying on its side.
+const ANKLE_UP: f32 = 0.04;
+
+/// Mix the arms of two poses once more, so that they never flip. The blade arm of a slide lies
+/// half a circle away from where the arm of a runner is, and the usual mixing takes the short
+/// way round: which way is short changes from one step to the next while the runner's arm
+/// swings, and the hand jumped by 40 cm. Here both poses are counted from the arm at rest,
+/// so the way round is always the same.
+fn steady(out: &mut Pose, a: &Pose, b: &Pose, t: f32, rest: &Pose) {
+    for i in Bone::L_ARM..Bone::L_LEG {
+        let side = |q: Quat| {
+            let dot: f32 = q.0.iter().zip(rest.turn[i].0).map(|(x, y)| x * y).sum();
+            if dot < 0. { Quat(q.0.map(|x| -x)) } else { q }
+        };
+        let (qa, qb) = (side(a.turn[i]), side(b.turn[i]));
+        let q: [f32; 4] = std::array::from_fn(|k| qa.0[k] * (1. - t) + qb.0[k] * t);
+        // Two arms exactly opposite each other have no way in between. Leave what was mixed.
+        if q.iter().map(|x| x * x).sum::<f32>() > 0.02 {
+            out.turn[i] = Quat(q).unit();
+        }
+    }
+}
+
+/// Two poses mixed in three parts with a weight each: the legs, the hips with the place of
+/// the body, and everything above them. Thighs and back are mixed as they stand in the room,
+/// not as they hang on the hips, so that hips which tip early do not take them along.
+fn staged(a: &Pose, b: &Pose, legs: f32, hips: f32, back: f32, rest: &Pose) -> Pose {
+    let mut p = a.mix(b, back);
+    steady(&mut p, a, b, back, rest);
+    p.root = a.root * (1. - hips) + b.root * hips;
+    p.turn[0] = a.turn[0].mix(b.turn[0], hips);
+    let home = p.turn[0].inverse();
+    let room = |bone: usize, t: f32| home.then(a.turn[0].then(a.turn[bone]).mix(b.turn[0].then(b.turn[bone]), t));
+    p.turn[Bone::SPINE] = room(Bone::SPINE, back);
+    for leg in [Bone::L_LEG, Bone::R_LEG] {
+        p.turn[leg] = room(leg, legs);
+        for i in leg + 1..leg + 4 {
+            p.turn[i] = a.turn[i].mix(b.turn[i], legs);
+        }
+    }
+    p
 }
 
 /// Both hands at once.
@@ -1620,5 +1975,50 @@ mod tests {
             n += 1.;
         });
         println!("body {:.1} us, arms {:.1} us", body / n * 1e6, arms / n * 1e6);
+    }
+
+    /// The legs as they are drawn: ankles and hips of both sides, z ahead of the body.
+    fn legs(hero: &Hero, lib: &Library, g: &Game) -> [Frame; BONES] {
+        let body = &hero.body.body;
+        let mut bones = body.bones(&hero.clips.parents, &hero.pose(lib, g, 0.));
+        let turn = Quat::yaw(hero.heading(g));
+        body.plant(&mut bones, &level().nav, &g.motion, g.b.p + Y * g.motion.trail, turn, 1., g.b.p.1);
+        hero.planted(g, &mut bones);
+        hero.driven(g, &mut bones);
+        bones
+    }
+
+    #[test]
+    #[cfg_attr(not(packed), ignore = "needs assets/packed")]
+    fn a_sprint_begins_with_a_step_and_not_with_a_split() {
+        let (hero, _) = hero();
+        let lib = library();
+        let mut g = street();
+        hold(&mut g, &[], 0.3, |_| {});
+        // A row for each picture of 1/60 s: how far apart the ankles are, and how high the hips.
+        let mut n = 0;
+        let mut rows = Vec::new();
+        let mut row = |g: &Game| {
+            n += 1;
+            if n % 2 == 0 {
+                let b = legs(&hero, &lib, g);
+                rows.push(((b[Bone::L_LEG + 2].at.2 - b[Bone::R_LEG + 2].at.2).abs(), b[0].at.1));
+            }
+        };
+        hold(&mut g, &[W, SHIFT], 0.9, &mut row);
+        hold(&mut g, &[], 0.6, &mut row);
+        let stride = rows[30..54].iter().map(|r| r.0).fold(0., f32::max);
+        for i in 1..20 {
+            // Later the legs pass each other, which opens them as fast as a run does.
+            let (gap, hips) = rows[i];
+            assert!(gap <= stride, "picture {i}: {gap} m apart, a stride at full pace is {stride}");
+            assert!(i > 8 || gap - rows[i - 1].0 < 0.35, "picture {i}: the legs fly open, {} to {gap}", rows[i - 1].0);
+            assert!(i > 8 || rows[0].1 - hips < 0.09, "picture {i}: the hips drop to {hips}");
+        }
+        // Stopping, the feet come together without a pause: from a quarter of a second after
+        // the key they are closer in every twentieth of a second.
+        for i in [69, 72, 75] {
+            assert!(rows[i + 3].0 < rows[i].0 - 0.02, "picture {i}: the stance is held, {} then {}", rows[i].0, rows[i + 3].0);
+        }
     }
 }

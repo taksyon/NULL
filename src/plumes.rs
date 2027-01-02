@@ -22,6 +22,20 @@ pub(super) struct Puff {
     pub light: V,
 }
 
+/// A streak of fine water: a puff pulled long along the way it flies, and thin across.
+/// It turns about its own length towards the lens, as a thread does. For the spray of a
+/// slide (wake.rs), which is a flat sheet along the way and no ball.
+pub(super) struct Streak {
+    pub p: V,
+    /// Half its length, with the direction.
+    pub along: V,
+    /// Half its thickness.
+    pub wide: f32,
+    pub cover: f32,
+    pub seed: f32,
+    pub light: V,
+}
+
 /// All the steam in view, from far to near. Uses the shader of hall.rs.
 pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     let mut puffs: Vec<Puff> = Vec::new();
@@ -121,6 +135,8 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
     flames::haze(g, camera, &mut puffs);
     takedown(g, &mut puffs);
     splatter::mist(g, camera, &mut puffs);
+    let mut streaks: Vec<Streak> = Vec::new();
+    wake::mist(g, camera, &mut puffs, &mut streaks);
     splinters::dust(g, camera, &mut puffs);
     puffs.sort_by(|a, b| (b.p - camera.eye).len().total_cmp(&(a.p - camera.eye).len()));
     let up = armor::cross(camera.right, camera.forward);
@@ -132,6 +148,22 @@ pub(super) fn draw(g: &Game, camera: &hall::Camera, b: &mut Batch) {
         for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
             b.normal(x, y, q.seed);
             b.vertex(q.p + camera.right * (x * q.size) + up * (y * q.size));
+        }
+    }
+    // The streaks last: they lie low on the ground, in front of whatever steam is behind.
+    streaks.sort_by(|a, b| (b.p - camera.eye).len().total_cmp(&(a.p - camera.eye).len()));
+    for q in &streaks {
+        let across = armor::cross(q.along, camera.eye - q.p);
+        if across.len() < 1e-5 {
+            continue;
+        }
+        let across = across.unit() * q.wide;
+        b.tex(skin::FLARE, 4., 0.);
+        let byte = |x: f32| (x.clamp(0., 1.).powf(1. / 2.2) * 255.) as u32;
+        b.color(byte(q.light.0) << 16 | byte(q.light.1) << 8 | byte(q.light.2), q.cover);
+        for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+            b.normal(x, y, q.seed);
+            b.vertex(q.p + q.along * x + across * y);
         }
     }
 }

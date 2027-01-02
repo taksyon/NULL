@@ -36,7 +36,7 @@ vec3 suit(vec3 N,vec3 v){
     vec4 wide=texture2D(wear,q*1.7+.13),grain=texture2D(wear,q*6.1);
     float wet=open_*weather.y*smoothstep(-.6,.5,N.y);
     vec3 base=col.rgb,flat_=N,tilt=vec3(0.);
-    float rough=.6,metal=0.;
+    float rough=.6,metal=0.,blade=0.;
     // Directions on the surface, for everything that is woven or ribbed.
     vec3 across=normalize(cross(vec3(.05,1.,.02),N)),up_=cross(N,across);
     smoothN=N;
@@ -82,6 +82,7 @@ vec3 suit(vec3 N,vec3 v){
         coat=.85;coatRough=.16+.22*smoothstep(.45,.75,wide.r);
     }else if(weapon){
         float steel=smoothstep(.10,.31,col.r);
+        blade=.30+.70*steel;
         base*=.72+.40*grain.r;
         metal=.90*steel;rough=mix(.68,.36,steel)+.24*(grain.g-.5);
         tilt=(across*(grain.b-.5)+up_*(grain.a-.5))*.10;
@@ -164,6 +165,10 @@ vec3 suit(vec3 N,vec3 v){
     // what draws somebody in black against a black street.
     float slant=1.-clamp(dot(N,v),0.,1.);
     rgb+=mix(vec3(.034,.042,.060)*(.6+.4*N.y),room.rgb*.40,room.a)*slant*slant*slant*(.20+plain*1.2)*ao;
+    // Steel finds a little light where nothing else does: seen from outside a drawn blade was
+    // black on black in a dark street. Cold, steady and faint, most along the ground edge and
+    // where the flat turns away. Not in the own hands, where the blade is near and lit well.
+    rgb+=vec3(.040,.048,.058)*blade*(.45+.55*slant)*smoothstep(1.1,1.9,far)*(1.-torn.z);
     // Everything has the same bluish black in it. Under the yellow lamps of the street it stays
     // cold steel where leather and brass would light up.
     float grey=dot(rgb,vec3(.30,.55,.15));

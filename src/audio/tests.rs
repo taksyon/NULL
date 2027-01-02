@@ -86,6 +86,11 @@ fn every_cue() -> Vec<Cue> {
         Cue::Arc(true),
         Cue::Arc(false),
         Cue::Slide,
+        Cue::Skid(Floor::Stone),
+        Cue::Skid(Floor::Water),
+        Cue::Foothold(Floor::Metal),
+        Cue::Foothold(Floor::Carpet),
+        Cue::Wet(1.),
         Cue::Mantle,
         Cue::Parry,
         Cue::Hurt,
@@ -385,7 +390,6 @@ fn sudden_changes_do_not_click() {
     ];
     for (i, next) in changes.iter().enumerate() {
         let mut mixer = Mixer::default();
-        mixer.wait_for_score();
         // Compare the instant of change with both steady states around it.
         let before = jump(&seconds(&mut mixer, 1., 1., &calm));
         let during = jump(&seconds(&mut mixer, 0.05, 1., next));
@@ -408,7 +412,6 @@ fn sudden_changes_do_not_click() {
 #[test]
 fn a_crowd_of_sounds_stays_in_range() {
     let mut mixer = Mixer::default();
-    mixer.wait_for_score();
     let scene = Ambience {
         tension: 1.,
         ..Default::default()
@@ -521,7 +524,6 @@ fn falling_roars_and_landing_ends_it() {
 fn tension_adds_energy() {
     let level = |tension: f32| {
         let mut mixer = Mixer::default();
-        mixer.wait_for_score();
         let scene = Ambience { tension, ..still() };
         seconds(&mut mixer, 5., 1., &scene);
         energy(&seconds(&mut mixer, 10., 1., &scene))
@@ -530,6 +532,24 @@ fn tension_adds_energy() {
     assert!(calm > 1e-6);
     assert!(search > calm * 1.2, "{calm} {search}");
     assert!(combat > search * 1.5, "{search} {combat}");
+}
+
+/// And it must not grow quieter on the way there: between two pieces there was once a hole, in
+/// which a suspicious guard made the music softer than no guard at all.
+#[test]
+fn the_music_never_sinks_while_danger_grows() {
+    let mut loudest = 0f32;
+    for step in 0..=20 {
+        let tension = step as f32 / 20.;
+        let mut mixer = Mixer::default();
+        // Into the part of the calm piece that has its bass.
+        seconds(&mut mixer, 55., 1., &still());
+        let scene = Ambience { tension, ..still() };
+        seconds(&mut mixer, 4., 1., &scene);
+        let now = energy(&seconds(&mut mixer, 10., 1., &scene));
+        assert!(now > loudest * 0.7, "at {tension}: {now} after {loudest}");
+        loudest = loudest.max(now);
+    }
 }
 
 /// Milliseconds this thread has really been working. A clock on the wall also counts the time
@@ -546,7 +566,6 @@ fn worked() -> f32 {
 #[test]
 fn mixing_is_far_faster_than_playback() {
     let mut mixer = Mixer::default();
-    mixer.wait_for_score();
     // Calm, on the street, beside one fan.
     let quiet = Ambience {
         height: 5.,
@@ -640,7 +659,6 @@ fn demo_tour() {
     use super::Bark;
     let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
     let mut mixer = Mixer::default();
-    mixer.wait_for_score();
     let mut scene = Ambience {
         power: 1.,
         ..Default::default()
@@ -912,6 +930,11 @@ fn demo_weigh() {
         ("rush 0.3", Ambience { rush: 0.3, ..still() }),
         ("rush 0.7", Ambience { rush: 0.7, ..still() }),
         ("rush 1.0", Ambience { rush: 1., ..still() }),
+        ("sprint wind", Ambience { rush: 0.2, ..still() }),
+        ("skid wet", Ambience { skid: Some((Floor::Water, 1.)), ..still() }),
+        ("skid stone", Ambience { skid: Some((Floor::Stone, 1.)), ..still() }),
+        ("skid metal", Ambience { skid: Some((Floor::Metal, 1.)), ..still() }),
+        ("skid carpet", Ambience { skid: Some((Floor::Carpet, 1.)), ..still() }),
     ] {
         table += &format!("{:.3} {name}\n", (out.len() / 2) as f32 / RATE);
         out.extend(seconds(&mut Mixer::default(), 2., 0., &scene));
@@ -1038,4 +1061,42 @@ pub(super) fn write_wav(path: &str, out: &[f32]) {
     wav.extend((bytes.len() as u32).to_le_bytes());
     wav.extend(bytes);
     std::fs::write(path, wav).unwrap();
+}
+
+/// The music alone, for ears and for measuring. Every piece is held until it has begun again at
+/// least once, so that all four joins are in the file: calm until 170 s (its join at 151.6 s),
+/// noticed until 195 s (180 s), searching until 245 s (240 s), combat until 305 s (300 s), and
+/// calm once more. `NULL_DEMO=score.wav cargo test --release demo_score -- --ignored`.
+#[test]
+#[ignore]
+fn demo_score() {
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let mut mixer = Mixer::default();
+    let mut out = Vec::new();
+    for (tension, time) in [(0., 170.), (0.25, 25.), (0.5, 50.), (1., 60.), (0., 20.)] {
+        let scene = Ambience { tension, ..Default::default() };
+        let mut part = vec![0.; (time * RATE) as usize * 2];
+        mixer.mix(&mut part, 0., 1., &scene);
+        out.extend(part);
+    }
+    write_wav(&path, &out);
+}
+
+/// The music at every twentieth of tension, 30 s each, to measure whether it grows louder all the
+/// way from calm to combat. `NULL_DEMO=walk.wav cargo test --release demo_walk -- --ignored`.
+#[test]
+#[ignore]
+fn demo_walk() {
+    let path = std::env::var("NULL_DEMO").expect("set NULL_DEMO to the output file");
+    let mut out = Vec::new();
+    for step in 0..=20 {
+        // Each from the same place in the pieces, so that only the tension differs.
+        let mut mixer = Mixer::default();
+        let scene = Ambience { tension: step as f32 / 20., ..Default::default() };
+        seconds(&mut mixer, 60., 1., &Ambience { tension: 0., ..Default::default() });
+        let mut part = vec![0.; 30 * RATE as usize * 2];
+        mixer.mix(&mut part, 0., 1., &scene);
+        out.extend(part);
+    }
+    write_wav(&path, &out);
 }

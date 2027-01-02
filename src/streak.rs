@@ -93,6 +93,8 @@ pub(super) struct Streak {
     quality: i32,
     /// Blood on the steel, in metal.frag.
     blood: i32,
+    /// The light on a blade that is flipped, in metal.frag.
+    whirl: i32,
 }
 impl Streak {
     /// `metal` is the program that draws the blade.
@@ -102,12 +104,25 @@ impl Streak {
             program,
             quality: glGetUniformLocation(program, b"quality\0".as_ptr()),
             blood: glGetUniformLocation(metal, b"blood\0".as_ptr()),
+            whirl: glGetUniformLocation(metal, b"whirl\0".as_ptr()),
         }
     }
     /// How much blood is on the blade drawn next, 0..1. The program of the blade has to be
     /// the current one, and afterwards this has to be 0 again.
     pub(super) unsafe fn redden(&self, much: f32) {
         glUniform1f(self.blood, much);
+    }
+    /// The light that the blade drawn next catches while it is flipped: how bright and where
+    /// along it (arms::glint). Same conditions as `redden`. With little to spare and for
+    /// somebody who wants no flashes, the whole blade is a little lighter for that moment
+    /// and no bright place runs along it (CALM): told by a place below 0.
+    pub(super) unsafe fn gleam(&self, (much, at): (f32, f32), quiet: bool) {
+        const CALM: f32 = 0.3;
+        if quiet {
+            glUniform2f(self.whirl, much * CALM, -1.);
+        } else {
+            glUniform2f(self.whirl, much, at);
+        }
     }
     /// Add it to the picture, over the finished blade. `rows` begin with the present.
     /// `light` is what the steel has to reflect here. Leaves no program behind.

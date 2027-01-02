@@ -50,6 +50,7 @@ mod piano;
 mod reverb;
 mod rush;
 mod shimmer;
+mod skid;
 mod score;
 mod speaker;
 pub mod stations;
@@ -180,6 +181,13 @@ pub enum Cue {
     /// Player landing. Loudness 0..1 with fall speed.
     Land(Floor, f32),
     Slide,
+    /// The player's weight comes down at the start of a slide, on this kind of floor. What
+    /// follows lasts as long as the slide: audio/skid.rs.
+    Skid(Floor),
+    /// A boot finds hold at the end of a slide.
+    Foothold(Floor),
+    /// Water under a player's sole on the wet street: 0 a careful step, 1 a sprint.
+    Wet(f32),
     Mantle,
     Parry,
     Hurt,
@@ -440,6 +448,8 @@ pub struct Ambience {
     pub rush: f32,
     /// The winch of the grapple, while its line is out.
     pub winch: Option<Winding>,
+    /// The player slides: on what, and how hard, 0..1 (audio/skid.rs).
+    pub skid: Option<(Floor, f32)>,
     /// How strongly the mist rises where a Glitch would end, 0..1 (audio/shimmer.rs).
     pub mist: f32,
     /// The grand piano: `Some` when it is close enough to be played soon, true while the player

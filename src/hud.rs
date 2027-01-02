@@ -672,9 +672,12 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
         let high = if g.spyglass.on() { 70. } else { message(goal, x, measure(&words, 2.)) };
         plate(x, high, &words, 2., WHITE);
     } else if let Some(tip) = g.tips.line().filter(|_| set.hints && !g.engrossed()) {
-        // Help by situation (tips.rs): smaller and paler than a message, and out of the marker's way like one.
+        // Help by situation (tips.rs): smaller and paler than a message, and high up (`tip_at`).
         let words = set.keys.spell(tip);
-        plate(x, message(goal, x, measure(&words, 1.5)) + 4., &words, 1.5, 0xa9c6d4);
+        let wide = measure(&words, 1.5);
+        let y = tip_at(goal, x, wide, if g.spyglass.on() { 1. } else { g.optic });
+        rect(x - wide / 2. - 12., y - 8., wide + 24., 7. * 1.5 + 16., INK, 0.86);
+        text(x - wide * 0.5, y, &words, 1.5, 0xa9c6d4);
     }
     hints(g, lens);
     if set.subtitles {
@@ -686,6 +689,22 @@ unsafe fn playing(g: &Game, view: &View, lens: &Lens, reach: Option<Reach>) {
     status(g);
     launcher(g, set, width);
     powers(g, set, view.thumb.progress(&set.keys), x);
+}
+
+/// How high the line of help (tips.rs) stands on the virtual screen of 720 lines. It used to stand
+/// in the lower middle with the messages, and that is where the fist and the blade pump at a sprint,
+/// where the boot lies in a slide, where the own legs come up at a glance down, and where the whole
+/// body is when it is seen from outside. Up here, a little above the upper third, there is only
+/// street and sky: below the alarm and its marks, above the crosshair, the prompts and every hand.
+/// The marker of the goal wanders, so the line steps up when it would cover it, as a message
+/// steps down. At the spyglass and with the lens of the mask up (`glass`, 0..1) the middle belongs
+/// to what is looked at: the line goes up to the rim with the lens, as softly as the lens rises.
+const TIP: f32 = 168.;
+fn tip_at(goal: Option<(f32, f32)>, x: f32, wide: f32, glass: f32) -> f32 {
+    let t = glass.clamp(0., 1.);
+    let y = TIP - (TIP - 70.) * t * t * (3. - 2. * t);
+    let covered = goal.is_some_and(|(mx, my)| (mx - x).abs() < wide * 0.5 + 42. && my > y - 42. && my < y + 25.);
+    if covered { TIP - 64. } else { y }
 }
 
 /// How high a message stands: lower than usual while the marker of the goal is where it would be, so
@@ -713,6 +732,14 @@ unsafe fn stroke(a: (f32, f32), b: (f32, f32), thick: f32) {
     for (p, s) in [(a, 1.), (b, 1.), (b, -1.), (a, -1.)] {
         vertex(V(p.0 + nx * s, p.1 + ny * s, 0.));
     }
+}
+
+/// Seconds the light has to stay in a new band before the word beside the meter changes.
+const WORD_HOLDS: f32 = 0.3;
+thread_local! {
+    /// The word of the light meter as shown (0 HIDDEN, 1 DIM, 2 EXPOSED, 9 none yet), the one
+    /// the light asks for, and the step since which it has asked.
+    static WORD: std::cell::Cell<(u8, u8, u32)> = const { std::cell::Cell::new((9, 9, 0)) };
 }
 
 /// Health, Flux and how visible the player is.
@@ -744,9 +771,31 @@ unsafe fn status(g: &Game) {
         _ if standing == guest::Standing::Odd => ("WALK NORMALLY", if g.patience > 0. { GOLD } else { RED }),
         _ if standing == guest::Standing::Astray => ("STAFF ONLY", if g.patience > 0. { GOLD } else { RED }),
         _ if g.mingled && g.cloak <= 0. => ("IN THE CROWD", ICE),
-        l if l < 0.22 => ("HIDDEN", 0x7f93a8),
-        l if l < 0.5 => ("DIM", 0xc7a878),
-        _ => ("EXPOSED", GOLD),
+        l => {
+            // The bar shows the light as it is at every moment. The word beside it waits:
+            // at the start of a slide the light drops within a tenth of a second while the
+            // whole picture moves, and a word that flips then is one more thing that
+            // jumps. So a new word has to hold for a moment before it is shown. This is
+            // memory of the display only: no rule reads it, and it is not saved.
+            let now = if l < 0.22 { 0 } else if l < 0.5 { 1 } else { 2 };
+            let shown = WORD.with(|w| {
+                let (mut shown, mut next, mut since) = w.get();
+                let waited = g.beat.wrapping_sub(since);
+                // A loaded game or a new one: the count of steps jumped, nothing is kept.
+                if shown > 2 || waited > 240 {
+                    (shown, next, since) = (now, now, g.beat);
+                } else if now == shown {
+                    (next, since) = (now, g.beat);
+                } else if now != next {
+                    (next, since) = (now, g.beat);
+                } else if waited as f32 / 120. >= WORD_HOLDS {
+                    shown = now;
+                }
+                w.set((shown, next, since));
+                shown
+            });
+            [("HIDDEN", 0x7f93a8), ("DIM", 0xc7a878), ("EXPOSED", GOLD)][shown as usize]
+        }
     };
     text(34., 676., "LIGHT", 1.5, DIM);
     rect(86., 680., LONG, 3., 0x6f8296, 0.25);
@@ -1060,6 +1109,37 @@ pub(super) fn aim_tint(g: &Game, reach: &Option<Reach>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The places below are the ones `draw` writes at: the crosshair in the middle at 360, the
+    /// prompts from 405, the force of a throw at 463, messages at 505, speech up to 628, the row of
+    /// powers and the status from 606 down; the alarm and its marks end at 80.
+    #[test]
+    fn the_line_of_help_stands_high_above_the_hands_and_steps_aside_for_the_marker_of_the_goal() {
+        let (x, set) = (640., Settings::default());
+        for tip in crate::tips::TIPS {
+            let wide = measure(&set.keys.spell(tip), 1.5);
+            // The plate around the line: 8 above its capitals, and 8 below their 10.5.
+            let plate = |y: f32| (y - 8., y + 18.5);
+            let (top, bottom) = plate(tip_at(None, x, wide, 0.));
+            assert!(top > 84., "{tip}: in the alarm at the top, from {top}");
+            assert!(bottom < 240., "{tip}: down to {bottom}, lower than the upper third");
+            // Wherever the marker is, the line is not on it: the distance and the arrow below it, against the plate.
+            for my in 98..=520 {
+                for mx in (60..1220).step_by(2) {
+                    let (mx, my) = (mx as f32, my as f32);
+                    let (top, bottom) = plate(tip_at(Some((mx, my)), x, wide, 0.));
+                    let apart = (mx - x).abs() > wide * 0.5 + 12. + 28. || my + 32. < top || my > bottom + 3.5;
+                    assert!(apart, "{tip}: on the marker at {mx} {my}");
+                    assert!(top > 84. && bottom < 240., "{tip}: pushed to {top}");
+                }
+            }
+            // At the spyglass the middle belongs to the glass.
+            assert!(tip_at(None, x, wide, 1.) < 100.);
+            // And it gets there without a jump while the lens rises.
+            let way: Vec<f32> = (0..=60).map(|i| tip_at(None, x, wide, i as f32 / 60.)).collect();
+            assert!(way.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] < 3.), "{way:?}");
+        }
+    }
 
     /// Pointing and clicking does what the arrow keys and Enter do.
     #[test]

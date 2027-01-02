@@ -35,6 +35,13 @@ impl Mix for V {
 fn clock(was: f32, now: f32, t: f32) -> f32 {
     if now < was { now } else { was.mix(now, t) }
 }
+/// A clock that the step itself sets to nothing and then lets run, as the one of a slide: if it
+/// began anew, it began when the step did, and the picture part of the way there shows that part
+/// of it. Otherwise the picture half way into the first step of a slide would have the eyes
+/// of the whole step on a body that is half way, and every second picture would stand still.
+fn begun(was: f32, now: f32, t: f32) -> f32 {
+    if now < was { now * t } else { was.mix(now, t) }
+}
 /// Part of a round, 0 to 1, by the shorter way.
 fn round(was: f32, now: f32, t: f32) -> f32 {
     let way = (now - was + 0.5).rem_euclid(1.) - 0.5;
@@ -162,6 +169,14 @@ impl Moment {
             mix!(clocks was, new, t; clock swing shot fired cast landed tossed hurled click air tuck spent leisure);
             mix!(was, new, t; heft dive armed guard aim carry grab look dial prongs open dry fidget rush crept hung footing rise
                 ledge lean turn step velocity);
+            // What the eyes and the arms go by when the body crouches or slides (headwork.rs,
+            // arms.rs). The eyes follow `low` by way of `bowed`: with one of the two blended and
+            // the other not, they stood still in every second picture on a fast display.
+            mix!(was, new, t; slid sunk bowed plain);
+            new.skid = begun(was.skid, new.skid, t);
+            new.lain = begun(was.lain, new.lain, t);
+            // The head of a jump (headwork.rs `nod_leap`) begins with the step of the key.
+            new.leap = begun(was.leap, new.leap, t);
             new.hips = turn(was.hips, new.hips, t);
             // The pose at the start of a deed belongs to the deed, not to the time.
             mix!(clocks self.plunge, to.plunge, t; cut landed down);

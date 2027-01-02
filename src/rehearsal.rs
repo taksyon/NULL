@@ -20,6 +20,9 @@
 //!   place LOBBY      one of the places on the page TESTING, by the start of its name
 //!   way 0 5 -40      can a guard walk from here to there? If not, how far do they get?
 //!   alone            nobody but Voss, who is upstairs, and all cameras dead
+//!   fresh            the mission begins anew, as if nothing had happened (test functions too)
+//!   cut, roll        for dev/record: leave out what follows, keep what follows. The music
+//!                    of the film goes on over a cut as if there had been none
 //!   guard 3          a guard three metres ahead, or in front of the wall there, who stands
 //!                    and looks away until something happens. guard 3 me: looks here. The
 //!                    report always tells what he is doing, however far away
@@ -69,6 +72,10 @@ enum Step {
     Place(usize),
     Way(V),
     Alone,
+    /// Begin the mission anew: nothing of what happened so far is left.
+    Fresh,
+    /// A recording keeps what follows (true) or leaves it out (false).
+    Roll(bool),
     /// Metres ahead of the player, and whether they look at the player.
     Guard(f32, bool),
     Round(usize),
@@ -129,6 +136,9 @@ fn parse(script: &str) -> Result<Vec<(String, Step)>, String> {
             }
             "way" => Step::Way(V(number(1)?, number(2)?, number(3)?)),
             "alone" => Step::Alone,
+            "fresh" => Step::Fresh,
+            "cut" => Step::Roll(false),
+            "roll" => Step::Roll(true),
             "guard" => Step::Guard(number(1)?, words.get(2) == Some(&"me")),
             "round" => {
                 let name = words.get(1).copied().unwrap_or("").to_uppercase();
@@ -221,6 +231,44 @@ pub(super) struct Rehearsal<'a> {
     /// Nobody like that was there yet.
     wanted: Option<(String, V)>,
     camera: Option<Camera<'a>>,
+    /// The sound of every picture, when the play is recorded (`NULL_RECORD`).
+    tape: Option<Tape>,
+}
+
+/// What a player would hear, mixed picture by picture instead of by the clock, so that it fits
+/// the pictures to the sample.
+struct Tape {
+    mixer: crate::audio::Mixer,
+    /// Left and right in turn, 44100 frames a second.
+    sound: Vec<f32>,
+}
+
+impl Tape {
+    /// One picture's worth of sound: what happened in it, and where the player is now.
+    fn hear(&mut self, g: &Game, cues: &[Cue], settings: &crate::settings::Settings) {
+        let (ear, scene) = (g.ear(), g.ambience(false));
+        let listener = crate::audio::Listener { ear, yaw: scene.yaw };
+        self.mixer.speech = settings.voices as f32 / 8.;
+        for &cue in cues {
+            self.mixer.play(cue, &listener, cue.at().map_or(0., |p| g.muffle(ear, p)));
+        }
+        let from = self.sound.len();
+        self.sound.resize(from + 44100 / 60 * 2, 0.);
+        self.mixer.mix(&mut self.sound[from..], settings.effects as f32 / 10., settings.music as f32 / 10., &scene);
+    }
+    /// A WAV file: a short header, then 16 bits for each ear.
+    fn save(&self, path: &str) {
+        let bytes: Vec<u8> = self.sound.iter().flat_map(|x| ((x.clamp(-1., 1.) * 32767.) as i16).to_le_bytes()).collect();
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + bytes.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+        wav.extend(44100u32.to_le_bytes());
+        wav.extend(176400u32.to_le_bytes());
+        wav.extend(b"\x04\0\x10\0data");
+        wav.extend((bytes.len() as u32).to_le_bytes());
+        wav.extend(bytes);
+        std::fs::write(path, wav).unwrap();
+    }
 }
 
 /// What the camera did since the last report. A jolt lasts one picture: nobody finds it on a
@@ -266,7 +314,7 @@ impl Rehearsal<'_> {
         let mut g = Game::new();
         g.menu = false;
         g.hushed = true;
-        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, who: 0., eyes: None, stalked: None, wanted: None, camera: None }
+        Self { g, view: View::default(), remainder: 0., down: Vec::new(), time: 0., heard: Vec::new(), film: (0., 0., 0), sentry: None, placed: None, who: 0., eyes: None, stalked: None, wanted: None, camera: None, tape: None }
     }
     /// Press what is new and let go of what is no longer held, like the event loop of `run`.
     pub(super) fn hands(&mut self, held: &[i32]) {
@@ -316,7 +364,11 @@ impl Rehearsal<'_> {
         if let Some(e) = &mut self.eyes {
             e.watch(self.g.sight(), self.time);
         }
-        for cue in std::mem::take(&mut self.g.sounds) {
+        let cues = std::mem::take(&mut self.g.sounds);
+        if let Some(tape) = self.tape.as_mut().filter(|_| rolling()) {
+            tape.hear(&self.g, &cues, &self.view.settings);
+        }
+        for cue in cues {
             // Only the name. Of a call, also what it says.
             let text = format!("{cue:?}");
             let name = match cue {
@@ -414,6 +466,13 @@ impl Rehearsal<'_> {
                 };
                 self.g.say(&words);
             }
+            Step::Fresh => {
+                self.hands(&[]);
+                self.g = Game::new();
+                (self.g.menu, self.g.hushed) = (false, true);
+                (self.remainder, self.sentry, self.placed, self.stalked, self.wanted) = (0., None, None, None, None);
+            }
+            Step::Roll(on) => ROLLING.store(*on, std::sync::atomic::Ordering::Relaxed),
             Step::Alone => {
                 self.g.guards.truncate(1);
                 self.g.cams.iter_mut().for_each(|c| c.dead = true);
@@ -600,9 +659,18 @@ pub(super) fn blueprint() -> bool {
 fn script() -> String {
     std::env::var("NULL_PLAY").unwrap_or_default()
 }
+/// Whether a recording keeps the present picture and its sound. The steps `cut` and `roll` change it.
+static ROLLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+fn rolling() -> bool {
+    ROLLING.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// `NULL_RECORD=FOLDER`: keep every picture and the sound, for a film of the whole play. `dev/record` does it.
+fn record() -> Option<String> {
+    std::env::var("NULL_RECORD").ok().filter(|folder| !folder.is_empty())
+}
 /// Does the script ask for pictures?
 fn pictures() -> bool {
-    script().split(',').any(|s| ["photo", "film"].contains(&s.split_whitespace().next().unwrap_or("")))
+    record().is_some() || script().split(',').any(|s| ["photo", "film"].contains(&s.split_whitespace().next().unwrap_or("")))
 }
 /// Was the program started for this, and can it do without a window? Then play.
 pub(super) fn plain() -> bool {
@@ -620,6 +688,12 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
     let (mut w, mut h) = (0, 0);
     SDL_GL_GetDrawableSize(win, &mut w, &mut h);
     let mut targets = Targets::default();
+    // A recording is one long file of pictures, each w * h * 4 bytes, lowest row first. It may
+    // be a pipe with somebody at the other end who makes a film of it.
+    let mut reel = record().map(|folder| {
+        std::fs::write(format!("{folder}/size.txt"), format!("{w}x{h}")).unwrap();
+        (std::fs::File::create(format!("{folder}/video.rgba")).unwrap(), vec![0u8; (w * h * 4) as usize])
+    });
     let mut camera = |g: &Game, view: &View, lens: Option<(V, f32, f32)>, keep: Option<String>| {
         // Other eyes than the player's have no hands in front of them.
         (targets.lens, targets.photo, targets.lively) = (lens, lens.is_some(), true);
@@ -630,13 +704,21 @@ pub(super) unsafe fn capture(win: Ptr, id: u32, model: u32, post: u32, scene: &S
             glReadPixels(0, 0, w, h, 6408, 5121, pixels.as_mut_ptr() as Ptr);
             std::fs::write(format!("tour-{name}.rgba"), pixels).unwrap();
         }
+        if let Some((file, pixels)) = reel.as_mut().filter(|_| rolling()) {
+            glReadPixels(0, 0, w, h, 6408, 5121, pixels.as_mut_ptr() as Ptr);
+            std::io::Write::write_all(file, pixels).unwrap();
+        }
         SDL_GL_SwapWindow(win);
     };
     let mut player = Rehearsal::new();
     player.camera = Some(&mut camera);
+    player.tape = record().map(|_| Tape { mixer: Default::default(), sound: Vec::new() });
     match player.run(&script()) {
         Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
         Err(why) => println!("{why}"),
+    }
+    if let (Some(tape), Some(folder)) = (&player.tape, record()) {
+        tape.save(&format!("{folder}/sound.wav"));
     }
 }
 

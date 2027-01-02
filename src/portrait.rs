@@ -37,6 +37,21 @@ const SPOT: V = V(0., 0., 14.);
 /// Where to start for a longer run.
 const RUN_UP: V = V(0., 0., 20.);
 
+/// A slide through the eyes along a row of three crates, `side` metres to the right of the
+/// way (negative: to the left), looking `pitch` radians down.
+fn crates_beside(s: &mut Scenery, side: f32, pitch: f32) {
+    s.g.b.p = RUN_UP;
+    s.g.pitch = pitch;
+    s.hold(&[W, SHIFT], 0.7);
+    let way = s.g.dir().flat().unit();
+    let right = V(-way.2, 0., way.0);
+    for k in 0..s.g.boxes.len().min(3) {
+        s.g.boxes[k].p = s.g.b.p + right * side + way * (0.9 + 1.1 * k as f32) + Y * 0.55;
+        s.g.boxes[k].v = O;
+    }
+    s.hold(&[W, SHIFT, CTRL], 0.3)
+}
+
 /// Where the camera is, seen from the player.
 #[derive(Clone, Copy)]
 struct From {
@@ -511,6 +526,98 @@ fn outside() -> Vec<Shot> {
             s.hold(&[W, SHIFT], 0.7);
             s.hold(&[W, SHIFT, CTRL], 0.3)
         }),
+        // The slide as a movement, for films: the drop into it (`dev/film hero-slide-in 0.03 16`),
+        // up into the run with SPRINT held, onto the feet in a crouch without, and from behind.
+        shot("hero-slide-in", from(75., 3.3, 1., 0.5), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            s.then.push((0.03, |s| s.down = vec![W, SHIFT, CTRL]));
+        }),
+        shot("hero-slide-run", from(-75., 3.3, 1., 0.5), |s| {
+            // West of the middle: on this side of the street a camera beside the usual run-up
+            // goes through a stack of crates.
+            s.g.b.p = RUN_UP + V(-1.5, 0., 0.);
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.1);
+            s.hold(&[W, SHIFT], 0.5)
+        }),
+        shot("hero-slide-crouch", from(75., 3.3, 1., 0.5), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.1);
+            s.hold(&[CTRL], 1.7)
+        }),
+        // Out of the landing of a sprint jump (`dev/film hero-land-slide 0.03 16`).
+        shot("hero-land-slide", from(-75., 3.3, 1., 0.5), |s| {
+            duet::land_slide(s, &[W, SHIFT]);
+            // Where no stack of crates stands between the camera and the landing.
+            s.g.b.p.0 -= 1.5;
+        }),
+        shot("hero-slide-back", from(205., 3.1, 1.3, 0.5), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.35)
+        }),
+        // The first steps of a sprint, and the last (`dev/film hero-sprint-start 0.03 16`).
+        shot("hero-sprint-start", from(90., 3.4, 1.2, 0.9), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[], 0.3);
+            s.then.push((0.03, |s| s.down = vec![W, SHIFT]));
+        }),
+        shot("hero-sprint-stop", from(90., 3.4, 1.2, 0.9), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.9);
+            s.then.push((0.03, |s| s.down = Vec::new()));
+        }),
+        // The blade out at a sprint: low behind the hip.
+        shot("hero-sprint-armed", from(120., 3.2, 1.2, 0.9), |s| {
+            s.g.b.p = RUN_UP;
+            s.g.menace = 5.;
+            s.hold(&[W, SHIFT], 0.9)
+        }),
+        // The blade arm of a sprint from its own side, close: the blade lies back along the
+        // forearm. Then the same in a slide, and after a slide that ended in a crouch.
+        shot("hero-dash-right", from(-70., 2.3, 1.2, 1.0), |s| {
+            s.g.b.p = RUN_UP + V(-1.5, 0., 0.);
+            s.g.menace = 5.;
+            s.hold(&[W, SHIFT], 0.9)
+        }),
+        shot("hero-dash-slide", from(-70., 2.6, 0.9, 0.5), |s| {
+            s.g.b.p = RUN_UP + V(-1.5, 0., 0.);
+            s.g.menace = 5.;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.3)
+        }),
+        // The slide lasts 0.9 s from full speed, so the picture is taken well after it, and
+        // from farther east than the other two, where nothing stands behind the camera.
+        shot("hero-dash-crouch", from(-70., 2.6, 0.9, 0.5), |s| {
+            s.g.b.p = RUN_UP + V(0.8, 0., 0.);
+            s.g.menace = 5.;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.1);
+            s.hold(&[CTRL], 1.7)
+        }),
+        // The spray of a slide on the wet street, from the side it is thrown to (skid.rs).
+        shot("hero-slide-spray", from(40., 2.6, 0.7, 0.4), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.22)
+        }),
+        // The dust of a slide on the dry stone of the lobby. The hall is too full for a
+        // run-up, so the slide is put there as it is a tenth of a second after its start.
+        shot("hero-slide-dust", from(40., 2.6, 0.7, 0.4), |s| {
+            s.g.b.p = cheats::PLACES.iter().find(|p| p.0 == "LOBBY").map_or(RUN_UP, |p| p.1 - Z * 2.);
+            s.g.yaw = 0.;
+            s.hold(&[], 0.2);
+            (s.g.b.v, s.g.slide, s.g.crouch, s.g.knelt) = (V(0., 0., -8.), skid::LASTS - 0.05, true, true);
+            s.hold(&[W, SHIFT, CTRL], 0.2)
+        }),
+        // The same from behind, where the two sides of it show as a V.
+        shot("hero-spray-behind", from(180., 3.0, 0.9, 0.3), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.22)
+        }),
         // The hands from close by: five fingers, as in the first person (gloves.rs).
         shot("hero-hands-right", from(-50., 1.0, 1.0, 0.95), stand),
         shot("hero-hands-left", from(50., 1.0, 1.0, 0.95), stand),
@@ -524,6 +631,29 @@ fn outside() -> Vec<Shot> {
             let side = V(-way.2, 0., way.0);
             for k in 0..s.g.boxes.len().min(3) {
                 s.g.boxes[k].p = s.g.b.p + side * 0.88 + way * (0.9 + 1.1 * k as f32) + Y * 0.55;
+                s.g.boxes[k].v = O;
+            }
+            s.hold(&[W, SHIFT, CTRL], 0.3)
+        }),
+        // The same from above, and with the row on the other side, where the hand is on the floor.
+        shot("hero-slide-crates-top", from(178., 1.5, 2.6, 0.3), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            let way = s.g.dir().flat().unit();
+            let side = V(-way.2, 0., way.0);
+            for k in 0..s.g.boxes.len().min(3) {
+                s.g.boxes[k].p = s.g.b.p + side * 0.88 + way * (0.9 + 1.1 * k as f32) + Y * 0.55;
+                s.g.boxes[k].v = O;
+            }
+            s.hold(&[W, SHIFT, CTRL], 0.3)
+        }),
+        shot("hero-slide-crates-left", from(178., 1.5, 2.6, 0.3), |s| {
+            s.g.b.p = RUN_UP;
+            s.hold(&[W, SHIFT], 0.7);
+            let way = s.g.dir().flat().unit();
+            let side = V(-way.2, 0., way.0);
+            for k in 0..s.g.boxes.len().min(3) {
+                s.g.boxes[k].p = s.g.b.p + side * -0.88 + way * (0.9 + 1.1 * k as f32) + Y * 0.55;
                 s.g.boxes[k].v = O;
             }
             s.hold(&[W, SHIFT, CTRL], 0.3)
@@ -865,6 +995,43 @@ fn inside() -> Vec<Shot> {
         Shot { name: "hands-wide", camera: None, fov: 100., play: rest },
         shot("hands-walk", |s| s.hold(&[W], 0.8)),
         shot("hands-sprint", |s| s.hold(&[W, SHIFT], 0.8)),
+        // The whole slide through the eyes, from the key on: `dev/film hands-slide 0.0667 16`.
+        shot("hands-slide", |s| duet::slide(s, &[W, CTRL])),
+        // The same spray through the eyes, which look a little down as one does in a slide.
+        shot("eyes-slide-spray", |s| {
+            s.g.b.p = RUN_UP;
+            s.g.pitch = -0.3;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.22)
+        }),
+        // A slide seen from outside, as T shows it: the camera comes down with the body (boom.rs), or the
+        // body would lie at the very bottom behind the row of powers. `dev/film slide-third 0.05 16`
+        // shows the way down and up again. Then the same looking back over the shoulder.
+        shot("slide-third", |s| {
+            s.g.third = true;
+            s.g.b.p = RUN_UP;
+            s.g.pitch = 0.;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.3);
+            s.down = vec![W, SHIFT, CTRL];
+        }),
+        shot("slide-third-back", |s| {
+            s.g.third = true;
+            s.g.b.p = RUN_UP;
+            s.g.pitch = 0.;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.2);
+            s.g.yaw += 2.6;
+            s.hold(&[W, SHIFT, CTRL], 0.15);
+            s.down = vec![W, SHIFT, CTRL];
+        }),
+        // And looking straight ahead: nothing of it may lie across the picture.
+        shot("eyes-spray-level", |s| {
+            s.g.b.p = RUN_UP;
+            s.g.pitch = 0.;
+            s.hold(&[W, SHIFT], 0.7);
+            s.hold(&[W, SHIFT, CTRL], 0.22)
+        }),
         shot("hands-fire", |s| {
             s.g.attack(false);
             s.hold(&[], 0.05)
@@ -1288,6 +1455,12 @@ fn inside() -> Vec<Shot> {
             s.hold(&[W, SHIFT], 0.7);
             s.hold(&[W, SHIFT, CTRL], 0.3)
         }),
+        // The slide beside a row of crates, looking down: the body moves away from them
+        // (aside.rs) and the legs part from the crosshair (ownbody.rs), both at once.
+        shot("body-slide-crates", |s| crates_beside(s, 0.88, -0.6)),
+        shot("body-slide-crates-left", |s| crates_beside(s, -0.88, -0.6)),
+        shot("body-slide-crates-level", |s| crates_beside(s, 0.88, -0.26)),
+        shot("body-slide-crates-left-level", |s| crates_beside(s, -0.88, -0.26)),
         shot("body-jump", |s| {
             s.g.b.p = RUN_UP;
             s.g.pitch = -1.0;
@@ -1821,6 +1994,14 @@ fn veils() -> Vec<Shot> {
         own("veil-sign", |s| {
             by_the_sign(s);
             veiled(s, &[], 1.3)
+        }),
+        // A slide towards the tall mirror under the roof: the glass has to show the body as
+        // everybody else sees it, lying low, and never the legs that are raised for the own eyes.
+        own("eyes-slide-mirror", |s| {
+            (s.g.b.p, s.g.yaw) = (V(-4.9, 25., -62.6), std::f32::consts::PI);
+            s.hold(&[], 0.2);
+            (s.g.b.v, s.g.slide, s.g.crouch, s.g.knelt) = (V(0., 0., 8.), skid::LASTS - 0.05, true, true);
+            s.hold(&[W, SHIFT, CTRL], 0.2)
         }),
         own("veil-mirror", |s| {
             (s.g.b.p, s.g.yaw) = (V(-4.9, 25., -59.7), std::f32::consts::PI);

@@ -8,6 +8,7 @@ use super::far::Far;
 use super::reverb::Reverb;
 use super::piano::{Piano, Touch};
 use super::rush::Rush;
+use super::skid::Skid;
 use super::shimmer::Shimmer;
 use super::winch::Winch;
 use super::score::Score;
@@ -44,6 +45,7 @@ pub struct Mixer {
     far: Far,
     arcing: Arcing,
     rush: Rush,
+    skid: Skid,
     winch: Winch,
     shimmer: Shimmer,
     pub(super) piano: Piano,
@@ -87,6 +89,7 @@ impl Default for Mixer {
             far: Far::default(),
             arcing: Arcing::default(),
             rush: Rush::default(),
+            skid: Skid::default(),
             winch: Winch::default(),
             shimmer: Shimmer::default(),
             piano: Piano::default(),
@@ -203,12 +206,6 @@ impl Mixer {
         !self.voices.is_empty()
     }
 
-    /// Wait until the background thread has finished the score. The game never
-    /// does this, but a test that listens for music has to.
-    #[cfg(test)]
-    pub fn wait_for_score(&self) {
-        self.score.wait();
-    }
     /// How many one-shot sounds are playing, for the tests.
     #[cfg(test)]
     pub fn voice_count(&self) -> usize {
@@ -271,6 +268,7 @@ impl Mixer {
         self.far.mix(world, echo, scene, pace);
         self.arcing.mix(world, echo, scene);
         self.rush.mix(world, scene, pace);
+        self.skid.mix(world, echo, scene, pace);
         self.winch.mix(world, echo, scene, pace);
         self.shimmer.mix(world, echo, scene);
         self.piano.mix(world, echo, &listener, scene.piano.is_some());

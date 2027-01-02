@@ -41,6 +41,50 @@ pub fn calm(yes: bool) {
     CALM.set(yes);
 }
 
+/// From 0 to 1 without a corner at either end.
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+/// The push at the start of a slide, in m/s (game.rs), and the seconds in which the eyes have
+/// caught up with it.
+const PUSH: f32 = 2.2;
+const SPURT: f32 = 0.5;
+
+/// How far the eyes sink in a slide, below those of somebody crouching, in metres.
+const SINK: f32 = 0.09;
+
+/// A jump. `RISE` is the speed the rules give the body upwards in the step of the key, in m/s
+/// (game.rs). `HELD` is how much of it the eyes of a sprint jump leave out at first, and
+/// `GIVE` the seconds until they have caught up with the body: together the depth of the dip,
+/// `0.148 * RISE * HELD * GIVE` metres.
+const RISE: f32 = 7.7;
+const HELD: f32 = 0.7;
+const GIVE: f32 = 0.10;
+/// The chest cocks back by `COCK` radians within `GIVE`, then the head lurches forward by
+/// `LURCH` radians, fastest around `GIVE`, and eases out until `LEAP` seconds after the key.
+/// The eyes go `DRAW` metres back and then `REACH` metres ahead with it.
+const COCK: f32 = 0.021;
+const LURCH: f32 = 0.016;
+const DRAW: f32 = 0.03;
+const REACH: f32 = 0.04;
+const LEAP: f32 = 0.45;
+/// A jump from standing has this much of the dip and of the tilt of a sprint jump.
+const HINT: (f32, f32) = (0.3, 0.12);
+
+impl Poise {
+    /// The key of a jump was taken, at `speed` m/s over the ground. Out of a slide the head is
+    /// busy coming up, and a jump right after a jump (onto a step, say) lets the first one end.
+    pub fn leaps(&mut self, speed: f32) {
+        let spring = smooth(speed / 7.5) * (1. - smooth(self.sunk));
+        if self.leap < LEAP {
+            return;
+        }
+        (self.leap, self.spring) = (0., spring);
+    }
+}
+
 /// Seconds until the kick of a shot is forgotten.
 const KICK: f32 = 0.45;
 
@@ -67,7 +111,10 @@ impl Game {
             + self.nod_drop()
             + self.nod_throw()
             + self.nod_hold()
-            + self.nod_slay();
+            + self.nod_slay()
+            + self.nod_run()
+            + self.nod_slide()
+            + self.nod_leap();
         // HEAD MOVEMENT in the options.
         all.times(self.nodding * (1. - 2. * self.optic) / self.oculus.power())
     }
@@ -77,8 +124,100 @@ impl Game {
         let n = self.nod();
         let (d, r) = (self.dir(), self.right());
         let up = V(r.1 * d.2 - r.2 * d.1, r.2 * d.0 - r.0 * d.2, r.0 * d.1 - r.1 * d.0);
-        let e = self.camera() + r * n.shift.0 + up * n.shift.1 + d * n.shift.2;
+        let e = self.camera() + r * n.shift.0 + up * n.shift.1 + d * n.shift.2 + self.cushion() + self.gather();
         (e, self.yaw + n.turn, self.pitch + n.up, n.roll + self.upset())
+    }
+    /// Sprinting: the head dips with every footfall and rocks from one leg to the other, a
+    /// little later than the arms. Only up and down and a tilt, so the aim stays in the
+    /// middle. It comes with the first two steps and is gone in a slide and in the air.
+    fn nod_run(&self) -> Nod {
+        let p = &self.poise;
+        let w = smooth(p.rush) * (1. - smooth(p.slid)) * p.footing * if CALM.get() { 0.4 } else { 1. };
+        if w < 0.001 {
+            return Nod::NONE;
+        }
+        let step = self.motion.cycle * std::f32::consts::TAU;
+        Nod { roll: (step - 0.5).sin() * 0.0065 * w, shift: Y * (((step - 0.5) * 2.).cos() * 0.014 - 0.012) * w, ..Nod::NONE }
+    }
+    /// Sliding over the floor: the eyes drop below those of somebody crouching and the head
+    /// tilts to the side of the hand that skims the floor, both within a fifth of a second.
+    /// The floor is felt as a slow sway, never as a shake.
+    ///
+    /// The view itself never tips: a round of the launcher leaves along the aim of the rules,
+    /// and a view that went up by two degrees as the feet shot ahead put it 29 cm beside the
+    /// crosshair at ten metres, and three times that at thirty. For the same reason the eyes
+    /// sink no further than `SINK`: the round starts from the eye of the rules, and so passes
+    /// that far above the middle of the picture at any distance, no more than it does in the
+    /// moment of an ordinary crouch.
+    fn nod_slide(&self) -> Nod {
+        let p = &self.poise;
+        // The head has a weight of its own (`Poise.sunk`): it starts out of nothing, and a
+        // second slide right after the first finds it where it still is. Nothing here is
+        // multiplied by a clock that a new slide sets back.
+        let s = smooth(p.sunk);
+        if s < 0.001 {
+            return Nod::NONE;
+        }
+        let sway = (p.lain * 5.3).sin() * 0.006 + (p.lain * 8.9).sin() * 0.003;
+        let n = Nod { roll: (-0.072 + sway) * s, shift: Y * (-SINK * s), ..Nod::NONE };
+        n.times(if CALM.get() { 0.4 } else { 1. })
+    }
+    /// Crouching, standing up and sliding: the rules move the eyes at full speed from the very
+    /// first step, which is a blow to the neck in every picture it begins in. The picture
+    /// follows them a fortieth of a second late and so starts out of nothing: never more than
+    /// a hand's width away, and always towards where the head has just been.
+    ///
+    /// A slide also begins with a push that makes the body faster from one step to the next.
+    /// The eyes take a twentieth of a second to catch up: they stay at most four centimetres
+    /// behind, on the way the body has just come, where nothing can be in their way.
+    ///
+    /// This is no head movement that somebody could want less of, so the option does not
+    /// change it. The result is what to add to the place of the eyes, in the world.
+    fn cushion(&self) -> V {
+        if self.third || self.remote.is_some() {
+            return O;
+        }
+        let p = &self.poise;
+        // Where a scene leads the eyes, how low the body is says nothing about them.
+        let mut by = Y * ((0.62 * (self.low - p.bowed)).clamp(-0.12, 0.12) * p.plain);
+        let (t, way) = (p.skid, p.velocity.flat());
+        if t < SPURT && way.len() > 1. {
+            by = by + way.unit() * (-PUSH * t * (-t / 0.05).exp() * (1. - t / SPURT));
+        }
+        by
+    }
+    /// A jump out of a walk, a run or a sprint, as the one who jumps sees it. The rules start
+    /// the jump in the step of the key and that stays so, so the gathering comes right after
+    /// it: for a tenth of a second the eyes stay behind the body ([`Game::gather`]: the knees
+    /// give) and the view tips back a little (the chest cocks back). Then the head catches up
+    /// and lurches forward, fastest a tenth of a second after the key, and eases out in the
+    /// air. Standing there is only a hint of it.
+    ///
+    /// The tilt is small on purpose: a round of the launcher leaves along the aim of the
+    /// rules, and every hundredth of a radian here is 10 cm beside the crosshair at 10 m.
+    /// While the eyes are low the view is tipped up, so that the two nearly cancel there.
+    fn nod_leap(&self) -> Nod {
+        let (t, p) = (self.poise.leap, &self.poise);
+        if t >= LEAP {
+            return Nod::NONE;
+        }
+        let w = (HINT.1 + (1. - HINT.1) * p.spring) * if CALM.get() { 0.4 } else { 1. };
+        let back = (std::f32::consts::PI * (t / (GIVE * 1.1)).min(1.)).sin().powi(2);
+        let ahead = smooth((t - GIVE * 0.7) / GIVE) * (1. - smooth((t - GIVE * 1.7) / (LEAP - GIVE * 1.7)));
+        Nod { up: (COCK * back - LURCH * ahead) * w, shift: Z * ((REACH * ahead - DRAW * back) * w), ..Nod::NONE }
+    }
+    /// How far the eyes of the picture are below those of the rules right after a jump, in the
+    /// world. The rules start the body upwards at 7.7 m/s in one step, the hardest jolt of plain
+    /// movement. The picture leaves out most of that speed at first and has it all back a tenth
+    /// of a second later: the eyes are then where the rules have them, and on the way never
+    /// more than 8 cm below. Scaled by HEAD MOVEMENT, and gone behind the lens.
+    fn gather(&self) -> V {
+        let (t, p) = (self.poise.leap, &self.poise);
+        if t >= GIVE || self.third || self.remote.is_some() || self.menu || self.at_play() {
+            return O;
+        }
+        let k = HELD * (HINT.0 + (1. - HINT.0) * p.spring) * self.nodding.min(1.) * (1. - 2. * self.optic).max(0.);
+        Y * (-RISE * k * t * (1. - t / GIVE).powi(2))
     }
     /// The blade: the head goes along with the cut, differently for each (cuts.rs).
     fn nod_swing(&self) -> Nod {
@@ -270,6 +409,207 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A slide: the head tilts and sinks below a crouch within a fifth of a second, nothing
+    /// turns or moves by a jerk on the way in or out, and afterwards the eyes are where the
+    /// rules have them. The rules alone would start the eyes at full speed (7 m/s down, 2 m/s
+    /// ahead), the picture takes a third of that in any one step. With HEAD MOVEMENT at nothing
+    /// only that blow is still softened.
+    #[test]
+    fn a_slide_tilts_and_lowers_the_head_and_never_jerks_it() {
+        const DT: f32 = 1. / 120.;
+        const W: usize = 26;
+        const SHIFT: usize = 225;
+        const CTRL: usize = 224;
+        for (nodding, after) in [(1., &[W, CTRL][..]), (1., &[W, SHIFT]), (0., &[W, CTRL]), (0.5, &[W, SHIFT])] {
+            let mut g = Game::new();
+            g.menu = false;
+            g.guards.truncate(1);
+            g.nodding = nodding;
+            let (mut last, mut eye, mut pace) = (g.nod(), g.sight().0, O);
+            let (mut raw, mut rule, mut jolt, mut hard, mut low) = (g.eye(), O, 0f32, 0f32, 0f32);
+            for i in 0..420 {
+                let keys: &[usize] = match i {
+                    0..120 => &[W, SHIFT],
+                    120..156 => &[W, SHIFT, CTRL],
+                    156..330 => after,
+                    _ => &[],
+                };
+                let mut down = [0; 512];
+                keys.iter().for_each(|&k| down[k] = 1);
+                g.tick(DT, &down);
+                let (n, (e, ..)) = (g.nod(), g.sight());
+                assert!((n.up - last.up).abs() < 0.006 && (n.roll - last.roll).abs() < 0.006 && n.turn == 0., "{nodding} step {i}: {last:?} {n:?}");
+                assert!((e - g.camera()).len() < 0.32, "{nodding} step {i}: the eyes are {} m from the head", (e - g.camera()).len());
+                let (v, r) = ((e - eye) * (1. / DT), (g.eye() - raw) * (1. / DT));
+                if i > 100 {
+                    jolt = jolt.max((v - pace).len());
+                    hard = hard.max((r - rule).len());
+                }
+                if i == 180 {
+                    assert!(g.slide > 0.);
+                    (low, _) = (g.eye().1 - e.1, ());
+                    assert!((n.roll + 0.07 * nodding).abs() < 0.02 * nodding + 1e-6 && n.up == 0., "{nodding}: {n:?}");
+                }
+                (last, eye, pace, raw, rule) = (n, e, v, g.eye(), r);
+            }
+            assert!((low - SINK * nodding).abs() < 0.02, "{nodding}: {low} m below the eyes of the rules");
+            assert!(hard > 7. && jolt < 3.3, "{nodding}: the eyes change their speed by {jolt} m/s in one step, those of the rules by {hard}");
+            assert!(last.up.abs() + last.roll.abs() + last.shift.len() < 0.002 && (eye - g.eye()).len() < 0.002, "{nodding}: {last:?}");
+        }
+    }
+
+    /// A slide that a wall ends after a tenth of a second: the head is half way down and on
+    /// its way, and has to turn back. Its tilt may not reverse in one step: it did, and the
+    /// picture turned 43 degrees a second differently from one picture to the next.
+    #[test]
+    fn a_slide_cut_short_turns_the_head_back_without_a_jerk() {
+        const DT: f32 = 1. / 120.;
+        const W: usize = 26;
+        const SHIFT: usize = 225;
+        const CTRL: usize = 224;
+        let mut g = Game::new();
+        g.menu = false;
+        g.guards.truncate(1);
+        let (mut last, mut pace, mut jerk, mut deep) = (g.nod().roll, 0f32, 0f32, 0f32);
+        for i in 0..300 {
+            let keys: &[usize] = match i {
+                0..120 => &[W, SHIFT],
+                120..132 => &[W, SHIFT, CTRL],
+                _ => &[],
+            };
+            let mut down = [0; 512];
+            keys.iter().for_each(|&k| down[k] = 1);
+            g.tick(DT, &down);
+            if i == 131 {
+                // What a wall does to a slide.
+                g.slide = 0.;
+            }
+            let roll = g.nod().roll;
+            let v = (roll - last) / DT;
+            if i > 118 {
+                jerk = jerk.max((v - pace).abs());
+                deep = deep.max(roll.abs());
+            }
+            (last, pace) = (roll, v);
+        }
+        assert!(deep > 0.02, "the head never tilted: {deep}");
+        // It was 0.77. A slide that begins out of nothing does 0.27.
+        assert!(jerk < 0.35, "the tilt changes its speed by {jerk} radians a second in one step");
+        assert!(last.abs() < 0.002, "{last}");
+    }
+
+    /// Runs for a second with `keys`, then jumps with them. Gives back, for every step from the
+    /// key on: the game, and how much the speed of the picture's eyes changed in that step.
+    fn jumps(keys: &[usize], nodding: f32, mut see: impl FnMut(usize, &Game, f32, f32)) {
+        const DT: f32 = 1. / 120.;
+        let mut g = Game::new();
+        g.menu = false;
+        g.hushed = true;
+        g.guards.truncate(1);
+        g.guards[0].b.p = V(60., 0.3, -40.);
+        g.cams.iter_mut().for_each(|c| c.dead = true);
+        (g.yaw, g.pitch, g.nodding) = (0., 0., nodding);
+        let (mut eye, mut pace, mut raw, mut rule) = (g.sight().0, O, g.eye(), O);
+        for i in 0..240 {
+            let mut down = [0; 512];
+            keys.iter().for_each(|&k| down[k] = 1);
+            down[44] = (120..126).contains(&i) as u8;
+            g.tick(DT, &down);
+            let (e, r) = (g.sight().0, g.eye());
+            let (v, u) = ((e - eye) * (1. / DT), (r - raw) * (1. / DT));
+            if i >= 120 {
+                see(i - 120, &g, (v - pace).len(), (u - rule).len());
+            }
+            (eye, pace, raw, rule) = (e, v, r, u);
+        }
+    }
+    const W: usize = 26;
+    const SHIFT: usize = 225;
+
+    /// A jump out of a sprint: the rules start the eyes upwards at 7.7 m/s in one step. The
+    /// picture takes less than half of that in any one step, stays within 9 cm of the eyes of
+    /// the rules, tips back and then forward by about a degree and never turns by more
+    /// than a third of a degree in a step. Out of a walk it is less, standing a hint. With
+    /// HEAD MOVEMENT at nothing the jump is what it was.
+    #[test]
+    fn the_head_of_a_jump_never_moves_the_eye_by_more_than_a_small_step() {
+        for (keys, nodding, name) in [(&[W, SHIFT][..], 1., "sprint"), (&[W], 1., "walk"), (&[], 1., "standing"), (&[W, SHIFT], 0.5, "sprint, half"), (&[W, SHIFT], 0., "sprint, none")] {
+            let (mut jolt, mut hard, mut deep, mut back, mut ahead, mut turn, mut last) = (0f32, 0f32, 0f32, 0f32, 0f32, 0f32, 0f32);
+            jumps(keys, nodding, |i, g, j, h| {
+                let n = g.nod_leap().times(g.nodding);
+                if i < 40 {
+                    (jolt, hard) = (jolt.max(j), hard.max(h));
+                }
+                if i > 0 {
+                    turn = turn.max((n.up - last).abs());
+                }
+                (deep, back, ahead, last) = (deep.max(-g.gather().1), back.max(n.up), ahead.max(-n.up), n.up);
+                assert!(g.gather().0 == 0. && g.gather().2 == 0. && n.turn == 0. && n.roll == 0.);
+            });
+            println!("{name}: jolt {jolt} of {hard} m/s, {deep} m down, {back} back, {ahead} ahead, {turn} rad a step");
+            assert!(hard > 7., "{name}: {hard}");
+            assert!(deep < 0.09 && turn < 0.007 && back < 0.024 && ahead < 0.02, "{name}: {deep} {turn} {back} {ahead}");
+            match name {
+                "sprint" => assert!(jolt < 3.6 && deep > 0.05 && back > 0.008 && ahead > 0.006, "{jolt} {deep} {back} {ahead}"),
+                "walk" => assert!(jolt < 4.8 && deep > 0.03 && back > 0.004, "{jolt} {deep} {back}"),
+                "standing" => assert!(deep < 0.03 && back < 0.004 && ahead < 0.004, "{deep} {back} {ahead}"),
+                "sprint, half" => assert!(deep > 0.02 && deep < 0.05 && back < 0.012, "{deep} {back}"),
+                _ => assert!(deep == 0. && back == 0. && ahead == 0. && jolt > 7., "{deep} {back} {ahead} {jolt}"),
+            }
+        }
+    }
+
+    /// The head of a jump is over long before the feet are down again: at the landing nothing
+    /// of it is left that could pop, and the eyes are the ones of the rules.
+    #[test]
+    fn the_head_of_a_jump_is_gone_by_the_landing() {
+        for keys in [&[W, SHIFT][..], &[W], &[]] {
+            let (mut flown, mut landed) = (false, false);
+            jumps(keys, 1., |i, g, _, _| {
+                flown |= !g.b.ground;
+                if (flown && g.b.ground && !landed) || i > 55 && !landed {
+                    assert!(g.nod_leap() == Nod::NONE && g.gather() == O, "step {i}: {:?} {:?}", g.nod_leap(), g.gather());
+                }
+                if flown && g.b.ground && !landed {
+                    landed = true;
+                    assert!(i > 60, "landed after {i} steps");
+                }
+            });
+            assert!(landed);
+        }
+    }
+
+    /// Only the picture: with the head moving or held still the body and the eyes of the rules
+    /// are in the same place at every step of a jump, and so is the way a round would leave.
+    #[test]
+    fn the_head_of_a_jump_does_not_change_where_the_body_is() {
+        let mut still = Vec::new();
+        jumps(&[W, SHIFT], 0., |_, g, _, _| still.push((g.b.p, g.b.v, g.eye(), g.shot())));
+        jumps(&[W, SHIFT], 1., |i, g, _, _| assert!(still[i] == (g.b.p, g.b.v, g.eye(), g.shot()), "step {i}"));
+    }
+
+    /// A round fired at any moment of a sprint jump leaves along the aim of the rules. How far
+    /// beside the middle of the picture it is at 10 m: under 20 cm for the quarter of a second
+    /// the head cocks back and lurches. (A lasting pose, as the slide's, has to stay under 10.)
+    /// With half the tilt the leap could not be told from a plain rise in the picture.
+    #[test]
+    fn a_round_fired_in_the_head_of_a_jump_arrives_within_two_hands_of_the_crosshair() {
+        for keys in [&[W, SHIFT][..], &[W], &[]] {
+            let (mut worst, mut far) = ((0f32, 0), 0f32);
+            jumps(keys, 1., |i, g, _, _| {
+                let (at, yaw, pitch, _) = g.sight();
+                let way = V(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos());
+                let miss = (at + way * 10. - (g.eye() + g.shot() * 10.)).len();
+                far = far.max((at + way * 30. - (g.eye() + g.shot() * 30.)).len());
+                if miss > worst.0 && i < 60 {
+                    worst = (miss, i);
+                }
+            });
+            println!("furthest from the crosshair at 10 m: {} m, {} steps after the key; at 30 m {far} m", worst.0, worst.1);
+            assert!(worst.0 < 0.2, "{worst:?}");
+        }
+    }
 
     /// Whatever the hands do, the head comes back to rest and never swings far.
     #[test]

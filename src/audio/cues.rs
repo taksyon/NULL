@@ -234,6 +234,18 @@ pub fn shots(cue: Cue) -> [Option<Shot>; 2] {
             )
         }
         Cue::Slide => one(shot("slide", 0.5, 1.)),
+        // Hip and thigh come down: the floor answers low, and the body is a dull weight on
+        // it. Quieter than a landing, because nobody fell.
+        Cue::Skid(floor) => two(
+            shot(step(floor), if floor == Floor::Carpet { 0.16 } else { 0.24 }, 1.).pitch(0.8),
+            shot("thud", 0.26, 1.).pitch(1.12),
+        ),
+        // One sole across the floor, short and higher than the slide was, then it stands.
+        Cue::Foothold(floor) => two(
+            shot("slide", if floor == Floor::Carpet { 0.1 } else { 0.2 }, 1.).pitch(1.7).late(-0.04),
+            shot(step(floor), 0.13, 1.).pitch(0.92).late(0.05),
+        ),
+        Cue::Wet(loud) => one(shot("step_water", 0.035 + 0.1 * loud.clamp(0., 1.), 1.).pitch(1.22).vary(0.08)),
         Cue::Mantle => one(shot("mantle", 0.4, 1.).send(0.25)),
         // In the world. Reach follows how far each would carry in a quiet street.
         Cue::Guard(_) => one(shot("guard", 0.85, 16.).send(0.8)),

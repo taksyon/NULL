@@ -47,7 +47,10 @@ pub const WRECKS: [(Piece, V, f32); 4] = [
 const BIKES: [(Piece, f32, f32, f32); 3] = [
     (Piece::Scooter, 5.9, 11.12, 5.),
     (Piece::Moped, 5.95, 1.35, 176.),
-    (Piece::Bicycle, 6.17, 7.12, 179.),
+    // The bicycle has no stand: it leans with its handlebar and saddle against the two pillars
+    // of the repair shop (their west face is at x 7.28), 10 degrees over. It leans to its left,
+    // so it has to look south for that.
+    (Piece::Bicycle, 6.83, 7.40, 1.),
 ];
 /// Half the size of a car. They stand nearly straight, so the box is straight.
 const BODY: V = V(0.93, 0.70, 2.20);

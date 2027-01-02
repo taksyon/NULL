@@ -27,7 +27,7 @@ from actor_rig import Clip, tween, unit
 from hand_rig import FAN, cascade
 from player_poses import EYE, hold, untwist
 
-NAMES = ["rest", "low", "dash", "creep", "aside", "guard", "fire", "show", "aim", "cast", "grab", "thread",
+NAMES = ["rest", "low", "dash", "slide", "creep", "aside", "guard", "fire", "show", "aim", "cast", "grab", "thread",
          "curtain", "arc", "shake", "roll", "stretch", "rub", "glance", "dry", "choke", "wave"]
 FPS = 60
 # The hand at rest: how far it is rolled inwards, in degrees from a palm that looks up. An arm
@@ -137,6 +137,15 @@ OPEN = shape([(2, 9, 6), (5, 13, 9), (9, 16, 11), (12, 20, 14)], (6, 1, -5, -12)
 FIST = shape(cascade((64, 78), (92, 104), 0.62), 0, (44, -20, 28, 44))
 
 
+# Braced on the floor in a slide: flat, and spread as far as a hand goes.
+BRACED = shape([(-6, 8, 5), (-4, 10, 6), (-3, 12, 8), (-6, 14, 10)], (17, 4, -10, -24), (-18, 26, -6, -4))
+# Where the wrist is at a sprint and where the elbow hangs, and the same for the hand on the
+# floor in a slide, with its roll (180 is a palm that looks straight down), how far it is bent
+# back and how far to the thumb.
+DASH_AT, DASH_POLE = (0.158, -0.285, 0.440), (-0.8, -1, -0.3)
+SLIDE_AT, SLIDE_TURN = (0.345, -0.212, 0.475), (160, 30, 0)
+
+
 def bent(fingers, *more):
     """The same fingers, each bent by some degrees more: index to little finger."""
     out = fingers.copy()
@@ -167,11 +176,11 @@ def clips(arms, stand):
         arm.v[12] = share
         return arm
 
-    def hang(at=(0.195, -0.148, 0.400), roll=0.0, back=0.0, side=0.0):
+    def hang(at=(0.195, -0.148, 0.400), roll=0.0, back=0.0, side=0.0, pole=(0.7, -1, 0.0)):
         """The hand of somebody who does nothing with it: rolled inwards, so that its back and
         the thumb are on top and the palm looks at the ground. The last three are by how much
         a pose differs from that."""
-        return give(at, ROLL + roll, -14 + back, -16 + side, share=SHARE)
+        return give(at, ROLL + roll, -14 + back, -16 + side, pole, share=SHARE)
 
     # ------------------------------------------------------------------ at rest
     #
@@ -186,7 +195,14 @@ def clips(arms, stand):
         breaths.append(pose(a, bent(LOOSE, 1.0 * late, 1.6 * late, 2.0 * b, 2.4 * b)))
     out["rest"] = Clip([p.q for p in breaths], [p.root for p in breaths], 14, True)
     out["low"] = still(hang((0.27, -0.36, 0.30), -10, 8, 8), bent(LOOSE, 4, 4, 4, 4))
-    out["dash"] = still(hang((0.220, -0.236, 0.378), 0, 10, 12), bent(LOOSE, 20, 18, 16, 14))
+    # At a sprint the elbow is tucked in under the wrist, so the forearm comes up from below
+    # the picture between the bars of VITAL, FLUX and LIGHT and the row of the powers. With
+    # the elbow out to the side it lay across the bars and the word beside them.
+    out["dash"] = still(hang(DASH_AT, 0, 10, 12, DASH_POLE), bent(LOOSE, 20, 18, 16, 14))
+    # Sliding over the floor: the hand goes out to the side and down, the palm to the ground and
+    # the fingers spread, ready to catch the body or to push it up again.
+    # The back of the hand is on top, so that all five fingers are to be seen from the eyes.
+    out["slide"] = still(give(SLIDE_AT, *SLIDE_TURN), BRACED)
     out["creep"] = still(hang((0.160, -0.165, 0.360), -4, -4, 4), bent(LOOSE, 5, 5, 4, 3))
     # Out of the way while the other hand cuts, and while it blocks.
     out["aside"] = still(hang((0.245, -0.235, 0.34), -6, 8, 8), bent(LOOSE, 8, 8, 7, 6))

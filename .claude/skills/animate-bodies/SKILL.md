@@ -111,6 +111,13 @@ format. To change one you need no build:
   gesture interrupts another, `takeover` lets the old one melt away.
 - A fist: the handle lies half in the palm, the fingers wrap square to it, the thumb goes over the first two. The numbers are
   in `grips` of `tools/arm_right.py`, a test measures the gaps. `hand_view.py -- sword easy` shows it.
+- At a sprint the blade is held the other way round, back along the forearm. The blade hangs on the hand with one
+  offset, and `arms::turned(Poise.grip)` turns it inside the hand on top of that: 0 is held as always, 1 along the arm,
+  `poise::FLIP` seconds for the flip and the arm's way, 0.05 s when a cut needs it in front. Clips made with
+  `back=True` (`dash`, `skid`) expect 1, all others 0. A pose for 1 with the blade at 0 points at the middle of the
+  picture, so the arm follows the flip (`arms::carried`), never the other way round. `tools/cut_view.py` draws the
+  blade as always, whatever the clip: judge these in the game. See it: `dev/play "alone, look 0 0, wait .5,
+  W+SHIFT .1, film .0167 18, W+SHIFT .4"`.
 - Fingers are never equally bent. A hand at rest moves a little, and never in a rhythm one notices.
 - The head goes along by a few degrees (`src/headwork.rs`) and comes back to nothing. The aim
   stays where the mouse put it.

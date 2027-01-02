@@ -47,6 +47,24 @@ FINGER_CURL = (52, 80)
 THUMB = ((0.62, 0.20, 0.76), (0.80, -0.30, 0.52))
 
 
+# The other way of holding it, for a sprint: the blade leaves the fist at the little finger and
+# lies back along the outside of the forearm, its blunt back towards the arm and the edge
+# away from it. Seen from the blade held as always it has gone half way round the hand, the
+# point down past the back of the hand, and then leans on by the rest of TURNED degrees:
+# the handle lies steeper across the palm, from the root of the index finger to the heel of
+# the hand. With the wrist bent towards the little finger that lays the blade along the arm.
+# turned() in src/arms.rs does the same turn little by little, and the fingers for it are the
+# grips "back" and "flip" of arm_right.py.
+TURNED = 205.0
+
+
+def turned():
+    """The blade held the other way round, seen from the blade held as always: columns as in
+    blade_axes()."""
+    a = math.radians(TURNED)
+    return np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]) @ np.diag([-1.0, 1, -1])
+
+
 def blade_axes(blade, edge):
     """Matrix columns of the blade: flat side, tip direction, cutting edge."""
     y = unit(blade)
@@ -207,7 +225,7 @@ def gaits(clips, frame, skeleton, rest):
     sources = {
         "walk": (walk, {}, 3, 0.0), "run": (run, arms(1.05, 1.0), 6, 0.0),
         "jog": (run, {**legs(1.22, 1.12), **arms(1.25, 1.1)}, 10, -0.010),
-        "sprint": (run, {**legs(1.52, 1.30), **arms(1.65, 1.2)}, 17, -0.022),
+        "sprint": (run, {**legs(1.62, 1.34), **arms(1.85, 1.3), "Spine1": 1.5, "Spine2": 1.5}, 25, -0.034),
     }
     for name, (source, gains, forward, drop) in sources.items():
         c = bigger(source, frame, gains)
@@ -267,8 +285,10 @@ def prowl(walk, frame):
         bend(p, 44, head=-38)
         for s, x in (("L", 1), ("R", -1)):
             swing = pos[INDEX[f"{s} Hand"]][2] - 0.08
-            p.arm(s, (x * 0.27, 0.62 + 0.10 * abs(swing), 0.36 + 0.42 * swing), (x * 0.9, -0.4, -0.7))
-            hand(p, s, (0, -0.65, 0.75), (-x, 0.2, 0.2))
+            # The hands stay close over the knees and the wrists straight: an arm held out
+            # ahead with the hand hanging from it looks like begging, not like stalking.
+            p.arm(s, (x * 0.27, 0.58 + 0.10 * abs(swing), 0.27 + 0.42 * swing), (x * 0.9, -0.4, -0.7))
+            hand(p, s, (-x * 0.12, -0.38, 0.92), (-x, 0.2, 0.2))
             p.fist(s, 34, 16)
         q.append(p.q)
         root.append(p.root)
@@ -284,7 +304,9 @@ def lurk(stand, feet, breath):
     p.leg("R", (-0.17, feet["R"][1] + 0.075, -0.27), (-0.40, 0, 1))
     p.rotate("R Foot", (1, 0, 0), 34)
     bend(p, 30 + breath, 14, head=-24)
-    left(p, (0.19, 0.60, 0.40), (-0.25, -0.75, 0.6), (-0.8, 0.3, 0.3), 30, (0.9, -0.2, -0.6))
+    # The wrist lies on the knee and the fingers go down over it. Farther ahead the hand hung
+    # in the air in front of the shin.
+    left(p, (0.19, 0.63, 0.30), (-0.2, -0.85, 0.45), (-0.8, 0.3, 0.3), 30, (0.9, -0.2, -0.6))
     right(p, (-0.31, 0.52, 0.10), (0, -0.9, 0.45), (0.4, 0.4, 0.9), 36, (-0.9, -0.1, -0.8))
     return p
 
@@ -325,18 +347,88 @@ def landed(stand, feet):
     return p
 
 
-def slide(stand):
-    """Feet first along the floor, one hand trailing."""
+def slide(stand, feet):
+    """Feet first along the floor, in five pictures that src/glide.rs mixes: lying back at
+    full speed, sitting up as it slows, the drop into it, and the two ways out: up into the
+    run, and over the folded leg onto the feet, crouched. Neither is a clip with a time of
+    its own, because a slide can end whenever a wall says so."""
+    floor = feet["L"][1]
+
+    turned_ones = []
+
+    def pose(root, pitch, yaw, lead, fold, back, trail, blade, foot=-26):
+        p = stand.copy()
+        p.root = np.array(root, float)
+        p.rotate("Pelvis", (1, 0, 0), pitch)
+        p.rotate("Pelvis", (0, 1, 0), yaw)
+        p.leg("L", *lead)
+        p.leg("R", *fold)
+        p.rotate("L Foot", (1, 0, 0), foot)
+        bend(p, *back[:3], head=back[3])
+        left(p, *trail)
+        wield(p, *blade)
+        # The same once more with the blade held the other way round, as it is after a sprint:
+        # see along() for where it lies then.
+        q = p.copy()
+        along(q, blade[0], blade[3])
+        turned_ones.append(q)
+        return p
+
+    # The blade lies back along the thigh, edge out, ready to come up: never upright like a flag.
+    fast = pose((-0.02, 0.215, -0.20), -60, 18, ((0.08, 0.115, 0.645), (0.25, 1, 0.1)), ((-0.17, 0.10, 0.13), (-1, 0.42, 0.4)),
+                (12, -16, -6, 52), ((0.40, 0.085, -0.58), (0.35, -0.25, -0.9), (0.5, 0.3, 0.8), 6, (0.7, 0.5, -1)),
+                ((-0.36, 0.40, 0.02), (-0.30, -0.08, -0.95), (-0.9, -0.3, 0.2), (-1, 0.1, -0.6)))
+    slow = pose((-0.02, 0.27, -0.15), -40, 14, ((0.10, 0.125, 0.575), (0.35, 1, 0.1)), ((-0.16, 0.115, 0.20), (-1, 0.55, 0.3)),
+                (18, -14, -5, 30), ((0.41, 0.12, -0.40), (0.3, -0.4, -0.8), (0.5, 0.2, 0.9), 8, (0.7, 0.4, -1)),
+                ((-0.35, 0.50, 0.10), (-0.32, 0.10, -0.94), (-0.9, -0.3, 0.2), (-1, 0, -0.6)))
+    # Half way down: the hips fall behind the leg that shoots ahead, the hand looks for the floor.
+    drop = pose((0.0, 0.47, -0.13), -24, 10, ((0.09, 0.21, 0.61), (0.2, 1, 0.3)), ((-0.15, floor + 0.03, -0.08), (-0.6, 0.2, 1)),
+                (14, -10, -2, 4), ((0.38, 0.34, -0.24), (0.25, -0.8, -0.5), (0.7, 0.1, 0.7), 10, (0.8, 0.1, -1)),
+                ((-0.37, 0.66, 0.02), (-0.30, 0.28, -0.90), (-0.9, -0.3, 0.2), (-1, -0.2, -0.7)), -12)
+    # Up into the run: the folded leg is under the body and pushes, the hand has left the floor.
+    rise = pose((0.0, 0.56, 0.04), 12, 4, ((0.11, floor, 0.36), (0.2, 0.3, 1)), ((-0.13, floor + 0.05, -0.16), (-0.3, 0, 1)),
+                (30, 8, 0, -22), ((0.34, 0.50, -0.20), (0.1, -0.8, -0.6), (0.8, 0, 0.5), 30, (0.8, -0.2, -1)),
+                ((-0.36, 0.72, 0.16), (-0.26, -0.20, 0.94), (0.1, -0.9, -0.4), (-1, -0.2, -0.9)), 0)
+    rise.rotate("R Foot", (1, 0, 0), 30)
+    # Onto the feet, staying low: over the folded knee, the free hand on the floor for a moment.
+    roll = pose((-0.03, 0.44, -0.03), -4, -10, ((0.16, floor, 0.27), (0.32, 0.3, 1)), ((-0.17, floor + 0.07, -0.24), (-0.5, -0.1, 1)),
+                (34, 10, 0, -24), ((0.30, 0.20, 0.22), (0.1, -0.9, 0.4), (-0.8, 0.1, 0.4), 12, (0.9, 0, -0.6)),
+                ((-0.35, 0.50, 0.10), (-0.28, -0.05, -0.95), (-0.9, -0.3, 0.2), (-1, 0, -0.7)), 0)
+    roll.rotate("R Foot", (1, 0, 0), 32)
+    # Pictures 5 to 9 are the first five with the blade turned in the hand. src/hero.rs lays
+    # their right arm over the others by how far the blade is drawn and turned, so a slide
+    # with the blade put away has nothing to do with them.
+    keys = [fast, slow, drop, rise, roll] + turned_ones
+    return Clip([p.q for p in keys], [p.root for p in keys], 30, False)
+
+
+# How far the blade held the other way round stands off the forearm at its point, in degrees,
+# and to which side of the arm its edge looks in a slide: out to the right and a little up,
+# so that it shows from the right side and from behind and never cuts into the thigh.
+GAP = 12.0
+SLIDE_EDGE = (-1.0, 0.35, -0.1)
+
+
+def along(p, fist, pole, edge=SLIDE_EDGE, gap=GAP):
+    """The right fist at `fist` with the blade held the other way round: it lies back along the
+    forearm, on the side `edge` looks to. The wrist is found by trying, because where the
+    forearm points depends on where the hand sits."""
+    fist, edge, gap = np.asarray(fist, float), np.asarray(edge, float), math.radians(gap)
+    ahead = unit(fist - p.at("R UpperArm"))
+    for _ in range(7):
+        out = unit(edge - ahead * (edge @ ahead))
+        w = blade_axes(-ahead * math.cos(gap) + out * math.sin(gap), out) @ turned().T
+        wield(p, fist, w[:, 1], w[:, 2], pole)
+        ahead = unit(p.at("R Hand") - p.at("R Forearm"))
+
+
+def dash(stand):
+    """The blade arm of a sprint: the blade is held the other way round and lies back along
+    the outside of the forearm (TURNED). The arm itself is left to the recording of the run
+    for the most part, so it pumps: what counts here is how the hand sits on the forearm."""
     p = stand.copy()
-    p.root = np.array([-0.02, 0.27, -0.16])
-    p.rotate("Pelvis", (1, 0, 0), -44)
-    p.rotate("Pelvis", (0, 1, 0), 16)
-    p.leg("L", (0.10, 0.125, 0.60), (0.35, 1, 0.1))
-    p.leg("R", (-0.16, 0.115, 0.22), (-1, 0.55, 0.3))
-    p.rotate("L Foot", (1, 0, 0), -26)
-    bend(p, 16, -16, -6, head=22)
-    left(p, (0.42, 0.13, -0.42), (0.3, -0.4, -0.8), (0.5, 0.2, 0.9), 8, (0.7, 0.4, -1))
-    right(p, (-0.34, 0.60, 0.16), (0.1, 0.2, 1), (0.6, 1, 0), 40, (-1, -0.6, -0.2))
+    bend(p, 8, -10)
+    along(p, (-0.27, 1.06, 0.20), (-0.5, -0.5, -1), (-1.0, -0.3, 0.0))
     return p
 
 
@@ -547,12 +639,13 @@ def library(source, scale):
     out["lurk"] = Clip([p.q for p in still], [p.root for p in still], 10, True)
     rise, drop = airborne(stand)
     out |= {"rise": hold(rise), "drop": hold(drop), "land": hold(landed(stand, feet)),
-            "slide": hold(slide(stand)), "climb": climb(stand, feet)}
+            "slide": slide(stand, feet), "climb": climb(stand, feet)}
     base = ready[0]
     (out["armed"], out["cut_a"], out["cut_b"], out["cut_c"], out["cut_d"], out["cut_e"], out["cut_f"], out["thrust"],
      out["guard"]) = attacks(base)
     out["aim"], out["cast"], out["fire"] = powers(base)
     out["choke"], out["carry"], out["flinch"] = handling(base, feet)
+    out["dash"] = hold(dash(base))
     # Measured once. wield() makes it the same in every clip.
     p = stand.copy()
     at = (np.array([-0.2, 1.2, 0.3]), (0, 1, 0), (0, 0, 1))

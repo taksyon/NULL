@@ -54,7 +54,7 @@ Every key can be changed under CONTROLS in the pause menu. Menus and the upgrade
 | WASD, mouse | Move, look |
 | Space | Jump. Hold with W to climb. With the upgrade AIR STEP: keep holding to jump again in midair, or press twice |
 | Shift | Sprint |
-| C | Crouch, and again to stand. While sprinting: slide |
+| C | Crouch, and again to stand. While sprinting: slide; pressed again in a slide: stop it in a crouch. Held through a sprint jump with Shift and W: land in a slide |
 | Ctrl | Crouch for as long as you hold it |
 | Q, E | Lean left, right |
 | F | Use, take, carry |

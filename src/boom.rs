@@ -13,6 +13,10 @@ pub const LENGTHS: (f32, f32, f32) = (1.5, 5., 3.5);
 const ASIDE: f32 = 0.74;
 /// Closer than this the head would fill the picture, so the body is not drawn.
 const TOO_CLOSE: f32 = 0.55;
+/// How far the camera comes down in a slide, as a part of the boom's length: about as far as the
+/// body is lower then. And the height above the player's feet at which that ends, in metres.
+const SINK: f32 = 0.13;
+const LOW: f32 = 0.55;
 /// The lens needs this much air on all sides, or its corners look into the wall beside it.
 const AIR: f32 = 0.16;
 
@@ -60,6 +64,15 @@ impl Game {
         let mut arm = self.dir() * -length
             + Y * (0.16 * length)
             + self.right() * (b.side * ASIDE);
+        // In a slide the body lies on the floor, a metre below where the boom is hung. From the usual
+        // height it would lie at the very bottom of the picture, behind the row of powers. So the
+        // camera comes down with the body and goes up with it again. How far the body is down
+        // (glide.rs) never jumps, and neither does this. It stops at `LOW` above the feet, and whoever
+        // looks up in a slide has the camera near the floor already: the less the boom rises, the less
+        // it comes down.
+        let t = self.glide.down.clamp(0., 1.);
+        let sink = SINK * length * t * t * (3. - 2. * t) * (arm.1 / (0.16 * length)).clamp(0., 1.);
+        arm.1 -= sink.min((self.eye().1 + arm.1 - self.b.p.1 - LOW).max(0.));
         arm.1 = arm.1.min(lid);
         (arm.unit(), arm.len())
     }
@@ -230,6 +243,57 @@ mod tests {
                 });
                 assert!(!g.w.iter().any(inside), "looking {yaw} {pitch}: {c:?}, eyes {e}");
                 assert!((c - g.eye()).len() > 1., "looking {yaw} {pitch}: the camera is in the head");
+            }
+        }
+    }
+    #[test]
+    fn the_camera_comes_down_with_a_slide_without_a_jump_and_never_as_low_as_the_floor() {
+        let held = |keys: &[usize]| {
+            let mut all = [0; 512];
+            keys.iter().for_each(|k| all[*k] = 1);
+            all
+        };
+        for (pitch, length) in [(0., LENGTHS.2), (0., LENGTHS.0), (0., LENGTHS.1), (-0.5, LENGTHS.2), (0.35, LENGTHS.2), (0.35, LENGTHS.1)] {
+            let mut g = yard();
+            (g.b.p, g.pitch, g.boom.length) = (V(0., 0., 30.), pitch, length);
+            wait(&mut g, 1.);
+            let (mut rose, mut slid, mut lowest, mut jolt) = (Vec::new(), 0, 99f32, 0f32);
+            let mut last = g.camera() - g.eye();
+            for step in 0..420 {
+                // W and SHIFT, then CROUCH as well, then only W: into the slide, and out of it running.
+                let keys: &[usize] = match step {
+                    0..=129 => &[26, 225],
+                    130..=215 => &[26, 225, 224],
+                    _ => &[26],
+                };
+                g.tick(1. / 120., &held(keys));
+                let c = g.camera();
+                let arm = c - g.eye();
+                // Against the eyes, so that the run itself does not count: they are what the picture hangs on.
+                jolt = jolt.max((arm - last).len());
+                last = arm;
+                lowest = lowest.min(c.1 - g.b.p.1);
+                if g.slide > 0. {
+                    slid += 1;
+                    rose.push(arm.1);
+                }
+            }
+            assert!(slid > 40, "looking {pitch}: no slide");
+            // The longest boom comes down 0.65 m in a quarter of a second: 0.034 m a step at its fastest.
+            assert!(jolt < 0.045, "looking {pitch} from {length} m: the camera jumps by {jolt} m in one step");
+            // The floor of the yard is at the feet. The lens needs its air above it.
+            assert!(lowest > AIR - 0.02, "looking {pitch} from {length} m: the camera is {lowest} m above the floor");
+            if pitch == 0. {
+                assert!(lowest > LOW - 0.02, "from {length} m: {lowest} m above the floor");
+                // It did come down: in the middle of the slide the boom hangs lower than at a run.
+                let (before, deep) = (0.16 * length, rose.iter().fold(9f32, |a, b| a.min(*b)));
+                assert!(deep < before - 0.1 * length, "from {length} m: {deep} against {before}");
+            }
+            // And half a second after the slide everything is where it was.
+            wait(&mut g, 0.6);
+            let arm = g.camera() - g.eye();
+            if pitch == 0. {
+                assert!((arm.1 - 0.16 * length).abs() < 0.02, "from {length} m: {arm:?}");
             }
         }
     }

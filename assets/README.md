@@ -43,6 +43,10 @@ New or changed effects are brought to a fixed loudness, listed under `BALANCE`. 
 
 To add a recording, put it in `source/sounds/<pack>/` and give it an entry in `sounds.json` with its page, author, licence, size and SHA-256. Use CC0 only. Recordings that are not in `source/` yet can wait in another folder of the same layout: name it in `NULL_NEW_SOURCES`. The fetcher refuses download addresses it doesn't know.
 
+## Music
+
+The music is four recordings, one for each level of danger: `source/music/calm.mp3`, `noticed.mp3`, `searching.mp3` and `combat.mp3`, which are not in git. `tools/pack_music.py` cuts each so that it can go round for ever and writes `sfx/music.bin`, built into the program like the sound bank. Its header says what is in each piece, which bars are kept and how the joins are made. `src/audio/score.rs` plays all four from one clock and blends them as the danger changes. The three pieces of danger must share a tempo and bar lines (96 beats a minute, bars on whole multiples of 2.5 s): the program refuses a file in which they do not. `NULL_DEMO=score.wav dev/test -v demo_score` writes the music alone, through every level of danger and across every join.
+
 To exercise the mixer and SDL without a display, run the development executable with `--sound-check`.
 
 ## Other files in `packed/`

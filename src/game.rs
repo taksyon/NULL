@@ -146,6 +146,10 @@ impl Game {
             ran: false,
             low: 0.,
             slide: 0.,
+            regain: 0.,
+            owed: V(0., 0., 0.),
+            wake: Vec::new(),
+            glide: glide::Glide::default(),
             foothold: Default::default(),
             lean: 0.,
             duck: 0.,
@@ -157,6 +161,9 @@ impl Game {
             jumping: false,
             stale: false,
             leapt: false,
+            dashed: false,
+            knelt: false,
+            dug: 0.,
             stepped: false,
             tread: 0.,
             hp: 100.,
@@ -405,6 +412,12 @@ impl Game {
         } else {
             self.walk(dt, keys, &w);
         }
+        // The body from outside follows the slide here and not in `walk`: whoever flies, or gets
+        // past walking any other way, still has to come up out of a slide (glide.rs).
+        self.glide.follow(self.slide > 0., self.slide_comes(keys, &w), self.crouch, dt);
+        // The same for the legs that find their run again, and for the mist left behind.
+        self.regain = (self.regain - dt).max(0.);
+        self.wake_drifts(dt);
         self.swing(dt);
         self.look_closer(dt, keys);
         self.arcing(dt, keys, &w);
@@ -508,7 +521,10 @@ impl Game {
         self.low += (((self.crouch || self.slide > 0.) as u8 as f32).max(kneels).max(self.kneel()).max(folds) - self.low)
             * (dt * if kneels.max(folds) > self.low { 28. } else { 14. }).min(1.);
 
-        let mut pace: f32 = if self.crouch {
+        // A sprint jump keeps the speed of the sprint with the knees drawn up, for as long as
+        // SPRINT is held: it is on its way into a slide (skid.rs), not into a crouch.
+        let tucked = self.dashed && !self.b.ground && sprint;
+        let mut pace: f32 = if self.crouch && !tucked {
             2.3
         } else if self.block {
             3.
@@ -541,28 +557,67 @@ impl Game {
             * pace;
 
         // Crouching at a sprint becomes a slide: keep the speed, lose control.
+        // The speed that counts is the one the legs would have by now without their soft start
+        // after a slide (`owed`, skid.rs): so slides chain as early as they always did, and
+        // the next one begins as fast.
         let speed = self.b.v.flat().len();
-        if low && !was && self.b.ground && speed > 6.2 && self.slide <= 0. {
-            self.slide = 0.75;
-            self.b.v = self.b.v + self.b.v.flat().unit() * 2.2;
-            self.sounds.push(Cue::Slide);
+        let fast = self.slide_speed();
+        // Coming down from a sprint jump with CROUCH, SPRINT and forward all held is a slide as
+        // well, a little less of one. The landing decides, so a CROUCH pressed in the very step
+        // of it is the same slide and no full one.
+        let lands = self.b.ground && self.lands_sliding(low && sprint && forward);
+        // CROUCH pressed anew in a slide ends it: the player wants to be crouched now, not at
+        // the end of the ride. (The key that stays, SNEAK, does the same where it is read.)
+        // The key itself counts, not the crouch: a slide begun with the key that stays is
+        // crouched already.
+        let pressed = key(224) || key(6);
+        let settles = pressed && !self.knelt && self.slide > 0.;
+        self.knelt = pressed;
+        self.dug = (self.dug - dt).max(0.);
+        if settles {
+            self.dig_in();
+        }
+        if (low && !was || lands) && !settles && self.b.ground && fast.len() > skid::FAST && self.slide <= 0. {
+            let part = if lands { skid::LANDING } else { 1. };
+            (self.regain, self.owed) = (0., V(0., 0., 0.));
+            self.slide = skid::LASTS * part;
+            // A slide right after one that was ended by the key has no push of its own.
+            let push = if self.dug > 0. { 0. } else { skid::PUSH };
+            let begun = fast + fast.unit() * push;
+            self.b.v = Y * self.b.v.1 + begun * part;
+            self.skid_begins();
             self.noise.push((self.b.p, 5.));
         }
+        // Back on the ground the jump is over, whatever became of it.
+        self.dashed &= !self.b.ground;
         if self.slide > 0. {
             self.slide -= dt;
             self.b.v = self.b.v - self.b.v.flat() * (dt * 0.9);
-            if speed < 2.6 || !self.b.ground && self.slide < 0.4 {
+            if speed < skid::SLOWEST || !self.b.ground && self.slide < 0.4 {
                 self.slide = 0.;
+            }
+            // Spray, dust and the boot that ends it: nothing of that is a rule (skid.rs).
+            self.skid(dt);
+            if self.slide <= 0. {
+                self.skid_ends();
             }
             // Out of the slide: on the run again with SPRINT held, else crouched.
             if self.slide <= 0. && run {
                 self.sneak = false;
             }
+            // The soft start belongs to a slide that ran out at speed. One that a wall
+            // stopped leaves somebody standing, who starts to run as from any standstill.
+            if skid::SOFT_START && self.slide <= 0. && self.b.ground && speed >= skid::SLOWEST {
+                self.regain = skid::REGAIN;
+            }
         } else {
             // Approach the wanted velocity quickly on the ground, gently in air.
             // A leap at somebody steers itself (pounce.rs).
-            self.b.v = self.b.v
-                + (wish - self.b.v.flat()) * (dt * if self.pounce.is_some() { 0. } else if let Some(k) = self.grapple.drift() { k } else if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
+            let k = (dt * if self.pounce.is_some() { 0. } else if let Some(k) = self.grapple.drift() { k } else if self.b.ground { 24. } else if self.climber.pause > 0. { 1.5 } else { 7. }).min(1.);
+            let push = (wish - self.b.v.flat()) * k;
+            let soft = self.found_legs(push, wish, dt);
+            self.owed = self.owes(push, soft, k);
+            self.b.v = self.b.v + soft;
         }
 
         // Forgive a jump pressed slightly before landing (buffer) or slightly
@@ -581,10 +636,15 @@ impl Game {
                 (self.sneak, self.crouch) = (false, false);
             }
             self.leapt = jump;
+            // A sprint jump: fast enough for a slide, with SPRINT and forward held. Out of a
+            // slide it is one too, and from a crouched walk never.
+            self.dashed = sprint && forward && speed > skid::FAST && self.carry.is_none();
             // One press, one jump. Just past an edge it would count for both.
             fresh = false;
             self.jump_grace = 0.;
             self.jump_buffer = 0.;
+            // Only the picture: the head gathers and lurches (headwork.rs `nod_leap`).
+            self.poise.leaps(speed);
             self.slide = 0.;
             self.b.v.1 = 7.7;
         } else {
@@ -642,11 +702,13 @@ impl Game {
         if hung || self.holding() {
             // Pushing off from a pipe or a rope is a jump of its own, and the hands
             // gave the second one back.
-            (self.leapt, self.stepped) = (false, false);
+            (self.leapt, self.stepped, self.dashed) = (false, false, false);
         } else {
             self.air_step(f, wish, (jump, fresh && !self.b.ground), w);
         }
         self.grappling(dt, f, wish, (fresh, low && !was), w);
+        // On a line it is no jump any more.
+        self.dashed &= !self.grapple.pulls();
         self.lurk(dt, wish);
         self.dive(dt);
         self.ride(dt);
@@ -833,6 +895,7 @@ impl Game {
         if wet {
             self.sounds.push(Cue::Splash(self.b.p));
         }
+        self.kick_up(sprint);
         let radius = self.crunch(radius, sprint);
         self.noise.push((self.b.p, radius));
     }
@@ -905,6 +968,11 @@ impl Game {
             20 => self.cycle(1),
             30..=34 => self.power((k - 30) as usize),
             44 => self.jump_buffer = 0.1,
+            // In a slide the key asks for the crouch at once instead of taking it back.
+            keys::SNEAK if self.slide > 0. => {
+                self.sneak = true;
+                self.dig_in();
+            }
             keys::SNEAK => self.sneak = !self.sneak,
             25 => self.third = !self.third,
             5 => self.swap_shoulder(),
@@ -941,5 +1009,55 @@ impl Game {
         self.poise.drum = (self.poise.drum + by as f32).clamp(-3., 3.);
         self.poise.dial = (self.poise.dial + by as f32).clamp(-3., 3.);
         self.sounds.push(Cue::Flick);
+    }
+}
+
+#[cfg(test)]
+mod landing {
+    use super::*;
+
+    /// What guards could hear of a sprint jump, step by step from the moment the boots come
+    /// down: each noise with its reach in metres. `air` is held in the air, `after` from
+    /// the landing on. Only `walk` runs here, because a whole step hands the noises to the
+    /// guards and forgets them.
+    fn noises(air: &[usize], after: &[usize]) -> Vec<Vec<f32>> {
+        let mut g = Game::new();
+        (g.menu, g.hushed, g.yaw, g.pitch) = (false, true, 0., 0.);
+        let w = g.scene();
+        let walk = |g: &mut Game, keys: &[usize]| {
+            let mut all = [0; 512];
+            keys.iter().for_each(|&k| all[k] = 1);
+            g.walk(1. / 120., &all, &w);
+            std::mem::take(&mut g.noise).iter().map(|n| n.1).collect::<Vec<f32>>()
+        };
+        for _ in 0..120 {
+            walk(&mut g, &[26, 225]);
+        }
+        for _ in 0..12 {
+            walk(&mut g, &[26, 225, 44]);
+        }
+        assert!(!g.b.ground && g.dashed);
+        let mut heard = vec![];
+        for _ in 0..200 {
+            let down = g.b.ground || !heard.is_empty();
+            let noise = walk(&mut g, if down { after } else { air });
+            if g.b.ground || down {
+                heard.push(noise);
+            }
+        }
+        heard.truncate(3);
+        heard
+    }
+
+    #[test]
+    fn guards_hear_a_landing_slide_as_the_landing_it_is_and_the_slide_it_is_and_nothing_else() {
+        let plain = noises(&[26, 225], &[26, 225]);
+        let slide = noises(&[26, 225, 224], &[26, 225, 224]);
+        // The landing: one noise, as far as that of any sprint jump.
+        assert!(plain[0].len() == 1 && plain[0][0] > 2. && plain[0][0] < 5., "{plain:?}");
+        assert_eq!(slide[0], plain[0]);
+        // One step later the slide: five metres, as from the ground.
+        assert_eq!(slide[1], vec![5.], "{slide:?}");
+        assert!(slide[2].is_empty() && plain[1].is_empty(), "{slide:?} {plain:?}");
     }
 }

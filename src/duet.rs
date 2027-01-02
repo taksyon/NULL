@@ -20,6 +20,23 @@ fn run(s: &mut Scenery, keys: &[usize], seconds: f32) {
     s.hold(keys, seconds);
 }
 
+/// Sprint, then CROUCH for as long as somebody would hold it, then `after`.
+pub(super) fn slide(s: &mut Scenery, after: &[usize]) {
+    run(s, &[W, SHIFT], 1.0);
+    s.down = vec![W, SHIFT, CTRL];
+    s.then = if after.contains(&SHIFT) { vec![(0.3, |s| s.down = vec![W, SHIFT])] } else { vec![(0.3, |s| s.down = vec![W, CTRL])] };
+}
+
+/// Sprint, jump, CROUCH in the air: the film begins a tenth of a second before the boots
+/// come down and go straight into a slide. Then `after`.
+pub(super) fn land_slide(s: &mut Scenery, after: &[usize]) {
+    run(s, &[W, SHIFT], 1.0);
+    s.hold(&[W, SHIFT, SPACE], 0.1);
+    s.hold(&[W, SHIFT, CTRL], 0.48);
+    s.down = vec![W, SHIFT, CTRL];
+    s.then = if after.contains(&SHIFT) { vec![(0.45, |s| s.down = vec![W, SHIFT])] } else { vec![(0.45, |s| s.down = vec![W, CTRL])] };
+}
+
 pub(super) fn shots() -> Vec<Shot> {
     let shot = |name, play| Shot { name, camera: None, fov: 74., play };
     vec![
@@ -27,6 +44,21 @@ pub(super) fn shots() -> Vec<Shot> {
         shot("both-walk", |s| run(s, &[W], 0.8)),
         shot("both-sprint", |s| run(s, &[W, SHIFT], 0.8)),
         shot("both-sneak", |s| run(s, &[W, CTRL], 1.2)),
+        // A slide out of a sprint, from the key on: `dev/film both-slide 0.0667 16`. The first ends
+        // crouched, the second runs on, the third has HEAD MOVEMENT at nothing, and the last
+        // cuts in the middle of it.
+        shot("both-slide", |s| slide(s, &[W, CTRL])),
+        shot("both-slide-run", |s| slide(s, &[W, SHIFT])),
+        // The same out of the landing of a sprint jump: `dev/film both-land-slide 0.05 16`.
+        shot("both-land-slide", |s| land_slide(s, &[W, SHIFT])),
+        shot("both-slide-calm", |s| {
+            s.g.nodding = 0.;
+            slide(s, &[W, CTRL])
+        }),
+        shot("both-slide-cut", |s| {
+            slide(s, &[W, CTRL]);
+            s.then.push((0.35, CUT))
+        }),
         // From standing into a sprint and back.
         shot("both-start", |s| {
             run(s, &[], 0.6);

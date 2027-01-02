@@ -31,7 +31,7 @@ import numpy as np
 from actor_poses import hand
 from actor_rig import INDEX, Clip, between, tween, turn, unit
 from hand_rig import PALM as PALM_WAY, Grip, cascade
-from player_poses import EYE, blade_axes, blade_in_hand, hold, untwist
+from player_poses import EYE, TURNED, blade_axes, blade_in_hand, hold, turned, untwist
 
 # How the handle lies in the hand: diagonally, from the root of the index finger to the
 # heel. SLANT is the tangent of that angle. With a straight wrist the blade then stands at
@@ -46,8 +46,8 @@ HANDLE = (0.0088, 0.0118)
 # The neck of a bottle, and a can (src/pickups.rs). They are held straighter.
 BOTTLE, CAN = 0.0185, 0.0332
 
-NAMES = ["rest", "ripple", "roll", "creep", "ready", "low", "dash", "cut_a", "cut_b", "cut_c", "cut_d", "cut_e", "cut_f", "thrust", "guard",
-         "choke", "bottle", "can", "wave"]
+NAMES = ["rest", "ripple", "roll", "creep", "ready", "low", "dash", "slide", "cut_a", "cut_b", "cut_c", "cut_d", "cut_e", "cut_f", "thrust", "guard",
+         "choke", "bottle", "can", "wave", "turned", "loose", "skid"]
 
 # Frames per second of the cuts. The blade covers 50 degrees in a sixtieth of a second, and the
 # smear behind it (streak.rs) shows every corner of its way.
@@ -61,18 +61,23 @@ def shapes(arms):
     are thicker than the handle and therefore farther from the palm: src/arm_right.rs
     has these distances, too."""
     out = {"sword": arms.bar(HANDLE, SLANT, *PALM), "bottle": arms.bar(BOTTLE, SLANT, PALM[0]),
-           "can": arms.bar(CAN, SLANT, PALM[0])}
+           "can": arms.bar(CAN, SLANT, PALM[0]), "back": arms.bar(HANDLE, slant_back(), *PALM)}
     print("  farther out than the handle: " + ", ".join(
         f"{n} {(s.at @ PALM_WAY - PALM[1]) * 1000:.1f} mm" for n, s in out.items()))
     return out
 
 
-def fist(arms, fingers, thumb):
+def slant_back():
+    """How steeply the handle crosses the palm when the blade is held the other way round."""
+    return math.tan(math.atan(SLANT) + math.radians(TURNED - 180))
+
+
+def fist(arms, fingers, thumb, slant=SLANT):
     """A fist around the handle. For each finger, from the index to the little one: how far
     knuckle, middle and last joint are bent, and how much of the way (in percent) it turns
     from square to the hand to square to the handle. That much makes them lie side by side
     without a gap, in a slanting row."""
-    axis = shapes_axis(arms)
+    axis = arms.bar(HANDLE, slant, *PALM).axis
     out = arms.thumb(*thumb)
     for f, (*angles, square) in enumerate(fingers, 1):
         own, t = arms.straight[f][0], square / 100
@@ -99,10 +104,18 @@ def grips(arms):
     # Every finger lifted off the handle, to be used one at a time and in part.
     out["open"] = fist(arms, [(24, 62, 32, 40), (44, 68, 36, 46), (50, 66, 36, 66), (40, 72, 38, 76)], (22, 18, -6, 38))
     out["fist"] = arms.fingers(cascade((70, 78), (96, 100), 0.62), 0, (46, -20, 26, 44))
+    # The blade the other way round: the handle lies steeper across the palm. The two small
+    # fingers turn less far towards it, or they would lie on top of each other, and the thumb
+    # reaches less far over, because the index finger sits higher on it.
+    out["back"] = fist(arms, [(44, 92, 62, 39), (67, 96, 66, 46), (69, 96, 68, 56), (64, 104, 82, 66)], (35, -8, -6, 49), slant_back())
+    # While the handle turns in the hand: thumb, index and middle finger stand off and make
+    # room, the two small fingers stay around it as the pivot, only a little looser.
+    wide = fist(arms, [(28, 54, 30, 40), (40, 60, 32, 46), (62, 84, 56, 68), (60, 96, 74, 82)], (14, 16, -4, 20))
+    out["flip"] = wide
     return out
 
 
-def wield(p, grip, blade, elbow, twist=0.0, shoulder=None, fingers=None, edge=None):
+def wield(p, grip, blade, elbow, twist=0.0, shoulder=None, fingers=None, edge=None, back=False):
     """Put the right fist around the handle at `grip`, with the tip along `blade`.
 
     `elbow` is the way from the arm to the elbow. The hand turns around the handle so that
@@ -115,6 +128,11 @@ def wield(p, grip, blade, elbow, twist=0.0, shoulder=None, fingers=None, edge=No
 
     The hand always sits the same way on the handle. The game can therefore attach the
     blade to that hand with one fixed offset.
+
+    `back` holds the blade the other way round, along the forearm (TURNED). Then `grip` is
+    still the middle of the fist, `blade` is where the edge looks, which is also the side of
+    the arm the blade lies on, and `twist` is by how many degrees the blade stands away from
+    the arm. Nothing else is left to say: the point is at the elbow.
     """
     grip, blade = np.asarray(grip, float), unit(blade)
     if shoulder is not None:
@@ -123,8 +141,13 @@ def wield(p, grip, blade, elbow, twist=0.0, shoulder=None, fingers=None, edge=No
     ahead = unit(grip - p.at("R UpperArm"))
     for _ in range(7):
         # The edge looks where the forearm points.
-        way = turn(blade, twist) @ (ahead - blade * (ahead @ blade)) if edge is None else edge
-        w = blade_axes(blade, way)
+        if back:
+            out = unit(blade - ahead * (blade @ ahead))
+            lies = -ahead * math.cos(math.radians(twist)) + out * math.sin(math.radians(twist))
+            w = blade_axes(lies, out) @ turned().T
+        else:
+            way = turn(blade, twist) @ (ahead - blade * (ahead @ blade)) if edge is None else edge
+            w = blade_axes(blade, way)
         along, thumb = w @ unit([0, SLANT, 1]), w @ unit([0, 1, -SLANT])
         palm = np.cross(thumb, along)
         p.arm("R", grip - along * PALM[0] - palm * PALM[1], elbow)
@@ -193,6 +216,15 @@ def flick(grip, blade, edge, strength, most=44.0):
     return turn(blade, math.degrees(min(here - off, here + off, key=abs))) @ edge
 
 
+def narrow(grip, blade, show):
+    """Where the edge looks if the eye is to see the blade from its back, as a line: the edge
+    away from the eye and to the outside, the flat turned towards the eye by only `show`
+    degrees, which is enough for a glint along it."""
+    blade = unit(blade)
+    ray = unit(grip - EYE + blade * 0.35)
+    return turn(blade, show) @ unit(ray - blade * (ray @ blade))
+
+
 # How far the fist used to be turned around the handle when the ends of the cuts were drawn.
 DRAWN = 38
 
@@ -204,7 +236,7 @@ def homeward(keys):
     return [(*k[:4], k[4] + (REST[3] - DRAWN) * share(k[0]) * (k[1:] != REST), k[5]) for k in keys]
 
 
-def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None, quick=None):
+def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None, quick=None, slim=None, back=False):
     """A movement of the blade as one flowing line.
 
     Every key is (seconds, grip, blade, elbow, twist, shoulder), see wield(). In between
@@ -212,7 +244,9 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None,
     So the fist, the wrist and the tip each have their own path, and the arm follows.
     While the blade is speeding up the elbow is a little ahead of the fist, and the fist
     ahead of the tip, like a whip. `edges` are optional: (seconds, where the edge looks).
-    `quick` are the seconds between which the fist rolls over with a flick().
+    `quick` are the seconds between which the fist rolls over with a flick(). `slim` keeps the
+    blade a line for the eye all the way, see narrow(): (degrees of the flat that show, 1 or -1
+    for the side the edge is on).
     """
     times = [k[0] for k in keys]
     line = [glide(times, [k[i] for k in keys]) for i in range(1, 6)]
@@ -224,12 +258,13 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None,
         t = i / fps
         whip = 0 if loop else math.sin(math.pi * np.clip((t - 0.012) / 0.07, 0, 1)) ** 2
         grip, blade, elbow, twist, shoulder = (f(t + whip * a) for f, a in zip(line, ahead))
-        moments.append((EYE + grip, unit(blade), elbow, float(twist[0]), shoulder, fingers, look(t)))
+        edge = look(t) if slim is None else narrow(EYE + grip, blade, slim[0]) * slim[1]
+        moments.append((EYE + grip, unit(blade), elbow, float(twist[0]), shoulder, fingers, edge, back))
     out = []
     for soft in (False, True):
         out = [stand.copy() for _ in moments]
         found = [wield(p, *m) for p, m in zip(out, moments)]
-        if soft:
+        if soft or back:
             break
         # Where the blade passes the line of the forearm, the fist rolls over. Without this
         # it would do so between two pictures.
@@ -241,7 +276,7 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None,
         if quick:
             strength = glide((0, quick[0], quick[0] + 0.05, quick[1] - 0.05, quick[1], duration), (0, 0, 1, 1, 0, 0))
             rolled = [flick(m[0], m[1], e, float(strength(i / fps)[0])) for i, (m, e) in enumerate(zip(moments, rolled))]
-        moments = [(*m[:6], e) for m, e in zip(moments, rolled)]
+        moments = [(*m[:6], e, back) for m, e in zip(moments, rolled)]
     return Clip([p.q for p in out], [p.root for p in out], fps, loop)
 
 
@@ -252,8 +287,10 @@ def stroke(stand, keys, fingers, duration=CUT, fps=FINE, loop=False, edges=None,
 # Low at the right edge, the forearm coming out of the corner. The blade stands up,
 # leaning ahead and to the middle.
 REST = ((-0.250, -0.190, 0.425), (0.31, 0.80, 0.50), (-0.80, -1, -0.10), 22, (-0.02, 0, 0))
-# Sneaking: lower and closer to the body, the blade almost lies down.
-CREEP = ((-0.225, -0.198, 0.390), (0.66, 0.50, 0.56), (-0.80, -1, -0.10), -6, (-0.02, -0.02, 0))
+# Sneaking: lower and closer to the body, the blade points ahead and a little up, so that it
+# stays in the lower right of the picture and its point well beside the crosshair. Further from
+# REST than this and the point moves too fast for a test when the crouch begins.
+CREEP = ((-0.232, -0.210, 0.387), (0.08, 0.22, 0.97), (-0.80, -1, -0.10), 30, (-0.02, -0.02, 0))
 # In a fight it comes up, with the point towards the enemy.
 READY = ((-0.215, -0.150, 0.440), (0.32, 0.68, 0.66), (-0.90, -1, -0.10), 24, (-0.02, 0, 0.02))
 # Out of the way.
@@ -354,14 +391,36 @@ THRUST = [(0.000, *REST),
           (0.360, (-0.252, -0.188, 0.422), (0.30, 0.79, 0.52), (-0.85, -1, -0.1), 0, (-0.02, 0, 0)),
           (0.450, *REST), (CUT, *REST)]
 
-# Sprinting: the arm pumps with the steps, one time for two of them. The fist draws an
-# egg: forward and up to the middle, back low along the ribs. The tip nods after it.
-PUMP = [(0.00, (-0.215, -0.165, 0.455), (0.34, 0.62, 0.70), (-0.7, -1, -0.10), 20, (0, 0, 0.03)),
-        (0.12, (-0.215, -0.160, 0.450), (0.36, 0.70, 0.62), (-0.7, -1, -0.10), 20, (0, 0, 0.03)),
-        (0.35, (-0.262, -0.205, 0.365), (0.34, 0.84, 0.42), (-0.8, -1, -0.15), 22, (-0.01, 0, -0.01)),
-        (0.52, (-0.285, -0.232, 0.310), (0.30, 0.83, 0.47), (-0.8, -1, -0.20), 24, (-0.02, 0, -0.04)),
-        (0.66, (-0.282, -0.226, 0.318), (0.27, 0.76, 0.59), (-0.8, -1, -0.20), 24, (-0.02, 0, -0.04)),
-        (0.84, (-0.240, -0.186, 0.405), (0.29, 0.64, 0.71), (-0.8, -1, -0.15), 21, (-0.01, 0, 0))]
+# Sprinting: the blade is held the other way round and lies back along the outside of the
+# forearm, so nothing stands in front of the face and the arm is free to drive the run. It
+# pumps as the left one does, one time for two steps and the other way round: the fist comes
+# up into the lower right of the picture on one step and goes back low along the ribs on the
+# other, and the steel is a line along the arm behind it. Every key is (part of the round,
+# fist, where the edge looks, elbow, degrees between blade and arm, shoulder), see wield().
+PUMP = [(0.00, (-0.165, -0.095, 0.500), (-0.6, 1, 0), (-1, -0.55, -0.05), 8, (0, 0, 0.04)),
+        (0.12, (-0.168, -0.093, 0.495), (-0.6, 1, 0), (-1, -0.55, -0.05), 8, (0, 0, 0.04)),
+        (0.35, (-0.215, -0.140, 0.420), (-0.6, 1, 0), (-1, -0.58, -0.12), 8, (-0.01, 0, 0)),
+        (0.52, (-0.245, -0.172, 0.365), (-0.6, 1, 0), (-1, -0.60, -0.20), 8, (-0.02, 0, -0.03)),
+        (0.66, (-0.242, -0.168, 0.372), (-0.6, 1, 0), (-1, -0.60, -0.20), 8, (-0.02, 0, -0.03)),
+        (0.84, (-0.195, -0.120, 0.452), (-0.6, 1, 0), (-1, -0.58, -0.12), 8, (-0.01, 0, 0.01))]
+
+# Sliding over the floor: the blade lies ready across the lower part of the picture, the edge
+# ahead, and whoever is in the way meets it first. The floor shakes it a little, never the
+# same way twice in a row.
+SKID = [(0.00, (-0.235, -0.212, 0.410), (0.74, -0.03, 0.67), (-1, -0.6, 0.1), -6, (0, 0, 0.03)),
+        (0.22, (-0.238, -0.218, 0.406), (0.75, -0.06, 0.66), (-1, -0.6, 0.1), -7, (0, 0, 0.03)),
+        (0.47, (-0.232, -0.210, 0.412), (0.73, -0.01, 0.68), (-1, -0.6, 0.1), -5, (0, 0, 0.03)),
+        (0.74, (-0.237, -0.216, 0.408), (0.75, -0.04, 0.66), (-1, -0.6, 0.1), -7, (0, 0, 0.03))]
+
+# The same slide out of a sprint, where the blade lies along the forearm and stays there: the
+# forearm is held low on the right as a bar, the edge ahead. The fist stands just right of the
+# row of powers and covers none of them, at every field of view; the forearm and the blade
+# run on under the ammunition line, which may be touched. Further right or lower and the fist
+# leaves the picture, further left and it is in the powers. Keys as in PUMP.
+BAR = [(0.00, (-0.162, -0.172, 0.435), (0, 0.8, 0.6), (-1, -0.36, 0.02), 8, (0, 0, 0.04)),
+       (0.22, (-0.165, -0.178, 0.431), (0, 0.8, 0.6), (-1, -0.36, 0.02), 8, (0, 0, 0.04)),
+       (0.47, (-0.159, -0.170, 0.437), (0, 0.8, 0.6), (-1, -0.36, 0.02), 8, (0, 0, 0.04)),
+       (0.74, (-0.164, -0.176, 0.433), (0, 0.8, 0.6), (-1, -0.36, 0.02), 8, (0, 0, 0.04))]
 
 # Once in a while, at ease: the wrist rolls once and the tip draws a circle.
 ROLL = [(0.00, *REST),
@@ -431,12 +490,18 @@ def clips(arms, stand, only=None):
     cut = lambda name, keys, edges=None, quick=None: (
         stroke(stand, homeward(keys), tight, edges=edges, quick=quick) if only is None or name in only else None)
     pump = [*PUMP, (1.0, *PUMP[0][1:])]
+    skid = [*SKID, (1.0, *SKID[0][1:])]
+    bar = [*BAR, (1.0, *BAR[0][1:])]
     out = {"rest": hold(rest), "ripple": ripple(rest, easy, held["open"]),
            "roll": stroke(stand, ROLL, easy, ROLL[-1][0], 30), "creep": hold(pose(*CREEP, easy)), "ready": hold(pose(*READY)), "low": hold(pose(*LOW, easy)),
-           "dash": stroke(stand, pump, tight, 1.0, 24, True), "cut_a": cut("cut_a", CUT_A), "cut_b": cut("cut_b", CUT_B), "cut_c": cut("cut_c", CUT_C),
+           "dash": stroke(stand, pump, held["back"], 1.0, 24, True, back=True), "slide": stroke(stand, skid, tight, 1.0, 24, True), "cut_a": cut("cut_a", CUT_A), "cut_b": cut("cut_b", CUT_B), "cut_c": cut("cut_c", CUT_C),
            "cut_d": cut("cut_d", CUT_D), "cut_e": cut("cut_e", CUT_E), "cut_f": cut("cut_f", CUT_F), "thrust": cut("thrust", THRUST, left), "guard": hold(pose(*GUARD)), "choke": hold(choke),
            "bottle": hold(bottle), "can": hold(can),
-           "wave": wave(arms, pose((-0.135, -0.100, 0.330), (0.10, 0.80, 0.50), (-0.5, -1, 0), 0, (0, 0, 0)), tight)}
+           "wave": wave(arms, pose((-0.135, -0.100, 0.330), (0.10, 0.80, 0.50), (-0.5, -1, 0), 0, (0, 0, 0)), tight),
+           # Only the fingers of these two count: the fist around the blade held the other way
+           # round, and the hand while the handle turns in it.
+           "turned": hold(pose(*REST, held["back"])), "loose": hold(pose(*REST, held["flip"])),
+           "skid": stroke(stand, bar, held["back"], 1.0, 24, True, back=True)}
     assert list(out) == NAMES
     # Measured once. wield() makes it the same in every clip.
     p = stand.copy()

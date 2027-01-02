@@ -156,6 +156,30 @@ mod honest;
 #[path = "doubts.rs"]
 mod doubts;
 #[cfg(test)]
+#[path = "doubts16.rs"]
+mod doubts16;
+#[cfg(test)]
+#[path = "landslide.rs"]
+mod landslide;
+#[cfg(test)]
+#[path = "doubts17.rs"]
+mod doubts17;
+#[cfg(test)]
+#[path = "doubts18.rs"]
+mod doubts18;
+#[cfg(test)]
+#[path = "doubts19.rs"]
+mod doubts19;
+#[cfg(test)]
+#[path = "doubts20.rs"]
+mod doubts20;
+#[cfg(test)]
+#[path = "doubts21.rs"]
+mod doubts21;
+#[cfg(test)]
+#[path = "doubts22.rs"]
+mod doubts22;
+#[cfg(test)]
 #[path = "newcomer.rs"]
 mod newcomer;
 #[path = "title.rs"]
@@ -209,6 +233,9 @@ mod litter;
 mod screens;
 #[path = "splatter.rs"]
 mod splatter;
+// The mist and dust of a slide.
+#[path = "wake.rs"]
+mod wake;
 // Broken glass.
 #[path = "splinters.rs"]
 mod splinters;
@@ -1657,6 +1684,8 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
         glMultMatrixf(targets.figure.blade.as_ptr());
         // The option BLOOD hides it here, too.
         scene.streak.redden(if splatter::shown() { g.poise.cuts.red(g.poise.swing).max(g.smear.blade()) } else { 0. });
+        // Flipped at a sprint, the steel catches the light for a few pictures.
+        scene.streak.gleam(actor::hero::arms::glint(g.poise.grip), f.plain || f.calm);
         // Fresh in the hand, its parts are still sliding out.
         for (part, back) in scene.razor.iter().zip(targets.figure.folded()) {
             glTranslatef(0., -back, 0.);
@@ -1665,6 +1694,7 @@ unsafe fn own_arms(targets: &mut Targets, scene: &Scene, g: &Game, f: &Frame, he
         }
         glPopMatrix();
         scene.streak.redden(0.);
+        scene.streak.gleam((0., 0.), true);
     }
     glPushMatrix();
     glMultMatrixf(targets.figure.launcher.as_ptr());
